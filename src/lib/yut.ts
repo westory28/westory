@@ -210,42 +210,29 @@ async function view<T>(
   config: WeplayConfig,
 ): Promise<T> {
   if (commandEndpointViews === false) return call<T>(original, config);
-  const known = commandEndpointViews === true;
-  const quick = call<T>("commandYutRoomFast", config, { action: kind });
-  quick.then(
-    () => {
-      commandEndpointViews = true;
-    },
-    (error) => {
-      // Any other failure says nothing about the deployment.
-      if (failureCode(error) === "invalid-argument")
-        commandEndpointViews = false;
-    },
-  );
-  if (known) {
-    try {
-      return await quick;
-    } catch (error) {
-      // A refusal is final. A lost or unanswered request is asked once more
-      // through the original callable, which enforces the same checks.
-      if (
-        [
-          "permission-denied",
-          "unauthenticated",
-          "failed-precondition",
-        ].includes(failureCode(error))
+  try {
+    const result = await call<T>("commandYutRoomFast", config, {
+      action: kind,
+    });
+    commandEndpointViews = true;
+    return result;
+  } catch (error) {
+    const code = failureCode(error);
+    // Only a deployment without these views answers invalid-argument; any
+    // other failure says nothing about the deployment.
+    if (code === "invalid-argument") commandEndpointViews = false;
+    // Both endpoints run the same session and access checks, so a refusal is
+    // final. A lost or unanswered request (or an older deployment) is asked
+    // once more through the original callable. The original is no longer
+    // raced on the first view of a page load: it doubled every first check.
+    if (
+      ["permission-denied", "unauthenticated", "failed-precondition"].includes(
+        code,
       )
-        throw error;
-      return call<T>(original, config);
-    }
+    )
+      throw error;
+    return call<T>(original, config);
   }
-  // Not known yet: ask both once and use the first answer. Until the endpoint
-  // has answered, only the original callable can refuse or fail the request.
-  const fallback = call<T>(original, config);
-  return new Promise<T>((resolve, reject) => {
-    quick.then(resolve, () => undefined);
-    fallback.then(resolve, reject);
-  });
 }
 export const getYutLobby = (config: WeplayConfig) =>
   view<YutLobby>("lobby", "getYutLobby", config);

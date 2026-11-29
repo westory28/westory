@@ -82,8 +82,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
   // The endpoint answers first: it serves every later view alone.
   const yut = await fresh();
   yut.plan.quick.push({ value: { enabled: true, from: "command" }, afterMs: 5 });
-  yut.plan.original.push({ value: { enabled: true, from: "seoul" }, afterMs: 40 });
   assert.equal((await yut.getYutPublication(config)).from, "command");
+  assert.deepEqual(names(yut.calls), ["commandYutRoomFast:publication"], "the original is not asked beside it");
   await settle();
   yut.calls.length = 0;
   yut.plan.quick.push({ value: { enabled: true, room: null, from: "command" } });
@@ -118,28 +118,34 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(names(yut.calls), ["getYutPublication"]);
 }
 {
-  // Until the endpoint has answered, the original callable decides as before.
+  // The first view of a page load asks the command endpoint alone; the Seoul
+  // callable is no longer raced beside it (that doubled every first check).
   const yut = await fresh();
   yut.plan.quick.push({ value: { enabled: true, from: "command" }, afterMs: 40 });
   yut.plan.original.push({ error: "permission-denied", afterMs: 5 });
-  assert.equal(await refused(yut.getYutPublication(config)), "functions/permission-denied");
+  assert.equal((await yut.getYutPublication(config)).from, "command");
+  assert.deepEqual(names(yut.calls), ["commandYutRoomFast:publication"], "the first view sends one request");
   await settle();
-  // ...while a slow or failing endpoint cannot delay or fail the answer.
+  // A failing endpoint still cannot fail the answer: the original is asked once.
   const slow = await fresh();
   slow.plan.quick.push({ error: "unavailable", afterMs: 40 });
   slow.plan.original.push({ value: { enabled: true, from: "seoul" }, afterMs: 5 });
   assert.equal((await slow.getYutLobby(config)).from, "seoul");
+  assert.deepEqual(names(slow.calls), ["commandYutRoomFast:lobby", "getYutLobby"], "the original follows only after the endpoint failed");
   await settle();
   slow.calls.length = 0;
   slow.plan.quick.push({ value: { enabled: true, from: "command" }, afterMs: 5 });
   slow.plan.original.push({ value: { enabled: true, from: "seoul" }, afterMs: 40 });
   assert.equal((await slow.getYutPublication(config)).from, "command");
-  assert.deepEqual(names(slow.calls), ["commandYutRoomFast:publication", "getYutPublication"], "an unanswered endpoint is asked beside the original once more");
+  assert.deepEqual(names(slow.calls), ["commandYutRoomFast:publication"], "an endpoint that answers is not doubled");
   await settle();
+  // Both endpoints run the same session and access checks, so the endpoint's
+  // refusal is final even on the first view.
   const both = await fresh();
   both.plan.quick.push({ error: "permission-denied", afterMs: 5 });
   both.plan.original.push({ value: { enabled: true, from: "seoul" }, afterMs: 30 });
-  assert.equal((await both.getYutPublication(config)).from, "seoul", "before it has answered, the endpoint alone cannot refuse");
+  assert.equal(await refused(both.getYutPublication(config)), "functions/permission-denied");
+  assert.deepEqual(names(both.calls), ["commandYutRoomFast:publication"]);
 }
 {
   // Commands and the teacher views keep their callables and payloads.
@@ -154,5 +160,5 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 await settle();
 assert.equal(unhandled, 0, "no unhandled promise rejection");
 console.log(
-  "PASS Yut view routing: older deployment falls back after one probe; the command endpoint serves later views alone; refusals are final; lost requests and rollbacks fall back; the original callable decides until the endpoint has answered; commands and teacher views unchanged.",
+  "PASS Yut view routing: older deployment falls back after one probe; the command endpoint serves every view alone, including the first; refusals are final; lost requests and rollbacks fall back once; commands and teacher views unchanged.",
 );
