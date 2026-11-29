@@ -263,7 +263,7 @@ export default function PublicHome({
       id: "weplay",
       title: "위플레이",
       text: "타자로 해전을 치르고, 윷을 던지고, 국악 장단을 두드려요.",
-      tags: ["주간 랭킹", "내 아바타 말"],
+      tags: ["랭킹", "내 아바타 말"],
       fresh: "윷놀이 아바타 말",
       tone: "amber",
       span: 5,
@@ -519,11 +519,12 @@ export default function PublicHome({
           <button
             type="button"
             className="ph-motion"
-            aria-pressed={motionEnabled}
+            role="switch"
+            aria-checked={motionEnabled}
             onClick={() => setMotionEnabled((enabled) => !enabled)}
           >
             <span aria-hidden="true" />
-            {motionEnabled ? "움직임 끄기" : "움직임 켜기"}
+            움직임
           </button>
           <button type="button" onClick={() => onPolicy("terms")}>
             이용 약관

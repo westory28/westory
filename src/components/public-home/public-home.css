@@ -191,6 +191,8 @@
   box-shadow: 0 10px 30px rgb(15 23 42 / 10%);
 }
 .public-home .ph-logo {
+  flex-shrink: 1;
+  min-width: 0;
   display: block;
   width: auto;
   height: 32px;
@@ -518,7 +520,7 @@
 .ph-card {
   --tone: var(--ph-blue);
   --tone-soft: var(--ph-blue-soft);
-  container-type: inline-size;
+  container: ph-card / inline-size;
   min-width: 0;
 }
 .ph-card--red {
@@ -551,6 +553,7 @@
     box-shadow 200ms ease;
 }
 .ph-card-art {
+  container: ph-art / inline-size;
   position: relative;
   display: grid;
   flex: 1 1 auto;
@@ -645,7 +648,7 @@
   height: 18px;
 }
 
-@container (min-width: 600px) {
+@container ph-card (min-width: 600px) {
   .ph-card-in {
     flex-direction: row;
   }
@@ -741,7 +744,7 @@
 .ph-game--rhythm span {
   color: #f2cf5b;
 }
-@container (max-width: 359px) {
+@container ph-card (max-width: 359px) {
   .ph-games {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -924,12 +927,20 @@
   width: 80px;
   margin-bottom: -4px;
 }
-@container (min-width: 520px) {
+@container ph-art (min-width: 440px) {
   .ph-podium-step {
     width: 132px;
   }
   .ph-podium-step .ph-minimi {
     width: 120px;
+  }
+}
+@container ph-art (max-width: 299px) {
+  .ph-podium-row {
+    gap: 4px;
+  }
+  .ph-podium-step {
+    width: 80px;
   }
 }
 .ph-podium-step b {
@@ -1140,14 +1151,18 @@
   background: #fff;
   transition: transform 160ms ease;
 }
-.ph-motion[aria-pressed="true"] span {
+.ph-motion[aria-checked="true"] span {
   background: var(--ph-blue);
 }
-.ph-motion[aria-pressed="true"] span::after {
+.ph-motion[aria-checked="true"] span::after {
   transform: translateX(12px);
 }
 
-/* Login dialogs are siblings of the page. */
+/* Login dialogs are siblings of the page; the policy close button keeps a 44px target in every entry. */
+.entry-dialog-close {
+  min-width: 44px;
+  min-height: 44px;
+}
 .public-home ~ [data-login-dialog] button {
   min-width: 44px;
   min-height: 44px;
@@ -1158,7 +1173,7 @@
 }
 
 /* ---------- Responsive ---------- */
-@media (max-width: 419px) {
+@media (max-width: 479px) {
   .public-home {
     --ph-header: 56px;
   }
@@ -1498,6 +1513,10 @@
   }
 }
 @media print {
+  .public-home [data-ph-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
   .public-home .ph-header,
   .public-home .ph-top {
     display: none;

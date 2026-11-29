@@ -1,11 +1,4 @@
-﻿import React, {
-  lazy,
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+﻿import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { sanitizeRichHtml } from "../lib/sanitizeRichHtml";
 import {
   AuthError,
@@ -61,11 +54,13 @@ import {
 } from "../lib/permissions";
 
 import PublicHome from "../components/public-home/PublicHome";
+import { lazyWithRetry } from "../lib/lazyWithRetry";
 
 // The previous scroll-story entry stays reachable with ?entry=story. It is a
 // separate chunk, so the default login page never downloads its screenshots.
-const PublicEntryStory = lazy(
+const PublicEntryStory = lazyWithRetry(
   () => import("../components/public-entry/PublicEntry"),
+  "public-entry-story",
 );
 
 const TEACHER_EMAIL = "westoria28@gmail.com";
