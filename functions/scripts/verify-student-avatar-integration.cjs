@@ -13,7 +13,7 @@ const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const app = initializeApp({ projectId }), db = getFirestore(app);
 const { createStudentAvatarHandlers, createStudentAvatarDeletionHandler } = require('../studentAvatar');
 const { createAvatarCatalogPricingHandlers, PRICING_PATH } = require('../avatarCatalogPricing');
-const { catalog, defaultLook, lookHash, itemIdFor, itemMetadata, sanitizePublicAvatar } = require('../studentAvatarCatalog');
+const { catalog, defaultLook, lookHash, itemIdFor, itemMetadata, sanitizePublicAvatar, avatarEffectsForLook } = require('../studentAvatarCatalog');
 const fixture = require('./verify-student-avatar.cjs');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
 const { doc, setDoc, updateDoc, getDoc } = require('firebase/firestore');
@@ -414,6 +414,8 @@ let rules;
     const profile = await get(`users/${fixture.uid}`), avatar = await get(fixture.avatarPath);
     assert.equal(profile.avatar.lookHash, avatar.lookHash); assert.equal(profile.avatar.thumbnailUrl, avatar.thumbnailUrl);
     assert.equal(profile.avatar.ownedItemIds, undefined); assert.equal(profile.avatar.studentUid, undefined);
+    // Game effects are derived in the same write and bound to the saved look.
+    assert.deepEqual(profile.avatarEffects, { schemaVersion: 1, lookHash: profile.avatar.lookHash, values: avatarEffectsForLook(profile.avatar.look) });
   });
   await check('existing production rules deny direct avatar/ownership/receipt/ledger writes and foreign profile reads', async () => {
     const [hostname, port] = host.split(':');
@@ -421,6 +423,7 @@ let rules;
     const client = rules.authenticatedContext(fixture.uid, { email: 'avatar@yongshin-ms.ms.kr', auth_time: authTime }).firestore();
     await assertSucceeds(updateDoc(doc(client, `users/${fixture.uid}`), { myPageGoalScore: '80' }));
     await assertFails(updateDoc(doc(client, `users/${fixture.uid}`), { avatar: { revision: 1000 } }));
+    await assertFails(updateDoc(doc(client, `users/${fixture.uid}`), { avatarEffects: { schemaVersion: 1, lookHash: 'x', values: { 'yut-mo': 30 } } }));
     await assertFails(setDoc(doc(client, fixture.avatarPath), { studentUid: fixture.uid, ownedItemIds: ['top:expensive'] }));
     await assertFails(setDoc(doc(client, `${fixture.avatarPath}/requests/fake`), { result: 'owned' }));
     await assertFails(setDoc(doc(client, 'semester_wis_ledger/fake'), { delta: 999 }));

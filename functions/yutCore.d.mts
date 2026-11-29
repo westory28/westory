@@ -1,12 +1,18 @@
 export type YutRole = 'sa' | 'nong' | 'gong' | 'sang';
 export type YutBoost = 4 | 5;
+export type YutEffectKind = 'yut-yut' | 'yut-mo' | 'yut-back';
+/** Percent of the base chance, already capped by the server. */
+export type YutEffects = Partial<Record<YutEffectKind, number>>;
+export const YUT_EFFECT_LIMITS: Readonly<Record<YutEffectKind, number>>;
+export function readYutEffects(effects: unknown): YutEffects;
+export const YUT_IDLE_MS: number;
 export const YUT_BOOST_LIMIT: number;
 export type YutRoute = 'outer' | 'a' | 'b';
 export type YutEmoteKind = 'hello' | 'nice' | 'oops' | 'wow' | 'thanks' | 'gg' | 'angry' | 'ready';
 export interface YutEmote { id: string; uid: string; kind: YutEmoteKind; atMs: number }
 export type YutNode = 'home' | 'finish' | `o${number}` | 'a1' | 'a2' | 'center' | 'a4' | 'a5' | 'b1' | 'b2' | 'b4' | 'b5';
 export interface YutPiece { id: string; node: YutNode; lane: YutRoute; stackId?: string }
-export interface YutPlayer { uid: string; name: string; role: YutRole; ready: boolean; active: boolean; pieces: YutPiece[]; boostsUsed?: number; lastThrow?: { value: number; label: string; atMs: number; power?: number } }
+export interface YutPlayer { uid: string; name: string; role: YutRole; ready: boolean; active: boolean; pieces: YutPiece[]; boostsUsed?: number; playedAtMs?: number; avatarEffects?: YutEffects; lastThrow?: { value: number; label: string; atMs: number; power?: number } }
 export interface YutRoom {
   id: string; code: string; classId: string; classLabel: string; hostUid: string;
   visibility?: 'public' | 'private'; maxPlayers?: number; rulesVersion?: number; pieceCount?: number; throwSeconds?: number; moveSeconds?: number;
@@ -18,17 +24,17 @@ export interface YutRoom {
   players: YutPlayer[]; participantUids: string[]; turnUid: string | null;
   phase: 'throw' | 'move'; pendingThrow: { value: number; label: string; sticks: boolean[] } | null;
   extraThrows: number; phaseStartsAtMs?: number; turnInputDeadlineMs?: number; turnDeadlineMs: number; winnerUid: string | null;
-  lastEvent: { kind: string; text: string; atMs: number; move?: { uid: string; pieceId: string; route: YutRoute; path: YutNode[]; capturedUids: string[]; movingPieceIds?: string[]; capturedPieces?: { uid: string; pieceId: string }[]; stacked?: boolean } };
-  createdAtMs: number; updatedAtMs: number; hostActivityAtMs?: number; expiresAtMs: number;
+  lastEvent: { kind: string; text: string; atMs: number; reason?: 'idle'; move?: { uid: string; pieceId: string; route: YutRoute; path: YutNode[]; capturedUids: string[]; movingPieceIds?: string[]; capturedPieces?: { uid: string; pieceId: string }[]; stacked?: boolean } };
+  createdAtMs: number; updatedAtMs: number; hostActivityAtMs?: number; expiresAtMs: number; roomEndsAtMs?: number; playActivityAtMs?: number;
 }
 export interface YutMove { pieceId: string; route: YutRoute; targetNode: YutNode; stackSize: number; path?: YutNode[]; canStack?: boolean; stack?: boolean }
-export function getYutThrowProbabilities(power?: number, previousValue?: number, boost?: YutBoost): number[];
-export function sampleYutSticks(power?: number, random?: () => number, previousValue?: number, boost?: YutBoost): boolean[];
+export function getYutThrowProbabilities(power?: number, previousValue?: number, boost?: YutBoost, effects?: YutEffects): number[];
+export function sampleYutSticks(power?: number, random?: () => number, previousValue?: number, boost?: YutBoost, effects?: YutEffects): boolean[];
 /** The value of a back-do result: one pad backwards. */
 export const YUT_BACK_VALUE: -1;
 export function canThrowYutBack(room: YutRoom, uid: string): boolean;
-export function getYutBackProbability(power?: number, previousValue?: number, boost?: YutBoost): number;
-export function sampleYutThrow(power?: number, random?: () => number, previousValue?: number, boost?: YutBoost, canBack?: boolean): { sticks: boolean[]; back: boolean };
+export function getYutBackProbability(power?: number, previousValue?: number, boost?: YutBoost, effects?: YutEffects): number;
+export function sampleYutThrow(power?: number, random?: () => number, previousValue?: number, boost?: YutBoost, canBack?: boolean, effects?: YutEffects): { sticks: boolean[]; back: boolean };
 export const YUT_TURN_MS: number;
 export const YUT_THROW_ANIMATION_MS: number;
 export const YUT_MOVE_ANIMATION_MS: number;
@@ -52,6 +58,6 @@ export function startYutGame(room: YutRoom, nowMs: number): YutRoom;
 export function throwYut(room: YutRoom, uid: string, sticks: boolean[], nowMs: number, power?: number, boost?: YutBoost, arrivedAtMs?: number, back?: boolean): YutRoom;
 export function getLegalYutMoves(room: YutRoom, uid: string): YutMove[];
 export function moveYut(room: YutRoom, uid: string, pieceId: string, route: YutRoute, nowMs: number, stack?: boolean, arrivedAtMs?: number): YutRoom;
-export function skipYutTurn(room: YutRoom, nowMs: number): YutRoom;
+export function skipYutTurn(room: YutRoom, nowMs: number, options?: { removeIdle?: boolean }): YutRoom;
 export function leaveYutRoom(room: YutRoom, uid: string, nowMs: number): YutRoom;
 export function closeYutRoom(room: YutRoom, nowMs: number): YutRoom;

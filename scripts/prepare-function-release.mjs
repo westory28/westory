@@ -8,25 +8,31 @@ import { root, inventory, normalize, resourceFields, resourceValue, sha, sourceU
 // Source/configuration reads and local release preparation only. This never
 // deploys a function, reads a student document or changes an application record.
 //
-// The committed change to ONE functions file is replayed, hunk by hunk, onto
-// the copy of that file that is live in the named function. The live file may
-// lag the repository elsewhere; those lines are left exactly as they are.
+// The committed change to each named functions file is replayed, hunk by
+// hunk, onto the copy of that file that is live in the named function. The
+// live file may lag the repository elsewhere; those lines are left exactly as
+// they are. Repeat --file for a change that spans several files.
 //
 //   node scripts/prepare-function-release.mjs <prepare|preflight|verify>
 //     --name commandYutRoomFast --region us-central1 --file yut.js
-//     --baseline 7d75f01c --out output/yut-speed-20261125
+//     [--file yutCore.mjs] --baseline 7d75f01c --out output/yut-speed-20261125
 //
 // Two options for a function whose live file is not the baseline:
 //   --hunks 1,3,4      apply only these hunks (numbered as `git diff -U3` lists them)
 //   --whole --live-sha <first 12 hex of the live file's SHA-256>
 //                      release the committed file as it is, for one reviewed
 //                      live version; the lines that differ are recorded.
+// Both options need a single --file.
 const option = (key) => { const index = process.argv.indexOf(`--${key}`); return index > 0 ? String(process.argv[index + 1] || '') : ''; };
-const name = option('name'), region = option('region'), changedFile = option('file'), baseline = option('baseline'), out = option('out');
+const name = option('name'), region = option('region'), baseline = option('baseline'), out = option('out');
+const changedFiles = process.argv.flatMap((value, index) => value === '--file' ? [String(process.argv[index + 1] || '')] : []);
 assert.match(name, /^[A-Za-z][A-Za-z0-9]{2,62}$/, '--name');
 assert.ok(['asia-northeast3', 'us-central1'].includes(region), '--region');
-assert.match(changedFile, /^[A-Za-z0-9_.\/-]+\.(js|mjs|cjs|json)$/, '--file (relative to functions/)');
-assert.ok(!changedFile.includes('..'), '--file');
+assert.ok(changedFiles.length >= 1 && new Set(changedFiles).size === changedFiles.length, '--file');
+for (const changedFile of changedFiles) {
+  assert.match(changedFile, /^[A-Za-z0-9_.\/-]+\.(js|mjs|cjs|json)$/, '--file (relative to functions/)');
+  assert.ok(!changedFile.includes('..'), '--file');
+}
 assert.match(baseline, /^[0-9a-f]{7,40}$/, '--baseline');
 assert.match(out, /^output\/[A-Za-z0-9_-]+$/, '--out output/<folder>');
 const whole = process.argv.includes('--whole'), liveSha = option('live-sha');
@@ -34,11 +40,13 @@ const chosen = option('hunks') ? option('hunks').split(',').map(Number) : null;
 assert.ok(!whole || /^[0-9a-f]{12}$/.test(liveSha), '--whole needs --live-sha <12 hex>');
 assert.ok(!(whole && chosen), 'Use either --whole or --hunks');
 assert.ok(!chosen || chosen.every((value) => Number.isInteger(value) && value >= 1), '--hunks 1,2,...');
+assert.ok(changedFiles.length === 1 || (!whole && !chosen), '--whole and --hunks take a single --file');
 const audit = path.join(root, out, `${name}-${region}`);
 const release = path.join(audit, 'release');
 const manifestPath = path.join(release, 'manifest.json');
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+const planFor = (changedFile) => {
 const before = normalize(git('show', `${baseline}:functions/${changedFile}`));
 // Only a committed file is released: the working copy must equal HEAD.
 assert.equal(git('status', '--porcelain', '--', `functions/${changedFile}`).trim(), '', 'Commit the file before preparing a release');
@@ -51,7 +59,7 @@ const repository = normalize(git('show', `HEAD:functions/${changedFile}`));
 const hunks = normalize(git('diff', '--no-color', '-U3', baseline, '--', `functions/${changedFile}`))
   .split(/^@@ .*$/m).slice(1).map((body) =>
     body.replace(/^\n/, '').replace(/\n$/, '').split('\n').filter((line) => line !== '\\ No newline at end of file'));
-assert.ok(hunks.length > 0, 'The repository holds no change to release');
+assert.ok(hunks.length > 0, `The repository holds no change to release: ${changedFile}`);
 const block = (lines, sign) => lines.filter((line) => line[0] !== sign).map((line) => line.slice(1)).join('\n');
 const candidates = (lines) => {
   const lead = lines.findIndex((line) => line[0] !== ' ');
@@ -70,8 +78,11 @@ const replay = (text, label, shortened = [], only = null) => hunks.reduce((curre
   return current.replace(block(match.lines, '+'), () => block(match.lines, '-'));
 }, text);
 const baselineShortened = [];
-assert.equal(replay(before, 'baseline', baselineShortened), repository, 'Replaying the hunks on the baseline must give the repository file');
+assert.equal(replay(before, 'baseline', baselineShortened), repository, `Replaying the hunks on the baseline must give the repository file: ${changedFile}`);
 assert.deepEqual(baselineShortened, [], 'Every hunk matches the baseline with its full context');
+return { changedFile, before, repository, hunks, replay };
+};
+const plans = changedFiles.map(planFor);
 // Lines present on one side only, as a multiset.
 const delta = (left, right) => {
   const counts = new Map();
@@ -106,42 +117,57 @@ const iam = await readCallablePolicy(token, metadata);
 if (mode === 'prepare') {
   const bytes = (await cloud(sourceUrl(source), token)).body;
   const entries = await zipInventory(bytes);
-  const original = entries.find((entry) => entry.path === changedFile)?.body.toString('utf8');
-  assert.ok(original, 'The deployed source does not contain this file');
-  const shortened = [];
-  const existingDifference = delta(normalize(original), before);
-  if (whole) assert.ok(sha(normalize(original)).startsWith(liveSha), 'The live file is not the reviewed version');
-  const patched = whole ? repository : replay(normalize(original), name, shortened, chosen);
-  // What the result would be, were the live file the baseline.
-  const intended = chosen ? replay(before, 'baseline', [], chosen) : repository;
-  if (!whole) assert.deepEqual(delta(patched, intended), existingDifference, 'The edit must leave every other deployed line as it was');
-  const liveChange = delta(patched, normalize(original));
-  const linesOf = (sign) => liveChange.filter(([, count]) => Math.sign(count) === sign)
-    .map(([line, count]) => `${Math.abs(count)}x ${line.trim().slice(0, 110)}`);
+  const results = plans.map(({ changedFile, before, repository, replay }) => {
+    const original = entries.find((entry) => entry.path === changedFile)?.body.toString('utf8');
+    assert.ok(original, `The deployed source does not contain ${changedFile}`);
+    const shortened = [];
+    const existingDifference = delta(normalize(original), before);
+    if (whole) assert.ok(sha(normalize(original)).startsWith(liveSha), 'The live file is not the reviewed version');
+    const patched = whole ? repository : replay(normalize(original), `${name}/${changedFile}`, shortened, chosen);
+    // What the result would be, were the live file the baseline.
+    const intended = chosen ? replay(before, 'baseline', [], chosen) : repository;
+    if (!whole) assert.deepEqual(delta(patched, intended), existingDifference, `The edit must leave every other deployed line as it was: ${changedFile}`);
+    const liveChange = delta(patched, normalize(original));
+    const linesOf = (sign) => liveChange.filter(([, count]) => Math.sign(count) === sign)
+      .map(([line, count]) => `${Math.abs(count)}x ${line.trim().slice(0, 110)}`);
+    return { changedFile, patched, shortened, existingDifference, addedToLive: linesOf(1), removedFromLive: linesOf(-1) };
+  });
+  const patchedFiles = new Map(results.map((result) => [result.changedFile, result.patched]));
+  const one = results.length === 1 ? results[0] : null;
   await fs.mkdir(path.dirname(release), { recursive: true });
   await fs.mkdir(release); // Refuse to overwrite an older or partial preparation.
   await fs.writeFile(path.join(release, 'original.zip'), bytes);
   for (const entry of entries) {
     const destination = path.join(release, 'functions', entry.path);
     await fs.mkdir(path.dirname(destination), { recursive: true });
-    await fs.writeFile(destination, entry.path === changedFile ? patched : entry.body);
+    await fs.writeFile(destination, patchedFiles.has(entry.path) ? patchedFiles.get(entry.path) : entry.body);
   }
   const expected = await inventory(path.join(release, 'functions'));
   const differences = expected.filter((entry) => entry.sha256 !== entries.find((item) => item.path === entry.path)?.sha256);
-  assert.deepEqual(differences.map((entry) => entry.path), [changedFile], 'Only the named file may change');
+  assert.deepEqual(differences.map((entry) => entry.path).sort(), [...changedFiles].sort(), 'Only the named files may change');
   assert.equal(expected.length, entries.length);
-  execFileSync(process.execPath, ['--check', path.join(release, 'functions', changedFile)]);
+  for (const changedFile of changedFiles) {
+    const file = path.join(release, 'functions', changedFile);
+    if (changedFile.endsWith('.json')) JSON.parse(await fs.readFile(file, 'utf8'));
+    else execFileSync(process.execPath, ['--check', file]);
+  }
   await fs.writeFile(path.join(release, 'firebase.json'), JSON.stringify({ functions: {
     source: 'functions', codebase: 'default', runtime: metadata.buildConfig.runtime,
     ignore: ['node_modules', '.git', 'firebase-debug.log', 'firebase-debug.*.log'],
   } }, null, 2) + '\n');
   await fs.writeFile(manifestPath, JSON.stringify({ name, region, source, updateTime: metadata.updateTime,
     originalRevision: metadata.serviceConfig.revision, archiveSha: sha(bytes), configuration: configuration(metadata),
-    iam, expected, changedFiles: [changedFile], hunks: hunks.length, appliedHunks: whole ? 'whole file' : chosen || 'all', shortened,
-    deployedLinesDifferingFromBaseline: existingDifference.length, addedToLive: linesOf(1), removedFromLive: linesOf(-1) }, null, 2) + '\n');
-  console.log(JSON.stringify({ name, mode, release, files: entries.length, changedFiles: [changedFile], hunks: hunks.length,
-    appliedHunks: whole ? 'whole file' : chosen || 'all', shortened, deployedLinesDifferingFromBaseline: existingDifference.length,
-    addedToLive: linesOf(1).length, removedFromLive: linesOf(-1).length, productionDataReads: 0, productionWrites: 0 }));
+    iam, expected, changedFiles, appliedHunks: whole ? 'whole file' : chosen || 'all',
+    ...(one ? { hunks: plans[0].hunks.length, shortened: one.shortened, deployedLinesDifferingFromBaseline: one.existingDifference.length,
+      addedToLive: one.addedToLive, removedFromLive: one.removedFromLive } : {}),
+    files: results.map((result, index) => ({ file: result.changedFile, hunks: plans[index].hunks.length, shortened: result.shortened,
+      deployedLinesDifferingFromBaseline: result.existingDifference.length, addedToLive: result.addedToLive, removedFromLive: result.removedFromLive })),
+  }, null, 2) + '\n');
+  console.log(JSON.stringify({ name, mode, release, files: entries.length, changedFiles, appliedHunks: whole ? 'whole file' : chosen || 'all',
+    perFile: results.map((result, index) => ({ file: result.changedFile, hunks: plans[index].hunks.length, shortened: result.shortened,
+      deployedLinesDifferingFromBaseline: result.existingDifference.length,
+      addedToLive: result.addedToLive.length, removedFromLive: result.removedFromLive.length })),
+    productionDataReads: 0, productionWrites: 0 }));
 } else {
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
   assert.deepEqual(configuration(metadata), { ...manifest.configuration,

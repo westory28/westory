@@ -4,6 +4,14 @@ const catalog = require('./avatarCatalog.json');
 const SLOTS = Object.freeze(['character', 'skinTone', 'faceShape', 'expression', 'hairStyle', 'hairTone', 'pose', 'top', 'bottom', 'shoes', 'accessory']);
 const PURCHASE_TIER_CODES = Object.freeze(['tier_1', 'tier_2', 'tier_3', 'tier_4', 'tier_5']);
 const itemMinPurchaseTier = item => item.minPurchaseTier ?? 'tier_1';
+// Game effects of worn items, in percent. The caps equal YUT_EFFECT_LIMITS in
+// yutCore.mjs and RHYTHM_EFFECT_LIMIT in rhythmCore.ts (checked by tests); the
+// games cap again when they read a saved record.
+const AVATAR_EFFECT_LIMITS = Object.freeze({ 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20, 'rhythm-perfect': 20 });
+const validEffects = effects => effects === undefined || (Array.isArray(effects) && effects.length <= 3
+  && new Set(effects.map(effect => effect?.kind)).size === effects.length
+  && effects.every(effect => effect && Object.keys(effect).length === 2 && Object.hasOwn(AVATAR_EFFECT_LIMITS, effect.kind)
+    && Number.isSafeInteger(effect.percent) && effect.percent >= 1 && effect.percent <= AVATAR_EFFECT_LIMITS[effect.kind]));
 const items = new Map();
 const itemIdFor = (slot, value) => `minimi-${slot}-${String(value).replace(/^mm-/, '')}`;
 const itemMetadata = item => ({
@@ -25,7 +33,8 @@ for (const item of catalog.items) {
     || !PURCHASE_TIER_CODES.includes(itemMinPurchaseTier(item))
     || !Number.isSafeInteger(item.price) || item.price < 0 || !Array.isArray(item.characters)
     || (itemPricePolicy(item) === 'free' ? item.price !== 0 : itemPricePolicy(item) === 'paid' && item.price === 0)
-    || !item.characters.length || item.characters.some(value => !['girl', 'boy'].includes(value))) {
+    || !item.characters.length || item.characters.some(value => !['girl', 'boy'].includes(value))
+    || !validEffects(item.effects)) {
     throw new Error('Invalid server avatar catalog');
   }
   items.set(item.id, Object.freeze(item));
@@ -68,6 +77,18 @@ const validateWearableLook = (look, metadata = {}) => {
 // Retired generations must never reconnect through a per-slot fallback.
 const restoreStoredLook = look => validateLook(look);
 const lookHash = look => createHash('sha256').update(JSON.stringify(SLOTS.map(slot => [slot, look[slot]]))).digest('hex');
+// Summed over the worn items and capped per kind; keys are sorted so equal
+// looks store equal records. Bound to the look hash it was derived from.
+const avatarEffectsForLook = look => {
+  const totals = {};
+  for (const slot of SLOTS) {
+    for (const effect of items.get(itemIdFor(slot, look[slot]))?.effects || []) {
+      totals[effect.kind] = Math.min(AVATAR_EFFECT_LIMITS[effect.kind], (totals[effect.kind] || 0) + effect.percent);
+    }
+  }
+  return Object.fromEntries(Object.keys(totals).sort().map(kind => [kind, totals[kind]]));
+};
+const avatarEffectsRecord = look => ({ schemaVersion: 1, lookHash: lookHash(look), values: avatarEffectsForLook(look) });
 const sanitizePublicAvatar = value => {
   if (!value || value.schemaVersion !== 1 || value.catalogVersion !== catalog.version
     || !Number.isSafeInteger(value.revision) || value.revision < 1) return null;
@@ -83,4 +104,4 @@ const sanitizePublicAvatar = value => {
   return result;
 };
 
-module.exports = { SLOTS, PURCHASE_TIER_CODES, itemMinPurchaseTier, catalog, items, itemIdFor, itemMetadata, itemPricePolicy, effectiveAvatarPrice, defaultLook, validateLook, canWearItem, validateWearableLook, restoreStoredLook, lookHash, sanitizePublicAvatar };
+module.exports = { AVATAR_EFFECT_LIMITS, avatarEffectsForLook, avatarEffectsRecord, SLOTS, PURCHASE_TIER_CODES, itemMinPurchaseTier, catalog, items, itemIdFor, itemMetadata, itemPricePolicy, effectiveAvatarPrice, defaultLook, validateLook, canWearItem, validateWearableLook, restoreStoredLook, lookHash, sanitizePublicAvatar };

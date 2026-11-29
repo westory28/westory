@@ -5,6 +5,11 @@ import {
   avatarPurchaseTierLabel,
 } from "./catalog";
 import AvatarItemPreview from "./AvatarItemPreview";
+import {
+  avatarItemEffects,
+  describeAvatarEffect,
+  shortAvatarEffect,
+} from "./effects";
 import WisIcon from "../../components/common/WisIcon";
 import "./avatarShopItem.css";
 
@@ -30,6 +35,7 @@ export default function AvatarShopItemCard({
   purchaseLocked?: boolean;
   onSelect?: () => void;
 }) {
+  const effects = avatarItemEffects(item.id);
   const content = (
     <>
       <span className="avatar-shop-item-image">
@@ -37,6 +43,14 @@ export default function AvatarShopItemCard({
         <span className="avatar-shop-item-gender">
           {avatarGenderLabel(item)}
         </span>
+        {effects.length > 0 && (
+          <span
+            className="avatar-shop-item-effect"
+            title={effects.map(describeAvatarEffect).join(", ")}
+          >
+            {effects.map(shortAvatarEffect).join(" · ")}
+          </span>
+        )}
         {selected && (
           <span className="avatar-shop-item-check" aria-label="선택됨">
             <svg viewBox="0 0 20 20" aria-hidden="true">

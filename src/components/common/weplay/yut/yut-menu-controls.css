@@ -1125,3 +1125,20 @@
     padding-block: 0;
   }
 }
+
+/* The fullscreen toggle stays at the top-left corner in the lobby, waiting room,
+   match and result, windowed or fullscreen, like every Weplay game (사용자 지시,
+   2026-11-29). Earlier rules moved it between corners by state and width. */
+.yut-game.yut-game:not(.yut-game--fullscreen) .yut-floating-fullscreen {
+  position: absolute;
+  top: 12px;
+  right: auto;
+  bottom: auto;
+  left: 16px;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .yut-game.yut-game:not(.yut-game--fullscreen) .yut-floating-fullscreen {
+    top: 8px;
+    left: 12px;
+  }
+}

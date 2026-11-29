@@ -192,6 +192,8 @@ export const startRhythmRankingGame = (
     weekId: string;
     freeRemaining: number;
     chargedCost: number;
+    /** The avatar bonus to the 지화자 좋다! window the server replays with. */
+    perfectBonus?: number;
   }>("startRhythmRankingGame", config, { ...data, challengeVersion: 1 });
 export const finishRhythmRankingGame = async (
   config: WeplayConfig,

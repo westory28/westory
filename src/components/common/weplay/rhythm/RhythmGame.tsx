@@ -52,11 +52,13 @@ import {
   createChart,
   createScore,
   judgeInput,
+  rhythmPerfectBonus,
   type DrumKind,
   type DrumHand,
   type RhythmDifficulty,
   type RhythmJudgement,
 } from "./rhythmCore";
+import { savedAvatarEffects } from "../../../../features/avatar/effects";
 import "./rhythm.css";
 
 type Phase = "ready" | "starting" | "playing" | "paused" | "result";
@@ -86,7 +88,13 @@ export default function RhythmGame({
   preview?: boolean;
   playable?: boolean;
 }) {
-  const { config } = useAuth();
+  const { config, userData } = useAuth();
+  // The saved avatar's bonus to the 지화자 좋다! window. A challenge replaces it
+  // with the value the server fixed for that run.
+  const savedPerfectBonus = rhythmPerfectBonus(
+    savedAvatarEffects(userData)["rhythm-perfect"],
+  );
+  const perfectBonus = useRef(0);
   const rankingRun = useRef<{
     requestId: string;
     songId: string;
@@ -371,6 +379,7 @@ export default function RhythmGame({
       };
     }
     if (mode === "practice" || preview) rankingRun.current = null;
+    perfectBonus.current = savedPerfectBonus;
     try {
       await player.start(
         song,
@@ -389,6 +398,7 @@ export default function RhythmGame({
                 return false;
               run.sessionId = saved.sessionId;
               run.missLimit = saved.missLimit;
+              perfectBonus.current = rhythmPerfectBonus(saved.perfectBonus);
               runMissLimit.current = saved.missLimit;
               setChallenge((state) =>
                 state
@@ -782,6 +792,7 @@ export default function RhythmGame({
         hand,
         now - offset / 1000,
         blockedUntil.current,
+        perfectBonus.current,
       );
       blockedUntil.current = input.blockedUntil;
       const { note, judgement } = input;
@@ -960,9 +971,24 @@ export default function RhythmGame({
         ) : (
           <>
             <div className="rhythm-stage-top">
-              <span className="rhythm-eyebrow">
-                {preview ? "교사 미리보기" : "덩기덕 쿵더Rock"}
-              </span>
+              <div className="rhythm-stage-lead">
+                {/* Every Weplay game keeps its fullscreen toggle at the top-left corner. */}
+                <button
+                  type="button"
+                  className="rhythm-tool rhythm-icon-button rhythm-fullscreen"
+                  onClick={() =>
+                    stage.fullscreen ? stage.exit() : void stage.enter()
+                  }
+                  aria-label={
+                    stage.fullscreen ? "전체 화면 나가기" : "전체 화면"
+                  }
+                >
+                  <RhythmIcon name={stage.fullscreen ? "collapse" : "expand"} />
+                </button>
+                <span className="rhythm-eyebrow">
+                  {preview ? "교사 미리보기" : "덩기덕 쿵더Rock"}
+                </span>
+              </div>
               {phase === "ready" && (
                 <div
                   className="rhythm-mode-options"
@@ -1074,18 +1100,6 @@ export default function RhythmGame({
                     <RhythmIcon name="pause" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="rhythm-tool rhythm-icon-button rhythm-fullscreen"
-                  onClick={() =>
-                    stage.fullscreen ? stage.exit() : void stage.enter()
-                  }
-                  aria-label={
-                    stage.fullscreen ? "전체 화면 나가기" : "전체 화면"
-                  }
-                >
-                  <RhythmIcon name={stage.fullscreen ? "collapse" : "expand"} />
-                </button>
               </div>
             </div>
             {error && (
@@ -1178,6 +1192,13 @@ export default function RhythmGame({
                           : `오늘 무료 ${challenge.freeRemaining}/3회`}
                       </span>
                       <span>어이쿠 {challenge.missLimit}회면 종료</span>
+                    </div>
+                  )}
+                  {savedPerfectBonus > 0 && (
+                    <div className="rhythm-challenge-status rhythm-avatar-effect">
+                      <span>
+                        아바타 효과 · 지화자 좋다! 판정 +{savedPerfectBonus}%
+                      </span>
                     </div>
                   )}
                   <div className="rhythm-start-row">

@@ -126,6 +126,12 @@
   padding: 4px 20px;
   background: transparent;
 }
+.rhythm-stage-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
 .rhythm-eyebrow {
   font-size: 14px;
   font-weight: 800;

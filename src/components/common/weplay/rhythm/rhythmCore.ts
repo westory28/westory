@@ -17,10 +17,21 @@ export const HIT_WINDOW_SECONDS = 0.16;
 export const INPUT_RECOVERY_SECONDS = 0.22;
 const TIMING_EPSILON = 1e-8;
 
-export function getJudgement(delta: number): RhythmJudgement {
+/** Largest avatar bonus to the 지화자 좋다! window, in percent (78ms at most). */
+export const RHYTHM_EFFECT_LIMIT = 20;
+/** A saved avatar's bonus, cut to a whole percent within the cap. */
+export function rhythmPerfectBonus(percent: unknown): number {
+  return Number.isSafeInteger(percent) && (percent as number) > 0
+    ? Math.min(RHYTHM_EFFECT_LIMIT, percent as number)
+    : 0;
+}
+
+/** perfectBonus widens only the 지화자 좋다! window; 얼씨구 and 좋다 keep theirs. */
+export function getJudgement(delta: number, perfectBonus = 0): RhythmJudgement {
   const distance = Math.abs(delta);
   if (!Number.isFinite(distance)) return "miss";
-  if (distance <= 0.065 + TIMING_EPSILON) return "perfect";
+  const perfect = 0.065 * (1 + rhythmPerfectBonus(perfectBonus) / 100);
+  if (distance <= perfect + TIMING_EPSILON) return "perfect";
   if (distance <= 0.13 + TIMING_EPSILON) return "good";
   if (distance <= HIT_WINDOW_SECONDS + TIMING_EPSILON) return "ok";
   return "miss";
@@ -64,6 +75,7 @@ export function judgeInput(
   hand: DrumHand,
   elapsed: number,
   blockedUntil: number,
+  perfectBonus = 0,
 ): RhythmInputResult {
   if (
     !Number.isFinite(elapsed) ||
@@ -87,7 +99,7 @@ export function judgeInput(
   // The caller consumes successful notes; wrong inputs never consume future ones.
   return {
     note,
-    judgement: getJudgement(elapsed - note.time),
+    judgement: getJudgement(elapsed - note.time, perfectBonus),
     blockedUntil,
   };
 }
@@ -184,6 +196,7 @@ export function replayRhythmPerformance(
   events: readonly { time: number; kind: DrumKind; hand: DrumHand }[],
   endTime: number,
   missLimit = Infinity,
+  perfectBonus = 0,
 ) {
   const judged = new Set<string>();
   let score = createScore();
@@ -207,6 +220,7 @@ export function replayRhythmPerformance(
       event.hand,
       event.time,
       recovery,
+      perfectBonus,
     );
     recovery = input.blockedUntil;
     processedEvents++;

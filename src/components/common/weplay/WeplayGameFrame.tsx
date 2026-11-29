@@ -23,10 +23,7 @@ export default function WeplayGameFrame({
       aria-busy={busy}
       data-floating-launcher-obstacle={stage.fullscreen || undefined}
     >
-      <div className="weplay-game-frame__body" {...(busy ? { inert: "" } : {})}>
-        {children}
-      </div>
-      {busy && <WeplayGameLoading theme={theme} label={label} />}
+      {/* Every Weplay game keeps its fullscreen toggle at the top-left corner. */}
       {theme === "naval" && !busy && (
         <button
           type="button"
@@ -53,6 +50,10 @@ export default function WeplayGameFrame({
           <span>{stage.fullscreen ? "전체 화면 나가기" : "전체 화면"}</span>
         </button>
       )}
+      <div className="weplay-game-frame__body" {...(busy ? { inert: "" } : {})}>
+        {children}
+      </div>
+      {busy && <WeplayGameLoading theme={theme} label={label} />}
     </div>
   );
 }

@@ -142,3 +142,26 @@ button.avatar-shop-item:disabled {
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
+/* Game effects of an item: a badge on its picture and a line in its details. */
+.avatar-shop-item-effect {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 0 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text-strong, #111827);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avatar-shop-item-effects {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ws-text-strong, #111827);
+  word-break: keep-all;
+}

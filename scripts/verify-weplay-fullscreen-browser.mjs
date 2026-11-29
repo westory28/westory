@@ -33,18 +33,19 @@ try {
     await page.locator('.weplay-game-frame--fullscreen').waitFor();
     const geometry = await page.locator('.weplay-game-frame').evaluate(node => {
       const box=node.getBoundingClientRect(),control=node.querySelector('.weplay-frame-fullscreen').getBoundingClientRect(),scene=node.querySelector('.naval-scene').getBoundingClientRect();
-      return { width:box.width,height:box.height,x:box.x,y:box.y,control:{x:control.x,y:control.y,bottom:control.bottom,right:control.right,height:control.height},sceneBottom:scene.bottom,overflow:getComputedStyle(document.body).overflowY };
+      return { width:box.width,height:box.height,x:box.x,y:box.y,control:{x:control.x,y:control.y,bottom:control.bottom,right:control.right,height:control.height},sceneTop:scene.top,overflow:getComputedStyle(document.body).overflowY };
     });
     assert.deepEqual([geometry.x,geometry.y,geometry.width,geometry.height],[0,0,width,height]);
     assert.ok(geometry.control.height >= 44 && geometry.control.right <= width && geometry.control.bottom <= height);
-    assert.ok(geometry.control.y >= geometry.sceneBottom, 'fullscreen control never overlays gameplay');
+    assert.ok(geometry.control.bottom <= geometry.sceneTop, 'fullscreen control never overlays gameplay');
+    assert.ok(geometry.control.x <= 16 && geometry.control.y <= 16, 'fullscreen control sits at the top-left like every Weplay game');
     assert.equal(geometry.overflow,'hidden');
     await page.screenshot({path:path.join(evidence,`fallback-${width}.png`)});
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.querySelector('.weplay-game-frame--fullscreen'));
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body).overflowY),'visible');
     assert.equal(await button.evaluate(node=>node===document.activeElement),true);
-    checks.push(`${width}px restricted-native fallback fills viewport, keeps 44px controls outside game, Escape restores focus and scroll`);
+    checks.push(`${width}px restricted-native fallback fills viewport, keeps the 44px top-left control outside the game, Escape restores focus and scroll`);
     await page.close();
   }
   const page=await browser.newPage({viewport:{width:1280,height:800}});

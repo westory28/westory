@@ -5,7 +5,7 @@ const sharp = require('sharp');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { readStudentMenuAccess, assertStudentMenuVisible } = require('./studentMenuVisibility');
 const { createStudentWisWallet } = require('./studentWisWallet');
-const { catalog, items, PURCHASE_TIER_CODES, defaultLook, validateLook, validateWearableLook, restoreStoredLook, lookHash } = require('./studentAvatarCatalog');
+const { catalog, items, PURCHASE_TIER_CODES, defaultLook, validateLook, validateWearableLook, restoreStoredLook, lookHash, avatarEffectsRecord } = require('./studentAvatarCatalog');
 const { readAvatarPricing, assertAvatarIdentity, readAvatarTeacher, ownedLookIds, canUsePricedLook } = require('./avatarCatalogPricing');
 const { resolveRankPolicy, getCurrentTierCodeForEarnedTotal, getProfileEmojiEntryById, DEFAULT_PROFILE_EMOJI_ID } = require('./studentProfileEmojiPolicy');
 
@@ -179,7 +179,11 @@ const createStudentAvatarHandlers = ({ db, bucket, assertSession = assertScoreWo
   const writeState = (tx, uid, state, timestamp) => {
     const data = { ...state, schemaVersion: 1, catalogVersion: catalog.version, [ownerField]: uid, lookHash: lookHash(state.look), updatedAt: timestamp };
     tx.set(db.doc(`${collection}/${uid}`), data);
-    tx.set(db.doc(`users/${uid}`), { avatar: publicState(data), updatedAt: timestamp }, { merge: true });
+    // Games read these effects from the profile they already load, so a match
+    // costs no extra read. Only this server write sets them; rules keep the
+    // field out of every client write, and a stale record never matches the look.
+    const avatar = publicState(data);
+    tx.set(db.doc(`users/${uid}`), { avatar, avatarEffects: avatarEffectsRecord(avatar.look), updatedAt: timestamp }, { merge: true });
   };
   const writeReceipt = (tx, ref, uid, digest, result, timestamp) => tx.create(ref, {
     schemaVersion: 1, catalogVersion: catalog.version, [ownerField]: uid, payloadHash: digest, result, createdAt: timestamp,

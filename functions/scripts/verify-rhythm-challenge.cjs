@@ -138,6 +138,24 @@ async function main() {
   assert.equal(board.rows[0].score, best.score);
   assert.throws(() => replayChallenge(song, 'normal', [{ time: Infinity, hand: 'left', kind: 'center' }], song.duration, 2));
   assert.throws(() => replayChallenge(song, 'normal', [{ time: song.duration, hand: 'left', kind: 'center' }], song.duration, 2));
+  // A saved avatar bonus is fixed at the start and widens only 지화자 좋다!:
+  // hits 70ms late stay 얼씨구 without it. Records for another look grant nothing.
+  const lookHash = 'b'.repeat(64);
+  await db.doc('users/b').update({ avatar: { lookHash }, avatarEffects: { schemaVersion: 1, lookHash, values: { 'rhythm-perfect': 99 } } });
+  assert.equal((await api.getRhythmChallengeState(request('b'))).perfectBonus, 20, 'the bonus is capped at 20%');
+  atMs += 6000;
+  const lifted = await api.startRhythmRankingGame(request('b', startData({ songId: 'arirang' })));
+  assert.equal(lifted.perfectBonus, 20);
+  await db.doc('users/b').update({ avatarEffects: { schemaVersion: 1, lookHash: 'c'.repeat(64), values: { 'rhythm-perfect': 20 } } });
+  assert.equal((await api.getRhythmChallengeState(request('b'))).perfectBonus, 0, 'a record for another look grants nothing');
+  const lateHits = events.map(event => ({ ...event, time: Math.round((event.time + 0.07) * 1e6) / 1e6 }));
+  assert.ok(lateHits.at(-1).time <= song.duration);
+  atMs += song.duration * 1000;
+  const boosted = await api.finishRhythmRankingGame(request('b', { sessionId: lifted.sessionId, events: lateHits, endTime: song.duration }));
+  assert.equal(boosted.perfect, chart.length, 'the run replays with the bonus fixed at its start');
+  assert.equal(boosted.score, replayRhythmPerformance(chart, lateHits, song.duration, 2, 20).score.score);
+  assert.equal(replayRhythmPerformance(chart, lateHits, song.duration, 2).score.perfect, 0);
+  assert.equal(replayRhythmPerformance(chart, lateHits, song.duration, 2).score.good, chart.length);
   const tomorrow = new Date(atMs + 9 * 3600000); tomorrow.setUTCHours(0, 0, 0, 0);
   atMs = tomorrow.getTime() - 9 * 3600000 + 86400000;
   assert.equal((await api.getRhythmChallengeState(request('a'))).freeRemaining, 3);

@@ -118,8 +118,9 @@ export default function useYutMonitoring(
         // Expiration also happens without a write, so schedule a fresh server read.
         const roomExpiry = (room: YutManagement["rooms"][number]) =>
           room.status === "waiting"
-            ? // The server keeps a waiting room for ten minutes after its
-              // host last acted, not after it was created.
+            ? // The server keeps a waiting room for five minutes after its
+              // host last acted, not after it was created. A match carries
+              // its own deadline: five minutes after the last throw or move.
               Math.min(
                 room.expiresAtMs,
                 (room.hostActivityAtMs ?? room.createdAtMs) + YUT_WAITING_MS,

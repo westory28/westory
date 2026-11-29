@@ -7,7 +7,22 @@ export const YUT_STACK_ANIMATION_MS = 1_500;
 export const YUT_CAPTURE_ANIMATION_MS = 1_900;
 export const YUT_START_ANIMATION_MS = 1_200;
 export const YUT_ROOM_MS = 24 * 60 * 60_000;
-export const YUT_WAITING_MS = 10 * 60_000;
+export const YUT_WAITING_MS = 5 * 60_000;
+// A started match closes after five minutes without a throw or a move. Skips,
+// emotes and views never keep it open; the day cap above still applies.
+export const YUT_IDLE_MS = 5 * 60_000;
+// Saved-avatar effects, in percent of the base chance. The server snapshots
+// them per player at the start of a match; values above these caps are cut.
+export const YUT_EFFECT_LIMITS = Object.freeze({ 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20 });
+export function readYutEffects(effects) {
+  const result = {};
+  if (!effects || typeof effects !== 'object' || Array.isArray(effects)) return result;
+  for (const [kind, limit] of Object.entries(YUT_EFFECT_LIMITS)) {
+    const value = effects[kind];
+    if (Number.isSafeInteger(value) && value > 0) result[kind] = Math.min(limit, value);
+  }
+  return result;
+}
 export const YUT_ROLES = ['sa', 'nong', 'gong', 'sang'];
 export const YUT_EMOTE_KINDS = ['hello', 'nice', 'oops', 'wow', 'thanks', 'gg', 'angry', 'ready'];
 export const YUT_EMOTE_COOLDOWN_MS = 5_000;
@@ -17,7 +32,7 @@ export const YUT_BOOST_LIMIT = 2;
 export const YUT_BACK_VALUE = -1;
 const YUT_BACK_LABEL = '빽도', YUT_BACK_RATIO = 0.8;
 const probabilityAnchors = [[33, 35, 24, 6, 2], [25, 34, 31, 7, 3], [20, 31, 35, 10, 4]];
-export function getYutThrowProbabilities(power = 0.65, previousValue = 0, boost) {
+export function getYutThrowProbabilities(power = 0.65, previousValue = 0, boost, effects) {
   const strength = Math.max(0, Math.min(1, Math.round(((Number.isFinite(power) ? power : 0.65) - 0.12) / 0.88 * 1e12) / 1e12));
   const segment = strength <= 0.5 ? 0 : 1, fraction = strength <= 0.5 ? strength * 2 : (strength - 0.5) * 2;
   const probabilities = probabilityAnchors[segment].map((value, index) => value + (probabilityAnchors[segment + 1][index] - value) * fraction);
@@ -33,6 +48,16 @@ export function getYutThrowProbabilities(power = 0.65, previousValue = 0, boost)
     for (let index = 0; index < 3; index += 1) probabilities[index] *= (ordinary - extra) / ordinary;
     probabilities[boost - 1] += extra;
   }
+  // An avatar effect raises yut or mo by a share of its own chance, taken from
+  // do, gae and geol in proportion, like the boost above.
+  const lifts = readYutEffects(effects);
+  for (const [index, kind] of [[3, 'yut-yut'], [4, 'yut-mo']]) {
+    if (!lifts[kind]) continue;
+    const extra = probabilities[index] * lifts[kind] / 100;
+    const ordinary = probabilities[0] + probabilities[1] + probabilities[2];
+    for (let low = 0; low < 3; low += 1) probabilities[low] *= (ordinary - extra) / ordinary;
+    probabilities[index] += extra;
+  }
   return probabilities;
 }
 // Back-do exists only for a player who already brought a piece home, while
@@ -43,24 +68,26 @@ export function canThrowYutBack(room, uid) {
     && player.pieces.some((piece) => piece.node === 'finish')
     && player.pieces.some((piece) => piece.node !== 'home' && piece.node !== 'finish'));
 }
-// Always rarer than both yut and mo, whatever the power, last result or boost.
-export function getYutBackProbability(power = 0.65, previousValue = 0, boost) {
-  const probabilities = getYutThrowProbabilities(power, previousValue, boost);
-  return Math.min(probabilities[3], probabilities[4]) * YUT_BACK_RATIO;
+// Always rarer than both yut and mo, whatever the power, last result, boost or
+// avatar effect: the back-do effect is capped so the ratio stays below one.
+export function getYutBackProbability(power = 0.65, previousValue = 0, boost, effects) {
+  const probabilities = getYutThrowProbabilities(power, previousValue, boost, effects);
+  const lift = 1 + (readYutEffects(effects)['yut-back'] ?? 0) / 100;
+  return Math.min(probabilities[3], probabilities[4]) * YUT_BACK_RATIO * lift;
 }
 /** The four faces, and whether the single flat one is the marked back-do stick. */
-export function sampleYutThrow(power = 0.65, random = Math.random, previousValue = 0, boost, canBack = false) {
+export function sampleYutThrow(power = 0.65, random = Math.random, previousValue = 0, boost, canBack = false, effects) {
   let first;
   const sticks = sampleYutSticks(power, () => {
     const draw = random();
     if (first === undefined) first = draw;
     return draw;
-  }, previousValue, boost);
+  }, previousValue, boost, effects);
   // Back-do is the start of the do range, so every other result keeps its chance.
-  return { sticks, back: Boolean(canBack) && first * 100 < getYutBackProbability(power, previousValue, boost) };
+  return { sticks, back: Boolean(canBack) && first * 100 < getYutBackProbability(power, previousValue, boost, effects) };
 }
-export function sampleYutSticks(power = 0.65, random = Math.random, previousValue = 0, boost) {
-  const probabilities = getYutThrowProbabilities(power, previousValue, boost);
+export function sampleYutSticks(power = 0.65, random = Math.random, previousValue = 0, boost, effects) {
+  const probabilities = getYutThrowProbabilities(power, previousValue, boost, effects);
   const draw = random() * 100;
   let cumulative = 0, value = 5;
   for (let index = 0; index < probabilities.length; index += 1) {
@@ -88,6 +115,20 @@ const event = (room, kind, text, nowMs, move) => {
   return room;
 };
 const playerFor = (room, uid) => room.players.find((player) => player.uid === uid && player.active);
+// A throw or a move keeps a match open for YUT_IDLE_MS more, never past the
+// day cap fixed at the start. Older matches take their remaining cap here.
+const touchPlay = (room, uid, nowMs) => {
+  if (!Number.isFinite(room.roomEndsAtMs)) room.roomEndsAtMs = room.expiresAtMs;
+  room.playActivityAtMs = nowMs;
+  room.expiresAtMs = Math.min(room.roomEndsAtMs, nowMs + YUT_IDLE_MS);
+  const player = playerFor(room, uid);
+  if (player) player.playedAtMs = nowMs;
+};
+// A decided or closed match keeps its result readable until the day cap, as
+// before: a winner may still need to claim a pending reward.
+const settleExpiry = (room) => {
+  if (Number.isFinite(room.roomEndsAtMs)) room.expiresAtMs = room.roomEndsAtMs;
+};
 export function touchYutHostActivity(source, uid, nowMs) {
   if (source.status !== 'waiting' || source.hostUid !== uid || !playerFor(source, uid)) return source;
   return { ...source, hostActivityAtMs: nowMs, expiresAtMs: nowMs + YUT_WAITING_MS };
@@ -182,7 +223,9 @@ export function startYutGame(source, nowMs) {
   room.rulesVersion = 2; room.pieceCount = 2;
   for (const player of room.players) player.pieces = piecesFor();
   room.status = 'playing';
-  room.expiresAtMs = nowMs + YUT_ROOM_MS;
+  room.roomEndsAtMs = nowMs + YUT_ROOM_MS;
+  for (const player of room.players) player.playedAtMs = nowMs;
+  touchPlay(room, room.players[0].uid, nowMs);
   room.turnUid = room.players[0].uid;
   beginPhase(room, 'throw', nowMs, YUT_START_ANIMATION_MS);
   return event(room, 'start', '윷판이 시작되었습니다.', nowMs);
@@ -209,6 +252,7 @@ export function throwYut(source, uid, sticks, nowMs, power, boost, arrivedAtMs =
   }
   room.pendingThrow = { value, label, sticks: [...sticks] };
   player.lastThrow = { value, label, atMs: nowMs, ...(power === undefined ? {} : { power }) };
+  touchPlay(room, uid, nowMs);
   beginPhase(room, 'move', nowMs, YUT_THROW_ANIMATION_MS);
   if (value >= 4) room.extraThrows += 1;
   return event(room, 'throw', `${player.name} · ${label}`, nowMs);
@@ -290,6 +334,7 @@ export function moveYut(source, uid, pieceId, route, nowMs, stack = false, arriv
   if (!legal) fail('이동할 말과 길을 다시 선택해 주세요.');
   if (typeof stack !== 'boolean' || (source.rulesVersion === 2 && stack && !legal.canStack)) fail('업을 말을 다시 확인해 주세요.');
   const room = copy(source), player = playerFor(room, uid), piece = player.pieces.find((entry) => entry.id === pieceId);
+  touchPlay(room, uid, nowMs);
   const destination = travel(piece, room.pendingThrow.value, route);
   const moving = movingGroup(room, player, piece);
   let captured = 0;
@@ -322,6 +367,7 @@ export function moveYut(source, uid, pieceId, route, nowMs, stack = false, arriv
   if (player.pieces.every((entry) => entry.node === 'finish')) {
     room.status = 'finished'; room.winnerUid = uid; room.turnUid = null; room.phaseStartsAtMs = 0; room.turnDeadlineMs = 0; room.extraThrows = 0;
     room.finishReason = 'completion';
+    settleExpiry(room);
     return event(room, 'finish', `${player.name} 님이 승리했습니다.`, nowMs, movement);
   }
   const graceMs = Math.max(YUT_MOVE_ANIMATION_MS, captured ? YUT_CAPTURE_ANIMATION_MS : 0, room.rulesVersion === 2 && stack ? YUT_STACK_ANIMATION_MS : 0);
@@ -329,9 +375,22 @@ export function moveYut(source, uid, pieceId, route, nowMs, stack = false, arriv
   else nextTurn(room, nowMs, graceMs);
   return event(room, captured ? 'capture' : 'move', captured ? `${player.name} · 말 ${captured}개 잡기! 한 번 더 던집니다.` : `${player.name} 님이 말을 옮겼습니다.`, nowMs, movement);
 }
-export function skipYutTurn(source, nowMs) {
+// Online matches pass removeIdle: a player whose turn runs out after five
+// minutes without a throw or move has left, exactly as if they pressed leave.
+// Local games keep the plain skip.
+export function skipYutTurn(source, nowMs, { removeIdle = false } = {}) {
   if (source.status !== 'playing' || nowMs < source.turnDeadlineMs) fail('차례 시간이 지나야 넘길 수 있습니다.');
-  const room = copy(source); nextTurn(room, nowMs);
+  const absent = playerFor(source, source.turnUid);
+  if (removeIdle && absent && Number.isFinite(absent.playedAtMs) && nowMs - absent.playedAtMs >= YUT_IDLE_MS) {
+    const room = leaveYutRoom(source, absent.uid, nowMs);
+    room.lastEvent = { ...room.lastEvent, text: `${absent.name} 님이 5분 동안 참여하지 않아 판에서 나갔습니다.`, reason: 'idle' };
+    return room;
+  }
+  const room = copy(source);
+  // Matches started before this rule start counting at their first skip.
+  const current = playerFor(room, room.turnUid);
+  if (removeIdle && current && !Number.isFinite(current.playedAtMs)) current.playedAtMs = nowMs;
+  nextTurn(room, nowMs);
   return event(room, 'skip', '시간이 지나 다음 차례로 넘어갑니다.', nowMs);
 }
 export function leaveYutRoom(source, uid, nowMs) {
@@ -357,14 +416,16 @@ export function leaveYutRoom(source, uid, nowMs) {
       }
     }
   }
-  if (!remaining.length) { room.status = 'closed'; room.turnUid = null; room.phaseStartsAtMs = 0; room.turnDeadlineMs = 0; }
+  if (!remaining.length) { room.status = 'closed'; room.turnUid = null; room.phaseStartsAtMs = 0; room.turnDeadlineMs = 0; settleExpiry(room); }
   else if (room.status === 'playing' && remaining.length === 1) {
     room.status = 'finished'; room.winnerUid = remaining[0].uid; room.turnUid = null; room.phaseStartsAtMs = 0; room.turnDeadlineMs = 0;
     room.finishReason = 'forfeit';
+    settleExpiry(room);
   } else if (room.status === 'playing' && room.turnUid === uid) nextTurn(room, nowMs);
   return event(room, 'leave', `${player.name} 님이 나갔습니다.`, nowMs);
 }
 export function closeYutRoom(source, nowMs) {
   const room = copy(source); room.status = 'closed'; room.turnUid = null; room.phaseStartsAtMs = 0; room.turnDeadlineMs = 0; room.pendingThrow = null;
+  settleExpiry(room);
   return event(room, 'close', '방이 닫혔습니다.', nowMs);
 }

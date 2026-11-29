@@ -10,7 +10,8 @@ const hash = (text) => createHash('sha256').update(text).digest('hex');
 const text = (value, max) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const fail = (code, message) => { throw new HttpsError(code, message); };
 const identifier = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
-const WAITING_MS = 10 * 60_000;
+// Same as YUT_WAITING_MS in yutCore.mjs; playing rooms carry their own expiresAtMs.
+const WAITING_MS = 5 * 60_000;
 const TURN_DELIVERY_GRACE_MS = 3_000;
 const updateTurnDeadlines = (previous, room) => {
   if (room.status !== 'playing') delete room.turnInputDeadlineMs;
@@ -38,6 +39,14 @@ const studentDisplayName = (profile, enrollment, classroom) => {
   const name = text(enrollment.studentName || profile.name || profile.studentName, 40) || '학생';
   const classLabel = studentClassLabel(classroom);
   return classLabel ? `${name}(${classLabel})` : name;
+};
+// Avatar effects are derived by the avatar save function and bound to the
+// saved look's hash. A stale or foreign record grants nothing; yutCore caps it.
+const avatarEffectsOf = (profile) => {
+  const record = profile?.avatarEffects;
+  if (!record || record.schemaVersion !== 1 || typeof record.lookHash !== 'string' || record.lookHash !== profile?.avatar?.lookHash
+    || !record.values || typeof record.values !== 'object' || Array.isArray(record.values)) return {};
+  return record.values;
 };
 const publicRoom = (room) => {
   if (!room) return null;
@@ -524,12 +533,14 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
           // Read the pointer before any writes; a later room pointer is never cleared.
           removedPlayer = await transaction.get(ref(scope, 'yut_players', data.targetUid));
         }
+        const startEffects = new Map();
         if (action === 'start') {
           // Every participant still needs an active enrollment in this semester,
           // but each may belong to a different class. Their independent checks
           // run together instead of adding a database round trip per participant.
           const [rewardPolicy] = await Promise.all([rewards.snapshot(transaction, scope), Promise.all(room.players.map(async (member) => {
             const memberProfile = (await reader.get(db.doc(`users/${member.uid}`))).data() || {};
+            startEffects.set(member.uid, avatarEffectsOf(memberProfile));
             if (memberProfile.isDeleted || memberProfile.deletedAt || memberProfile.weplayDeletionPending
               || (Object.hasOwn(memberProfile, 'registrationApprovalStatus') && memberProfile.registrationApprovalStatus !== 'APPROVED')) fail('failed-precondition', '참가자 정보가 변경되었습니다. 대기실을 다시 만들어 주세요.');
             if (memberProfile.role !== 'student' && memberProfile.role !== 'teacher'
@@ -563,15 +574,24 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
           if (action === 'ready') room = core.readyYutPlayer(room, actor.uid, data.ready, receivedAt);
           if (action === 'seat') room = core.setYutSeat(room, actor.uid, data.seat, data.blocked, receivedAt);
           if (action === 'kick') room = core.kickYutPlayer(room, actor.uid, data.targetUid, receivedAt);
-          if (action === 'start') room = core.startYutGame(room, now());
+          if (action === 'start') {
+            room = core.startYutGame(room, now());
+            // Fixed for the whole match: a later wardrobe change waits for the next game.
+            for (const member of room.players) {
+              const effects = core.readYutEffects(startEffects.get(member.uid));
+              if (Object.keys(effects).length) member.avatarEffects = effects;
+              else delete member.avatarEffects;
+            }
+          }
           if (action === 'start' && room.visibility !== 'public') room.privatePlayChargedAtMs = receivedAt;
           if (action === 'throw') {
             let drawIndex = 0;
-            const sampled = core.sampleYutThrow(data.power, () => throwDraws[drawIndex++], room.players.find((member) => member.uid === actor.uid)?.lastThrow?.value, data.boost, core.canThrowYutBack(room, actor.uid));
+            const thrower = room.players.find((member) => member.uid === actor.uid);
+            const sampled = core.sampleYutThrow(data.power, () => throwDraws[drawIndex++], thrower?.lastThrow?.value, data.boost, core.canThrowYutBack(room, actor.uid), thrower?.avatarEffects);
             room = core.throwYut(room, actor.uid, room.rulesVersion === 2 ? sampled.sticks : sticks, receivedAt, data.power, data.boost, arrivedAt, room.rulesVersion === 2 && sampled.back);
           }
           if (action === 'move') room = core.moveYut(room, actor.uid, data.pieceId, data.route, receivedAt, data.stack, arrivedAt);
-          if (action === 'skip') room = core.skipYutTurn(room, receivedAt);
+          if (action === 'skip') room = core.skipYutTurn(room, receivedAt, { removeIdle: true });
           if (action === 'leave') room = core.leaveYutRoom(room, actor.uid, receivedAt);
           if (action === 'close') room = core.closeYutRoom(room, receivedAt);
           if (action === 'emote') room = core.addYutEmote(room, actor.uid, data.kind, data.requestKey, receivedAt);
@@ -645,13 +665,17 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
   const cleanupWaitingYutRooms = async () => {
     const atMs = now(), cutoff = atMs - WAITING_MS;
     // Collection-group scope also cleans an abandoned room after a semester switch.
-    const [due, legacy] = await Promise.all([
+    // A playing room's expiresAtMs moves five minutes past each throw or move,
+    // so the same status/expiresAtMs index finds matches nobody plays any more.
+    const [due, idle, legacy] = await Promise.all([
       db.collectionGroup('yut_rooms').where('status', '==', 'waiting')
+        .where('expiresAtMs', '<=', atMs).orderBy('expiresAtMs').limit(200).get(),
+      db.collectionGroup('yut_rooms').where('status', '==', 'playing')
         .where('expiresAtMs', '<=', atMs).orderBy('expiresAtMs').limit(200).get(),
       db.collectionGroup('yut_rooms').where('status', '==', 'waiting')
         .where('createdAtMs', '<=', cutoff).orderBy('createdAtMs').limit(200).get(),
     ]);
-    const candidates = new Map(due.docs.map(candidate => [candidate.ref.path, candidate]));
+    const candidates = new Map([...due.docs, ...idle.docs].map(candidate => [candidate.ref.path, candidate]));
     for (const candidate of legacy.docs) {
       if (candidate.data().hostActivityAtMs === undefined) candidates.set(candidate.ref.path, candidate);
     }
@@ -662,8 +686,9 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
       const scope = { year: path[1], semester: path[2] }, roomId = path[3];
       const removed = await db.runTransaction(async (transaction) => {
         const room = (await transaction.get(candidate.ref)).data();
-        // Starting and cleanup contend on this document: a started game is never deleted.
-        if (!room || room.status !== 'waiting' || !expired(room, now())) return false;
+        // Commands and cleanup contend on this document: a room that became
+        // active, finished or closed in the meantime is never deleted here.
+        if (!room || !['waiting', 'playing'].includes(room.status) || !expired(room, now())) return false;
         const codeRef = identifier(room.code) ? ref(scope, 'yut_codes', room.code) : null;
         const [code, ...players] = await Promise.all([
           codeRef ? transaction.get(codeRef) : Promise.resolve(null),

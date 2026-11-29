@@ -50,8 +50,9 @@ const request = data => ({ auth: { uid: 'expiry-host', token: { email: 'host@yon
   const batch = db.batch();
   for (const [path, data] of Object.entries(records)) batch.set(db.doc(path), data);
   await batch.commit();
-  assert.equal(fresh.expiresAtMs, fresh.createdAtMs + 600000);
-  assert.equal(started.expiresAtMs, now - 1 + core.YUT_ROOM_MS);
+  assert.equal(fresh.expiresAtMs, fresh.createdAtMs + 5 * 60_000);
+  assert.equal(started.expiresAtMs, now - 1 + core.YUT_IDLE_MS);
+  assert.equal(started.roomEndsAtMs, now - 1 + core.YUT_ROOM_MS);
   clock = now - 1;
   assert.equal((await handlers.getYutLobby(request({}))).room.id, 'expired');
   clock = now;
@@ -137,9 +138,56 @@ const request = data => ({ auth: { uid: 'expiry-host', token: { email: 'host@yon
   assert.equal((await handlers.getYutLobby(request({}))).room.id, active.id);
   clock += 1;
   assert.equal((await handlers.getYutLobby(request({}))).room, null);
-  assert.equal((await handlers.cleanupWaitingYutRooms()).deleted, 1, 'ten minutes without host action removes the waiting room');
+  // The two matches started above have had no throw for five minutes either.
+  assert.equal((await handlers.cleanupWaitingYutRooms()).deleted, 3, 'five minutes without host action removes the waiting room, and idle matches go too');
+  assert.equal((await db.doc(`${base}/yut_rooms/started`).get()).exists, false);
+  assert.equal((await db.doc(`${base}/yut_rooms/fresh`).get()).exists, false);
   assert.equal((await db.doc(`${base}/yut_rooms/${active.id}`).get()).exists, false);
-  console.log('PASS exact host-idle deadline, ready emote renewal, guest/read/retry exclusion, renewed invite admission, kick authorization/readiness/revision/idempotency, legacy and cross-semester cleanup, pointer/code ownership');
+
+  // A started match stays open five minutes past its last throw or move; skips
+  // do not count, and the cleanup then deletes it like an idle waiting room.
+  let match = core.startYutGame(create('idle-match', clock), clock);
+  match.code = 'ABC237';
+  match.playerNamesVersion = 1;
+  await db.doc(`${base}/yut_rooms/idle-match`).set(match);
+  await db.doc(`${base}/yut_codes/ABC237`).set({ roomId: 'idle-match', expiresAtMs: clock + 1000 });
+  await db.doc(`${base}/yut_players/expiry-host`).set({ roomId: 'idle-match' });
+  await db.doc(`${base}/yut_players/expiry-guest`).set({ roomId: 'idle-match' });
+  assert.equal(match.expiresAtMs, clock + core.YUT_IDLE_MS);
+  clock = match.phaseStartsAtMs + 10;
+  match = (await handlers.commandYutRoom(request({ action: 'throw', roomId: match.id, power: 0.5, expectedRevision: match.revision, requestKey: randomUUID() }))).room;
+  assert.equal(match.expiresAtMs, clock + core.YUT_IDLE_MS, 'a throw keeps the match open');
+  const thrownDeadline = match.expiresAtMs;
+  clock = match.turnDeadlineMs;
+  match = (await handlers.commandYutRoom(asGuest({ action: 'skip', roomId: match.id, expectedRevision: match.revision, requestKey: randomUUID() }))).room;
+  assert.equal(match.expiresAtMs, thrownDeadline, 'an automatic skip never keeps the match open');
+  assert.equal(match.status, 'playing');
+  clock = thrownDeadline - 1;
+  assert.equal((await handlers.cleanupWaitingYutRooms()).deleted, 0, 'a match inside its idle window survives cleanup');
+  clock = thrownDeadline;
+  assert.equal((await handlers.getYutLobby(request({}))).room, null, 'an idle match is no longer offered on re-entry');
+  await assert.rejects(handlers.commandYutRoom(asGuest({ action: 'skip', roomId: match.id, expectedRevision: match.revision, requestKey: randomUUID() })), error => error.code === 'not-found');
+  assert.equal((await handlers.cleanupWaitingYutRooms()).deleted, 1, 'five minutes without a throw or move removes the match');
+  assert.equal((await db.doc(`${base}/yut_rooms/idle-match`).get()).exists, false);
+  assert.equal((await db.doc(`${base}/yut_codes/ABC237`).get()).exists, false);
+  assert.equal((await db.doc(`${base}/yut_players/expiry-host`).get()).data().roomId, null);
+  assert.equal((await db.doc(`${base}/yut_players/expiry-guest`).get()).data().roomId, null);
+  // A player who has neither thrown nor moved for five minutes leaves at their
+  // next timed-out turn; with one player left the match ends without a reward.
+  let duel = core.startYutGame(create('idle-player', clock), clock);
+  duel.playerNamesVersion = 1;
+  duel.players[0].playedAtMs = clock - core.YUT_IDLE_MS;
+  duel.players[1].playedAtMs = clock - 1000;
+  duel.turnDeadlineMs = clock - 1;
+  duel.phaseStartsAtMs = clock - 6000;
+  await db.doc(`${base}/yut_rooms/idle-player`).set(duel);
+  await db.doc(`${base}/yut_players/expiry-guest`).set({ roomId: 'idle-player' });
+  duel = (await handlers.commandYutRoom(asGuest({ action: 'skip', roomId: duel.id, expectedRevision: duel.revision, requestKey: randomUUID() }))).room;
+  assert.equal(duel.status, 'finished'); assert.equal(duel.finishReason, 'forfeit'); assert.equal(duel.winnerUid, 'expiry-guest');
+  assert.equal(duel.lastEvent.reason, 'idle');
+  assert.equal(duel.reward, undefined, 'a forfeit never pays a reward');
+  assert.equal(duel.expiresAtMs, duel.roomEndsAtMs, 'the result stays readable until the day cap');
+  console.log('PASS five-minute match idle close (throw renews, skip does not, cleanup deletes room/code/pointers), idle player forfeits, exact host-idle deadline, ready emote renewal, guest/read/retry exclusion, renewed invite admission, kick authorization/readiness/revision/idempotency, legacy and cross-semester cleanup, pointer/code ownership');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
   await db.terminate();

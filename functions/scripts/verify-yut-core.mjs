@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createYutRoom, addYutPlayer, readyYutPlayer, startYutGame, throwYut, moveYut as coreMoveYut, getLegalYutMoves, skipYutTurn, leaveYutRoom, closeYutRoom, addYutEmote, setYutSeat, kickYutPlayer, getYutThrowProbabilities, sampleYutSticks, sampleYutThrow, canThrowYutBack, getYutBackProbability, YUT_BACK_VALUE, YUT_EMOTE_KINDS, YUT_EMOTE_COOLDOWN_MS, YUT_EMOTE_VISIBLE_MS, YUT_WAITING_MS } from '../yutCore.mjs';
+import { createYutRoom, addYutPlayer, readyYutPlayer, startYutGame, throwYut, moveYut as coreMoveYut, getLegalYutMoves, skipYutTurn, leaveYutRoom, closeYutRoom, addYutEmote, setYutSeat, kickYutPlayer, getYutThrowProbabilities, sampleYutSticks, sampleYutThrow, canThrowYutBack, getYutBackProbability, YUT_BACK_VALUE, YUT_EMOTE_KINDS, YUT_EMOTE_COOLDOWN_MS, YUT_EMOTE_VISIBLE_MS, YUT_WAITING_MS, YUT_IDLE_MS, YUT_ROOM_MS, readYutEffects } from '../yutCore.mjs';
 const now = 10000;
 function game(count = 2, pieces = 1, version = 1) {
   let room = createYutRoom({ id: 'room', code: 'ABC234', classId: 'class', classLabel: '1학년 1반', host: { uid: 'a', name: '가' }, nowMs: now });
@@ -603,4 +603,108 @@ test('many seeded matches end with valid positions and exactly one winner', () =
     assert.deepEqual(after.players.map((player) => player.pieces), room.players.map((player) => player.pieces));
     assert.equal(after.winnerUid, room.winnerUid); assert.equal(after.finishReason, 'completion');
   }
+});
+
+test('a waiting room closes five minutes after the host last acted', () => {
+  assert.equal(YUT_WAITING_MS, 5 * 60_000);
+  const room = createYutRoom({ id: 'w', code: 'ABC234', classId: '', classLabel: '', host: { uid: 'a', name: '가' }, nowMs: now });
+  assert.equal(room.expiresAtMs, now + 5 * 60_000);
+});
+test('a match stays open five minutes past each throw or move, never past the day cap; skips do not extend it', () => {
+  assert.equal(YUT_IDLE_MS, 5 * 60_000);
+  let room = game(2, 2, 2);
+  const startedAt = now - 2000;
+  assert.equal(room.roomEndsAtMs, startedAt + YUT_ROOM_MS);
+  assert.equal(room.expiresAtMs, startedAt + YUT_IDLE_MS);
+  assert.ok(room.players.every((player) => player.playedAtMs === startedAt));
+  const thrownAt = Math.max(now + 1, room.phaseStartsAtMs);
+  room = roll(room, 3);
+  assert.equal(room.expiresAtMs, thrownAt + YUT_IDLE_MS);
+  assert.equal(room.players[0].playedAtMs, thrownAt);
+  const moveAt = room.phaseStartsAtMs + 10;
+  room = moveYut(room, 'a', '1', 'outer', moveAt);
+  assert.equal(room.expiresAtMs, moveAt + YUT_IDLE_MS);
+  const before = room.expiresAtMs;
+  room = skipYutTurn(room, room.turnDeadlineMs, { removeIdle: true });
+  assert.equal(room.expiresAtMs, before, 'an automatic skip never keeps the match open');
+  assert.equal(room.status, 'playing');
+  // Near the day cap the idle window is cut at the cap.
+  const capped = { ...room, roomEndsAtMs: room.phaseStartsAtMs + 1000 };
+  const late = throwYut(capped, capped.turnUid, [true, false, false, false], capped.phaseStartsAtMs + 1);
+  assert.equal(late.expiresAtMs, capped.roomEndsAtMs);
+});
+test('a finished or closed match keeps its result readable until the day cap', () => {
+  let room = game(2, 1, 2);
+  room = roll(room, 5);
+  assert.ok(room.expiresAtMs < room.roomEndsAtMs);
+  const forfeit = leaveYutRoom(room, 'b', room.phaseStartsAtMs + 1);
+  assert.equal(forfeit.status, 'finished'); assert.equal(forfeit.expiresAtMs, forfeit.roomEndsAtMs);
+  const closed = closeYutRoom(room, room.phaseStartsAtMs + 1);
+  assert.equal(closed.expiresAtMs, closed.roomEndsAtMs);
+  let tick = now, finished = game(2, 1, 1);
+  for (let step = 0; step < 400 && finished.status === 'playing'; step += 1) {
+    tick = Math.max(tick + 1, finished.phaseStartsAtMs || 0);
+    if (finished.phase === 'throw') finished = throwYut(finished, finished.turnUid, [false, false, false, false], tick);
+    else { const [move] = getLegalYutMoves(finished, finished.turnUid); finished = moveYut(finished, finished.turnUid, move.pieceId, move.route, tick); }
+  }
+  assert.equal(finished.status, 'finished'); assert.equal(finished.expiresAtMs, finished.roomEndsAtMs);
+});
+test('an older match without a stored cap takes its remaining day from expiresAtMs', () => {
+  const room = game(2, 2, 2);
+  const legacy = { ...room, expiresAtMs: room.roomEndsAtMs - 1234 };
+  delete legacy.roomEndsAtMs;
+  const thrown = throwYut(legacy, legacy.turnUid, [true, true, false, false], legacy.phaseStartsAtMs + 1);
+  assert.equal(thrown.roomEndsAtMs, legacy.expiresAtMs);
+  assert.equal(thrown.expiresAtMs, legacy.phaseStartsAtMs + 1 + YUT_IDLE_MS);
+});
+test('online skips remove a player who has not thrown or moved for five minutes, like leaving', () => {
+  let room = game(3, 2, 2);
+  const absentAt = room.players[0].playedAtMs;
+  // A plain skip (local games) never removes anyone.
+  const late = { ...room, turnDeadlineMs: absentAt + YUT_IDLE_MS };
+  const plain = skipYutTurn(late, absentAt + YUT_IDLE_MS);
+  assert.equal(plain.players.filter((player) => player.active).length, 3);
+  // Before five minutes the player only loses the turn.
+  const early = skipYutTurn({ ...room, turnDeadlineMs: absentAt + YUT_IDLE_MS - 1 }, absentAt + YUT_IDLE_MS - 1, { removeIdle: true });
+  assert.equal(early.players.filter((player) => player.active).length, 3);
+  assert.equal(early.lastEvent.kind, 'skip');
+  const removed = skipYutTurn(late, absentAt + YUT_IDLE_MS, { removeIdle: true });
+  assert.equal(removed.players.find((player) => player.uid === 'a').active, false);
+  assert.ok(!removed.participantUids.includes('a'));
+  assert.equal(removed.status, 'playing'); assert.equal(removed.turnUid, 'b'); assert.equal(removed.hostUid, 'b');
+  assert.equal(removed.lastEvent.kind, 'leave'); assert.equal(removed.lastEvent.reason, 'idle');
+  assert.match(removed.lastEvent.text, /5분 동안 참여하지 않아/);
+  // Two players: the one left wins by forfeit, which never pays a reward.
+  room = game(2, 2, 2);
+  const duel = skipYutTurn({ ...room, turnDeadlineMs: room.players[0].playedAtMs + YUT_IDLE_MS }, room.players[0].playedAtMs + YUT_IDLE_MS, { removeIdle: true });
+  assert.equal(duel.status, 'finished'); assert.equal(duel.finishReason, 'forfeit'); assert.equal(duel.winnerUid, 'b');
+  // Players of an older match start counting at their first skip.
+  const legacy = structuredClone(room);
+  for (const player of legacy.players) delete player.playedAtMs;
+  const first = skipYutTurn({ ...legacy, turnDeadlineMs: now + YUT_IDLE_MS * 3 }, now + YUT_IDLE_MS * 3, { removeIdle: true });
+  assert.equal(first.players.filter((player) => player.active).length, 2);
+  assert.equal(first.players[0].playedAtMs, now + YUT_IDLE_MS * 3);
+});
+test('avatar effects raise yut, mo and back-do by a capped share of their own chance', () => {
+  for (const power of [0, 0.3, 0.65, 1]) for (const previous of [0, 3, 5]) for (const boost of [undefined, 4, 5]) {
+    const base = getYutThrowProbabilities(power, previous, boost);
+    const lifted = getYutThrowProbabilities(power, previous, boost, { 'yut-mo': 15, 'yut-yut': 10 });
+    assert.ok(Math.abs(lifted.reduce((sum, value) => sum + value, 0) - 100) < 1e-9);
+    assert.ok(Math.abs(lifted[4] - base[4] * 1.15) < 1e-9);
+    assert.ok(Math.abs(lifted[3] - base[3] * 1.1) < 1e-9);
+    // Do, gae and geol give way in proportion.
+    assert.ok(Math.abs(lifted[0] / lifted[1] - base[0] / base[1]) < 1e-9);
+    const back = getYutBackProbability(power, previous, boost, { 'yut-back': 999, 'yut-mo': 30, 'yut-yut': 30 });
+    const strong = getYutThrowProbabilities(power, previous, boost, { 'yut-mo': 30, 'yut-yut': 30 });
+    assert.ok(Math.abs(back - Math.min(strong[3], strong[4]) * 0.8 * 1.2) < 1e-9, 'back-do effect is capped at 20%');
+    assert.ok(back < Math.min(strong[3], strong[4]) && back < strong[0]);
+  }
+  assert.deepEqual(readYutEffects({ 'yut-mo': 99, 'yut-yut': 0, 'yut-back': -3, 'rhythm-perfect': 10, other: 5 }), { 'yut-mo': 30 });
+  assert.deepEqual(readYutEffects({ 'yut-mo': 1.5 }), {});
+  assert.deepEqual(readYutEffects(['yut-mo']), {});
+  assert.deepEqual(getYutThrowProbabilities(0.65, 0, undefined, { 'yut-mo': 'x' }), getYutThrowProbabilities(0.65, 0));
+  // Sampling uses the same table: with every draw at the top of the range the result is mo.
+  const draws = [0.9999, 0.1, 0.2, 0.3, 0.4];
+  let index = 0;
+  assert.deepEqual(sampleYutThrow(0.65, () => draws[index++], 0, undefined, false, { 'yut-mo': 30 }).sticks, [false, false, false, false]);
 });

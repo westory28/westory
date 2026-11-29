@@ -32,7 +32,9 @@ import {
   YUT_EMOTE_COOLDOWN_MS,
   YUT_EMOTE_VISIBLE_MS,
   YUT_WAITING_MS,
+  readYutEffects,
   type YutBoost,
+  type YutEffects,
   type YutEmoteKind,
 } from "../../../../../functions/yutCore.mjs";
 import {
@@ -180,18 +182,36 @@ function yutChargePower(start: number) {
   return 0.12 + 0.88 * (1 - Math.abs(1 - cycle));
 }
 
+const yutEffectNames = {
+  "yut-yut": "윷",
+  "yut-mo": "모",
+  "yut-back": "빽도",
+} as const;
+/** "모 +15% · 빽도 +10%", or "" without an effect. */
+export function yutEffectText(effects?: YutEffects) {
+  const lifts = readYutEffects(effects);
+  return (Object.keys(yutEffectNames) as (keyof typeof yutEffectNames)[])
+    .filter((kind) => lifts[kind])
+    .map((kind) => `${yutEffectNames[kind]} +${lifts[kind]}%`)
+    .join(" · ");
+}
+
 /** V2 strength changes probabilities; the server still draws and validates the result. */
 export function YutPowerThrow({
   disabled,
   onThrow,
   rulesVersion = 2,
   boostsUsed = 0,
+  effects,
 }: {
   disabled: boolean;
   onThrow: (power: number, boost?: YutBoost) => void;
   rulesVersion?: number;
   boostsUsed?: number;
+  /** This match's avatar effects, fixed by the server at the start. */
+  effects?: YutEffects;
 }) {
+  const effectText = yutEffectText(effects);
   const [boost, setBoost] = useState<YutBoost>();
   const remaining = Math.max(0, YUT_BOOST_LIMIT - boostsUsed);
   const [charging, setCharging] = useState(false);
@@ -267,6 +287,14 @@ export function YutPowerThrow({
             );
           })}
           <span className="yut-power-help">남은 {remaining}회</span>
+          {effectText && (
+            <span
+              className="yut-power-help yut-avatar-effects"
+              title="이 판에 적용되는 아바타 효과"
+            >
+              아바타 {effectText}
+            </span>
+          )}
         </div>
       )}
       <div
@@ -609,6 +637,7 @@ export default function YutGame({
   const admissionSnapshot = useRef(initialLobby);
   const admissionConsumed = useRef(false);
   const expiryCheckRoom = useRef("");
+  const expiryCheckStatus = useRef<"waiting" | "playing">("waiting");
   const sounds = useYutSoundEffects();
   useEffect(() => {
     const warm = (file: string, priority: "high" | "low" = "low") => {
@@ -1351,7 +1380,11 @@ export default function YutGame({
         acceptRoom(data.room);
         setRoomSubscription((value) => value + 1);
         if (!data.room && expiryCheckRoom.current)
-          setNote("방장이 10분 동안 활동하지 않아 방이 닫혔습니다.");
+          setNote(
+            expiryCheckStatus.current === "playing"
+              ? "5분 동안 아무도 윷을 던지거나 말을 옮기지 않아 판이 끝났습니다."
+              : "방장이 5분 동안 활동하지 않아 방이 닫혔습니다.",
+          );
         else if (!data.room && retainedRoom)
           setNote("방에서 나왔습니다. 새 방에 참가할 수 있습니다.");
         expiryCheckRoom.current = "";
@@ -1503,17 +1536,25 @@ export default function YutGame({
     return () => window.clearInterval(timer);
   }, [room?.id, paused, hidden, suspended]);
   useEffect(() => {
-    if (local || room?.status !== "waiting") return;
     if (
-      clock + serverOffset <
-      Math.min(
-        room.expiresAtMs,
-        (room.hostActivityAtMs ?? room.createdAtMs) + YUT_WAITING_MS,
-      )
+      local ||
+      !room ||
+      (room.status !== "waiting" && room.status !== "playing")
     )
       return;
+    // A started match closes five minutes after its last throw or move; the
+    // server keeps expiresAtMs on that deadline.
+    const deadline =
+      room.status === "playing"
+        ? room.expiresAtMs
+        : Math.min(
+            room.expiresAtMs,
+            (room.hostActivityAtMs ?? room.createdAtMs) + YUT_WAITING_MS,
+          );
+    if (clock + serverOffset < deadline) return;
     if (expiryCheckRoom.current === room.id) return;
     expiryCheckRoom.current = room.id;
+    expiryCheckStatus.current = room.status;
     // Confirm with the server: a start accepted just before the deadline wins.
     setRetry((value) => value + 1);
   }, [local, room, clock, serverOffset]);
@@ -2855,6 +2896,7 @@ export default function YutGame({
                       key={`${room.id}:${uid}:${room.phaseStartsAtMs}`}
                       rulesVersion={rulesVersion}
                       boostsUsed={player?.boostsUsed}
+                      effects={player?.avatarEffects}
                       disabled={
                         busy ||
                         settling ||
