@@ -204,35 +204,70 @@ async function call<T>(
 let commandEndpointViews: boolean | undefined;
 const failureCode = (error: unknown) =>
   String((error as { code?: string })?.code || "").replace(/^functions\//, "");
-async function view<T>(
+// The original is no longer raced beside every first view (that doubled each
+// page's first check). It is asked only when the endpoint fails, or has not
+// answered within this hedge, e.g. while a cold instance starts or a request
+// hangs; the caller's own deadline (10 s for publication) is never at risk.
+const QUICK_VIEW_HEDGE_MS = 3500;
+const finalRefusals = [
+  "permission-denied",
+  "unauthenticated",
+  "failed-precondition",
+];
+function view<T>(
   kind: "lobby" | "publication",
   original: string,
   config: WeplayConfig,
 ): Promise<T> {
   if (commandEndpointViews === false) return call<T>(original, config);
-  try {
-    const result = await call<T>("commandYutRoomFast", config, {
-      action: kind,
-    });
-    commandEndpointViews = true;
-    return result;
-  } catch (error) {
-    const code = failureCode(error);
-    // Only a deployment without these views answers invalid-argument; any
-    // other failure says nothing about the deployment.
-    if (code === "invalid-argument") commandEndpointViews = false;
-    // Both endpoints run the same session and access checks, so a refusal is
-    // final. A lost or unanswered request (or an older deployment) is asked
-    // once more through the original callable. The original is no longer
-    // raced on the first view of a page load: it doubled every first check.
-    if (
-      ["permission-denied", "unauthenticated", "failed-precondition"].includes(
-        code,
-      )
-    )
-      throw error;
-    return call<T>(original, config);
-  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let quickFailed = false;
+    let fallback: Promise<T> | null = null;
+    const settle = (finish: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hedge);
+      finish();
+    };
+    const askOriginal = () => {
+      if (fallback || settled) return;
+      fallback = call<T>(original, config);
+      fallback.then(
+        (value) => settle(() => resolve(value)),
+        (error) => {
+          // The original decides once the endpoint has failed as well.
+          if (quickFailed) settle(() => reject(error));
+        },
+      );
+    };
+    const hedge = setTimeout(askOriginal, QUICK_VIEW_HEDGE_MS);
+    call<T>("commandYutRoomFast", config, { action: kind }).then(
+      (value) => {
+        commandEndpointViews = true;
+        settle(() => resolve(value));
+      },
+      (error) => {
+        const code = failureCode(error);
+        // Only a deployment without these views answers invalid-argument; any
+        // other failure says nothing about the deployment.
+        if (code === "invalid-argument") commandEndpointViews = false;
+        // Both endpoints run the same session and access checks, so a refusal
+        // is final. A lost or unanswered request (or an older deployment) is
+        // asked through the original callable, whose answer then decides.
+        if (finalRefusals.includes(code)) {
+          settle(() => reject(error));
+          return;
+        }
+        quickFailed = true;
+        if (!fallback) askOriginal();
+        else
+          fallback.catch((fallbackError) =>
+            settle(() => reject(fallbackError)),
+          );
+      },
+    );
+  });
 }
 export const getYutLobby = (config: WeplayConfig) =>
   view<YutLobby>("lobby", "getYutLobby", config);

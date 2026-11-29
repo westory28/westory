@@ -18,6 +18,11 @@ type BonusLoad = {
 };
 const awakeNow = () =>
   document.visibilityState !== "hidden" && navigator.onLine !== false;
+// A claimed bonus is a permanent receipt of this account for the fixed
+// campaign. Orders, fills, wallet tab changes and returning to the page cannot
+// change it, so it is not asked again for the same account, sign-in and
+// semester (`identity`) during this page load.
+const claimedByIdentity = new Map<string, StudentWisStockBonus>();
 
 export default function StudentWisStockBonusClaim({
   scope,
@@ -82,6 +87,12 @@ export default function StudentWisStockBonusClaim({
       return;
     }
     if (claiming || disabled) return;
+    const claimed = claimedByIdentity.get(identity);
+    if (claimed) {
+      cached.current = { key, data: claimed, error: "" };
+      setLoad(cached.current);
+      return;
+    }
     if (cached.current?.key === key) {
       setLoad(cached.current);
       return;
@@ -90,6 +101,7 @@ export default function StudentWisStockBonusClaim({
     void getStudentWisStockBonus(scope).then(
       (data) => {
         if (!live || !awakeNow() || identityRef.current !== identity) return;
+        if (data.status === "CLAIMED") claimedByIdentity.set(identity, data);
         cached.current = { key, data, error: "" };
         setLoad(cached.current);
       },
@@ -121,6 +133,8 @@ export default function StudentWisStockBonusClaim({
       const result = await claimStudentWisStockBonus(scope);
       if (!alive.current || identityRef.current !== identity || !awakeNow())
         return;
+      if (result.depositBonus?.status === "CLAIMED")
+        claimedByIdentity.set(identity, result.depositBonus);
       cached.current = {
         key: `${identity}:${result.state.account.revision}:${refreshToken}`,
         data: result.depositBonus!,

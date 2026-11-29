@@ -139,6 +139,22 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
   assert.equal((await slow.getYutPublication(config)).from, "command");
   assert.deepEqual(names(slow.calls), ["commandYutRoomFast:publication"], "an endpoint that answers is not doubled");
   await settle();
+  // An endpoint that has not answered within the hedge (cold start, hung
+  // request) is backed by the original, whose answer is used.
+  const hang = await fresh();
+  hang.plan.quick.push({ value: { enabled: true, from: "command" }, afterMs: 5000 });
+  hang.plan.original.push({ value: { enabled: true, from: "seoul" }, afterMs: 5 });
+  const hedgeStarted = Date.now();
+  assert.equal((await hang.getYutPublication(config)).from, "seoul");
+  const hedgedAfter = Date.now() - hedgeStarted;
+  assert.ok(hedgedAfter >= 3400 && hedgedAfter < 4500, `the original is asked after the hedge (${hedgedAfter} ms)`);
+  assert.deepEqual(names(hang.calls), ["commandYutRoomFast:publication", "getYutPublication"]);
+  // A late endpoint answer still wins when it arrives before the original.
+  const late = await fresh();
+  late.plan.quick.push({ value: { enabled: true, from: "command" }, afterMs: 3600 });
+  late.plan.original.push({ value: { enabled: true, from: "seoul" }, afterMs: 400 });
+  assert.equal((await late.getYutLobby(config)).from, "command");
+  await settle();
   // Both endpoints run the same session and access checks, so the endpoint's
   // refusal is final even on the first view.
   const both = await fresh();

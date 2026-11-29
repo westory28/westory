@@ -18,7 +18,7 @@ await fs.mkdir(evidence, { recursive: true });
 const fixture = `
 export const qa=window.qa={calls:[],historyCalls:0,bonusCalls:0,claimCalls:0,toasts:[],uid:'synthetic-student',generation:1,status:'ready',error:'',active:true,tradingEnabled:true,semester:'2'};
 export const useAppToast=()=>({showToast:toast=>qa.toasts.push(toast)});
-qa.bonus={campaignId:'wispi-deposit-500-v1',threshold:500,amount:500,status:'CLAIMED',qualifyingDepositAmount:500};
+const start=new URLSearchParams(location.search);qa.bonus={campaignId:'wispi-deposit-500-v1',threshold:500,amount:500,status:start.get('bonus')||'CLAIMED',qualifyingDepositAmount:Number(start.get('qualifying')??500)};
 qa.state={semesterId:'2026-2',serverNowMs:Date.now(),mainCash:1000,stocks:[],account:{accountId:'synthetic-account',revision:1,stockCash:1000,reservedCash:0,outstandingPrincipal:500,lastDepositAtMs:0,eventBonusTotal:500,eventBonusRestrictionVersion:1,eventBonusRestrictedCash:500,eventBonusReservedCash:0,eventBonusLossCarryforward:0,eventBonusLegacyWithdrawn:0,positions:[],pendingOrders:[],recentOrders:[]},funding:{maximumDeposit:500,maximumWithdrawal:500,nextDepositAtMs:0}};
 export const useAuth=()=>({currentUser:{uid:qa.uid},config:{year:'2026',semester:qa.semester},authGeneration:qa.generation});
 export const getYearSemester=config=>config;
@@ -70,11 +70,11 @@ const origin = 'http://127.0.0.1:' + server.address().port;
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL || 'msedge', headless: true });
 const checks = [], errors = [];
 const balance = (page, label) => page.locator('.student-wispi-balances > div').filter({ has: page.locator('dt', { hasText: label }) }).locator('dd');
-async function open(width = 390) {
+async function open(width = 390, bonus = '') {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
-  await page.goto(origin);await page.getByLabel('위스 금액', { exact: true }).waitFor();return page;
+  await page.goto(origin + (bonus ? '/?' + bonus : ''));await page.getByLabel('위스 금액', { exact: true }).waitFor();return page;
 }
 const patch = (page, values) => page.evaluate(values => { Object.assign(window.qa.state.account, values.account);Object.assign(window.qa.state.funding, values.funding);window.qa.state.account.revision++;window.qa.render(); }, values);
 try {
@@ -90,7 +90,7 @@ try {
     assert.equal(await page.getByText('이벤트 지원금 원금 제외',{exact:true}).count(),1);
     assert.equal(await page.locator('.student-wispi-balances [aria-live="polite"]').count(),1);
     assert.equal(await page.evaluate(() => window.qa.calls.length), 0);
-    const help = page.getByRole('button', { name: '주식 지갑 입출금 기준', exact: true });
+    const help = page.getByRole('button', { name: '주식 계좌 입출금 기준', exact: true });
     await help.focus();await page.getByRole('tooltip').waitFor();
     assert.match(await page.getByRole('tooltip').innerText(), /지원금으로 얻은 수익은 손실을 만회한 뒤 출금할 수 있습니다/);
     await page.keyboard.press('Escape');await page.getByRole('tooltip').waitFor({ state: 'hidden' });
@@ -133,37 +133,34 @@ try {
   await recovery.getByRole('alert').waitFor();assert.equal(await recovery.getByLabel('위스 금액', { exact: true }).inputValue(), '500');
   await recovery.getByRole('button', { name: '일반 위스로 출금', exact: true }).click();await recovery.getByText('500 위스를 출금했습니다.', { exact: true }).waitFor();
   assert.equal(await recovery.evaluate(() => window.qa.calls.filter(item => item.kind === 'transfer').length), 2);
-  await recovery.evaluate(() => { window.qa.status='error';window.qa.error='합성 계좌 조회 실패';window.qa.render(); });await recovery.getByText('주식 지갑 연결을 다시 확인해 주세요.', { exact: true }).waitFor();assert.equal(await recovery.locator('.student-wispi-balances').count(), 0);
+  await recovery.evaluate(() => { window.qa.status='error';window.qa.error='합성 계좌 조회 실패';window.qa.render(); });await recovery.getByText('주식 계좌 연결을 다시 확인해 주세요.', { exact: true }).waitFor();assert.equal(await recovery.locator('.student-wispi-balances').count(), 0);
   await recovery.getByRole('button', { name: '다시 연결', exact: true }).click();await balance(recovery, '출금 가능').waitFor();
   await recovery.evaluate(() => { window.qa.active=false;window.qa.render(); });await recovery.locator('.student-wispi-account').waitFor({ state: 'detached' });
   await recovery.close();checks.push('Failed transfer preserves input for retry; account errors clear balances; refresh recovers; inactive account panel is removed.');
 
-  const qualify = await open();
-  await qualify.getByRole('button',{name:'받기 완료',exact:true}).waitFor();
-  await qualify.evaluate(()=>{window.qa.bonus.status='INELIGIBLE';window.qa.bonus.qualifyingDepositAmount=100;window.qa.state.account.revision++;window.qa.render()});
+  const qualify = await open(390, 'bonus=INELIGIBLE&qualifying=100');
   await qualify.getByText('누적 입금 100 / 500 위스',{exact:true}).waitFor();
   assert.equal(await qualify.getByRole('button',{name:'500위스 받기',exact:true}).isDisabled(),true);
   assert.equal(await qualify.evaluate(()=>window.qa.claimCalls),0);
-  await qualify.getByLabel('위스 금액',{exact:true}).fill('400');await qualify.getByRole('button',{name:'주식 지갑에 입금',exact:true}).click();
-  await qualify.getByText('400 위스를 주식 지갑에 입금했습니다.',{exact:true}).waitFor();
+  await qualify.getByLabel('위스 금액',{exact:true}).fill('400');await qualify.getByRole('button',{name:'주식 계좌에 입금',exact:true}).click();
+  await qualify.getByText('400 위스를 주식 계좌에 입금했습니다.',{exact:true}).waitFor();
   await qualify.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.textContent==='500위스 받기'&&!button.disabled));
   assert.equal(await qualify.evaluate(()=>window.qa.claimCalls),0,'deposit never claims automatically');
   const readsBeforeClaim=await qualify.evaluate(()=>window.qa.bonusCalls);
   const claimButton=qualify.getByRole('button',{name:'500위스 받기',exact:true});
   await claimButton.focus();await qualify.evaluate(()=>{window.qa.holdClaim=true});await qualify.keyboard.press('Enter');
   await qualify.getByRole('button',{name:'받는 중',exact:true}).waitFor();
-  assert.equal(await qualify.getByRole('button',{name:'주식 지갑에 입금',exact:true}).isDisabled(),true);
+  assert.equal(await qualify.getByRole('button',{name:'주식 계좌에 입금',exact:true}).isDisabled(),true);
   await qualify.getByRole('button',{name:'받는 중',exact:true}).evaluate(button=>{button.click();button.click()});
   assert.equal(await qualify.evaluate(()=>window.qa.claimCalls),1);
   await qualify.evaluate(()=>window.qa.releaseClaim());await qualify.getByRole('button',{name:'받기 완료',exact:true}).waitFor();
-  assert.deepEqual(await qualify.evaluate(()=>window.qa.toasts),[{tone:'reward',title:'500위스를 주식 지갑에 받았습니다.'}]);
+  assert.deepEqual(await qualify.evaluate(()=>window.qa.toasts),[{tone:'reward',title:'500위스를 주식 계좌에 받았습니다.'}]);
   assert.equal(await qualify.evaluate(()=>window.qa.bonusCalls),readsBeforeClaim,'claim result avoids a redundant eligibility read');
   assert.equal(await qualify.getByRole('button',{name:'받기 완료',exact:true}).isDisabled(),true);
   await qualify.close();checks.push('100/500 is ineligible; a further 400 deposit only enables the explicit button; keyboard claim and duplicate clicks issue one request; success updates once without a follow-up eligibility read.');
 
   for(const width of [390,768,1280]){
-    const page=await open(width);await page.getByRole('button',{name:'받기 완료',exact:true}).waitFor();
-    await page.evaluate(()=>{window.qa.bonus.status='ELIGIBLE';window.qa.state.account.revision++;window.qa.render()});
+    const page=await open(width,'bonus=ELIGIBLE');
     const button=page.getByRole('button',{name:'500위스 받기',exact:true});await button.waitFor();
     const actual=await page.locator('.student-wispi-bonus').evaluate(element=>({background:getComputedStyle(element).backgroundColor,shadow:getComputedStyle(element).boxShadow,width:document.documentElement.scrollWidth,buttonHeight:element.querySelector('button:not(.ws-info-help__button)').getBoundingClientRect().height}));
     assert.equal(actual.background,'rgba(0, 0, 0, 0)');assert.equal(actual.shadow,'none');assert(actual.width<=width);assert(actual.buttonHeight>=44);
@@ -172,8 +169,8 @@ try {
   }
   checks.push('390/768/1280px claim section stays transparent with no overflow, 44px actions and keyboard-accessible optional rules.');
 
-  const retries=await open();await retries.getByRole('button',{name:'받기 완료',exact:true}).waitFor();
-  await retries.evaluate(()=>{window.qa.bonus.status='ELIGIBLE';window.qa.failBonus=true;window.qa.state.account.revision++;window.qa.render()});
+  const retries=await open(390,'bonus=ELIGIBLE');await retries.getByRole('button',{name:'500위스 받기',exact:true}).waitFor();
+  await retries.evaluate(()=>{window.qa.failBonus=true;window.qa.state.account.revision++;window.qa.render()});
   await retries.getByText('합성 지원금 조회 오류',{exact:true}).waitFor();
   const failedReads=await retries.evaluate(()=>window.qa.bonusCalls);await retries.getByRole('button',{name:'지원금 다시 확인',exact:true}).click();
   await retries.getByRole('button',{name:'500위스 받기',exact:true}).waitFor();assert.equal(await retries.evaluate(()=>window.qa.bonusCalls),failedReads+1);
@@ -182,7 +179,7 @@ try {
   await retries.close();checks.push('Eligibility failure supports one explicit retry; failed claim remains retryable and succeeds without automatic claim retries.');
 
   for(const boundary of ['uid','generation','semester','hidden','inactive']){
-    const page=await open();await page.getByRole('button',{name:'받기 완료',exact:true}).waitFor();
+    const page=await open(390,'bonus=INELIGIBLE&qualifying=200');await page.getByText('누적 입금 200 / 500 위스',{exact:true}).waitFor();
     await page.evaluate(()=>{window.qa.bonus.status='ELIGIBLE';window.qa.holdBonus=true;window.qa.state.account.revision++;window.qa.render()});await page.waitForFunction(()=>typeof window.qa.releaseBonus==='function');
     await page.evaluate(boundary=>{const q=window.qa;q.bonus.status='INELIGIBLE';q.bonus.qualifyingDepositAmount=0;if(boundary==='uid')q.uid='second-synthetic';if(boundary==='generation')q.generation++;if(boundary==='semester')q.semester='1';if(boundary==='inactive')q.active=false;if(boundary==='hidden'){Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'))}q.render()},boundary);
     if(['uid','generation','semester'].includes(boundary))await page.getByText('누적 입금 0 / 500 위스',{exact:true}).waitFor();
@@ -196,6 +193,15 @@ try {
     }
     await page.close();
   }
+  const claimed=await open();await claimed.getByRole('button',{name:'받기 완료',exact:true}).waitFor();
+  const claimedReads=await claimed.evaluate(()=>window.qa.bonusCalls);
+  for(let order=0;order<3;order++){await claimed.evaluate(()=>{window.qa.state.account.revision++;window.qa.render()});await claimed.getByRole('button',{name:'받기 완료',exact:true}).waitFor();}
+  await claimed.evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'))});await claimed.evaluate(()=>new Promise(resolve=>setTimeout(resolve,40)));
+  await claimed.evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});document.dispatchEvent(new Event('visibilitychange'))});await claimed.getByRole('button',{name:'받기 완료',exact:true}).waitFor();
+  assert.equal(await claimed.evaluate(()=>window.qa.bonusCalls),claimedReads,'a claimed receipt is not asked again after orders, fills or returning to the page');
+  await claimed.evaluate(()=>{window.qa.uid='third-synthetic';window.qa.bonus.status='INELIGIBLE';window.qa.bonus.qualifyingDepositAmount=0;window.qa.render()});
+  await claimed.getByText('누적 입금 0 / 500 위스',{exact:true}).waitFor();assert.equal(await claimed.evaluate(()=>window.qa.bonusCalls),claimedReads+1,'another account is asked');
+  await claimed.close();checks.push('A claimed receipt is reused for the same account, sign-in and semester across orders and page returns; another account is asked.');
   checks.push('Old eligibility responses cannot enable claim after account, auth generation, semester, hidden-document or inactive-panel transitions; resume fetches once and no background polling occurs.');
   assert.deepEqual(errors, []);
   const result = { passed: true, checks, errors, screenshots: 0, externalNetwork: 0, productionWrites: 0 };

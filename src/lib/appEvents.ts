@@ -3,6 +3,13 @@ const MENU_CONFIG_UPDATED_EVENT = "westory:menu-config-updated";
 const SYSTEM_CONFIG_UPDATED_EVENT = "westory:system-config-updated";
 let pointsRevision = 0;
 export const getPointsRevision = () => pointsRevision;
+// Returning to the page (tab switch, a click back out of a lesson video frame,
+// reconnecting) refreshes the balance at most once a minute: a return inside
+// that minute is not dropped but deferred to its end, so a change made
+// elsewhere still shows within a minute. A real Wis change on this page still
+// announces itself through notifyPointsUpdated immediately.
+const FOREGROUND_REFRESH_MIN_INTERVAL_MS = 60_000;
+let lastPointsUpdatedAt = Number.NEGATIVE_INFINITY;
 const foregroundSubscribers = new Set<() => boolean>();
 let foregroundTimer: ReturnType<typeof setTimeout> | null = null;
 const cancelForegroundRefresh = () => {
@@ -17,10 +24,14 @@ const canRefreshForegroundPoints = () =>
 const scheduleForegroundRefresh = () => {
   cancelForegroundRefresh();
   if (!canRefreshForegroundPoints()) return;
+  const waitMs = Math.max(
+    200,
+    lastPointsUpdatedAt + FOREGROUND_REFRESH_MIN_INTERVAL_MS - Date.now(),
+  );
   foregroundTimer = setTimeout(() => {
     foregroundTimer = null;
     if (canRefreshForegroundPoints()) notifyPointsUpdated();
-  }, 200);
+  }, waitMs);
 };
 
 // Header and the wallet page share one set of browser listeners and one timer.
@@ -52,6 +63,7 @@ const emitWindowEvent = (eventName: string) => {
 
 export const notifyPointsUpdated = () => {
   cancelForegroundRefresh();
+  lastPointsUpdatedAt = Date.now();
   pointsRevision += 1;
   emitWindowEvent(POINTS_UPDATED_EVENT);
 };

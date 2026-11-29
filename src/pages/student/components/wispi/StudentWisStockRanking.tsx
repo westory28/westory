@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  forgetStockRankingReuse,
   getStockRanking,
   getStockRankingDetail,
   type RankingRow,
@@ -91,6 +92,7 @@ function DailyRanking({
       });
       if (signal.aborted) return;
       if (page.dayKey !== ranking.dayKey) {
+        forgetStockRankingReuse();
         reload();
         return;
       }
@@ -159,8 +161,10 @@ function DailyRanking({
     } catch (failure) {
       if (signal.aborted) return;
       const code = String((failure as { code?: string })?.code || "");
-      if (/failed-precondition|not-found/.test(code)) reload();
-      else if (/permission-denied|unauthenticated/.test(code)) {
+      if (/failed-precondition|not-found/.test(code)) {
+        forgetStockRankingReuse();
+        reload();
+      } else if (/permission-denied|unauthenticated/.test(code)) {
         setRanking(null);
         setDetails({});
         setError(readProblem(failure));

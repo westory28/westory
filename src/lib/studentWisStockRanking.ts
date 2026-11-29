@@ -1,3 +1,4 @@
+import { auth } from "./firebase";
 import { getHistoryDictionaryCallable } from "./historyDictionarySession";
 import { withStudentWisStockReadRetry } from "./studentWisStockReadRetry";
 import type { WisStockScope } from "./studentWisStockTypes";
@@ -79,11 +80,39 @@ function validChart(data: StockRankingDetail, ranking: RankingDate) {
     )
   );
 }
+// The ranking is a once-a-day snapshot. Remounting the panel (the market's
+// status listener reconnecting after a tab switch, wallet tabs) reuses a READY
+// answer of the same account, semester, filter and page for a few minutes.
+// NOT_READY is never reused, so a newly published day appears on the next ask.
+const RANKING_REUSE_MS = 5 * 60_000;
+const rankingAnswers = new Map<string, { atMs: number; data: StockRanking }>();
+const koreaDay = (atMs: number) =>
+  new Date(atMs + 9 * 3_600_000).toISOString().slice(0, 10);
+/** A reload after a stale day or a refused page/chart asks the server again. */
+export const forgetStockRankingReuse = () => rankingAnswers.clear();
 export async function getStockRanking(
   scope: WisStockScope,
   signal: AbortSignal,
   options: StockRankingOptions = {},
 ) {
+  const uid = auth.currentUser?.uid || "";
+  // The Korean date is part of the key: the panel remounts at midnight and must
+  // not be answered with the previous day's snapshot.
+  const reuseKey = JSON.stringify([
+    uid,
+    koreaDay(Date.now()),
+    scope.year,
+    scope.semester,
+    options.filter || "all",
+    options.cursor || "",
+    options.chartCount ?? null,
+  ]);
+  const reused = uid ? rankingAnswers.get(reuseKey) : undefined;
+  if (reused && Date.now() - reused.atMs < RANKING_REUSE_MS) {
+    signal.throwIfAborted();
+    return reused.data;
+  }
+  rankingAnswers.delete(reuseKey);
   const data = await request<StockRanking>(
     scope,
     { filter: "all", ...options },
@@ -129,6 +158,13 @@ export async function getStockRanking(
     )
   )
     throw new Error("랭킹 연결을 확인해 주세요. 다시 연결할 수 있습니다.");
+  if (
+    data.status === "READY" &&
+    data.rows.length > 0 &&
+    uid &&
+    auth.currentUser?.uid === uid
+  )
+    rankingAnswers.set(reuseKey, { atMs: Date.now(), data });
   return data;
 }
 export async function getStockRankingDetail(
