@@ -146,7 +146,12 @@ const result = await build({
   metafile: true,
   format: "esm",
   platform: "browser",
-  loader: { ".css": "empty", ".svg": "dataurl", ".webp": "dataurl" },
+  loader: {
+    ".css": "empty",
+    ".svg": "dataurl",
+    ".webp": "dataurl",
+    ".mp4": "empty",
+  },
   define: {
     "process.env.NODE_ENV": '"production"',
     "import.meta.env.BASE_URL": '"/"',
@@ -799,9 +804,9 @@ try {
   for (const width of [320, 390, 768, 1280]) {
     const entry = await newPage(width, "signed-out");
     await entry.locator(".public-home").waitFor();
-    await entry.locator(".ph-stage .ph-minimi").waitFor();
+    await entry.locator(".ph-hero-tilt .ph-screen-poster").waitFor();
     await entry.waitForFunction(() => {
-      const image = document.querySelector(".ph-stage .ph-minimi");
+      const image = document.querySelector(".ph-hero-tilt .ph-screen-poster");
       return image?.complete && image.naturalWidth > 0;
     });
     assert.equal(
@@ -824,7 +829,7 @@ try {
     check("public-inline-avatar-loaded", {
       width,
       heroNaturalWidth: await entry
-        .locator(".ph-stage .ph-minimi")
+        .locator(".ph-hero-tilt .ph-screen-poster")
         .evaluate((image) => image.naturalWidth),
     });
     await entry.close();
