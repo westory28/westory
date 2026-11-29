@@ -32,6 +32,7 @@ const bundle = await build({
 import {drawMinimi,MINIMI_WIDTH as W,MINIMI_HEIGHT as H,MINIMI_VALUES as V,createAvatarStage} from './src/features/avatar/minimi/engine';
 import {defaultAvatarLook,AVATAR_ITEMS} from './src/features/avatar/catalog';
 import {hanbokHatHairLine,HANBOK_ACCESSORIES} from './src/features/avatar/minimi/hanbok';
+import {WING_ACCESSORIES} from './src/features/avatar/minimi/wings';
 window.run=async()=>{
 const assert=(condition,message)=>{if(!condition)throw Error(message)};
 const sprite=document.createElement('canvas');sprite.width=W;sprite.height=H;const ctx=sprite.getContext('2d',{willReadFrequently:true});
@@ -58,12 +59,28 @@ for(const character of V.character)for(const hairStyle of V.hairStyle)for(const 
 }
 // Historical headwear sits above the full-size head, with strings outside the face.
 let joseonFitChecks=0;
-for(const accessory of ['mm-hanbok-wide-gat','mm-hanbok-narrow-gat','mm-hanbok-ikseongwan','mm-hanbok-waryonggwan','mm-hanbok-tanggeon','mm-hanbok-gache','mm-hanbok-headcloth']){
+for(const accessory of ['mm-hanbok-wide-gat','mm-hanbok-narrow-gat','mm-hanbok-ikseongwan','mm-hanbok-waryonggwan','mm-hanbok-tanggeon','mm-hanbok-gache','mm-hanbok-headcloth','mm-joseon-jeollip']){
  drawMinimi(ctx,{...defaultAvatarLook(),accessory},{itemOnly:'accessory'});const data=ctx.getImageData(0,0,W,H).data;
  for(let y=28;y<=43;y++)for(let x=25;x<=55;x++)assert(data[(y*W+x)*4+3]===0,'Headwear or string crosses the face: '+accessory);
  const band=Array.from({length:W},(_,x)=>data[(19*W+x)*4+3]).filter(Boolean).length;
  assert(band>=34,'Headwear too narrow for the head: '+accessory);
  assert(hanbokHatHairLine(accessory)<=16,'Headwear presses down the crown: '+accessory);joseonFitChecks++;
+}
+// Small headwear sits on the hair without clipping it, and never reaches the face.
+let ornamentFitChecks=0;
+for(const [accessory,maxWidth] of [['mm-goguryeo-jougwan',32],['mm-joseon-chilbo-hwagwan',22],['mm-starlight-tiara',24],['mm-cat-ear-band',38]]){
+ drawMinimi(ctx,{...defaultAvatarLook(),accessory},{itemOnly:'accessory'});const data=ctx.getImageData(0,0,W,H).data;
+ for(let y=28;y<=43;y++)for(let x=25;x<=55;x++)assert(data[(y*W+x)*4+3]===0,'Headwear crosses the face: '+accessory);
+ let left=W,right=0,bottom=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(data[(y*W+x)*4+3]){left=Math.min(left,x);right=Math.max(right,x);bottom=Math.max(bottom,y)}
+ assert(right-left+1<=maxWidth,'Headwear too wide: '+accessory);assert(bottom<=23,'Headwear hangs into the face: '+accessory);
+ assert(hanbokHatHairLine(accessory)===0,'Small headwear must not clip the hair: '+accessory);ornamentFitChecks++;
+}
+// Wings hang behind the body: every pixel of the figure is unchanged in every pose, skin and character.
+let wingFitChecks=0;
+for(const accessory of WING_ACCESSORIES)for(const character of V.character)for(const pose of V.pose)for(const skinTone of V.skinTone){
+ const look={...defaultAvatarLook(character),pose,skinTone};const bare=pixels({...look,accessory:'mm-none'}).slice(),winged=pixels({...look,accessory});
+ let added=0;for(let i=0;i<bare.length;i+=4){if(bare[i+3])assert(bare.slice(i,i+4).every((v,k)=>v===winged[i+k]),'Wings cover the figure: '+JSON.stringify({...look,accessory}));else if(winged[i+3])added++}
+ assert(added>20,'Wings are hidden: '+accessory);wingFitChecks++;
 }
 let isolatedChecks=0;
 for (const item of AVATAR_ITEMS.filter(item=>['top','bottom','shoes','accessory'].includes(item.slot) && item.value !== 'mm-none')) for(const pose of V.pose) {
@@ -183,7 +200,7 @@ assert(!stage.setLook({hairStyle:'old-hair'}).applied,'Unknown values accepted')
 assert(stage.setLook({pose:'mm-wave'}).applied,'Valid pose rejected');assert(stage.capture()!==capture,'Pose did not update capture');
 const abort=new AbortController();abort.abort();let aborted=false;try{await stage.prepareLook(defaultAvatarLook(),{signal:abort.signal})}catch(e){aborted=e.name==='AbortError'}assert(aborted,'Cancelled preparation applied');
 stage.dispose();assert(!document.querySelector('#stage canvas'),'Canvas leaked on dispose');assert(!stage.setPose('mm-cheer').applied,'Disposed stage accepts changes');
-return {exhaustive:${exhaustive},combinations,headwearChecks,joseonFitChecks,isolatedChecks,skinChecks,footwearChecks,bowlFringeChecks,softHairChecks,roundedCrownChecks,schoolUniformChecks,distinct,minPixels,maxPixels,poseSheet,hanbokSheet,overview,polishSheet,softHairSheet,royalSheet,royalHeadSheet,lifecycle:true};
+return {exhaustive:${exhaustive},combinations,headwearChecks,joseonFitChecks,ornamentFitChecks,wingFitChecks,isolatedChecks,skinChecks,footwearChecks,bowlFringeChecks,softHairChecks,roundedCrownChecks,schoolUniformChecks,distinct,minPixels,maxPixels,poseSheet,hanbokSheet,overview,polishSheet,softHairSheet,royalSheet,royalHeadSheet,lifecycle:true};
 };`,
     loader: "ts",
     resolveDir: root,

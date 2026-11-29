@@ -2058,6 +2058,414 @@
       "accessoryGroup": "hat",
       "description": "작업할 때 머리를 두르는 소박한 천 수건. 상투 주변을 감싼 형태로 표현했습니다. 노비만 착용하는 신분 표지가 아닙니다.",
       "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-top-goguryeo-dot-jeogori",
+      "slot": "top",
+      "value": "mm-goguryeo-dot-jeogori",
+      "label": "고구려 점무늬 저고리",
+      "price": 280,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "무용총 무용수 그림 등 고구려 고분벽화의 저고리를 바탕으로 그렸습니다. 허리 아래로 약간 내려오는 길이, 허리에 맨 천 띠, 깃·소매 끝·도련에 댄 짙은 선(襈), 노란 바탕의 점무늬를 표현했습니다. 『구당서』의 고구려 음악 기록에는 무용수의 노란 옷과 아주 긴 소매가 나오지만, 움직임이 보이도록 소매는 손목까지로 줄였습니다. 점의 크기와 배치는 벽화마다 달라 픽셀에 맞춰 단순화했습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-bottom-goguryeo-pleated-chima",
+      "slot": "bottom",
+      "value": "mm-goguryeo-pleated-chima",
+      "label": "고구려 선 두른 주름치마",
+      "price": 220,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "description": "고구려 고분벽화 속 여성의 치마처럼 세로 주름을 잡고 단에 짙은 선(襈)을 둘렀습니다. 치마 길이는 정강이까지 오는 것부터 발을 덮는 것까지 여러 가지였으며 여기서는 발목 위까지로 그렸습니다. 붉은 바탕은 특정 벽화 인물의 색을 옮긴 것이 아니라 저고리와의 어울림을 위해 고른 색입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-goguryeo-jougwan",
+      "slot": "accessory",
+      "value": "mm-goguryeo-jougwan",
+      "label": "고구려 조우관",
+      "price": 240,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "boy",
+      "accessoryGroup": "hat",
+      "description": "고깔 모양의 절풍에 새 깃 두 개를 꽂은 관모입니다. 중국 역사서(『북사』 등)는 고구려 사람이 고깔 같은 절풍을 쓰고 사인(士人)은 새 깃 두 개를 더 꽂았다고 기록합니다. 고구려 고분벽화와, 고구려 사신으로 추정되는 아프라시압 궁전 벽화의 두 깃 장식 모자를 참고해 단순화했습니다. 모자의 재료·색과 깃의 종류는 확정하기 어려워 차분한 갈색과 흰 깃으로 그렸습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-top-joseon-gugunbok",
+      "slot": "top",
+      "value": "mm-joseon-gugunbok",
+      "label": "구군복(동달이와 전복)",
+      "price": 360,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "boy",
+      "description": "조선 후기 군복 차림인 구군복의 옷 부분입니다. 동달이 위에 소매·깃 없는 검은 전복을 덧입어 다홍 소매가 드러나고, 어깨에는 주황색 별포를, 허리에는 남전대를 둘렀습니다. 현존 동달이의 길과 소매 색은 여러 가지이며, 주황 길에 붉은 소매를 단 일반적인 형태를 따랐습니다. 전립·환도·동개·등채는 이 상품에 포함하지 않았습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 15
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-joseon-jeollip",
+      "slot": "accessory",
+      "value": "mm-joseon-jeollip",
+      "label": "전립",
+      "price": 220,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "boy",
+      "accessoryGroup": "hat",
+      "description": "짐승 털을 다져 만든 검은 모전으로 지은 조선의 군모입니다. 갓보다 낮고 둥근 모정과 양태, 꼭대기의 쟁자 장식과 붉은 상모, 늘어뜨린 공작 깃, 밀화 구슬 끈을 표현했습니다. 양태 안쪽의 남색 비단은 가장자리 선으로만 나타냈고, 계급에 따라 달랐던 쟁자의 종류와 양옆의 밀화 매미 장식은 픽셀 크기에 맞춰 생략·단순화했습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-top-joseon-hwarot",
+      "slot": "top",
+      "value": "mm-joseon-hwarot",
+      "label": "활옷",
+      "price": 380,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "description": "다홍 바탕에 꽃과 풀을 수놓은 혼례 예복입니다. 소매 끝의 노랑·빨강·남색 색동과 손을 덮는 흰 한삼, 가슴에 맨 붉은 대대, 앞길보다 긴 뒷길과 트인 옆선을 표현했습니다. 원래 공주·옹주의 대례복이었으나 뒤에 사대부와 일반 백성의 혼례복으로도 허용되었습니다. 실제 활옷의 봉황·모란·연꽃·물결 등 다양한 자수는 작은 꽃무늬 몇 개로 단순화했습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 15
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-joseon-chilbo-hwagwan",
+      "slot": "accessory",
+      "value": "mm-joseon-chilbo-hwagwan",
+      "label": "칠보 화관",
+      "price": 240,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "accessoryGroup": "hat",
+      "description": "활옷 차림에서 머리 위에 얹던 작은 화관입니다. 칠보 장식을 여러 색 점으로, 작게 늘어진 장식을 양옆 구슬로 표현했습니다. 혼례 때는 용잠을 꽂고 칠보 화관을 썼다고 전하며, 이 상품에는 화관만 그렸습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-top-daehan-daeryebok",
+      "slot": "top",
+      "value": "mm-daehan-daeryebok",
+      "label": "대한제국 문관 대례복",
+      "price": 380,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "boy",
+      "description": "1900년 「문관대례복제식」에 따른 서구식 대례의입니다. 검은 모직의 연미복 형태로, 1900년 제식처럼 깃을 세우지 않고 눕혔으며 앞을 여미면 V자가 됩니다. 칙임관 대례의처럼 앞길 전면과 깃·소매 끝에 무궁화 무늬를 넣고 픽셀에서 보이도록 금빛으로 단순화했습니다. 앞길 무늬를 없애고 깃을 세운 1906년 개정 이후의 형태와는 다르며, 대례모·검·훈장은 포함하지 않았습니다.",
+      "minPurchaseTier": "tier_4",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-top-starlight-mage-robe",
+      "slot": "top",
+      "value": "mm-starlight-mage-robe",
+      "label": "별빛 마도사 로브",
+      "price": 340,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "짙은 남색 로브에 금색 단과 작은 별무늬를 넣고 어깨에 짧은 망토 깃을 둘렀습니다. 위스토리에서 새로 디자인한 판타지 의상입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-top-silver-knight-coat",
+      "slot": "top",
+      "value": "mm-silver-knight-coat",
+      "label": "은빛 기사 코트",
+      "price": 340,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "흰 은빛 긴 코트에 파란 앞판, 금단추와 금색 테두리, 작은 어깨 장식을 더했습니다. 위스토리에서 새로 디자인한 기사풍 의상입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-top-sakura-stage-jacket",
+      "slot": "top",
+      "value": "mm-sakura-stage-jacket",
+      "label": "벚꽃 무대 재킷",
+      "price": 320,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "분홍 재킷에 흰 프릴 깃·소매·밑단을 달고 가슴에 벚꽃 브로치를 꽂은 무대 의상입니다. 위스토리에서 새로 디자인했습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 15
+        }
+      ]
+    },
+    {
+      "id": "minimi-bottom-sakura-frill-skirt",
+      "slot": "bottom",
+      "value": "mm-sakura-frill-skirt",
+      "label": "벚꽃 프릴 치마",
+      "price": 240,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "description": "벚꽃 무대 재킷과 어울리도록 분홍 프릴을 두 겹으로 단 치마입니다. 밑단에 작은 벚꽃을 수놓았습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-shoes-starlight-boots",
+      "slot": "shoes",
+      "value": "mm-starlight-boots",
+      "label": "별빛 부츠",
+      "price": 200,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "별빛 마도사 로브와 어울리는 남색 부츠에 금색 별 장식을 달았습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-starlight-tiara",
+      "slot": "accessory",
+      "value": "mm-starlight-tiara",
+      "label": "별빛 티아라",
+      "price": 260,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "accessoryGroup": "accessory",
+      "description": "머리 위에 살짝 얹는 작은 은빛 티아라에 별 하나와 하늘색 보석을 달았습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-cat-ear-band",
+      "slot": "accessory",
+      "value": "mm-cat-ear-band",
+      "label": "고양이 귀 머리띠",
+      "price": 220,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "accessory",
+      "description": "검은 머리띠에 안쪽이 분홍색인 작은 고양이 귀 두 개를 달았습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-wings-angel",
+      "slot": "accessory",
+      "value": "mm-wings-angel",
+      "label": "깃털 천사 날개",
+      "price": 420,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "wings",
+      "description": "흰 깃털에 옅은 청회색 그늘을 넣은 작은 날개입니다. 등 뒤에 달려 몸의 움직임을 따라갑니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-wings-butterfly",
+      "slot": "accessory",
+      "value": "mm-wings-butterfly",
+      "label": "나비 날개",
+      "price": 420,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "wings",
+      "description": "분홍 윗날개와 하늘색 아랫날개를 겹친 파스텔색 나비 날개입니다. 등 뒤에 달려 몸의 움직임을 따라갑니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-wings-crane",
+      "slot": "accessory",
+      "value": "mm-wings-crane",
+      "label": "단정학 날개",
+      "price": 440,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "wings",
+      "description": "흰 날개 끝자락에 검은 깃을 넣어 두루미(단정학)를 본떠 그렸습니다. 학은 한국 미술에서 오래전부터 장수를 상징하는 무늬로 쓰였습니다. 실제로 옷처럼 착용한 역사 복식은 아닙니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-wings-bat",
+      "slot": "accessory",
+      "value": "mm-wings-bat",
+      "label": "박쥐 날개",
+      "price": 420,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "wings",
+      "description": "작은 자줏빛 박쥐 날개입니다. 박쥐는 조선의 장식 미술에서 복(福)을 뜻하는 무늬로 즐겨 쓰였습니다. 실제로 옷처럼 착용한 역사 복식은 아닙니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 10
+        }
+      ]
     }
   ]
 }

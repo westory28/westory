@@ -8,10 +8,14 @@ import {
 /** Presentation only: catalog IDs, ownership and prices remain server owned. */
 export function getAvatarItemGroup(item: AvatarItem): string {
   if (item.slot === "accessory")
-    return { hat: "모자", accessory: "액세서리", glasses: "안경" }[
-      avatarAccessoryGroup(item)
-    ];
-  if (item.value.startsWith("mm-hanbok-")) return "한복";
+    return {
+      hat: "모자",
+      accessory: "액세서리",
+      glasses: "안경",
+      wings: "날개",
+    }[avatarAccessoryGroup(item)];
+  if (/^mm-(hanbok|goguryeo|joseon)-/.test(item.value)) return "한복";
+  if (item.value.startsWith("mm-daehan-")) return "대한제국 예복";
   if (item.slot === "top") {
     if (/^mm-school-(white|navy)$/.test(item.value)) return "용신중 하복";
     if (item.value.startsWith("mm-school-")) return "용신중 동복 체육복";

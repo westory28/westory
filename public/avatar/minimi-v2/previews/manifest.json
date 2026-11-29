@@ -6,18 +6,22 @@
   "format": "lossless-webp",
   "sources": {
     "scripts/render-avatar-item-previews.mjs": "21824d36525ab7d768cbffcf376b344c7f4c7614313d71010615812afb4d3ff5",
-    "functions/avatarCatalog.json": "3ddf0e44ef6aba09f62d6cced521cacfefb1b483acf6bbb4eb105c00131aed05",
-    "src/features/avatar/catalog.ts": "1a9b365e410c9e03e261a5181cb4e1426018e2d52e5247b05685b9d74217c0bc",
+    "functions/avatarCatalog.json": "617fc3c0549db54514b1e67ac8b46d12e009fe2b031741dd71a97627d07e008b",
+    "src/features/avatar/catalog.ts": "8985c601603278b177a333c2c2f4e42bf4f801d1cd20a0acf1ab6d15531d8372",
     "src/features/avatar/minimi/bowlHair.ts": "d94aa59ddeb07cee0a6ece2cde6e28192edfae4aab4fd37fbb1f328580a6c9ad",
     "src/features/avatar/minimi/details.ts": "d5a82fae39c455e458b782f363ee33b1a550cde4b9d7548cddcd265699b96728",
-    "src/features/avatar/minimi/draw.ts": "100a81b2efea4a409b0f8f7de91187ca82e9153edf46f02cc7a4abac3709818e",
+    "src/features/avatar/minimi/draw.ts": "57b13ef5ccdd8a8a1458c6d8d9c46e10f1b7749a84fdb6448af9fab1e3c649d8",
     "src/features/avatar/minimi/engine.ts": "9967b104d4ae495018c0dfa8a6b8e88d6af9cc7c5f70d005aff5e694c3d3aff1",
-    "src/features/avatar/minimi/hanbok.ts": "935d7670acd43688f977929b2d71457d8eca34544824e863481a024f7d2224b2",
+    "src/features/avatar/minimi/fantasy.ts": "4372676464d33bdeeea429f7a5f738f29a87f0a1da57f67c5d8950e9933b1c13",
+    "src/features/avatar/minimi/hanbok.ts": "f17f398913fec5c71a386312ec21ef47bb7f482e809b586c9833989cde1733d6",
+    "src/features/avatar/minimi/heritage.ts": "41e4d1f3a4885e62eb102977ac92715fcf9761460945543ec9515e1b9d1d188a",
     "src/features/avatar/minimi/joseon.ts": "3db6306b44bbb086b568c14297d862383bdbcce5f609d994091dbca36504e117",
+    "src/features/avatar/minimi/pixelRows.ts": "3465c5dae554aadafa604883e2e9274e810e9f5f348ff76195eb538a8d49e4c4",
     "src/features/avatar/minimi/rig.ts": "f2160f24440cd8a4bf12b09229f0d609c234087287bc52ae4feef4c3c09b2ae4",
     "src/features/avatar/minimi/royalHair.ts": "24414082fbfd9af614fa8000beccfd2141a75b14c2c1ab6e3ccc105e658d60e6",
     "src/features/avatar/minimi/softHair.ts": "d6367cc25fcd0e14b2365a6ce31e88df095f483451bdf4349ef4f8b11f0bf382",
-    "src/features/avatar/minimi/wardrobe.ts": "32275d1244e2349f6c0ae6a1e1ed6a8fa5e6c0e066505a12f6be9dff933f19a5"
+    "src/features/avatar/minimi/wardrobe.ts": "65afe5e51e07d76e261e34e0884cfb1339e11a5b959de9967e3ad30439b3b8ae",
+    "src/features/avatar/minimi/wings.ts": "b59d5410e43f88b593a9b437fc99d6abe516167ebd21af8abf03a964c5664c9e"
   },
   "items": [
     {
@@ -987,6 +991,139 @@
       "sha256": "b28517f4c1e7cdc78ce259bb89c3c4df594ca73fec0771b1290e522c7d749d94"
     },
     {
+      "id": "minimi-top-goguryeo-dot-jeogori",
+      "character": "girl",
+      "file": "girl/top-mm-goguryeo-dot-jeogori.webp",
+      "bytes": 526,
+      "sha256": "85305f102921987970f81b99cab1f0bb5babeda111ac6ff493039a6d4a80f32e"
+    },
+    {
+      "id": "minimi-bottom-goguryeo-pleated-chima",
+      "character": "girl",
+      "file": "girl/bottom-mm-goguryeo-pleated-chima.webp",
+      "bytes": 248,
+      "sha256": "6696fe5db183b713c886ba20e14017d3777297798b8d8dd37a55e362fe8c1aef"
+    },
+    {
+      "id": "minimi-accessory-goguryeo-jougwan",
+      "character": "girl",
+      "file": "girl/accessory-mm-goguryeo-jougwan.webp",
+      "bytes": 296,
+      "sha256": "83d83afc81dbafb5a5609f77bb97a90304a874d0c8e311fb2e3816cc85ad3e1b"
+    },
+    {
+      "id": "minimi-top-joseon-gugunbok",
+      "character": "girl",
+      "file": "girl/top-mm-joseon-gugunbok.webp",
+      "bytes": 614,
+      "sha256": "86af5f8291438f5ea9e2564baf31c5bb57b15fd24495e2854085753419343467"
+    },
+    {
+      "id": "minimi-accessory-joseon-jeollip",
+      "character": "girl",
+      "file": "girl/accessory-mm-joseon-jeollip.webp",
+      "bytes": 512,
+      "sha256": "44cec40ec3dc1df6a80d87d7cee8ee9e4ce20f0f4416a67dac361e0c24c5a42d"
+    },
+    {
+      "id": "minimi-top-joseon-hwarot",
+      "character": "girl",
+      "file": "girl/top-mm-joseon-hwarot.webp",
+      "bytes": 566,
+      "sha256": "779c1228a8fcea328f8dffce6147d0f33b7bb436114a99a40d99ad59bcb5d3fe"
+    },
+    {
+      "id": "minimi-accessory-joseon-chilbo-hwagwan",
+      "character": "girl",
+      "file": "girl/accessory-mm-joseon-chilbo-hwagwan.webp",
+      "bytes": 228,
+      "sha256": "657447666a5449346af13d38801e6d033a936e0836559f00d0bf156ebd450271"
+    },
+    {
+      "id": "minimi-top-daehan-daeryebok",
+      "character": "girl",
+      "file": "girl/top-mm-daehan-daeryebok.webp",
+      "bytes": 660,
+      "sha256": "f53fa641b9520bdec3e986382fe5ac71917babcd077a38884ba8924699cb422f"
+    },
+    {
+      "id": "minimi-top-starlight-mage-robe",
+      "character": "girl",
+      "file": "girl/top-mm-starlight-mage-robe.webp",
+      "bytes": 392,
+      "sha256": "e1381a509e332ab6daba839d11b4cc1b9b7abb6d08907dd4e4832e1275ff86a8"
+    },
+    {
+      "id": "minimi-top-silver-knight-coat",
+      "character": "girl",
+      "file": "girl/top-mm-silver-knight-coat.webp",
+      "bytes": 560,
+      "sha256": "677b510cf1c9fab4c43cf784f2a4c8adca0c0e3b92c2670b98637c887fb93f45"
+    },
+    {
+      "id": "minimi-top-sakura-stage-jacket",
+      "character": "girl",
+      "file": "girl/top-mm-sakura-stage-jacket.webp",
+      "bytes": 538,
+      "sha256": "0ac038b6ac9f171a0b458b68bbe90863163e2581b7c91b031c2e50b990e3cd34"
+    },
+    {
+      "id": "minimi-bottom-sakura-frill-skirt",
+      "character": "girl",
+      "file": "girl/bottom-mm-sakura-frill-skirt.webp",
+      "bytes": 314,
+      "sha256": "fe34c6ac3e649f8f899e0899ef2f8301f155300b7befab9d292c73efb4553c0c"
+    },
+    {
+      "id": "minimi-shoes-starlight-boots",
+      "character": "girl",
+      "file": "girl/shoes-mm-starlight-boots.webp",
+      "bytes": 214,
+      "sha256": "abb6df63a1402c72f14f9389aa8af3ce47b1fe67296ef874fba07508860f7261"
+    },
+    {
+      "id": "minimi-accessory-starlight-tiara",
+      "character": "girl",
+      "file": "girl/accessory-mm-starlight-tiara.webp",
+      "bytes": 260,
+      "sha256": "061689dc07bd88c26ea440242742c019109e264058cbf944a2f0ba5ebaa1e89f"
+    },
+    {
+      "id": "minimi-accessory-cat-ear-band",
+      "character": "girl",
+      "file": "girl/accessory-mm-cat-ear-band.webp",
+      "bytes": 252,
+      "sha256": "69c08b135c74ebfe87c5b3e78a6ec74d0b7c2dfb5a5ef3bef31e02d7d6a7e5e9"
+    },
+    {
+      "id": "minimi-accessory-wings-angel",
+      "character": "girl",
+      "file": "girl/accessory-mm-wings-angel.webp",
+      "bytes": 248,
+      "sha256": "8c34302f481c0427c88a472386aada0ff74f18383d2e2a566e2b2abe467f2423"
+    },
+    {
+      "id": "minimi-accessory-wings-butterfly",
+      "character": "girl",
+      "file": "girl/accessory-mm-wings-butterfly.webp",
+      "bytes": 356,
+      "sha256": "ff3a93b599f473ad47ec2f4380525d4ccccc88f8e59fae015a0add6b46230d1b"
+    },
+    {
+      "id": "minimi-accessory-wings-crane",
+      "character": "girl",
+      "file": "girl/accessory-mm-wings-crane.webp",
+      "bytes": 270,
+      "sha256": "f0727ca62cb5b17875a13e0763b6a4d181e5e062fcec96c1ac2ff6f9b2bcbdf3"
+    },
+    {
+      "id": "minimi-accessory-wings-bat",
+      "character": "girl",
+      "file": "girl/accessory-mm-wings-bat.webp",
+      "bytes": 274,
+      "sha256": "b440558601c9029f76d6f5bcc6b16d1ee11784e30d9065f1847146523c0699f6"
+    },
+    {
       "id": "minimi-character-boy",
       "character": "boy",
       "file": "boy/character-boy.webp",
@@ -1944,6 +2081,139 @@
       "file": "boy/accessory-mm-hanbok-headcloth.webp",
       "bytes": 228,
       "sha256": "b28517f4c1e7cdc78ce259bb89c3c4df594ca73fec0771b1290e522c7d749d94"
+    },
+    {
+      "id": "minimi-top-goguryeo-dot-jeogori",
+      "character": "boy",
+      "file": "boy/top-mm-goguryeo-dot-jeogori.webp",
+      "bytes": 526,
+      "sha256": "85305f102921987970f81b99cab1f0bb5babeda111ac6ff493039a6d4a80f32e"
+    },
+    {
+      "id": "minimi-bottom-goguryeo-pleated-chima",
+      "character": "boy",
+      "file": "boy/bottom-mm-goguryeo-pleated-chima.webp",
+      "bytes": 248,
+      "sha256": "6696fe5db183b713c886ba20e14017d3777297798b8d8dd37a55e362fe8c1aef"
+    },
+    {
+      "id": "minimi-accessory-goguryeo-jougwan",
+      "character": "boy",
+      "file": "boy/accessory-mm-goguryeo-jougwan.webp",
+      "bytes": 296,
+      "sha256": "83d83afc81dbafb5a5609f77bb97a90304a874d0c8e311fb2e3816cc85ad3e1b"
+    },
+    {
+      "id": "minimi-top-joseon-gugunbok",
+      "character": "boy",
+      "file": "boy/top-mm-joseon-gugunbok.webp",
+      "bytes": 614,
+      "sha256": "86af5f8291438f5ea9e2564baf31c5bb57b15fd24495e2854085753419343467"
+    },
+    {
+      "id": "minimi-accessory-joseon-jeollip",
+      "character": "boy",
+      "file": "boy/accessory-mm-joseon-jeollip.webp",
+      "bytes": 512,
+      "sha256": "44cec40ec3dc1df6a80d87d7cee8ee9e4ce20f0f4416a67dac361e0c24c5a42d"
+    },
+    {
+      "id": "minimi-top-joseon-hwarot",
+      "character": "boy",
+      "file": "boy/top-mm-joseon-hwarot.webp",
+      "bytes": 566,
+      "sha256": "779c1228a8fcea328f8dffce6147d0f33b7bb436114a99a40d99ad59bcb5d3fe"
+    },
+    {
+      "id": "minimi-accessory-joseon-chilbo-hwagwan",
+      "character": "boy",
+      "file": "boy/accessory-mm-joseon-chilbo-hwagwan.webp",
+      "bytes": 228,
+      "sha256": "657447666a5449346af13d38801e6d033a936e0836559f00d0bf156ebd450271"
+    },
+    {
+      "id": "minimi-top-daehan-daeryebok",
+      "character": "boy",
+      "file": "boy/top-mm-daehan-daeryebok.webp",
+      "bytes": 660,
+      "sha256": "f53fa641b9520bdec3e986382fe5ac71917babcd077a38884ba8924699cb422f"
+    },
+    {
+      "id": "minimi-top-starlight-mage-robe",
+      "character": "boy",
+      "file": "boy/top-mm-starlight-mage-robe.webp",
+      "bytes": 392,
+      "sha256": "e1381a509e332ab6daba839d11b4cc1b9b7abb6d08907dd4e4832e1275ff86a8"
+    },
+    {
+      "id": "minimi-top-silver-knight-coat",
+      "character": "boy",
+      "file": "boy/top-mm-silver-knight-coat.webp",
+      "bytes": 560,
+      "sha256": "677b510cf1c9fab4c43cf784f2a4c8adca0c0e3b92c2670b98637c887fb93f45"
+    },
+    {
+      "id": "minimi-top-sakura-stage-jacket",
+      "character": "boy",
+      "file": "boy/top-mm-sakura-stage-jacket.webp",
+      "bytes": 538,
+      "sha256": "0ac038b6ac9f171a0b458b68bbe90863163e2581b7c91b031c2e50b990e3cd34"
+    },
+    {
+      "id": "minimi-bottom-sakura-frill-skirt",
+      "character": "boy",
+      "file": "boy/bottom-mm-sakura-frill-skirt.webp",
+      "bytes": 314,
+      "sha256": "fe34c6ac3e649f8f899e0899ef2f8301f155300b7befab9d292c73efb4553c0c"
+    },
+    {
+      "id": "minimi-shoes-starlight-boots",
+      "character": "boy",
+      "file": "boy/shoes-mm-starlight-boots.webp",
+      "bytes": 214,
+      "sha256": "abb6df63a1402c72f14f9389aa8af3ce47b1fe67296ef874fba07508860f7261"
+    },
+    {
+      "id": "minimi-accessory-starlight-tiara",
+      "character": "boy",
+      "file": "boy/accessory-mm-starlight-tiara.webp",
+      "bytes": 260,
+      "sha256": "061689dc07bd88c26ea440242742c019109e264058cbf944a2f0ba5ebaa1e89f"
+    },
+    {
+      "id": "minimi-accessory-cat-ear-band",
+      "character": "boy",
+      "file": "boy/accessory-mm-cat-ear-band.webp",
+      "bytes": 252,
+      "sha256": "69c08b135c74ebfe87c5b3e78a6ec74d0b7c2dfb5a5ef3bef31e02d7d6a7e5e9"
+    },
+    {
+      "id": "minimi-accessory-wings-angel",
+      "character": "boy",
+      "file": "boy/accessory-mm-wings-angel.webp",
+      "bytes": 248,
+      "sha256": "8c34302f481c0427c88a472386aada0ff74f18383d2e2a566e2b2abe467f2423"
+    },
+    {
+      "id": "minimi-accessory-wings-butterfly",
+      "character": "boy",
+      "file": "boy/accessory-mm-wings-butterfly.webp",
+      "bytes": 356,
+      "sha256": "ff3a93b599f473ad47ec2f4380525d4ccccc88f8e59fae015a0add6b46230d1b"
+    },
+    {
+      "id": "minimi-accessory-wings-crane",
+      "character": "boy",
+      "file": "boy/accessory-mm-wings-crane.webp",
+      "bytes": 270,
+      "sha256": "f0727ca62cb5b17875a13e0763b6a4d181e5e062fcec96c1ac2ff6f9b2bcbdf3"
+    },
+    {
+      "id": "minimi-accessory-wings-bat",
+      "character": "boy",
+      "file": "boy/accessory-mm-wings-bat.webp",
+      "bytes": 274,
+      "sha256": "b440558601c9029f76d6f5bcc6b16d1ee11784e30d9065f1847146523c0699f6"
     }
   ]
 }

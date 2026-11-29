@@ -23,6 +23,7 @@ const {
   reconcileAvatarLook,
   applyAvatarCatalogSettings,
   avatarAccessoryGroup,
+  AVATAR_ACCESSORY_GROUPS,
 } = module.exports;
 const skirts = AVATAR_ITEMS.filter(
   (item) => item.slot === "bottom" && item.value === "mm-skirt-navy",
@@ -44,7 +45,10 @@ const previous = {...boy, top:unisex.value};
 assert.equal(reconcileAvatarLook(previous,reassignedCatalog).top,boy.top);
 assert.equal(previous.top,unisex.value,"repair leaves stored input untouched");
 assert.equal(restoreAvatarLook({...boy,hairStyle:longHair.value}).hairStyle,longHair.value,"historical geometry-valid reads remain intact");
-for(const item of AVATAR_ITEMS.filter(item=>item.slot==='accessory')) assert(['hat','accessory','glasses'].includes(avatarAccessoryGroup(item)));
+for(const item of AVATAR_ITEMS.filter(item=>item.slot==='accessory')) assert(['hat','accessory','glasses','wings'].includes(avatarAccessoryGroup(item)));
+// Wings are their own group so they can be filtered; every wing value is one the back layer paints.
+for(const item of AVATAR_ITEMS.filter(item=>item.slot==='accessory')) assert.equal(avatarAccessoryGroup(item)==='wings', item.value.startsWith('mm-wings-'), item.id);
+assert(AVATAR_ACCESSORY_GROUPS.some(group=>group.key==='wings'&&group.label==='날개'));
 assert.equal(skirts.length, 1);
 for (const skirt of skirts) {
   assert.equal(
@@ -85,5 +89,5 @@ assert.equal(retired.ownedItemIds.length, 0);
 assert.equal(retired.thumbnailUrl, undefined);
 assert.equal(retired.requiresThumbnailRefresh, undefined);
 console.log(
-  "PASS minimi clothing: gender restriction, metadata reassignment, character switch, historical read preservation, accessory groups and retired-catalog reset.",
+  "PASS minimi clothing: gender restriction, metadata reassignment, character switch, historical read preservation, accessory groups including wings and retired-catalog reset.",
 );

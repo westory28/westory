@@ -26,7 +26,14 @@ export type TopCut =
   | "joseon-silk-jeogori"
   | "joseon-cotton-jeogori"
   | "joseon-hemp-jeoksam"
-  | "joseon-plain-jeogori";
+  | "joseon-plain-jeogori"
+  | "heritage-goguryeo"
+  | "heritage-gugunbok"
+  | "heritage-hwarot"
+  | "heritage-daeryebok"
+  | "fantasy-mage"
+  | "fantasy-knight"
+  | "fantasy-idol";
 export const TOPS: Record<
   string,
   { palette: PixelPalette; cut: TopCut; long: boolean }
@@ -166,6 +173,41 @@ export const TOPS: Record<
     cut: "scholar",
     long: true,
   },
+  "mm-goguryeo-dot-jeogori": {
+    palette: ["#fff0b8", "#efc75c", "#c99a3b", "#7d5a2a"],
+    cut: "heritage-goguryeo",
+    long: true,
+  },
+  "mm-joseon-gugunbok": {
+    palette: ["#566079", "#2e3446", "#222738", "#161922"],
+    cut: "heritage-gugunbok",
+    long: true,
+  },
+  "mm-joseon-hwarot": {
+    palette: ["#f2876f", "#cf3a3c", "#a52a35", "#6c1d2a"],
+    cut: "heritage-hwarot",
+    long: true,
+  },
+  "mm-daehan-daeryebok": {
+    palette: ["#5b6072", "#2b2e3a", "#20222c", "#15161d"],
+    cut: "heritage-daeryebok",
+    long: true,
+  },
+  "mm-starlight-mage-robe": {
+    palette: ["#6176bd", "#2c3a78", "#212c5d", "#161d40"],
+    cut: "fantasy-mage",
+    long: true,
+  },
+  "mm-silver-knight-coat": {
+    palette: ["#ffffff", "#e4e9f2", "#b9c3d4", "#7c889e"],
+    cut: "fantasy-knight",
+    long: true,
+  },
+  "mm-sakura-stage-jacket": {
+    palette: ["#ffe6ef", "#f5a9c4", "#dc7fa2", "#9e4f72"],
+    cut: "fantasy-idol",
+    long: true,
+  },
 };
 export const BOTTOMS: Record<
   string,
@@ -260,6 +302,16 @@ export const BOTTOMS: Record<
     cut: "baji",
     detail: "wrap",
   },
+  "mm-goguryeo-pleated-chima": {
+    palette: ["#ef9f8a", "#c8614f", "#9d4438", "#6a2e29"],
+    cut: "chima",
+    detail: "goguryeo-pleat",
+  },
+  "mm-sakura-frill-skirt": {
+    palette: ["#fff3f7", "#f6b3c8", "#e08aa8", "#a85a7a"],
+    cut: "skirt",
+    detail: "sakura-frill",
+  },
 };
 export const SHOES: Record<
   string,
@@ -274,7 +326,8 @@ export const SHOES: Record<
       | "canvas"
       | "flower"
       | "straw"
-      | "traditionalBoot";
+      | "traditionalBoot"
+      | "starBoot";
   }
 > = {
   "mm-ribbon-flats": {
@@ -316,6 +369,10 @@ export const SHOES: Record<
   "mm-hanbok-jipsin": {
     palette: ["#fff0b4", "#c9a56f", "#987147", "#654e3a"],
     cut: "straw",
+  },
+  "mm-starlight-boots": {
+    palette: ["#7c8ed0", "#2e3b78", "#222b5c", "#151b3e"],
+    cut: "starBoot",
   },
 };
 

@@ -15,6 +15,7 @@ export { drawMinimi, MINIMI_VALUES, MINIMI_WIDTH, MINIMI_HEIGHT } from './src/fe
 export { resolveMinimiRig, kneeRow, limbFrame, MINIMI_KNEE_ROW } from './src/features/avatar/minimi/rig';
 export { TOPS, BOTTOMS } from './src/features/avatar/minimi/wardrobe';
 export { hanbokHatHairLine } from './src/features/avatar/minimi/hanbok';
+export { WING_ACCESSORIES } from './src/features/avatar/minimi/wings';
 export { defaultAvatarLook, AVATAR_ITEMS } from './src/features/avatar/catalog';`,
     resolveDir: root,
     loader: "ts",
@@ -37,6 +38,7 @@ const {
   TOPS,
   BOTTOMS,
   hanbokHatHairLine,
+  WING_ACCESSORIES,
   defaultAvatarLook,
   AVATAR_ITEMS,
 } = await import(
@@ -190,8 +192,10 @@ const moved = (image, [dx, dy], look, motion) => {
     }
   return out;
 };
+// Wings hang from the back, so they follow the torso; other accessories the head.
 const attachedTo = {
-  accessory: (rig) => rig.head,
+  accessory: (rig, value) =>
+    WING_ACCESSORIES.includes(value) ? rig.body : rig.head,
   hairStyle: (rig) => rig.head,
   expression: (rig) => rig.head,
   top: (rig) => rig.body,
@@ -204,7 +208,7 @@ for (const pose of V.pose)
       for (const motion of motions) {
         same(
           paint(look, { itemOnly: slot, motion }),
-          moved(rest, offset(resolveMinimiRig(pose, motion)), look, motion),
+          moved(rest, offset(resolveMinimiRig(pose, motion), value), look, motion),
           `${slot} does not follow its body part`,
           look,
           motion,
@@ -418,7 +422,8 @@ for (const pose of V.pose) {
   for (const top of V.top) {
     const cut = TOPS[top]?.cut || "";
     // Half the widest sleeve brush of the cut, plus one pixel of line rounding.
-    const reach = cut.startsWith("joseon-")
+    const reach =
+      cut.startsWith("joseon-") || cut.startsWith("heritage-")
       ? 7
       : ["durumagi", "dopo", "scholar", "royal-hanbok"].includes(cut)
         ? 6
@@ -442,6 +447,81 @@ for (const pose of V.pose) {
   }
 }
 
+// 6. Wings stay behind the whole figure: with or without them, every pixel of the
+// body, clothes, arms, hands and face is the same in every pose and motion. They
+// stay small: between the ears and the waist, a few pixels past the arms.
+let wingChecks = 0;
+const ink = hex("#262331");
+for (const accessory of WING_ACCESSORIES)
+  for (const character of V.character)
+    for (const pose of V.pose)
+      for (const [index, motion] of [{}, ...motions].entries())
+        for (const top of index ? [defaultAvatarLook(character).top] : V.top) {
+          const look = { ...defaultAvatarLook(character), pose, top };
+          const rig = resolveMinimiRig(pose, motion);
+          const bare = paint({ ...look, accessory: "mm-none" }, { motion });
+          const winged = paint({ ...look, accessory }, { motion });
+          let added = 0;
+          for (let i = 0; i < bare.length; i++) {
+            if (bare[i] >= 0 && winged[i] !== bare[i])
+              fail("Wings cover the figure", { ...look, accessory }, motion);
+            if (bare[i] < 0 && winged[i] >= 0) added++;
+          }
+          if (!added) fail("Wings hidden entirely", { ...look, accessory }, motion);
+          wingChecks++;
+        }
+for (const accessory of WING_ACCESSORIES) {
+  const look = { ...girl, accessory };
+  const wings = paint(look, { itemOnly: "accessory" });
+  const bare = paint({ ...girl, accessory: "mm-none" });
+  let top = H,
+    bottom = 0,
+    left = W,
+    right = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const value = at(wings, x, y);
+      if (value < 0) continue;
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      if (value !== at(wings, 80 - x, y))
+        fail(`Wings are not symmetric at ${x},${y}`, look);
+    }
+  // Ears end at row 40, the waist is row 73; the arms hang to column 22.
+  assert(top >= 41, `${accessory} rises above the ears (row ${top})`);
+  assert(bottom <= 73, `${accessory} hangs below the waist (row ${bottom})`);
+  let body = W;
+  for (let y = top; y <= bottom; y++)
+    for (let x = 0; x < W; x++)
+      if (at(bare, x, y) >= 0) {
+        body = Math.min(body, x);
+        break;
+      }
+  assert(
+    body - left >= 4 && body - left <= 10,
+    `${accessory} must peek 4 to 10 pixels past the arm, not ${body - left}`,
+  );
+  for (let y = top; y <= bottom; y++)
+    for (let x = 0; x < W; x++) {
+      const value = at(wings, x, y);
+      // Every edge pixel of the silhouette is the dark outline.
+      if (
+        value >= 0 &&
+        [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ].some(([dx, dy]) => at(wings, x + dx, y + dy) < 0) &&
+        value !== ink
+      )
+        fail(`Wing edge without outline at ${x},${y}`, look);
+    }
+  wingChecks++;
+}
+
 console.log(
-  `PASS minimi rig: ${rigid} layer/motion pairs follow their body part, ${hats} moving hats, ${seams} moving figures without seams, ${trims} sleeve checks across ${V.pose.length} poses.`,
+  `PASS minimi rig: ${rigid} layer/motion pairs follow their body part, ${hats} moving hats, ${seams} moving figures without seams, ${trims} sleeve checks across ${V.pose.length} poses, ${wingChecks} wing checks behind the body.`,
 );

@@ -10,6 +10,16 @@ import {
   drawHanbokBottom,
   drawHanbokAccessory,
 } from "./hanbok";
+import { heritageCoversHands } from "./heritage";
+import {
+  FANTASY_ACCESSORIES,
+  drawFantasyAccessory,
+  drawFantasyBottom,
+  drawFantasyShoe,
+  drawFantasySleeve,
+  drawFantasyTop,
+} from "./fantasy";
+import { WING_ACCESSORIES, isMinimiWings, drawMinimiWings } from "./wings";
 import {
   armStripe,
   kneeRow,
@@ -90,6 +100,8 @@ export const MINIMI_VALUES = Object.freeze({
     "mm-cherry-ribbon",
     "mm-cap",
     ...HANBOK_ACCESSORIES,
+    ...FANTASY_ACCESSORIES,
+    ...WING_ACCESSORIES,
   ],
 });
 
@@ -206,6 +218,10 @@ export function drawMinimi(
   ctx.clearRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
   const pen = pixelPen(ctx);
   const { rect, line, poly } = pen;
+  // The same strokes reflected about the body's centre column (x = 40).
+  const mirrored = penOver((x, y, w, h, color) =>
+    rect(MINIMI_WIDTH + 1 - x - w, y, w, h, color),
+  );
   const rig = resolveMinimiRig(look.pose, options.motion);
   // Each layer is attached to the body part it covers before it is painted.
   let attached: Point = [0, 0];
@@ -396,6 +412,12 @@ export function drawMinimi(
     ctx.restore();
   }
 
+  // Wings hang from the back: behind the whole body, in front of the rear hair.
+  if ((bodyVisible || only === "accessory") && isMinimiWings(look.accessory)) {
+    attach(rig.body);
+    drawMinimiWings([pen, mirrored], look.accessory);
+  }
+
   // Legs and shoes share one family of anchors; each knee folds its own rows.
   if (bodyVisible) {
     attach([0, 0]);
@@ -449,12 +471,18 @@ export function drawMinimi(
       }
       if (
         customBottom &&
-        drawHanbokBottom(
+        (drawHanbokBottom(
           part,
           customBottom.cut,
           customBottom.detail,
           customBottom.palette,
-        )
+        ) ||
+          drawFantasyBottom(
+            part,
+            customBottom.cut,
+            customBottom.detail,
+            customBottom.palette,
+          ))
       ) {
         // Dedicated full-length silhouettes cover the same fixed leg anchors.
       } else if (
@@ -575,7 +603,7 @@ export function drawMinimi(
             : "#fffdf2");
       if (
         customShoe &&
-        ["boot", "high", "traditionalBoot"].includes(customShoe.cut)
+        ["boot", "high", "traditionalBoot", "starBoot"].includes(customShoe.cut)
       ) {
         poly(
           [
@@ -608,7 +636,7 @@ export function drawMinimi(
         102,
         11,
         2,
-        ["boot", "traditionalBoot"].includes(customShoe?.cut || "")
+        ["boot", "traditionalBoot", "starBoot"].includes(customShoe?.cut || "")
           ? customShoe.palette[3]
           : look.shoes === "mm-loafers"
             ? "#3f3434"
@@ -616,6 +644,7 @@ export function drawMinimi(
       );
       if (customShoe) {
         line([x + 1, 101], [x + 4, 98], customShoe.palette[0], 2);
+        drawFantasyShoe(pen, customShoe.cut, x);
         if (customShoe.cut === "flat") {
           rect(x + 4, 98, 5, 2, "#fff3dc");
           rect(x + 3, 100, 3, 2, customShoe.palette[3]);
@@ -700,7 +729,10 @@ export function drawMinimi(
         fabric[0],
         2,
       );
-      if (customTop) drawHanbokSleeve(pen, customTop.cut, s, e, w, fabric);
+      if (customTop) {
+        drawHanbokSleeve(pen, customTop.cut, s, e, w, fabric);
+        drawFantasySleeve(pen, customTop.cut, arm, fabric);
+      }
       if (winter) {
         for (const offset of [-2, 0, 2]) {
           const [start, bend, end] = armStripe(arm, offset);
@@ -791,7 +823,10 @@ export function drawMinimi(
     );
     line([32, 73], [46, 73], fabric[0]);
     if (customTop) {
-      if (!drawHanbokTop(pen, customTop.cut, fabric))
+      if (
+        !drawHanbokTop(pen, customTop.cut, fabric) &&
+        !drawFantasyTop(pen, customTop.cut, fabric, arms)
+      )
         drawTopDetails(pen, customTop.cut, fabric, arms);
     } else if (winter) {
       line([31, 72], [49, 72], fabric[3]);
@@ -1460,14 +1495,18 @@ export function drawMinimi(
       hair,
       true,
       !bodyVisible ||
-        ["mm-none", "mm-glasses", "mm-sunglasses"].includes(look.accessory),
+        ["mm-none", "mm-glasses", "mm-sunglasses"].includes(look.accessory) ||
+        isMinimiWings(look.accessory),
     );
     ctx.restore();
   }
 
   if (bodyVisible || only === "accessory") {
     attach(rig.head);
-    if (drawHanbokAccessory(pen, look.accessory)) {
+    if (
+      drawHanbokAccessory(pen, look.accessory) ||
+      drawFantasyAccessory(pen, look.accessory)
+    ) {
       // Traditional headwear shares the exact head anchors of all hairstyles.
     } else if (look.accessory === "mm-glasses") {
       for (const x of [27, 44]) {
@@ -1571,7 +1610,8 @@ export function drawMinimi(
   }
 
   // Hands finish the arm segment and stay in front only where the pose requires.
-  if (bodyVisible) {
+  // A bridal robe's white 한삼 covers them instead.
+  if (bodyVisible && !heritageCoversHands(customTop?.cut)) {
     attach(rig.body);
     for (const {
       wrist: [x, y],

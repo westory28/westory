@@ -2,7 +2,7 @@ import catalog from "../../../functions/avatarCatalog.json";
 
 export type AvatarCharacter = "girl" | "boy";
 export type AvatarItemGender = AvatarCharacter | "unisex";
-export type AvatarAccessoryGroup = "hat" | "accessory" | "glasses";
+export type AvatarAccessoryGroup = "hat" | "accessory" | "glasses" | "wings";
 export const AVATAR_PURCHASE_TIERS = [
   { code: "tier_1", label: "노비 이상" },
   { code: "tier_2", label: "상민 이상" },
@@ -122,6 +122,7 @@ export const AVATAR_ACCESSORY_GROUPS = [
   { key: "hat", label: "모자" },
   { key: "accessory", label: "액세서리" },
   { key: "glasses", label: "안경" },
+  { key: "wings", label: "날개" },
 ] as const;
 export const avatarAccessoryGroup = (item: AvatarItem): AvatarAccessoryGroup =>
   item.accessoryGroup ?? "accessory";
