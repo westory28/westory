@@ -1,5 +1,16 @@
 # 운영 배포 절차
 
+## 서버비 절감: 미국 Fast 함수·윷 방 규칙·백업 7일 (2026-11-29)
+
+측정과 판단은 [서버비 검토](../reviews/server-cost-20261129.md)를 따른다.
+
+- 새 미국(us-central1) callable 5개: `getStudentVisibleLessonsFast`, `checkStudentAttendanceFast`, `getWeplayLobbyFast`, `executeLessonCorePointCommandFast`는 각 서울 함수의 운영 ZIP에 `functions/index.js`의 해당 블록만 이식했다(`prepare-function-release.mjs prepare --name <서울 함수> --region asia-northeast3 --file index.js --baseline 906ece4d --hunks 1|2|4`, 이후 `npm ci --omit=dev`, `preflight`, 준비본 폴더에서 `firebase deploy --only functions:<Fast 이름> --config firebase.json`). `getWeplayRanking`의 운영본은 9줄짜리 별도 진입 파일이라 그 ZIP에 `getWeplayRankingFast` 한 줄만 더한 준비본으로 배포했다. 준비본은 `output/fast-functions-20261129/<서울 함수>-asia-northeast3/release`.
+- 검증: 각 Fast 함수의 배포 소스 ZIP을 준비본과 파일 단위로 대조(전부 일치), 256Mi·최소 0·동시성 80, `allUsers` invoker, 익명 호출 401. 서울 원본은 재배포하지 않았고 `preflight`로 그대로임을 확인했다.
+- 화면은 `getHistoryDictionaryCallable`이 원래 이름을 Fast로 보내고 응답 유실·미응답·미배포일 때만 서울로 한 번 넘긴다(`src/lib/usEndpoint.ts`). 되돌릴 때는 Vercel 이전 배포를 승격하면 즉시 서울만 쓴다. Fast 함수 삭제는 새 번들을 연 화면이 사라진 뒤에 한다.
+- 서울에 남긴 것: `submitWeplayAnswer`·`startWeplayGame`(해전 판정이 서버 수신 시각 기준), 리듬 함수, 로그인 세션.
+- Firestore 규칙: `yut_rooms` 읽기 규칙에서 수강·슬롯·학급 get 3건 제거(`906ece4d`). `release-firestore-rules.mjs release`로 배포, 규칙 세트 `832b0a90`(이전 `1b53cb8b`로 되돌릴 수 있음).
+- 백업: 일일 백업 일정 보관 30일→7일, 7일보다 오래된 백업 23개와 `westory-restore-20260912` 삭제(사용자 선택).
+
 ## 위스피 전광판·해외 탭·존속 종목 정리·상승 추세 (2026-11-27)
 
 사용자 요청: 전광판에 남은 상폐·합병 종목 제거와 속보 노출, 해외 화면을 국내처럼, 탭 이름을 반복하는 제목 제거, 1주차 존속 종목 당일 정리(끝까지 존속 금지), 시간봉의 휴장 구간 생략, 전광판 버튼을 탭 줄로, 6주 기획안을 가격 엔진 예정가와 일치, 보통 종목이 약 20% 더 오르게.
