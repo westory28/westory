@@ -1,4 +1,11 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿import React, {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { sanitizeRichHtml } from "../lib/sanitizeRichHtml";
 import {
   AuthError,
@@ -53,7 +60,13 @@ import {
   normalizeStaffPermissions,
 } from "../lib/permissions";
 
-import PublicEntry from "../components/public-entry/PublicEntry";
+import PublicHome from "../components/public-home/PublicHome";
+
+// The previous scroll-story entry stays reachable with ?entry=story. It is a
+// separate chunk, so the default login page never downloads its screenshots.
+const PublicEntryStory = lazy(
+  () => import("../components/public-entry/PublicEntry"),
+);
 
 const TEACHER_EMAIL = "westoria28@gmail.com";
 const ALLOWED_SCHOOL_EMAIL_DOMAIN = "yongshin-ms.ms.kr";
@@ -741,8 +754,10 @@ const Login: React.FC = () => {
   } = useAuth();
   const currentUser = verifiedUser || onboardingUser;
   // The classic presentation is retained for a quick, local rollback.
-  const classicEntry =
-    new URLSearchParams(window.location.search).get("entry") === "classic";
+  const entryParam = new URLSearchParams(window.location.search).get("entry");
+  const classicEntry = entryParam === "classic";
+  const PublicEntryView =
+    entryParam === "story" ? PublicEntryStory : PublicHome;
   const navigate = useNavigate();
   const restrictedInAppBrowser = isRestrictedInAppBrowser();
   const ddayTitle = String(interfaceConfig?.ddayTitle || "").trim();
@@ -2288,34 +2303,40 @@ const Login: React.FC = () => {
           </div>
         </>
       ) : (
-        <PublicEntry
-          controls={loginControls}
-          onStudentLogin={() => {
-            if (currentUser) void goToDashboard();
-            else void handleLogin("student");
-          }}
-          onTeacherLogin={() => void handleLogin("teacher")}
-          onPolicy={(policy) => void showPolicy(policy)}
-          disabled={authBusy || (!currentUser && restrictedInAppBrowser)}
-          teacherDisabled={authBusy || restrictedInAppBrowser}
-          busy={authBusy}
-          signedIn={!!currentUser}
-          activeDialog={
-            consentModalOpen
-              ? "consent"
-              : profileModalOpen
-                ? "profile"
-                : policyOpen
-                  ? "policy"
-                  : null
+        <Suspense
+          fallback={
+            <PageLoading scope="screen" message="화면을 불러오는 중입니다." />
           }
-          onDialogDismiss={() => {
-            if (consentModalOpen) handleConsentCancel();
-            else if (profileModalOpen) handleProfileCancel();
-            else setPolicyOpen(false);
-          }}
-          schoolDomain={ALLOWED_SCHOOL_EMAIL_DOMAIN}
-        />
+        >
+          <PublicEntryView
+            controls={loginControls}
+            onStudentLogin={() => {
+              if (currentUser) void goToDashboard();
+              else void handleLogin("student");
+            }}
+            onTeacherLogin={() => void handleLogin("teacher")}
+            onPolicy={(policy) => void showPolicy(policy)}
+            disabled={authBusy || (!currentUser && restrictedInAppBrowser)}
+            teacherDisabled={authBusy || restrictedInAppBrowser}
+            busy={authBusy}
+            signedIn={!!currentUser}
+            activeDialog={
+              consentModalOpen
+                ? "consent"
+                : profileModalOpen
+                  ? "profile"
+                  : policyOpen
+                    ? "policy"
+                    : null
+            }
+            onDialogDismiss={() => {
+              if (consentModalOpen) handleConsentCancel();
+              else if (profileModalOpen) handleProfileCancel();
+              else setPolicyOpen(false);
+            }}
+            schoolDomain={ALLOWED_SCHOOL_EMAIL_DOMAIN}
+          />
+        </Suspense>
       )}
 
       {policyOpen && (

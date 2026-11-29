@@ -191,7 +191,7 @@ const cssFiles = [
   "src/components/layout/teacherLayout.css",
   "src/components/layout/studentLayout.css",
   "src/components/common/loadingState.css",
-  "src/components/public-entry/public-entry.css",
+  "src/components/public-home/public-home.css",
 ];
 const css = (
   await Promise.all(
@@ -258,8 +258,8 @@ report.sourceSha256 = Object.fromEntries(
       "src/pages/Login.tsx",
       "src/components/layout/MainLayout.tsx",
       "src/components/common/AuthRecoveryState.tsx",
-      "src/components/public-entry/PublicEntry.tsx",
-      "src/components/public-entry/public-entry.css",
+      "src/components/public-home/PublicHome.tsx",
+      "src/components/public-home/public-home.css",
     ].map(async (file) => [
       file,
       createHash("sha256")
@@ -378,8 +378,7 @@ const newPage = async (
         for (const node of record.addedNodes) {
           if (
             node instanceof Element &&
-            (node.matches(".public-entry") ||
-              node.querySelector(".public-entry"))
+            (node.matches(".public-home") || node.querySelector(".public-home"))
           )
             window.authEntryMounts += 1;
         }
@@ -408,7 +407,7 @@ try {
       const resume = await newPage(width, scenario);
       if (scenario === "resume-pending") {
         await resume.getByRole("status").waitFor();
-        assert.equal(await resume.locator(".public-entry").count(), 0);
+        assert.equal(await resume.locator(".public-home").count(), 0);
         await resume.evaluate(() => window.authQa.phase("ready"));
       }
       await resume.waitForFunction(() =>
@@ -416,7 +415,7 @@ try {
       );
       await resume.getByRole("status").waitFor();
       await noProtected(resume);
-      assert.equal(await resume.locator(".public-entry").count(), 0);
+      assert.equal(await resume.locator(".public-home").count(), 0);
       assert.equal(await resume.evaluate(() => window.authEntryMounts), 0);
       await resume.evaluate(() => window.authQa.releaseBootstrap());
       await resume.getByTestId("protected-child").waitFor();
@@ -466,7 +465,7 @@ try {
         await pending
           .getByRole("button", { name: "로그아웃", exact: true })
           .click();
-        await pending.locator(".public-entry").waitFor();
+        await pending.locator(".public-home").waitFor();
         await noProtected(pending);
       }
       check("pending-registration-blocks-route-without-profile-write", {
@@ -554,7 +553,7 @@ try {
       .getByRole("button", { name: "다시 로그인", exact: true })
       .click();
     await page.waitForURL(/#\/$/);
-    await page.locator(".public-entry").waitFor();
+    await page.locator(".public-home").waitFor();
     await noProtected(page);
     check("restart-logs-out-and-opens-login", { width });
     await capture(page, "restart-signed-out", width);
@@ -589,7 +588,7 @@ try {
     assert.equal(await dialog.getAttribute("aria-modal"), "true");
     assert.equal(
       await onboard
-        .locator(".public-entry")
+        .locator(".public-home")
         .evaluate((element) => element.hasAttribute("inert")),
       true,
     );
@@ -777,7 +776,7 @@ try {
       .getByRole("button", { name: /학생 로그인/ })
       .first()
       .click();
-    await popup.locator(".public-entry").waitFor();
+    await popup.locator(".public-home").waitFor();
     await popup.waitForFunction(() =>
       window.authQa.events.includes("login-flow-failed"),
     );
@@ -799,18 +798,18 @@ try {
   }
   for (const width of [320, 390, 768, 1280]) {
     const entry = await newPage(width, "signed-out");
-    await entry.locator(".public-entry").waitFor();
-    await entry.locator(".entry-opening-screen img").waitFor();
+    await entry.locator(".public-home").waitFor();
+    await entry.locator(".ph-stage .ph-minimi").waitFor();
     await entry.waitForFunction(() => {
-      const image = document.querySelector(".entry-opening-screen img");
+      const image = document.querySelector(".ph-stage .ph-minimi");
       return image?.complete && image.naturalWidth > 0;
     });
     assert.equal(
       await entry
-        .locator(".entry-header")
+        .locator(".ph-header")
         .evaluate((element) => getComputedStyle(element).display),
       "flex",
-      "Actual PublicEntry CSS must be applied",
+      "Actual PublicHome CSS must be applied",
     );
     await noOverflow(entry, "actual-public-entry", width);
     const height = await entry.evaluate(
@@ -822,10 +821,10 @@ try {
     }
     await entry.evaluate(() => window.scrollTo(0, 0));
     await capture(entry, "actual-public-entry", width);
-    check("public-local-screen-assets-loaded", {
+    check("public-inline-avatar-loaded", {
       width,
       heroNaturalWidth: await entry
-        .locator(".entry-opening-screen img")
+        .locator(".ph-stage .ph-minimi")
         .evaluate((image) => image.naturalWidth),
     });
     await entry.close();
@@ -841,7 +840,7 @@ try {
     const dialog = classic.getByRole("dialog");
     await dialog.waitFor();
     assert.equal(await dialog.count(), 1);
-    assert.equal(await classic.locator(".public-entry").count(), 0);
+    assert.equal(await classic.locator(".public-home").count(), 0);
     assert.equal(
       await dialog.evaluate((element) =>
         element.contains(document.activeElement),
@@ -915,7 +914,7 @@ try {
     await delayedRedirect.clock.fastForward(16000);
     await delayedRedirect.getByRole("status").waitFor();
     await noProtected(delayedRedirect);
-    assert.equal(await delayedRedirect.locator(".public-entry").count(), 0);
+    assert.equal(await delayedRedirect.locator(".public-home").count(), 0);
     assert.equal(
       await delayedRedirect.getByText(/auth\/startup-timeout/).count(),
       0,
@@ -943,7 +942,7 @@ try {
   );
   await noProtected(redirectPage);
   await redirectPage.getByRole("status").waitFor();
-  assert.equal(await redirectPage.locator(".public-entry").count(), 0);
+  assert.equal(await redirectPage.locator(".public-home").count(), 0);
   assert.equal(await redirectPage.evaluate(() => window.authEntryMounts), 0);
   check("redirect-recovery-does-not-mount-public-entry", { width: 390 });
   await capture(redirectPage, "redirect-pending", 390);

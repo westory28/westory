@@ -303,6 +303,7 @@ console.log(
 );
 
 const lockOwners = [
+  "src/components/public-home/PublicHome.tsx",
   header,
   promotion,
   detail,
@@ -315,5 +316,5 @@ const lockOwners = [
   "src/pages/teacher/components/NoticeManagerModal.tsx",
 ];
 for (const file of lockOwners) readLockEffect(file);
-console.log("PASS all 10 page-lock owners use the shared lifecycle");
+console.log("PASS all 11 page-lock owners use the shared lifecycle");
 console.log("Page scroll lock: 6 groups passed; no browser or backend writes.");
