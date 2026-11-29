@@ -16,6 +16,7 @@ function fixture(){
  vm.runInNewContext(code,{exports:module.exports,module,require(name){
   if(name==='./applicationSession')return modules.get('applicationSession')||load('applicationSession');
   if(name==='./semesterArchive')return {isSemesterArchive:false};
+  if(name==='./usEndpoint')return modules.get('usEndpoint')||load('usEndpoint');
   if(name==='firebase/auth')return {getIdTokenResult:async()=>({authTime:new Date(state.epoch*1000).toISOString()})};
   if(name==='./firebase')return {auth,getHttpsCallable:async name=>async data=>{
    calls.push({name,data});if(name==='openApplicationSession'){
