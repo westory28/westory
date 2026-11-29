@@ -50,6 +50,11 @@ import AvatarPlaceholder from "./AvatarPlaceholder";
 import AvatarShopItemCard from "./AvatarShopItemCard";
 import AvatarShopItemDetails from "./AvatarShopItemDetails";
 import AvatarEventSubmission from "./AvatarEventSubmission";
+import {
+  describeAvatarEffect,
+  shortAvatarEffect,
+  sumAvatarEffects,
+} from "./effects";
 import "./avatarStudio.css";
 
 export interface AvatarStudioAdapter {
@@ -301,6 +306,12 @@ export function AvatarStudio({
   );
   const missing = AVATAR_SLOTS.map(({ key }) => itemForCurrentLook(key)).filter(
     (item): item is AvatarItem => Boolean(item && !available(item)),
+  );
+  // Game effects of the look on stage, capped as the server caps them on save.
+  const wornEffects = sumAvatarEffects(
+    AVATAR_SLOTS.map(({ key }) => itemForCurrentLook(key)?.id).filter(
+      (id): id is string => Boolean(id),
+    ),
   );
   const incompatible = AVATAR_SLOTS.some(({ key }) => {
     const item = itemForCurrentLook(key);
@@ -581,6 +592,14 @@ export function AvatarStudio({
               </button>
             )}
           </div>
+          {characterChosen && wornEffects.length > 0 && (
+            <p
+              className="avatar-studio-effects"
+              title={wornEffects.map(describeAvatarEffect).join(", ")}
+            >
+              착용 효과 · {wornEffects.map(shortAvatarEffect).join(" · ")}
+            </p>
+          )}
           {isShop && selected && !available(selected) && (
             <button
               type="button"

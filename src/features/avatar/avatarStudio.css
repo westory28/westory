@@ -433,3 +433,12 @@
     min-height: 0;
   }
 }
+/* Total game effects of the look on stage; applied in games after saving. */
+.avatar-studio-effects {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--ws-text-strong, #111827);
+  word-break: keep-all;
+}
