@@ -1,5 +1,16 @@
 # 운영 배포 절차
 
+## 윷 무활동 판 종료·아바타 게임 효과·날개와 고증 품목 (2026-11-29)
+
+변경과 검증은 [무활동 판·게임 효과 기록](../reviews/weplay-idle-effects-20261129.md)과 [아바타 품목 기록](../reviews/avatar-effects-20261129.md)을 따른다. 기준 커밋 `cda18d66`, 배포한 코드는 main `82f849c8`(운영 승격은 그 위의 `cbb73f58`, Vercel `dpl_EEgxTQr9tCTThJ1kdwFKSzDmS6Lh`).
+
+- `scripts/prepare-function-release.mjs`가 `--file`을 여러 번 받는다(파일 하나일 때 동작은 같다). 함수별 운영 ZIP에 변경 파일들만 블록 단위로 옮겨 심고 `preflight`·`verify`로 동시 배포와 결과를 대조한다. 배포 절차는 `output/weplay-release-20261129/` 준비 폴더의 `release/functions`에서 `npm ci --omit=dev` 후 `release`에서 `firebase deploy --only functions:<이름> --config firebase.json --non-interactive`다. 되돌릴 원본은 각 준비 폴더의 `release/original.zip`이다.
+- 배포한 것(18회, 모두 `verify` 일치): `commandYutRoomFast`(us, `yut.js`·`yutCore.mjs`), `cleanupWaitingYutRooms`(서울, 10월 27일 판 `yut.js`에 대기 시간·정리 블록 1·5·6만), `getRhythmChallengeState`·`startRhythmRankingGame`·`finishRhythmRankingGame`(서울, `weplayRanking.js`·`rhythmRankingCore/rhythmCore.js`; 운영본에만 있던 랭킹 표기 줄은 보존), `getWisRankingPreview`·`getWisEconomyState`(us 배포가 같은 소스의 서울도 갱신, 서울 `verify` 일치)·`getWisEconomyStateFast`·`manageGongsinmoongo`·`getAvatarCatalogPricing`·`updateAvatarCatalogPricing`(`avatarCatalog.json`·`studentAvatarCatalog.js`), `getStudentAvatar`·`getAvatarStudioState`·`getTeacherMyPage`·`purchaseStudentAvatarItem`·`saveStudentAvatar`·`saveTeacherAvatar`(위 두 파일과 `studentAvatar.js`).
+- 서울 `commandYutRoom`은 배포하지 않았다. 현재 화면은 윷 명령을 `commandYutRoomFast`로만 보내며, 서울 운영본은 빽도 이전 판이라 블록이 맞지 않는다. 이 경로로 명령을 보내는 예전 화면이 있으면 그 판은 5분 뒤 만료될 수 있다.
+- 윷·리듬 함수 패키지의 아바타 카탈로그는 이전 세대(84품목)다. 효과는 저장 함수가 사용자 문서에 기록한 값을 읽으므로 이 패키지들에 새 카탈로그가 필요 없다.
+- 운영 확인: 배포 직후 정리 함수가 24시간이 지난 진행 중 판 32개를 지웠고(집계 조회로 확인, 문서 읽기 없음) 매분 오류 없이 실행된다. `www.westory.kr`의 새 `YutGame`·`catalog` 청크에서 새 문구와 날개 품목을 확인했다. 앱 안 브라우저는 로그인되어 있지 않아 로그인 후 실제 화면은 확인하지 못했다.
+- 같은 날 다른 세션이 rules(`yut_rooms` 읽기 경량화)·미국 Fast 함수를 배포했다. 함수 이름이 겹치지 않게 조율했다.
+
 ## 서버비 절감: 미국 Fast 함수·윷 방 규칙·백업 7일 (2026-11-29)
 
 측정과 판단은 [서버비 검토](../reviews/server-cost-20261129.md)를 따른다.
