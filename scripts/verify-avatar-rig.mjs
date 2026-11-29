@@ -16,7 +16,8 @@ export { resolveMinimiRig, kneeRow, limbFrame, MINIMI_KNEE_ROW } from './src/fea
 export { TOPS, BOTTOMS } from './src/features/avatar/minimi/wardrobe';
 export { hanbokHatHairLine } from './src/features/avatar/minimi/hanbok';
 export { WING_ACCESSORIES } from './src/features/avatar/minimi/wings';
-export { defaultAvatarLook, AVATAR_ITEMS } from './src/features/avatar/catalog';`,
+export { HAIRPIN_ACCESSORIES } from './src/features/avatar/minimi/joseonHair';
+export { defaultAvatarLook, AVATAR_ITEMS, avatarAccessoryGroup } from './src/features/avatar/catalog';`,
     resolveDir: root,
     loader: "ts",
   },
@@ -39,8 +40,10 @@ const {
   BOTTOMS,
   hanbokHatHairLine,
   WING_ACCESSORIES,
+  HAIRPIN_ACCESSORIES,
   defaultAvatarLook,
   AVATAR_ITEMS,
+  avatarAccessoryGroup,
 } = await import(
   "data:text/javascript;base64," +
     Buffer.from(outputFiles[0].contents).toString("base64")
@@ -522,6 +525,48 @@ for (const accessory of WING_ACCESSORIES) {
   wingChecks++;
 }
 
+// 7. Joseon hairdressing: every hat-group item hides the topknot (the crown of
+// the hair starts at row 10) and gathers the braided 가체 into the 쪽진 머리.
+// A hairpin lies behind the head: it adds its two ends and covers nothing.
+let joseonChecks = 0;
+const hatGroup = AVATAR_ITEMS.filter(
+  (item) => item.slot === "accessory" && avatarAccessoryGroup(item) === "hat",
+).map((item) => item.value);
+for (const accessory of hatGroup)
+  for (const motion of [{}, ...motions]) {
+    const look = { ...girl, accessory, hairStyle: "mm-joseon-sangtu" };
+    const rig = resolveMinimiRig(look.pose, motion);
+    const full = paint(look, { motion });
+    const hat = paint(look, { itemOnly: "accessory", motion });
+    for (let index = 0; index < (10 + rig.head[1]) * W; index++)
+      if (full[index] !== hat[index])
+        fail("Topknot shows with headwear", look, motion);
+    same(
+      paint({ ...look, hairStyle: "mm-joseon-gache-hair" }, { motion }),
+      paint({ ...look, hairStyle: "mm-joseon-jjokjin" }, { motion }),
+      "Braided 가체 must be gathered under headwear",
+      { ...look, hairStyle: "mm-joseon-gache-hair" },
+      motion,
+    );
+    joseonChecks++;
+  }
+for (const accessory of HAIRPIN_ACCESSORIES)
+  for (const pose of V.pose)
+    for (const motion of [{}, ...motions]) {
+      const look = { ...girl, pose, hairStyle: "mm-joseon-jjokjin" };
+      const bare = paint({ ...look, accessory: "mm-none" }, { motion });
+      const pinned = paint({ ...look, accessory }, { motion });
+      const ends = [0, 0];
+      for (let i = 0; i < bare.length; i++) {
+        if (bare[i] >= 0 && pinned[i] !== bare[i])
+          fail("A hairpin covers the figure", { ...look, accessory }, motion);
+        if (bare[i] < 0 && pinned[i] >= 0) ends[i % W < 40 ? 0 : 1]++;
+      }
+      if (pose === "mm-idle" && !(ends[0] > 20 && ends[1] > 20))
+        fail("Both ends of a hairpin must show", { ...look, accessory }, motion);
+      joseonChecks++;
+    }
+
 console.log(
-  `PASS minimi rig: ${rigid} layer/motion pairs follow their body part, ${hats} moving hats, ${seams} moving figures without seams, ${trims} sleeve checks across ${V.pose.length} poses, ${wingChecks} wing checks behind the body.`,
+  `PASS minimi rig: ${rigid} layer/motion pairs follow their body part, ${hats} moving hats, ${seams} moving figures without seams, ${trims} sleeve checks across ${V.pose.length} poses, ${wingChecks} wing checks behind the body, ${joseonChecks} topknot/가체/hairpin checks.`,
 );

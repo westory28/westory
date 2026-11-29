@@ -1,4 +1,9 @@
-import type { AvatarLook, AvatarSlot } from "../catalog";
+import {
+  AVATAR_ITEMS,
+  avatarAccessoryGroup,
+  type AvatarLook,
+  type AvatarSlot,
+} from "../catalog";
 import { TOPS, BOTTOMS, SHOES, HAIR_BASES } from "./wardrobe";
 import { drawHairDetails, drawTopDetails } from "./details";
 import { royalHairPalette, drawCherryRibbon } from "./royalHair";
@@ -20,6 +25,14 @@ import {
   drawFantasyTop,
 } from "./fantasy";
 import { WING_ACCESSORIES, isMinimiWings, drawMinimiWings } from "./wings";
+import {
+  HAIRPIN_ACCESSORIES,
+  JOSEON_HAIR_STYLES,
+  drawJoseonHair,
+  drawMinimiHairpin,
+  isJoseonHair,
+  isMinimiHairpin,
+} from "./joseonHair";
 import {
   armStripe,
   kneeRow,
@@ -58,6 +71,7 @@ export const MINIMI_VALUES = Object.freeze({
     "mm-parted",
     "mm-wave",
     ...Object.keys(HAIR_BASES),
+    ...JOSEON_HAIR_STYLES,
   ],
   hairTone: [
     "mm-ink",
@@ -102,8 +116,15 @@ export const MINIMI_VALUES = Object.freeze({
     ...HANBOK_ACCESSORIES,
     ...FANTASY_ACCESSORIES,
     ...WING_ACCESSORIES,
+    ...HAIRPIN_ACCESSORIES,
   ],
 });
+/** Values of the shop's hat group, whatever line they clip the hair at. */
+const HAT_ACCESSORIES = new Set(
+  AVATAR_ITEMS.filter(
+    (item) => item.slot === "accessory" && avatarAccessoryGroup(item) === "hat",
+  ).map((item) => item.value),
+);
 
 type Point = readonly [number, number];
 type Palette = readonly [string, string, string, string];
@@ -253,7 +274,14 @@ export function drawMinimi(
   const shoesVisible = bodyVisible || only === "shoes";
   // An updo gathers the selected hair instead of leaving loose lengths beneath it.
   const gatheredHair = bodyVisible && look.accessory === "mm-hanbok-gache";
-  const renderedHairStyle = gatheredHair ? "mm-parted" : look.hairStyle;
+  // Under headwear a topknot hides in the crown and the braided 가체 gives way
+  // to the flat 쪽진 머리, so every hat sits on the head as drawn.
+  const hatted = bodyVisible && HAT_ACCESSORIES.has(look.accessory);
+  const renderedHairStyle = gatheredHair
+    ? "mm-parted"
+    : hatted && look.hairStyle === "mm-joseon-gache-hair"
+      ? "mm-joseon-jjokjin"
+      : look.hairStyle;
   const style = HAIR_BASES[renderedHairStyle] || renderedHairStyle;
   const customTop = TOPS[look.top];
   const customBottom = BOTTOMS[look.bottom];
@@ -304,6 +332,7 @@ export function drawMinimi(
     attach(rig.head);
     clipHair();
     drawHairDetails(pen, renderedHairStyle, hair, false);
+    drawJoseonHair(pen, renderedHairStyle, hair, skin, false, hatted);
     if (style === "mm-long" || style === "mm-wave") {
       poly(
         style === "mm-wave"
@@ -410,6 +439,15 @@ export function drawMinimi(
       rect(56, 23, 5, 3, "#d67d8d");
     }
     ctx.restore();
+  }
+
+  // A hairpin crosses the bun behind the head; the head then covers its middle.
+  if (
+    (bodyVisible || only === "accessory") &&
+    isMinimiHairpin(look.accessory)
+  ) {
+    attach(rig.head);
+    drawMinimiHairpin(pen, look.accessory);
   }
 
   // Wings hang from the back: behind the whole body, in front of the rear hair.
@@ -1166,48 +1204,54 @@ export function drawMinimi(
     // Full hats cover the crown even when the selected hair has a high bun.
     clipHair();
     // The hair cap shares the head outline; fringe geometry grows from that cap.
+    // Joseon hairdressing paints its own crown and hairline instead.
+    const ownCrown = isJoseonHair(renderedHairStyle);
     const bob = style === "mm-bob";
-    poly(
-      [
-        [21, 30],
-        [20, 24],
-        [22, 17],
-        [27, 12],
-        [35, 9],
-        [46, 9],
-        [54, 13],
-        [59, 20],
-        [60, 29],
-        [57, 36],
-        [54, 34],
-        [53, 25],
-        [48, 21],
-        [29, 23],
-        [26, 32],
-        [24, 37],
-        [22, 35],
-      ],
-      hair[2],
-      INK,
-    );
-    poly(
-      [
-        [23, 22],
-        [26, 16],
-        [34, 12],
-        [44, 11],
-        [51, 14],
-        [54, 18],
-        [47, 16],
-        [35, 16],
-        [27, 23],
-      ],
-      hair[1],
-    );
-    line([27, 17], [33, 14], hair[0], 2);
-    line([36, 12], [43, 12], hair[0]);
-    line([51, 17], [55, 22], hair[0]);
-    if (style === "mm-parted") {
+    if (!ownCrown) {
+      poly(
+        [
+          [21, 30],
+          [20, 24],
+          [22, 17],
+          [27, 12],
+          [35, 9],
+          [46, 9],
+          [54, 13],
+          [59, 20],
+          [60, 29],
+          [57, 36],
+          [54, 34],
+          [53, 25],
+          [48, 21],
+          [29, 23],
+          [26, 32],
+          [24, 37],
+          [22, 35],
+        ],
+        hair[2],
+        INK,
+      );
+      poly(
+        [
+          [23, 22],
+          [26, 16],
+          [34, 12],
+          [44, 11],
+          [51, 14],
+          [54, 18],
+          [47, 16],
+          [35, 16],
+          [27, 23],
+        ],
+        hair[1],
+      );
+      line([27, 17], [33, 14], hair[0], 2);
+      line([36, 12], [43, 12], hair[0]);
+      line([51, 17], [55, 22], hair[0]);
+    }
+    if (ownCrown) {
+      drawJoseonHair(pen, renderedHairStyle, hair, skin, true, hatted);
+    } else if (style === "mm-parted") {
       poly(
         [
           [39, 13],

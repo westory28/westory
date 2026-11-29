@@ -6,16 +6,17 @@
   "format": "lossless-webp",
   "sources": {
     "scripts/render-avatar-item-previews.mjs": "21824d36525ab7d768cbffcf376b344c7f4c7614313d71010615812afb4d3ff5",
-    "functions/avatarCatalog.json": "617fc3c0549db54514b1e67ac8b46d12e009fe2b031741dd71a97627d07e008b",
+    "functions/avatarCatalog.json": "ee7f1a72cdd0dc37842760dbd9594bc21ee43f9b099d78b6ea2719b36d7e016d",
     "src/features/avatar/catalog.ts": "8985c601603278b177a333c2c2f4e42bf4f801d1cd20a0acf1ab6d15531d8372",
     "src/features/avatar/minimi/bowlHair.ts": "d94aa59ddeb07cee0a6ece2cde6e28192edfae4aab4fd37fbb1f328580a6c9ad",
     "src/features/avatar/minimi/details.ts": "d5a82fae39c455e458b782f363ee33b1a550cde4b9d7548cddcd265699b96728",
-    "src/features/avatar/minimi/draw.ts": "57b13ef5ccdd8a8a1458c6d8d9c46e10f1b7749a84fdb6448af9fab1e3c649d8",
+    "src/features/avatar/minimi/draw.ts": "c46d013871d19180ba39082fed007e871029f01d76748a295a0a443d9bdea4e0",
     "src/features/avatar/minimi/engine.ts": "9967b104d4ae495018c0dfa8a6b8e88d6af9cc7c5f70d005aff5e694c3d3aff1",
     "src/features/avatar/minimi/fantasy.ts": "4372676464d33bdeeea429f7a5f738f29a87f0a1da57f67c5d8950e9933b1c13",
     "src/features/avatar/minimi/hanbok.ts": "f17f398913fec5c71a386312ec21ef47bb7f482e809b586c9833989cde1733d6",
     "src/features/avatar/minimi/heritage.ts": "41e4d1f3a4885e62eb102977ac92715fcf9761460945543ec9515e1b9d1d188a",
     "src/features/avatar/minimi/joseon.ts": "3db6306b44bbb086b568c14297d862383bdbcce5f609d994091dbca36504e117",
+    "src/features/avatar/minimi/joseonHair.ts": "60b6b96d40007be963600a9a9fbc3545b254615eaae5b40648713c046055f841",
     "src/features/avatar/minimi/pixelRows.ts": "3465c5dae554aadafa604883e2e9274e810e9f5f348ff76195eb538a8d49e4c4",
     "src/features/avatar/minimi/rig.ts": "f2160f24440cd8a4bf12b09229f0d609c234087287bc52ae4feef4c3c09b2ae4",
     "src/features/avatar/minimi/royalHair.ts": "24414082fbfd9af614fa8000beccfd2141a75b14c2c1ab6e3ccc105e658d60e6",
@@ -1124,6 +1125,41 @@
       "sha256": "b440558601c9029f76d6f5bcc6b16d1ee11784e30d9065f1847146523c0699f6"
     },
     {
+      "id": "minimi-hairStyle-joseon-sangtu",
+      "character": "girl",
+      "file": "girl/hairStyle-mm-joseon-sangtu.webp",
+      "bytes": 662,
+      "sha256": "32d44690b4dbc0c1435f8df9543f486b518b989f5336667b5ad4363d86a57b76"
+    },
+    {
+      "id": "minimi-hairStyle-joseon-jjokjin",
+      "character": "girl",
+      "file": "girl/hairStyle-mm-joseon-jjokjin.webp",
+      "bytes": 586,
+      "sha256": "1d48aac4b9a526a89e6d47aa209ea2c4ace8f90632a54aec629a6a94373abb7b"
+    },
+    {
+      "id": "minimi-hairStyle-joseon-gache-hair",
+      "character": "girl",
+      "file": "girl/hairStyle-mm-joseon-gache-hair.webp",
+      "bytes": 854,
+      "sha256": "be671138e175e98af42ed631e2397656ee0d1d25b52153848d564dcd3443d3e0"
+    },
+    {
+      "id": "minimi-accessory-joseon-yongjam",
+      "character": "girl",
+      "file": "girl/accessory-mm-joseon-yongjam.webp",
+      "bytes": 236,
+      "sha256": "15ef830b04ba6fdbe63e547f728ef6ef4bd05a5bd90e0987c641105f950c610a"
+    },
+    {
+      "id": "minimi-accessory-joseon-okbinyeo",
+      "character": "girl",
+      "file": "girl/accessory-mm-joseon-okbinyeo.webp",
+      "bytes": 150,
+      "sha256": "d8fd9d4fd61ac6380cb2e24829c83b75e73a3ffe1d33642975fb0bb8021c2715"
+    },
+    {
       "id": "minimi-character-boy",
       "character": "boy",
       "file": "boy/character-boy.webp",
@@ -2214,6 +2250,41 @@
       "file": "boy/accessory-mm-wings-bat.webp",
       "bytes": 274,
       "sha256": "b440558601c9029f76d6f5bcc6b16d1ee11784e30d9065f1847146523c0699f6"
+    },
+    {
+      "id": "minimi-hairStyle-joseon-sangtu",
+      "character": "boy",
+      "file": "boy/hairStyle-mm-joseon-sangtu.webp",
+      "bytes": 664,
+      "sha256": "74e3d9bfe2478ca3c74ba8896e5d5c1f8b7b4c992208e80c4ddd8369d8d6abae"
+    },
+    {
+      "id": "minimi-hairStyle-joseon-jjokjin",
+      "character": "boy",
+      "file": "boy/hairStyle-mm-joseon-jjokjin.webp",
+      "bytes": 584,
+      "sha256": "602b911a7f8d94e74c85b4362576b8958699ee90362917241f6f10124e656932"
+    },
+    {
+      "id": "minimi-hairStyle-joseon-gache-hair",
+      "character": "boy",
+      "file": "boy/hairStyle-mm-joseon-gache-hair.webp",
+      "bytes": 852,
+      "sha256": "471f59b439ed48e10a0896ba185203827358f980dcb963ea783aa425181b762c"
+    },
+    {
+      "id": "minimi-accessory-joseon-yongjam",
+      "character": "boy",
+      "file": "boy/accessory-mm-joseon-yongjam.webp",
+      "bytes": 236,
+      "sha256": "15ef830b04ba6fdbe63e547f728ef6ef4bd05a5bd90e0987c641105f950c610a"
+    },
+    {
+      "id": "minimi-accessory-joseon-okbinyeo",
+      "character": "boy",
+      "file": "boy/accessory-mm-joseon-okbinyeo.webp",
+      "bytes": 150,
+      "sha256": "d8fd9d4fd61ac6380cb2e24829c83b75e73a3ffe1d33642975fb0bb8021c2715"
     }
   ]
 }

@@ -2466,6 +2466,113 @@
           "percent": 10
         }
       ]
+    },
+    {
+      "id": "minimi-hairStyle-joseon-sangtu",
+      "slot": "hairStyle",
+      "value": "mm-joseon-sangtu",
+      "label": "상투와 망건",
+      "price": 260,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "boy",
+      "description": "조선 시대 성인 남자가 머리카락을 모두 빗어 올려 정수리에 튼 상투와, 머리가 흘러내리지 않도록 이마에서 뒤통수에 걸쳐 두른 말총 망건입니다. 망건은 앞이 높고 옆이 조금 낮으며, 아래 단인 편자 양쪽의 관자놀이 자리에 당줄을 거는 작은 고리 관자를 달았습니다. 관자는 품계에 따라 금·옥·뼈·뿔 등으로 재료가 달랐으므로 특정 품계를 정하지 않은 밝은 고리로 그렸고, 상투를 고정하는 동곳은 둥근 머리만 작게 나타냈습니다. 갓·탕건 같은 모자를 쓰면 상투는 모자 속에 들어가고 그 아래로 망건이 보입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-hairStyle-joseon-jjokjin",
+      "slot": "hairStyle",
+      "value": "mm-joseon-jjokjin",
+      "label": "쪽진 머리",
+      "price": 260,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "description": "혼인한 여성의 일반적인 머리 모양입니다. 이마 가운데에 가르마를 타고 양쪽으로 곱게 빗어 넘긴 머리를 뒤에서 모아 땋은 뒤, 쪽댕기로 끝을 묶고 둥글게 틀어 비녀로 고정했습니다. 얹은머리의 사치를 줄이려고 영조 이후 장려되었고 순조 중엽부터 널리 퍼졌습니다. 쪽은 조선 말엽에 저고리 뒷고대 바로 위까지 내려갔다가 개항기에 다시 올라갔는데, 이 그림은 조선 말엽처럼 쪽을 목덜미에 낮게 두어 앞에서는 머리에 가려 보이지 않으며, 비녀를 꽂으면 양 끝만 보입니다. 비녀는 장식에서 따로 고릅니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-hairStyle-joseon-gache-hair",
+      "slot": "hairStyle",
+      "value": "mm-joseon-gache-hair",
+      "label": "가체 얹은머리",
+      "price": 380,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "description": "18세기 조선 후기에 크게 유행한 얹은머리입니다. 머리숱이 많아 보이도록 딴머리인 가체를 더해 굵게 땋은 머리채를 머리 둘레와 위로 둥글게 감아 얹었습니다. 사족의 부녀자부터 여염의 여성까지 많은 여성이 가체로 머리를 크게 꾸며 사치가 문제가 되었습니다. 영조는 가체를 금하고 족두리로 대신하게 했으나(『영조실록』 1756년) 잘 지켜지지 않았고, 정조가 1788년 가체신금절목으로 다시 금했으며, 순조 무렵 쪽머리가 널리 퍼지면서 이 유행은 사그라들었습니다. 정조의 금령이 쪽을 찌고 족두리를 쓰게 했듯, 모자를 쓰면 쪽진 머리로 모아 그립니다.",
+      "minPurchaseTier": "tier_4",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-joseon-yongjam",
+      "slot": "accessory",
+      "value": "mm-joseon-yongjam",
+      "label": "용잠",
+      "price": 300,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "accessoryGroup": "accessory",
+      "description": "비녀 머리에 여의주를 문 용머리를 새긴 금빛 비녀입니다. 국립고궁박물관의 영친왕비 도금 용잠은 이런 비녀 한 쌍으로, 꿩 무늬 예복인 적의를 갖춘 예장 때 큰머리 앞 양쪽에 꽂았습니다. 계절에 따라 겨울에는 용잠을 주로 썼다는 정리도 있습니다. 이 상품은 한 개를 쪽에 가로로 꽂은 모습으로 단순화해, 앞에서는 머리 뒤로 지나는 비녀의 양 끝만 보입니다.",
+      "minPurchaseTier": "tier_5",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-accessory-joseon-okbinyeo",
+      "slot": "accessory",
+      "value": "mm-joseon-okbinyeo",
+      "label": "민옥잠",
+      "price": 160,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "accessoryGroup": "accessory",
+      "description": "장식을 새기지 않고 머리를 둥글게 다듬은 흰 옥빛 비녀입니다. 비녀는 재료나 머리 장식에 따라 이름이 붙었으며, 계절에 따라 여름에는 민옥잠을 썼다는 정리도 있습니다. 쪽에 가로로 꽂은 모습이라 앞에서는 머리 뒤로 지나는 비녀의 양 끝만 보입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
     }
   ]
 }
