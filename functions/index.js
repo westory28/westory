@@ -5520,10 +5520,6 @@ exports.getWeplayLobbyFast = onCall(
 const weplayRankingHandlers = require('./weplayRanking').createWeplayRankingHandlers({ db });
 const weplayRankingOptions = { region: REGION, maxInstances: 10, memory: '256MiB', timeoutSeconds: 60 };
 exports.getWeplayRanking = onCall(weplayRankingOptions, weplayRankingHandlers.getWeplayRanking);
-exports.getWeplayRankingFast = onCall(
-  { region: 'us-central1', maxInstances: 10, memory: '256MiB', timeoutSeconds: 60, minInstances: 0, concurrency: 80 },
-  weplayRankingHandlers.getWeplayRanking,
-);
 exports.startRhythmRankingGame = onCall(weplayRankingOptions, weplayRankingHandlers.startRhythmRankingGame);
 exports.finishRhythmRankingGame = onCall(weplayRankingOptions, weplayRankingHandlers.finishRhythmRankingGame);
 exports.getRhythmChallengeState = onCall(weplayRankingOptions, weplayRankingHandlers.getRhythmChallengeState);
@@ -5531,6 +5527,11 @@ exports.saveRhythmChallengeSettings = onCall(weplayRankingOptions, weplayRanking
 
 const weplayWeeklyRewardHandlers = require('./weplayWeeklyRewards').createWeplayWeeklyRewardHandlers({ db });
 exports.getWeplayWeeklyRewards = onCall(weplayRankingOptions, weplayWeeklyRewardHandlers.getWeplayWeeklyRewards);
+// The weekly ranking read beside the Firestore database; the Seoul callable stays.
+exports.getWeplayRankingFast = onCall(
+  { region: 'us-central1', maxInstances: 10, memory: '256MiB', timeoutSeconds: 60, minInstances: 0, concurrency: 80 },
+  weplayRankingHandlers.getWeplayRanking,
+);
 exports.saveWeplayWeeklyRewards = onCall(weplayRankingOptions, weplayWeeklyRewardHandlers.saveWeplayWeeklyRewards);
 exports.settleWeplayWeeklyRewards = onSchedule({
   region: REGION, schedule: 'every 15 minutes', timeZone: 'Asia/Seoul',
