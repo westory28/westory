@@ -530,7 +530,7 @@
       "id": "minimi-accessory-glasses",
       "slot": "accessory",
       "value": "mm-glasses",
-      "label": "동그란 안경",
+      "label": "각진 안경",
       "price": 0,
       "tier": "basic",
       "characters": [
@@ -1690,6 +1690,28 @@
       "accessoryGroup": "glasses",
       "description": "짙은 렌즈와 은은한 빛 반사가 어우러진 선글라스입니다.",
       "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-accessory-round-glasses",
+      "slot": "accessory",
+      "value": "mm-round-glasses",
+      "label": "동그란 안경",
+      "price": 120,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "glasses",
+      "description": "알이 동그란 검은 테 안경입니다. 백범 김구의 사진에서 볼 수 있는 둥근 테 안경을 참고해 동그란 알과 코다리, 짧은 안경다리를 표현했습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
     },
     {
       "id": "minimi-hairStyle-ash-cloud",

@@ -110,6 +110,7 @@ export const MINIMI_VALUES = Object.freeze({
     "mm-none",
     "mm-glasses",
     "mm-sunglasses",
+    "mm-round-glasses",
     "mm-ribbon",
     "mm-cherry-ribbon",
     "mm-cap",
@@ -1539,7 +1540,9 @@ export function drawMinimi(
       hair,
       true,
       !bodyVisible ||
-        ["mm-none", "mm-glasses", "mm-sunglasses"].includes(look.accessory) ||
+        ["mm-none", "mm-glasses", "mm-sunglasses", "mm-round-glasses"].includes(
+          look.accessory,
+        ) ||
         isMinimiWings(look.accessory),
     );
     ctx.restore();
@@ -1561,6 +1564,46 @@ export function drawMinimi(
         rect(x + 1, 33, 2, 1, "#e0eee9");
       }
       line([37, 34], [43, 34], INK);
+    } else if (look.accessory === "mm-round-glasses") {
+      // Round lenses on the same eye boxes as the square frames: a 10-pixel
+      // ring each, a bridge across the nose and short temples to the ears.
+      const ring = [
+        [3, 0],
+        [4, 0],
+        [5, 0],
+        [6, 0],
+        [1, 1],
+        [2, 1],
+        [7, 1],
+        [8, 1],
+        [1, 2],
+        [8, 2],
+        [0, 3],
+        [9, 3],
+        [0, 4],
+        [9, 4],
+        [0, 5],
+        [9, 5],
+        [0, 6],
+        [9, 6],
+        [1, 7],
+        [8, 7],
+        [1, 8],
+        [2, 8],
+        [7, 8],
+        [8, 8],
+        [3, 9],
+        [4, 9],
+        [5, 9],
+        [6, 9],
+      ];
+      for (const x of [27, 44]) {
+        for (const [dx, dy] of ring) rect(x + dx, 32 + dy, 1, 1, INK);
+        rect(x + 2, 34, 2, 1, "#e0eee9");
+      }
+      line([37, 35], [43, 35], INK);
+      line([24, 35], [26, 35], INK);
+      line([54, 35], [56, 35], INK);
     } else if (look.accessory === "mm-sunglasses") {
       for (const x of [26, 43]) {
         poly(

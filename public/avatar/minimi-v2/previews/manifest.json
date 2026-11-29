@@ -6,11 +6,11 @@
   "format": "lossless-webp",
   "sources": {
     "scripts/render-avatar-item-previews.mjs": "21824d36525ab7d768cbffcf376b344c7f4c7614313d71010615812afb4d3ff5",
-    "functions/avatarCatalog.json": "ee7f1a72cdd0dc37842760dbd9594bc21ee43f9b099d78b6ea2719b36d7e016d",
+    "functions/avatarCatalog.json": "e6d93fe9eb3c122d9ff062879025cfe676c21df847f8d78a3d1f697c13caa697",
     "src/features/avatar/catalog.ts": "8985c601603278b177a333c2c2f4e42bf4f801d1cd20a0acf1ab6d15531d8372",
     "src/features/avatar/minimi/bowlHair.ts": "d94aa59ddeb07cee0a6ece2cde6e28192edfae4aab4fd37fbb1f328580a6c9ad",
     "src/features/avatar/minimi/details.ts": "d5a82fae39c455e458b782f363ee33b1a550cde4b9d7548cddcd265699b96728",
-    "src/features/avatar/minimi/draw.ts": "c46d013871d19180ba39082fed007e871029f01d76748a295a0a443d9bdea4e0",
+    "src/features/avatar/minimi/draw.ts": "0113787c7ae31ee8f960a51a03a1ce539a298c58ec3b678a555097417907b50a",
     "src/features/avatar/minimi/engine.ts": "9967b104d4ae495018c0dfa8a6b8e88d6af9cc7c5f70d005aff5e694c3d3aff1",
     "src/features/avatar/minimi/fantasy.ts": "4372676464d33bdeeea429f7a5f738f29a87f0a1da57f67c5d8950e9933b1c13",
     "src/features/avatar/minimi/hanbok.ts": "f17f398913fec5c71a386312ec21ef47bb7f482e809b586c9833989cde1733d6",
@@ -822,6 +822,13 @@
       "file": "girl/accessory-mm-sunglasses.webp",
       "bytes": 236,
       "sha256": "f62c96925e05cffaedd141497b7276179249737f69e638977e66e25544b972d3"
+    },
+    {
+      "id": "minimi-accessory-round-glasses",
+      "character": "girl",
+      "file": "girl/accessory-mm-round-glasses.webp",
+      "bytes": 170,
+      "sha256": "0886a14cfbddff4149e9fab5be04ba5a43ccda5dbdc6605b3a852c2f099947f2"
     },
     {
       "id": "minimi-hairStyle-ash-cloud",
@@ -1949,6 +1956,13 @@
       "file": "boy/accessory-mm-sunglasses.webp",
       "bytes": 236,
       "sha256": "f62c96925e05cffaedd141497b7276179249737f69e638977e66e25544b972d3"
+    },
+    {
+      "id": "minimi-accessory-round-glasses",
+      "character": "boy",
+      "file": "boy/accessory-mm-round-glasses.webp",
+      "bytes": 170,
+      "sha256": "0886a14cfbddff4149e9fab5be04ba5a43ccda5dbdc6605b3a852c2f099947f2"
     },
     {
       "id": "minimi-hairStyle-ash-cloud",
