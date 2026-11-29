@@ -3,8 +3,19 @@ import {
   callWithApplicationSession,
   ensureApplicationSessionProof,
 } from "./applicationSession";
+import { preferUsEndpoint } from "./usEndpoint";
 
 export const ensureHistoryDictionarySession = ensureApplicationSessionProof;
+
+// Callers keep the Seoul callable's name (pending command keys and tests rely
+// on it); these are sent to the same handler beside the database first.
+const BESIDE_DATABASE: Record<string, string> = {
+  getStudentVisibleLessons: "getStudentVisibleLessonsFast",
+  checkStudentAttendance: "checkStudentAttendanceFast",
+  executeLessonCorePointCommand: "executeLessonCorePointCommandFast",
+  getWeplayLobby: "getWeplayLobbyFast",
+  getWeplayRanking: "getWeplayRankingFast",
+};
 
 export const getHistoryDictionaryCallable = async <
   RequestData = Record<string, unknown>,
@@ -13,15 +24,22 @@ export const getHistoryDictionaryCallable = async <
   name: string,
   options: { reuseSessionProof?: boolean; beforeDispatch?: () => void } = {},
 ) => {
-  return async (
-    data?: RequestData,
-  ): Promise<HttpsCallableResult<ResponseData>> =>
+  const send = (endpoint: string, data?: RequestData) =>
     callWithApplicationSession<Record<string, unknown>, ResponseData>(
-      name,
+      endpoint,
       (data || {}) as Record<string, unknown>,
       undefined,
       { beforeDispatch: options.beforeDispatch },
     );
+  const besideDatabase = BESIDE_DATABASE[name];
+  return async (
+    data?: RequestData,
+  ): Promise<HttpsCallableResult<ResponseData>> =>
+    besideDatabase
+      ? preferUsEndpoint(besideDatabase, name, (endpoint) =>
+          send(endpoint, data),
+        )
+      : send(name, data);
 };
 
 export const getHistoryDictionaryErrorMessage = (error: unknown) => {

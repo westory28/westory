@@ -88,6 +88,17 @@ exports.getStudentVisibleLessons = onCall(
   { region: REGION },
   require('./studentLessonAccess').createStudentLessonAccessHandler({ db }),
 );
+// The same handlers beside the Firestore database (nam5), so the documents
+// they read no longer cross the Pacific from Seoul. The Seoul callables above
+// stay deployed for already-open pages and as the client's fallback.
+exports.checkStudentAttendanceFast = onCall(
+  { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60, minInstances: 0, maxInstances: 20, concurrency: 80 },
+  require('./studentAttendance').createStudentAttendanceHandler({ db }),
+);
+exports.getStudentVisibleLessonsFast = onCall(
+  { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60, minInstances: 0, maxInstances: 20, concurrency: 80 },
+  require('./studentLessonAccess').createStudentLessonAccessHandler({ db }),
+);
 const ADMIN_EMAIL = 'westoria28@gmail.com';
 const SCHOOL_EMAIL_PATTERN = /@yongshin-ms\.ms\.kr$/i;
 const LESSON_CORE_POINT_RESET_TEST_LABEL = '방테스트';
@@ -5499,10 +5510,20 @@ Object.assign(exports, require('./weplay').createWeplayFunctions({
   ensureWallet, loadPolicy, getCurrentRankEarnedTotal, buildWalletBase,
   buildWalletRankState, createTransactionPayload, markWisHallOfFameDirtySafely,
 }));
+// The lobby beside the Firestore database; `run` applies the same session
+// check and handler as the Seoul callable, which stays as the fallback.
+exports.getWeplayLobbyFast = onCall(
+  { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60, minInstances: 0, maxInstances: 20, concurrency: 80 },
+  (request) => exports.getWeplayLobby.run(request),
+);
 
 const weplayRankingHandlers = require('./weplayRanking').createWeplayRankingHandlers({ db });
 const weplayRankingOptions = { region: REGION, maxInstances: 10, memory: '256MiB', timeoutSeconds: 60 };
 exports.getWeplayRanking = onCall(weplayRankingOptions, weplayRankingHandlers.getWeplayRanking);
+exports.getWeplayRankingFast = onCall(
+  { region: 'us-central1', maxInstances: 10, memory: '256MiB', timeoutSeconds: 60, minInstances: 0, concurrency: 80 },
+  weplayRankingHandlers.getWeplayRanking,
+);
 exports.startRhythmRankingGame = onCall(weplayRankingOptions, weplayRankingHandlers.startRhythmRankingGame);
 exports.finishRhythmRankingGame = onCall(weplayRankingOptions, weplayRankingHandlers.finishRhythmRankingGame);
 exports.getRhythmChallengeState = onCall(weplayRankingOptions, weplayRankingHandlers.getRhythmChallengeState);
@@ -8251,6 +8272,12 @@ exports.saveAssessmentProgress = require('./productionGateway/productionSource')
 exports.getThinkCloudState = require('./thinkCloudQuery').getThinkCloudState;
 exports.getThinkCloudStateFast = require('./thinkCloudQuery').getThinkCloudStateFast;
 exports.executeLessonCorePointCommand = require('./productionGateway/productionSource').executeLessonCorePointCommand;
+// Beside the Firestore database; the command-ID receipt makes a request the
+// client repeats through the Seoul callable a replay, never a second reward.
+exports.executeLessonCorePointCommandFast = onCall(
+  { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60, minInstances: 0, maxInstances: 20, concurrency: 80 },
+  (request) => exports.executeLessonCorePointCommand.run(request),
+);
 exports.getWisEconomyState = require('./studentWisQuery').getWisEconomyState;
 exports.getWisEconomyStateFast = require('./studentWisQuery').getWisEconomyStateFast;
 exports.executeWisCommandFast = require('./productionGateway/productionSource').executeWisCommandFast;
