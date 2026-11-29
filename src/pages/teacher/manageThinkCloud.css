@@ -374,12 +374,13 @@
   overflow-wrap: anywhere;
   font-family: var(--think-font);
 }
+/* The word board fits inside this fixed area instead of scrolling it. */
 .teacher-think-presentation-body {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  overflow: hidden;
 }
 @keyframes teacher-think-reveal {
   from {

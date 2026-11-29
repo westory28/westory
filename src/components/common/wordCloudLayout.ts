@@ -23,9 +23,13 @@ export const placeCloudWords = (
   width: number,
   minHeight: number,
   previous = new Map<string, PlacedWord>(),
+  spacing?: { gap: number; padding: number; aspect?: number },
 ) => {
-  const padding = width < 600 ? 12 : 24;
-  const gap = width < 600 ? 9 : 14;
+  const padding = spacing?.padding ?? (width < 600 ? 12 : 24);
+  const gap = spacing?.gap ?? (width < 600 ? 9 : 14);
+  // Horizontal stretch of the preferred ellipse; a fixed wide board uses its
+  // own width-to-height ratio so the cloud reaches its sides.
+  const aspect = spacing?.aspect ?? 1.25;
   const edge = Math.max(1, width / 2 - padding);
   const cells = new Map<string, PlacedWord[]>();
   const placed: PlacedWord[] = [];
@@ -94,7 +98,7 @@ export const placeCloudWords = (
     let bestScore = Infinity;
     const consider = (x: number, y: number) => {
       const candidate = { ...word, x, y };
-      const radius = Math.hypot(x / 1.25, y);
+      const radius = Math.hypot(x / aspect, y);
       const angularDistance = 1 - Math.cos(Math.atan2(y, x) - preferredAngle);
       const score = radius + angularDistance * Math.min(70, word.width * 0.45);
       if (score >= bestScore || !fits(candidate)) return;

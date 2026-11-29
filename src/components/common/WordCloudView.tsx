@@ -60,6 +60,17 @@ const wordColors = [
 const wordTone = (text: string) =>
   wordColors[wordHash(text) % wordColors.length];
 
+// The full-screen board keeps its size. As responses accumulate, every word
+// shrinks by one shared factor so the count-based size ratios are preserved.
+const MIN_FIT_SCALE = 0.3;
+const FIT_SEARCH_STEPS = 6;
+// Gaps never drop below 9px: opposite float phases consume at most 6px.
+const fitSpacing = (width: number, height: number, scale: number) => ({
+  gap: Math.max(9, (width < 600 ? 9 : 14) * scale),
+  padding: Math.max(12, (width < 600 ? 12 : 24) * scale),
+  aspect: Math.min(3, Math.max(1.25, width / height)),
+});
+
 const WordCloudView: React.FC<WordCloudViewProps> = ({
   entries,
   className = "",
@@ -78,6 +89,10 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
     width: 0,
     words: new Map<string, PlacedWord>(),
   });
+  const fitted = variant === "modal";
+  const fittedRef = useRef(fitted);
+  fittedRef.current = fitted;
+  const fitRef = useRef({ width: 0, height: 0, scale: 1 });
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [hoveredText, setHoveredText] = useState("");
   const [focusedText, setFocusedText] = useState("");
@@ -136,6 +151,10 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
     let measuredMinHeight = listRef.current
       ? getComputedStyle(listRef.current).minHeight
       : "";
+    // Only the fixed full-screen board fits to its own height.
+    const boardHeight = () =>
+      fittedRef.current ? rootRef.current?.clientHeight || 0 : 0;
+    let measuredHeight = boardHeight();
     const refreshLayout = () => {
       if (active) setLayoutVersion((version) => version + 1);
     };
@@ -144,13 +163,16 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
       if (!list) return;
       const width = list.clientWidth;
       const minHeight = getComputedStyle(list).minHeight;
+      const height = boardHeight();
       if (
         Math.abs(width - measuredWidth) < 1 &&
-        minHeight === measuredMinHeight
+        minHeight === measuredMinHeight &&
+        Math.abs(height - measuredHeight) < 1
       )
         return;
       measuredWidth = width;
       measuredMinHeight = minHeight;
+      measuredHeight = height;
       refreshLayout();
     };
     const updateFloating = () => {
@@ -205,49 +227,144 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
   }, []);
 
   useLayoutEffect(() => {
+    const root = rootRef.current;
     const list = listRef.current;
-    if (!list) return;
+    if (!root || !list) return;
     stopAnimations();
     if (!words.length) {
       framesRef.current.clear();
       placementRef.current.words.clear();
       list.style.height = "";
+      if (fitted) {
+        fitRef.current = { width: 0, height: 0, scale: 1 };
+        root.style.removeProperty("--think-fit-scale");
+        delete root.dataset.fit;
+      }
       return;
     }
-    const width = list.clientWidth;
+    if (fitted) {
+      // Measure the fixed board itself, never a previous overflow fallback.
+      list.style.height = "";
+      delete root.dataset.fit;
+    }
+    let width = list.clientWidth;
     if (!width) return;
-    const minHeight =
-      Number.parseFloat(getComputedStyle(list).minHeight) || 360;
+    const available = fitted ? Math.floor(list.clientHeight) : 0;
+    if (fitted && !available) return;
+    const minHeight = fitted
+      ? available
+      : Number.parseFloat(getComputedStyle(list).minHeight) || 360;
     // Read all sizes before positioning any node. Font and viewport changes
     // trigger this same local pass; response listeners are never touched.
-    const measurements = words.flatMap((word) => {
-      const node = nodesRef.current.get(word.text);
-      const textNode = node?.querySelector<HTMLElement>(".think-word__text");
-      if (!node || !textNode) return [];
-      const bounds = node.getBoundingClientRect();
-      return [
-        {
-          word,
-          node,
-          textNode,
-          width: bounds.width,
-          height: bounds.height,
-          fontSize: Number.parseFloat(getComputedStyle(textNode).fontSize),
-        },
-      ];
-    });
-    const layout = placeCloudWords(
-      measurements.map(({ word, width, height }) => ({
-        text: word.text,
+    const measure = () =>
+      words.flatMap((word) => {
+        const node = nodesRef.current.get(word.text);
+        const textNode = node?.querySelector<HTMLElement>(".think-word__text");
+        if (!node || !textNode) return [];
+        const bounds = node.getBoundingClientRect();
+        return [
+          {
+            word,
+            node,
+            textNode,
+            width: bounds.width,
+            height: bounds.height,
+            fontSize: Number.parseFloat(getComputedStyle(textNode).fontSize),
+          },
+        ];
+      });
+    const arrange = (scale?: number, previous?: Map<string, PlacedWord>) => {
+      if (scale !== undefined)
+        root.style.setProperty("--think-fit-scale", String(scale));
+      const measured = measure();
+      const placed = placeCloudWords(
+        measured.map(({ word, width, height }) => ({
+          text: word.text,
+          width,
+          height,
+        })),
         width,
-        height,
-      })),
-      width,
-      minHeight,
-      placementRef.current.width === width
-        ? placementRef.current.words
-        : undefined,
-    );
+        minHeight,
+        previous,
+        scale === undefined ? undefined : fitSpacing(width, minHeight, scale),
+      );
+      return {
+        scale: scale ?? 1,
+        measurements: measured,
+        layout: placed,
+        fits: placed.height <= minHeight,
+      };
+    };
+    let result: ReturnType<typeof arrange>;
+    if (!fitted) {
+      result = arrange(
+        undefined,
+        placementRef.current.width === width
+          ? placementRef.current.words
+          : undefined,
+      );
+    } else {
+      const fit = fitRef.current;
+      const previousWords = placementRef.current.words;
+      const present = new Set(words.map((word) => word.text));
+      // Keep the current scale while it still fits; restart from full size
+      // when the board changes or a response disappears.
+      const startScale =
+        fit.width === width &&
+        fit.height === available &&
+        Array.from(previousWords.keys()).every((text) => present.has(text))
+          ? fit.scale
+          : 1;
+      // Shrinking moves every center toward the middle by the same factor,
+      // so the existing arrangement survives a scale change.
+      const scaledPrevious = (scale: number) =>
+        placementRef.current.width === width && previousWords.size
+          ? new Map(
+              Array.from(previousWords, ([text, box]) => [
+                text,
+                {
+                  ...box,
+                  x: (box.x * scale) / fit.scale,
+                  y: (box.y * scale) / fit.scale,
+                },
+              ]),
+            )
+          : undefined;
+      result = arrange(startScale, scaledPrevious(startScale));
+      if (!result.fits) {
+        let low = MIN_FIT_SCALE;
+        let high = startScale;
+        let best: ReturnType<typeof arrange> | undefined;
+        for (
+          let step = 0;
+          step < FIT_SEARCH_STEPS && high - low > 0.005;
+          step++
+        ) {
+          const candidate = arrange((low + high) / 2);
+          if (candidate.fits) {
+            best = candidate;
+            low = candidate.scale;
+          } else high = candidate.scale;
+        }
+        best ||= arrange(MIN_FIT_SCALE);
+        // Same scale as `best`, so its measurements stay valid either way.
+        const stable = arrange(best.scale, scaledPrevious(best.scale));
+        result = stable.fits || !best.fits ? stable : best;
+      }
+      if (!result.fits) {
+        // Even the smallest text cannot hold every response. Scroll only
+        // this board rather than hiding responses; re-place for its scrollbar.
+        root.dataset.fit = "overflow";
+        list.style.height = `${result.layout.height}px`;
+        if (list.clientWidth && list.clientWidth !== width) {
+          width = list.clientWidth;
+          result = arrange(result.scale);
+          list.style.height = `${result.layout.height}px`;
+        }
+      }
+      fitRef.current = { width, height: available, scale: result.scale };
+    }
+    const { measurements, layout } = result;
     placementRef.current = {
       width,
       words: new Map(layout.words.map((box) => [box.text, box])),
@@ -274,7 +391,7 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
         };
       },
     );
-    list.style.height = `${layout.height}px`;
+    if (!fitted) list.style.height = `${layout.height}px`;
     list.dataset.layout = "radial";
     for (const { node, next } of changes) {
       node.style.left = `${next.x}px`;
@@ -344,7 +461,7 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
     }
     // `words` is represented by the content signature. Reduced motion stays
     // enabled for this learning interaction by the user's 2026-11-14 request.
-  }, [animationSignature, motionEnabled, layoutVersion]);
+  }, [animationSignature, motionEnabled, layoutVersion, fitted]);
 
   useEffect(() => {
     if (pinnedText && !words.some((word) => word.text === pinnedText))

@@ -39,7 +39,12 @@ for (const width of [286,356,700,1000,1400]) {
   const sentences=words.map(w=>({...w,width:width-48,height:180}));
   verify(placeCloudWords(sentences,width,360),width,200);
 }
-const crowded = Array.from({length:60},(_,n)=>({text:`생각${String(n).padStart(2,'0')}`,width:80,height:44}));
+// Full-screen presentation: tighter spacing and a wide preferred ellipse.
+for (const [width, height] of [[1316, 629], [341, 637]]) {
+  const words=Array.from({length:200},(_,n)=>({text:`발표${n}`,width:Math.min(width-48,30+(n*29)%150),height:22+(n%3)*6}));
+  verify(placeCloudWords(words,width,height,undefined,{gap:9,padding:12,aspect:Math.min(3,Math.max(1.25,width/height))}),width,200);
+}
+const crowded =Array.from({length:60},(_,n)=>({text:`생각${String(n).padStart(2,'0')}`,width:80,height:44}));
 const before = placeCloudWords(crowded,768,360);
 const after = placeCloudWords(crowded.map((w,n)=>n===10?{...w,width:250,height:90}:w),768,360,new Map(before.words.map(w=>[w.text,w])));
 verify(after,768,60);

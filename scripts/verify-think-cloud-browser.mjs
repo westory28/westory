@@ -823,6 +823,101 @@ try {
     await context.close();
   }
   {
+    // 2026-11-29 user request: the full-screen board keeps its size and
+    // shrinks every word together instead of growing an inner scroll.
+    const { context, page } = await pageFor("teacher", 1366);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await openActive(page);
+    await page.getByRole("button", { name: "크게 보기", exact: true }).click();
+    await page.getByRole("dialog").waitFor();
+    await settle(page);
+    const presentationBoard = () =>
+      page.evaluate(() => {
+        const board = document.querySelector("dialog .think-word-board");
+        const body = document.querySelector(
+          ".teacher-think-presentation-body",
+        );
+        const bounds = board.getBoundingClientRect();
+        const words = [...board.querySelectorAll(".think-word")].map(
+          (node) => ({
+            box: node.getBoundingClientRect(),
+            count: Number(node.dataset.count),
+            length: [...node.dataset.word].length,
+            font: parseFloat(
+              getComputedStyle(node.querySelector(".think-word__text"))
+                .fontSize,
+            ),
+          }),
+        );
+        let overlaps = 0;
+        let inversions = 0;
+        const bucket = (word) =>
+          word.length > 24 ? 2 : word.length > 12 ? 1 : 0;
+        words.forEach((a, i) =>
+          words.forEach((b, j) => {
+            if (
+              j > i &&
+              a.box.left < b.box.right - 0.5 &&
+              b.box.left < a.box.right - 0.5 &&
+              a.box.top < b.box.bottom - 0.5 &&
+              b.box.top < a.box.bottom - 0.5
+            )
+              overlaps++;
+            if (
+              bucket(a) === bucket(b) &&
+              a.count > b.count &&
+              a.font < b.font - 0.01
+            )
+              inversions++;
+          }),
+        );
+        return {
+          words: words.length,
+          height: board.clientHeight,
+          scale: Number(
+            board.style.getPropertyValue("--think-fit-scale") || 1,
+          ),
+          overflowMode: board.dataset.fit || "",
+          scroll: Math.max(
+            board.scrollHeight - board.clientHeight,
+            body.scrollHeight - body.clientHeight,
+          ),
+          outside: words.filter(
+            ({ box }) =>
+              box.left < bounds.left ||
+              box.right > bounds.right ||
+              box.top < bounds.top ||
+              box.bottom > bounds.bottom,
+          ).length,
+          overlaps,
+          inversions,
+        };
+      });
+    const sparse = await presentationBoard();
+    await page.evaluate(() => {
+      for (let n = 0; n < 120; n++)
+        window.thinkQa.add(`발표 의견 ${n}`, 1 + (n % 7 === 0 ? 4 : n % 3));
+    });
+    await page.waitForFunction(
+      () => document.querySelectorAll("dialog .think-word").length === 135,
+    );
+    await settle(page);
+    const dense = await presentationBoard();
+    assert.equal(sparse.scale, 1, "a sparse presentation keeps full size");
+    assert.equal(dense.height, sparse.height, "presentation board keeps size");
+    assert(dense.scale < 1, "many responses shrink the presentation words");
+    assert.equal(dense.overflowMode, "", "presentation needs no fallback");
+    assert.equal(dense.scroll, 0, "presentation has no inner scroll");
+    assert.equal(dense.outside, 0, "every word stays inside the board");
+    assert.equal(dense.overlaps, 0, "fitted words never overlap");
+    assert.equal(dense.inversions, 0, "more responses never look smaller");
+    await page.screenshot({
+      path: path.join(out, "teacher-presentation-dense.png"),
+    });
+    checks.push({ scenario: "presentation fits dense responses", dense });
+    await context.close();
+  }
+  {
     const { context, page } = await pageFor("student");
     await openActive(page);
     await page.evaluate(() => window.thinkQa.add("집중", 100));

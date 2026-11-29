@@ -24,8 +24,69 @@
   display: none;
 }
 
+/* Full-screen presentation: the board keeps the space it is given. Words
+   shrink together through --think-fit-scale instead of growing the board. */
+.think-word-board--modal {
+  --think-fit-scale: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.think-word-board--modal[data-fit="overflow"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .think-word-board--modal .think-word-board__words {
-  min-height: 56vh;
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.think-word-board--modal .think-word-board__empty {
+  flex: 1 1 auto;
+}
+
+.think-word-board--modal .think-word__button {
+  gap: calc(8px * var(--think-fit-scale));
+  min-height: calc(44px * var(--think-fit-scale));
+  padding: calc(4px * var(--think-fit-scale)) calc(8px * var(--think-fit-scale));
+}
+
+.think-word-board--modal .think-word__text {
+  font-size: max(
+    9px,
+    calc(18px * var(--think-fit-scale)),
+    calc(
+      var(--think-word-size) * var(--think-word-scale) *
+        var(--think-fit-scale) * 1px
+    )
+  );
+}
+
+.think-word-board--modal .think-word__count {
+  min-width: max(14px, calc(24px * var(--think-fit-scale)));
+  height: max(14px, calc(24px * var(--think-fit-scale)));
+  padding-inline: calc(6px * var(--think-fit-scale));
+  border-radius: max(4px, calc(8px * var(--think-fit-scale)));
+  font-size: max(9px, calc(12px * var(--think-fit-scale)));
+}
+
+/* Overlay the hovered word's detail so it never changes the fitted height. */
+.think-word-board--modal .think-word-board__detail {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  max-height: 40%;
+  overflow: hidden;
+  background: rgb(255 255 255 / 94%);
+  pointer-events: none;
 }
 
 .think-word {
@@ -236,6 +297,19 @@
 
   .think-word-board__empty {
     min-height: 280px;
+  }
+
+  .think-word-board--modal .think-word__button {
+    gap: calc(6px * var(--think-fit-scale));
+    padding-inline: calc(4px * var(--think-fit-scale));
+  }
+
+  .think-word-board--modal .think-word__count {
+    min-width: max(14px, calc(20px * var(--think-fit-scale)));
+    height: max(14px, calc(20px * var(--think-fit-scale)));
+    padding-inline: calc(4px * var(--think-fit-scale));
+    border-radius: max(4px, calc(6px * var(--think-fit-scale)));
+    font-size: max(9px, calc(11px * var(--think-fit-scale)));
   }
 }
 
