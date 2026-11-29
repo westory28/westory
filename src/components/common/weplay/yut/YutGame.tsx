@@ -638,6 +638,9 @@ export default function YutGame({
   const admissionConsumed = useRef(false);
   const expiryCheckRoom = useRef("");
   const expiryCheckStatus = useRef<"waiting" | "playing">("waiting");
+  // The room and deadline already confirmed with the server. A reply that still
+  // holds the room with the same deadline must not start another lobby read.
+  const expiryChecked = useRef("");
   const sounds = useYutSoundEffects();
   useEffect(() => {
     const warm = (file: string, priority: "high" | "low" = "low") => {
@@ -812,6 +815,7 @@ export default function YutGame({
   ]);
   useEffect(() => {
     expiryCheckRoom.current = "";
+    expiryChecked.current = "";
     membershipCheckRoom.current = null;
   }, [accountScope]);
   const identity = `${accountScope}:${localMode || "online"}`;
@@ -1552,7 +1556,13 @@ export default function YutGame({
             (room.hostActivityAtMs ?? room.createdAtMs) + YUT_WAITING_MS,
           );
     if (clock + serverOffset < deadline) return;
-    if (expiryCheckRoom.current === room.id) return;
+    const checkKey = `${room.id}:${deadline}`;
+    if (
+      expiryCheckRoom.current === room.id ||
+      expiryChecked.current === checkKey
+    )
+      return;
+    expiryChecked.current = checkKey;
     expiryCheckRoom.current = room.id;
     expiryCheckStatus.current = room.status;
     // Confirm with the server: a start accepted just before the deadline wins.

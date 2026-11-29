@@ -24,10 +24,13 @@ export default function WeplayGameFrame({
       data-floating-launcher-obstacle={stage.fullscreen || undefined}
     >
       {/* Every Weplay game keeps its fullscreen toggle at the top-left corner. */}
-      {theme === "naval" && !busy && (
+      {theme === "naval" && (
         <button
           type="button"
           className="weplay-frame-fullscreen"
+          // Keeps its row while loading, so the scene below never moves.
+          disabled={busy}
+          {...(busy ? { "aria-hidden": true, tabIndex: -1 } : {})}
           aria-label={stage.fullscreen ? "전체 화면 나가기" : "게임 전체 화면"}
           title={stage.fullscreen ? "전체 화면 나가기" : "게임 전체 화면"}
           onClick={() => (stage.fullscreen ? stage.exit() : void stage.enter())}

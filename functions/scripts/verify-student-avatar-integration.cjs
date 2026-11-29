@@ -415,7 +415,7 @@ let rules;
     assert.equal(profile.avatar.lookHash, avatar.lookHash); assert.equal(profile.avatar.thumbnailUrl, avatar.thumbnailUrl);
     assert.equal(profile.avatar.ownedItemIds, undefined); assert.equal(profile.avatar.studentUid, undefined);
     // Game effects are derived in the same write and bound to the saved look.
-    assert.deepEqual(profile.avatarEffects, { schemaVersion: 1, lookHash: profile.avatar.lookHash, values: avatarEffectsForLook(profile.avatar.look) });
+    assert.deepEqual(profile.avatarEffects, { schemaVersion: 1, catalogVersion: catalog.version, lookHash: profile.avatar.lookHash, values: avatarEffectsForLook(profile.avatar.look) });
   });
   await check('existing production rules deny direct avatar/ownership/receipt/ledger writes and foreign profile reads', async () => {
     const [hostname, port] = host.split(':');

@@ -88,7 +88,7 @@ const avatarEffectsForLook = look => {
   }
   return Object.fromEntries(Object.keys(totals).sort().map(kind => [kind, totals[kind]]));
 };
-const avatarEffectsRecord = look => ({ schemaVersion: 1, lookHash: lookHash(look), values: avatarEffectsForLook(look) });
+const avatarEffectsRecord = look => ({ schemaVersion: 1, catalogVersion: catalog.version, lookHash: lookHash(look), values: avatarEffectsForLook(look) });
 const sanitizePublicAvatar = value => {
   if (!value || value.schemaVersion !== 1 || value.catalogVersion !== catalog.version
     || !Number.isSafeInteger(value.revision) || value.revision < 1) return null;

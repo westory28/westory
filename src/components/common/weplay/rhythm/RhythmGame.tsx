@@ -58,7 +58,7 @@ import {
   type RhythmDifficulty,
   type RhythmJudgement,
 } from "./rhythmCore";
-import { savedAvatarEffects } from "../../../../features/avatar/effects";
+import { savedAvatarEffects } from "../../../../features/avatar/savedEffects";
 import "./rhythm.css";
 
 type Phase = "ready" | "starting" | "playing" | "paused" | "result";

@@ -12,7 +12,7 @@ export type YutEmoteKind = 'hello' | 'nice' | 'oops' | 'wow' | 'thanks' | 'gg' |
 export interface YutEmote { id: string; uid: string; kind: YutEmoteKind; atMs: number }
 export type YutNode = 'home' | 'finish' | `o${number}` | 'a1' | 'a2' | 'center' | 'a4' | 'a5' | 'b1' | 'b2' | 'b4' | 'b5';
 export interface YutPiece { id: string; node: YutNode; lane: YutRoute; stackId?: string }
-export interface YutPlayer { uid: string; name: string; role: YutRole; ready: boolean; active: boolean; pieces: YutPiece[]; boostsUsed?: number; playedAtMs?: number; avatarEffects?: YutEffects; lastThrow?: { value: number; label: string; atMs: number; power?: number } }
+export interface YutPlayer { uid: string; name: string; role: YutRole; ready: boolean; active: boolean; pieces: YutPiece[]; boostsUsed?: number; playedAtMs?: number; missedTurns?: number; avatarEffects?: YutEffects; lastThrow?: { value: number; label: string; atMs: number; power?: number } }
 export interface YutRoom {
   id: string; code: string; classId: string; classLabel: string; hostUid: string;
   visibility?: 'public' | 'private'; maxPlayers?: number; rulesVersion?: number; pieceCount?: number; throwSeconds?: number; moveSeconds?: number;

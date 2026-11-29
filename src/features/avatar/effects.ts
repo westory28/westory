@@ -1,30 +1,17 @@
 import catalog from "../../../functions/avatarCatalog.json";
+import {
+  AVATAR_EFFECT_KINDS,
+  AVATAR_EFFECT_LIMITS,
+  type AvatarEffect,
+  type AvatarEffectKind,
+  type AvatarEffectValues,
+} from "./savedEffects";
 
 /**
- * Game effects of avatar items. The catalog lists them per item; the avatar
- * save function sums the worn items into `users/{uid}.avatarEffects`, and each
- * game reads that server record (bound to the saved look) instead of trusting
- * the browser. Caps mirror AVATAR_EFFECT_LIMITS in studentAvatarCatalog.js.
+ * Catalog-side helpers for avatar game effects: what an item grants and how
+ * the shop describes it. Games read the server record via ./savedEffects.
  */
-export type AvatarEffectKind =
-  | "yut-yut"
-  | "yut-mo"
-  | "yut-back"
-  | "rhythm-perfect";
-export interface AvatarEffect {
-  kind: AvatarEffectKind;
-  percent: number;
-}
-export type AvatarEffectValues = Partial<Record<AvatarEffectKind, number>>;
-
-export const AVATAR_EFFECT_LIMITS: Readonly<Record<AvatarEffectKind, number>> =
-  Object.freeze({
-    "yut-yut": 30,
-    "yut-mo": 30,
-    "yut-back": 20,
-    "rhythm-perfect": 20,
-  });
-const KINDS = Object.keys(AVATAR_EFFECT_LIMITS) as AvatarEffectKind[];
+export * from "./savedEffects";
 
 const EFFECT_TEXT: Record<AvatarEffectKind, (percent: number) => string> = {
   "yut-yut": (percent) => `윷놀이 윷 확률 ${percent}% 증가`,
@@ -70,45 +57,8 @@ export function sumAvatarEffects(itemIds: readonly string[]): AvatarEffect[] {
         AVATAR_EFFECT_LIMITS[effect.kind],
         (totals[effect.kind] ?? 0) + effect.percent,
       );
-  return KINDS.filter((kind) => totals[kind]).map((kind) => ({
+  return AVATAR_EFFECT_KINDS.filter((kind) => totals[kind]).map((kind) => ({
     kind,
     percent: totals[kind]!,
   }));
-}
-
-/**
- * The effects of the user's saved avatar, from the profile document the app
- * already listens to. A record whose look no longer matches grants nothing.
- */
-export function savedAvatarEffects(profile: unknown): AvatarEffectValues {
-  const value = profile as
-    | {
-        avatar?: { lookHash?: unknown };
-        avatarEffects?: {
-          schemaVersion?: unknown;
-          lookHash?: unknown;
-          values?: unknown;
-        };
-      }
-    | null
-    | undefined;
-  const record = value?.avatarEffects;
-  if (
-    !record ||
-    record.schemaVersion !== 1 ||
-    typeof record.lookHash !== "string" ||
-    record.lookHash !== value?.avatar?.lookHash ||
-    !record.values ||
-    typeof record.values !== "object" ||
-    Array.isArray(record.values)
-  )
-    return {};
-  const values = record.values as Record<string, unknown>;
-  const result: AvatarEffectValues = {};
-  for (const kind of KINDS) {
-    const percent = values[kind];
-    if (Number.isSafeInteger(percent) && (percent as number) > 0)
-      result[kind] = Math.min(AVATAR_EFFECT_LIMITS[kind], percent as number);
-  }
-  return result;
 }

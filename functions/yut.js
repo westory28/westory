@@ -666,16 +666,15 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
     const atMs = now(), cutoff = atMs - WAITING_MS;
     // Collection-group scope also cleans an abandoned room after a semester switch.
     // A playing room's expiresAtMs moves five minutes past each throw or move,
-    // so the same status/expiresAtMs index finds matches nobody plays any more.
-    const [due, idle, legacy] = await Promise.all([
-      db.collectionGroup('yut_rooms').where('status', '==', 'waiting')
-        .where('expiresAtMs', '<=', atMs).orderBy('expiresAtMs').limit(200).get(),
-      db.collectionGroup('yut_rooms').where('status', '==', 'playing')
+    // so one query on the same status/expiresAtMs index finds idle waiting rooms
+    // and matches nobody plays any more.
+    const [due, legacy] = await Promise.all([
+      db.collectionGroup('yut_rooms').where('status', 'in', ['waiting', 'playing'])
         .where('expiresAtMs', '<=', atMs).orderBy('expiresAtMs').limit(200).get(),
       db.collectionGroup('yut_rooms').where('status', '==', 'waiting')
         .where('createdAtMs', '<=', cutoff).orderBy('createdAtMs').limit(200).get(),
     ]);
-    const candidates = new Map([...due.docs, ...idle.docs].map(candidate => [candidate.ref.path, candidate]));
+    const candidates = new Map(due.docs.map(candidate => [candidate.ref.path, candidate]));
     for (const candidate of legacy.docs) {
       if (candidate.data().hostActivityAtMs === undefined) candidates.set(candidate.ref.path, candidate);
     }

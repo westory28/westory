@@ -173,10 +173,11 @@ const request = data => ({ auth: { uid: 'expiry-host', token: { email: 'host@yon
   assert.equal((await db.doc(`${base}/yut_players/expiry-host`).get()).data().roomId, null);
   assert.equal((await db.doc(`${base}/yut_players/expiry-guest`).get()).data().roomId, null);
   // A player who has neither thrown nor moved for five minutes leaves at their
-  // next timed-out turn; with one player left the match ends without a reward.
+  // second timed-out turn in a row; with one player left the match ends without a reward.
   let duel = core.startYutGame(create('idle-player', clock), clock);
   duel.playerNamesVersion = 1;
   duel.players[0].playedAtMs = clock - core.YUT_IDLE_MS;
+  duel.players[0].missedTurns = 1;
   duel.players[1].playedAtMs = clock - 1000;
   duel.turnDeadlineMs = clock - 1;
   duel.phaseStartsAtMs = clock - 6000;

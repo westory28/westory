@@ -657,17 +657,26 @@ test('an older match without a stored cap takes its remaining day from expiresAt
   assert.equal(thrown.roomEndsAtMs, legacy.expiresAtMs);
   assert.equal(thrown.expiresAtMs, legacy.phaseStartsAtMs + 1 + YUT_IDLE_MS);
 });
-test('online skips remove a player who has not thrown or moved for five minutes, like leaving', () => {
+test('online skips remove a player quiet for five minutes on their second missed turn in a row, like leaving', () => {
   let room = game(3, 2, 2);
   const absentAt = room.players[0].playedAtMs;
+  const late = structuredClone({ ...room, turnDeadlineMs: absentAt + YUT_IDLE_MS });
+  late.players[0].missedTurns = 1;
   // A plain skip (local games) never removes anyone.
-  const late = { ...room, turnDeadlineMs: absentAt + YUT_IDLE_MS };
   const plain = skipYutTurn(late, absentAt + YUT_IDLE_MS);
   assert.equal(plain.players.filter((player) => player.active).length, 3);
   // Before five minutes the player only loses the turn.
-  const early = skipYutTurn({ ...room, turnDeadlineMs: absentAt + YUT_IDLE_MS - 1 }, absentAt + YUT_IDLE_MS - 1, { removeIdle: true });
+  const early = skipYutTurn({ ...late, turnDeadlineMs: absentAt + YUT_IDLE_MS - 1 }, absentAt + YUT_IDLE_MS - 1, { removeIdle: true });
   assert.equal(early.players.filter((player) => player.active).length, 3);
   assert.equal(early.lastEvent.kind, 'skip');
+  assert.equal(early.players[0].missedTurns, 2);
+  // A single missed turn after a long round of other turns is not enough.
+  const once = skipYutTurn({ ...room, turnDeadlineMs: absentAt + YUT_IDLE_MS * 2 }, absentAt + YUT_IDLE_MS * 2, { removeIdle: true });
+  assert.equal(once.players.filter((player) => player.active).length, 3);
+  assert.equal(once.players[0].missedTurns, 1);
+  // A throw clears the count.
+  const back = throwYut(structuredClone({ ...late, turnDeadlineMs: late.phaseStartsAtMs + 5000 }), 'a', [true, false, false, false], late.phaseStartsAtMs + 1);
+  assert.equal(back.players[0].missedTurns, undefined);
   const removed = skipYutTurn(late, absentAt + YUT_IDLE_MS, { removeIdle: true });
   assert.equal(removed.players.find((player) => player.uid === 'a').active, false);
   assert.ok(!removed.participantUids.includes('a'));
@@ -676,11 +685,13 @@ test('online skips remove a player who has not thrown or moved for five minutes,
   assert.match(removed.lastEvent.text, /5분 동안 참여하지 않아/);
   // Two players: the one left wins by forfeit, which never pays a reward.
   room = game(2, 2, 2);
+  room.players[0].missedTurns = 1;
   const duel = skipYutTurn({ ...room, turnDeadlineMs: room.players[0].playedAtMs + YUT_IDLE_MS }, room.players[0].playedAtMs + YUT_IDLE_MS, { removeIdle: true });
   assert.equal(duel.status, 'finished'); assert.equal(duel.finishReason, 'forfeit'); assert.equal(duel.winnerUid, 'b');
   // Players of an older match start counting at their first skip.
   const legacy = structuredClone(room);
   for (const player of legacy.players) delete player.playedAtMs;
+  legacy.players[0].missedTurns = 1;
   const first = skipYutTurn({ ...legacy, turnDeadlineMs: now + YUT_IDLE_MS * 3 }, now + YUT_IDLE_MS * 3, { removeIdle: true });
   assert.equal(first.players.filter((player) => player.active).length, 2);
   assert.equal(first.players[0].playedAtMs, now + YUT_IDLE_MS * 3);

@@ -122,7 +122,7 @@ const touchPlay = (room, uid, nowMs) => {
   room.playActivityAtMs = nowMs;
   room.expiresAtMs = Math.min(room.roomEndsAtMs, nowMs + YUT_IDLE_MS);
   const player = playerFor(room, uid);
-  if (player) player.playedAtMs = nowMs;
+  if (player) { player.playedAtMs = nowMs; delete player.missedTurns; }
 };
 // A decided or closed match keeps its result readable until the day cap, as
 // before: a winner may still need to claim a pending reward.
@@ -375,13 +375,15 @@ export function moveYut(source, uid, pieceId, route, nowMs, stack = false, arriv
   else nextTurn(room, nowMs, graceMs);
   return event(room, captured ? 'capture' : 'move', captured ? `${player.name} · 말 ${captured}개 잡기! 한 번 더 던집니다.` : `${player.name} 님이 말을 옮겼습니다.`, nowMs, movement);
 }
-// Online matches pass removeIdle: a player whose turn runs out after five
-// minutes without a throw or move has left, exactly as if they pressed leave.
-// Local games keep the plain skip.
+// Online matches pass removeIdle: a player who has neither thrown nor moved
+// for five minutes and lets a second turn in a row run out has left, exactly as
+// if they pressed leave. One long round of other players' turns plus a single
+// missed turn is not enough. Local games keep the plain skip.
 export function skipYutTurn(source, nowMs, { removeIdle = false } = {}) {
   if (source.status !== 'playing' || nowMs < source.turnDeadlineMs) fail('차례 시간이 지나야 넘길 수 있습니다.');
   const absent = playerFor(source, source.turnUid);
-  if (removeIdle && absent && Number.isFinite(absent.playedAtMs) && nowMs - absent.playedAtMs >= YUT_IDLE_MS) {
+  const missed = (Number.isSafeInteger(absent?.missedTurns) ? absent.missedTurns : 0) + 1;
+  if (removeIdle && absent && missed >= 2 && Number.isFinite(absent.playedAtMs) && nowMs - absent.playedAtMs >= YUT_IDLE_MS) {
     const room = leaveYutRoom(source, absent.uid, nowMs);
     room.lastEvent = { ...room.lastEvent, text: `${absent.name} 님이 5분 동안 참여하지 않아 판에서 나갔습니다.`, reason: 'idle' };
     return room;
@@ -389,7 +391,10 @@ export function skipYutTurn(source, nowMs, { removeIdle = false } = {}) {
   const room = copy(source);
   // Matches started before this rule start counting at their first skip.
   const current = playerFor(room, room.turnUid);
-  if (removeIdle && current && !Number.isFinite(current.playedAtMs)) current.playedAtMs = nowMs;
+  if (removeIdle && current) {
+    if (!Number.isFinite(current.playedAtMs)) current.playedAtMs = nowMs;
+    current.missedTurns = missed;
+  }
   nextTurn(room, nowMs);
   return event(room, 'skip', '시간이 지나 다음 차례로 넘어갑니다.', nowMs);
 }
