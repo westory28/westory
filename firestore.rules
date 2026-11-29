@@ -1654,24 +1654,25 @@ service cloud.firestore {
           let visibility = get(/databases/$(database)/documents/site_settings/config).data.get('studentMenuVisibility', {});
           return visibility is map && visibility.get('weplay', true) == true && visibility.get('yut', true) == true;
         }
+        // A room listener re-evaluates this rule, and is billed for every
+        // document it gets, on each room update for each participant. The
+        // enrollment, slot and class are therefore not re-read here: they were
+        // checked when the student joined, and every command, lobby and
+        // publication check re-validates them on the server. A participant whose
+        // enrollment ends mid-game can still watch that room until it expires,
+        // but can no longer act in it. Session, maintenance, semester, profile,
+        // menu and the game's real-time publication gates stay on every read.
+        // (User decision 2026-11-29: lighten the room subscription rule.)
         function currentYutStudentMember() {
           let settings = get(/databases/$(database)/documents/years/$(year)/semesters/$(semester)/weplay_games/joseon-yut).data;
-          let enrollmentId = resource.data.enrollmentIds.get(request.auth.uid, 'none');
-          let enrollment = get(/databases/$(database)/documents/semester_enrollments/$(enrollmentId)).data;
-          let slotId = resource.data.enrollmentSlotIds.get(request.auth.uid, 'none');
-          let slot = get(/databases/$(database)/documents/semester_enrollment_slots/$(slotId)).data;
-          let classroom = get(/databases/$(database)/documents/semester_classes/$(enrollment.classId)).data;
+          let enrollmentId = resource.data.enrollmentIds.get(request.auth.uid, '');
+          let slotId = resource.data.enrollmentSlotIds.get(request.auth.uid, '');
           return currentYutMenuVisible()
             && settings.enabled == true && settings.version is int && settings.version >= 0 && settings.version <= 9007199254740991
             && settings.get('allowMultiplayer', true) == true
             && (resource.data.get('visibility', 'private') == 'public' || settings.get('allowPrivateRooms', true) == true)
-            && [enrollment.studentUid, enrollment.semesterId, enrollment.enrollmentStatus,
-                enrollment.get('readOnly', false), slot.studentUid, slot.semesterId,
-                slot.activeEnrollmentId, slot.get('status', 'ACTIVE'),
-                classroom.semesterId, classroom.status, classroom.get('readOnly', false)]
-              == [request.auth.uid, year + '-' + semester, 'ACTIVE', false,
-                request.auth.uid, year + '-' + semester, enrollmentId, 'ACTIVE',
-                year + '-' + semester, 'ACTIVE', false];
+            && enrollmentId is string && enrollmentId.size() > 0
+            && slotId is string && slotId.size() > 0;
         }
         function currentYutReader() {
           let profile = userProfile();

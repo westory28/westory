@@ -598,7 +598,9 @@ async function verifySpectatorRules(roomRef) {
     assert.equal((await rest('a', path, { method: 'PATCH', body: JSON.stringify({ fields: { emotes: { stringValue: 'arbitrary text' } } }) })).status, 403, 'client emote mutation');
     const bSlot = 'slot_' + createHash('sha256').update(`2026-2\n${uid('b')}`).digest('hex').slice(0, 40);
     await db.doc(`semester_enrollment_slots/${bSlot}`).update({ activeEnrollmentId: 'replaced_enrollment' });
-    assert.equal((await rest('b', path)).status, 403, 'replaced canonical slot while old enrollment remains active');
+    // The room read rule no longer re-reads enrollment/slot/class (billed per update per listener, 2026-11-29);
+    // the participant may still watch, while every server view and command below stays refused.
+    assert.equal((await rest('b', path)).status, 200, 'replaced canonical slot: watching only, server views refuse');
     await denied(deployed.getYutLobby.run(request('b')));
     await denied(deployed.getYutPublication.run(request('b')));
     await db.doc(`semester_enrollment_slots/${bSlot}`).update({ activeEnrollmentId: 'enrollment_b' });
@@ -607,11 +609,11 @@ async function verifySpectatorRules(roomRef) {
     assert.equal((await deployed.getYutLobby.run(request('b'))).room.id, room.id);
     await db.doc('semester_enrollments/enrollment_b').update({ enrollmentStatus: 'INACTIVE' });
     await denied(deployed.getYutPublication.run(request('b')));
-    assert.equal((await rest('b', path)).status, 403, 'inactive participant enrollment read');
+    assert.equal((await rest('b', path)).status, 200, 'inactive participant enrollment: watching only, commands refuse');
     await denied(roomCommand('b', room, 'emote', { kind: 'thanks' }));
     await db.doc('semester_enrollments/enrollment_b').update({ enrollmentStatus: 'ACTIVE' });
     await db.doc('semester_classes/class_two').update({ readOnly: true });
-    assert.equal((await rest('b', path)).status, 403, 'participant own class must remain active and writable');
+    assert.equal((await rest('b', path)).status, 200, 'read-only own class: watching only, server views refuse');
     await denied(deployed.getYutLobby.run(request('b')));
     await denied(deployed.getYutPublication.run(request('b')));
     await db.doc('semester_classes/class_two').update({ readOnly: false });
