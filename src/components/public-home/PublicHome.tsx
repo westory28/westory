@@ -1,6 +1,5 @@
 import { acquirePageScrollLock } from "../../lib/pageScrollLock";
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -13,10 +12,11 @@ import BrandLogo from "../common/BrandLogo";
 import {
   CHARACTERS,
   HERO_SLIDE,
-  TOUR_CHAPTERS,
+  STORY_ACTS,
   type CharacterId,
-  type TourSlide,
-} from "./publicHomeTour";
+  type StoryAct,
+  type StoryStep,
+} from "./publicHomeStory";
 import "./public-home.css";
 
 interface Props {
@@ -33,18 +33,6 @@ interface Props {
   schoolDomain: string;
 }
 
-const GROUPS: { id: string; label: string }[] = [
-  { id: "play", label: "즐기기" },
-  { id: "learn", label: "배우기" },
-  { id: "check", label: "확인하기" },
-];
-const HERO_CHIPS: [string, string][] = [
-  ["wispi", "위스피"],
-  ["weplay", "위플레이"],
-  ["wis", "아바타"],
-  ["think", "생각모아"],
-  ["analysis", "평가 분석"],
-];
 // Copy reused from the fact-checked Instagram series (01편).
 const HERO_BUBBLE = "출석 체크를 누르면 오늘 출석이 기록되고 *위스*가 쌓여요.";
 const LEAD = "*학생과 교사*가 함께 쓰는 중학교 역사 수업 웹앱이에요.";
@@ -100,10 +88,10 @@ function Marked({ text }: { text: string }) {
   );
 }
 
-function SlideTitle({ text, id }: { text: string; id: string }) {
+function StepTitle({ text, id }: { text: string; id: string }) {
   let order = 0;
   return (
-    <h3 className="ph-slide-title" id={id}>
+    <h3 className="ph-step-title" id={id}>
       {text.split("\n").map((line, lineIndex) => (
         <span className="ph-line" key={lineIndex}>
           {markedWords(line, "[", "]").map((word, index) => (
@@ -161,17 +149,12 @@ const CHROME = {
   wide: { x: 2, y: 34 },
 };
 
-type FrameSize = { w: number; h: number; box: number | null };
+type FrameSize = { w: number; h: number };
 
-/**
- * Largest frame for the slide's screen inside the box. The ruler carries the
- * CSS maximum height; on single-column layouts a browser frame shrinks the box
- * to fit instead of leaving empty space above and below.
- */
+/** Largest frame for the step's screen inside the measured box. */
 function useFrameSize(
   box: RefObject<HTMLElement | null>,
-  ruler: RefObject<HTMLElement | null>,
-  slide: TourSlide,
+  step: StoryStep,
   limits: { phone: number; wide: number },
 ) {
   const [size, setSize] = useState<FrameSize | null>(null);
@@ -179,23 +162,17 @@ function useFrameSize(
     const node = box.current;
     if (!node) return;
     const measure = () => {
-      const chrome = CHROME[slide.layout];
-      const aspect = slide.width / slide.height;
-      const maxW = Math.min(node.clientWidth, limits[slide.layout]) - chrome.x;
-      const maxH =
-        (ruler.current?.clientHeight || node.clientHeight) - chrome.y;
+      const chrome = CHROME[step.layout];
+      const aspect = step.width / step.height;
+      const maxW = Math.min(node.clientWidth, limits[step.layout]) - chrome.x;
+      const maxH = node.clientHeight - chrome.y;
       const screenW = Math.max(80, Math.min(maxW, maxH * aspect));
-      const next: FrameSize = {
+      const next = {
         w: Math.round(screenW + chrome.x),
         h: Math.round(screenW / aspect + chrome.y),
-        box: null,
       };
-      if (slide.layout === "wide" && window.innerWidth < 960)
-        next.box = next.h + 28;
       setSize((prev) =>
-        prev && prev.w === next.w && prev.h === next.h && prev.box === next.box
-          ? prev
-          : next,
+        prev && prev.w === next.w && prev.h === next.h ? prev : next,
       );
     };
     measure();
@@ -203,7 +180,7 @@ function useFrameSize(
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [box, ruler, slide, limits.phone, limits.wide]);
+  }, [box, step, limits.phone, limits.wide]);
   return size;
 }
 
@@ -256,20 +233,14 @@ function useTilt(
 }
 
 function Screen({
-  slide,
+  step,
   play,
-  loop,
   eager,
-  onEnded,
-  onProgress,
   onBlocked,
 }: {
-  slide: TourSlide;
+  step: StoryStep;
   play: boolean;
-  loop?: boolean;
   eager?: boolean;
-  onEnded?: () => void;
-  onProgress?: (value: number) => void;
   onBlocked?: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -279,17 +250,25 @@ function Screen({
   const [failed, setFailed] = useState(false);
   const blocked = useRef(onBlocked);
   blocked.current = onBlocked;
-  const ended = useRef(onEnded);
-  ended.current = onEnded;
   useEffect(() => {
-    if (play) setArmed(true);
-  }, [play]);
+    if (!play || armed) return;
+    const timer = window.setTimeout(() => setArmed(true), 300);
+    return () => window.clearTimeout(timer);
+  }, [play, armed]);
+  useEffect(() => {
+    const node = video.current;
+    return () => {
+      if (!node) return;
+      node.removeAttribute("src");
+      node.load();
+    };
+  }, []);
   useEffect(() => {
     const node = video.current;
     if (!node || !armed) return;
     node.muted = true;
     // Only a real autoplay refusal turns playback off; an interrupted play()
-    // (pause, unmount, slide change) rejects with AbortError and is ignored.
+    // (pause, unmount, step change) rejects with AbortError and is ignored.
     if (play)
       node.play()?.catch((error: unknown) => {
         if ((error as { name?: string })?.name === "NotAllowedError")
@@ -297,19 +276,13 @@ function Screen({
       });
     else node.pause();
   }, [play, armed]);
-  // A clip that cannot load keeps its poster and lets the tour move on.
-  useEffect(() => {
-    if (!failed || !play) return;
-    const timer = window.setTimeout(() => ended.current?.(), 4000);
-    return () => window.clearTimeout(timer);
-  }, [failed, play]);
   return (
     <div className="ph-screen" data-ready={ready ? "true" : "false"}>
       <img
         className="ph-screen-poster"
-        src={slide.poster}
-        width={slide.width}
-        height={slide.height}
+        src={step.poster}
+        width={step.width}
+        height={step.height}
         alt=""
         loading={eager ? "eager" : "lazy"}
         decoding="async"
@@ -319,20 +292,15 @@ function Screen({
         <video
           ref={video}
           className="ph-screen-video"
-          src={armed ? slide.clip : undefined}
+          src={armed ? step.clip : undefined}
           muted
           playsInline
-          loop={loop}
+          loop
           preload="none"
           disablePictureInPicture
           aria-hidden="true"
           tabIndex={-1}
           onPlaying={() => setReady(true)}
-          onEnded={onEnded}
-          onTimeUpdate={(event) => {
-            const node = event.currentTarget;
-            if (node.duration) onProgress?.(node.currentTime / node.duration);
-          }}
           onError={() => {
             if (armed) setFailed(true);
           }}
@@ -343,18 +311,18 @@ function Screen({
 }
 
 function DeviceFrame({
-  slide,
+  step,
   size,
   children,
 }: {
-  slide: TourSlide;
-  size: { w: number; h: number } | null;
+  step: StoryStep;
+  size: FrameSize | null;
   children: ReactNode;
 }) {
   return (
     <div
       className="ph-device"
-      data-layout={slide.layout}
+      data-layout={step.layout}
       style={size ? { width: size.w, height: size.h } : undefined}
     >
       <span className="ph-device-bar" aria-hidden="true">
@@ -369,10 +337,216 @@ function DeviceFrame({
   );
 }
 
-const ARROW = {
-  prev: "m12 4-6 6 6 6",
-  next: "m8 4 6 6-6 6",
-};
+function PlayToggle({
+  playing,
+  onToggle,
+}: {
+  playing: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="ph-play"
+      onClick={onToggle}
+      aria-label={playing ? "화면 영상 멈추기" : "화면 영상 재생"}
+    >
+      {playing ? (
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path
+            d="M7 4.5v11M13 4.5v11"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M6.5 4.2v11.6L16 10Z" fill="currentColor" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+/* ---------- One act: text steps scroll, the pinned screen follows ---------- */
+
+function StoryActSection({
+  act,
+  index,
+  total,
+  canPlay,
+  playing,
+  motionEnabled,
+  onTogglePlay,
+  onBlocked,
+}: {
+  act: StoryAct;
+  index: number;
+  total: number;
+  canPlay: boolean;
+  playing: boolean;
+  motionEnabled: boolean;
+  onTogglePlay: () => void;
+  onBlocked: () => void;
+}) {
+  const [active, setActive] = useState(0);
+  const [mediaVisible, setMediaVisible] = useState(false);
+  const list = useRef<HTMLOListElement>(null);
+  const media = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const tilt = useRef<HTMLDivElement>(null);
+  const step = act.steps[active];
+  const size = useFrameSize(box, step, { phone: 300, wide: 680 });
+  useTilt(tilt, motionEnabled, 6);
+
+  useEffect(() => {
+    const steps = list.current;
+    const pinned = media.current;
+    if (!steps || !pinned || typeof IntersectionObserver === "undefined")
+      return;
+    const wide = window.matchMedia("(min-width: 960px)");
+    const items = Array.from(
+      steps.querySelectorAll<HTMLElement>("[data-step]"),
+    );
+    // Reading line: the middle of the window beside the text, or a third of
+    // the way into the space left under the pinned screen on phones.
+    const readingLine = () => {
+      const height = window.innerHeight;
+      if (wide.matches) return height / 2;
+      const pinnedBottom =
+        getComputedStyle(pinned).position === "sticky"
+          ? pinned.getBoundingClientRect().height
+          : 0;
+      const below = Math.max(0, height - pinnedBottom);
+      return Math.min(height - 24, pinnedBottom + below * 0.3);
+    };
+    const sync = () => {
+      const line = readingLine();
+      let next = 0;
+      items.forEach((node, i) => {
+        if (node.getBoundingClientRect().top <= line) next = i;
+      });
+      setActive(next);
+    };
+    let observer: IntersectionObserver | null = null;
+    // Crossing a thin band at the reading line triggers a re-measure; the
+    // geometry, not the entry list, decides which step is active.
+    const watch = () => {
+      observer?.disconnect();
+      const line = Math.round(readingLine());
+      const bottom = Math.max(0, window.innerHeight - line - 2);
+      observer = new IntersectionObserver(sync, {
+        rootMargin: `-${line}px 0px -${bottom}px 0px`,
+      });
+      items.forEach((node) => observer!.observe(node));
+      sync();
+    };
+    watch();
+    let frame = 0;
+    const rewatch = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        watch();
+      });
+    };
+    window.addEventListener("resize", rewatch);
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        setMediaVisible(entry.isIntersecting);
+        if (entry.isIntersecting) sync();
+      },
+      { threshold: 0.35 },
+    );
+    seen.observe(pinned);
+    return () => {
+      observer?.disconnect();
+      seen.disconnect();
+      window.removeEventListener("resize", rewatch);
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const number = String(index + 1).padStart(2, "0");
+  return (
+    <section
+      className="ph-act"
+      data-side={index % 2 ? "left" : "right"}
+      aria-labelledby={`ph-act-${act.id}`}
+      data-ph-live
+    >
+      <div className="ph-act-head" data-ph-reveal>
+        <p className="ph-act-no" aria-hidden="true">
+          <b>{number}</b>
+          <span aria-hidden="true" />
+          {String(total).padStart(2, "0")}
+        </p>
+        <h2 id={`ph-act-${act.id}`}>{act.title}</h2>
+        <p className="ph-act-lead">{act.lead}</p>
+      </div>
+      <div className="ph-scrolly">
+        <div className="ph-scrolly-media" ref={media}>
+          <div className="ph-media-inner">
+            <div className="ph-act-steps" aria-hidden="true">
+              {act.steps.map((item, i) => (
+                <span
+                  key={item.id}
+                  data-state={
+                    i < active ? "done" : i === active ? "active" : "next"
+                  }
+                />
+              ))}
+            </div>
+            <div className="ph-media-box" ref={box}>
+              <div className="ph-media-glow" aria-hidden="true" />
+              <div className="ph-tilt" ref={tilt}>
+                <DeviceFrame step={step} size={size}>
+                  <Screen
+                    key={step.id}
+                    step={step}
+                    play={canPlay && mediaVisible}
+                    onBlocked={onBlocked}
+                  />
+                </DeviceFrame>
+              </div>
+              {step.wis && (
+                <span className="ph-coin-pop" key={step.id} aria-hidden="true">
+                  <b>Ws</b>+ 위스
+                </span>
+              )}
+              <PlayToggle playing={playing} onToggle={onTogglePlay} />
+            </div>
+          </div>
+        </div>
+        <ol className="ph-story-steps" ref={list}>
+          {act.steps.map((item, i) => (
+            <li
+              key={item.id}
+              className="ph-story-step"
+              data-step={i}
+              data-active={i === active ? "true" : "false"}
+            >
+              <div className="ph-step-card">
+                <p className="ph-step-kicker">
+                  <span aria-hidden="true" />
+                  {item.kicker}
+                </p>
+                <StepTitle text={item.title} id={`ph-step-${item.id}`} />
+                <div className="ph-say">
+                  <Character id={item.char} className="ph-say-char" />
+                  <p className="ph-bubble">
+                    <Marked text={item.bubble} />
+                  </p>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
 
 /* ---------- Page ---------- */
 
@@ -401,21 +575,12 @@ export default function PublicHome({
   const [playing, setPlaying] = useState(!saveData);
   const [scrolled, setScrolled] = useState(false);
   const [heroVisible, setHeroVisible] = useState(false);
-  const [tourVisible, setTourVisible] = useState(false);
   const [pageVisible, setPageVisible] = useState(
     () => document.visibilityState !== "hidden",
   );
-  const [chapterId, setChapterId] = useState(TOUR_CHAPTERS[0].id);
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [direction, setDirection] = useState<1 | -1>(1);
-  const [autoTour, setAutoTour] = useState(true);
   const root = useRef<HTMLDivElement>(null);
-  const tour = useRef<HTMLElement>(null);
+  const story = useRef<HTMLDivElement>(null);
   const heroTilt = useRef<HTMLDivElement>(null);
-  const stageTilt = useRef<HTMLDivElement>(null);
-  const stageBox = useRef<HTMLDivElement>(null);
-  const stageRuler = useRef<HTMLSpanElement>(null);
-  const progressBar = useRef<HTMLDivElement>(null);
   const lastPageFocus = useRef<HTMLElement | null>(null);
   const dismissDialog = useRef(onDialogDismiss);
   dismissDialog.current = onDialogDismiss;
@@ -424,21 +589,11 @@ export default function PublicHome({
     : signedIn
       ? "계속하기"
       : "학생 로그인";
-
-  const chapterIndex = Math.max(
-    0,
-    TOUR_CHAPTERS.findIndex((item) => item.id === chapterId),
-  );
-  const chapter = TOUR_CHAPTERS[chapterIndex];
-  const slide = chapter.slides[Math.min(slideIndex, chapter.slides.length - 1)];
   const canPlay = playing && pageVisible && !activeDialog;
-  const frameSize = useFrameSize(stageBox, stageRuler, slide, {
-    phone: 300,
-    wide: 680,
-  });
+  const togglePlay = () => setPlaying((value) => !value);
+  const blockPlay = () => setPlaying(false);
 
   useTilt(heroTilt, motionEnabled, 10);
-  useTilt(stageTilt, motionEnabled, 6);
 
   // Login dialogs (policy, profile, consent) own focus and page scroll while open.
   useEffect(() => {
@@ -493,7 +648,7 @@ export default function PublicHome({
     };
   }, [activeDialog]);
 
-  // One observer set, no scroll listeners: reveal once, play only what is on screen.
+  // One observer set, no scroll listeners: reveal once, loop only what is on screen.
   useLayoutEffect(() => {
     const page = root.current;
     if (!page || typeof IntersectionObserver === "undefined") return;
@@ -511,7 +666,6 @@ export default function PublicHome({
     page
       .querySelectorAll("[data-ph-reveal]")
       .forEach((node) => reveal.observe(node));
-    // Sections gate CSS loops; the screens themselves gate video playback.
     const live = new IntersectionObserver(
       (entries) => {
         for (const entry of entries)
@@ -519,24 +673,17 @@ export default function PublicHome({
             ? "true"
             : "false";
       },
-      { threshold: 0.2 },
+      { threshold: 0 },
     );
     page
       .querySelectorAll("[data-ph-live]")
       .forEach((node) => live.observe(node));
-    const screens = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const which = (entry.target as HTMLElement).dataset.phPlay;
-          if (which === "hero") setHeroVisible(entry.isIntersecting);
-          if (which === "tour") setTourVisible(entry.isIntersecting);
-        }
-      },
+    const heroScreen = page.querySelector(".ph-hero-visual");
+    const heroSeen = new IntersectionObserver(
+      ([entry]) => setHeroVisible(entry.isIntersecting),
       { threshold: 0.4 },
     );
-    page
-      .querySelectorAll("[data-ph-play]")
-      .forEach((node) => screens.observe(node));
+    if (heroScreen) heroSeen.observe(heroScreen);
     const hero = page.querySelector(".ph-hero");
     const away = new IntersectionObserver(
       ([entry]) => setScrolled(!entry.isIntersecting),
@@ -546,7 +693,7 @@ export default function PublicHome({
     return () => {
       reveal.disconnect();
       live.disconnect();
-      screens.disconnect();
+      heroSeen.disconnect();
       away.disconnect();
       delete page.dataset.reveal;
     };
@@ -557,52 +704,6 @@ export default function PublicHome({
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
-
-  const setProgress = useCallback((value: number) => {
-    progressBar.current?.style.setProperty("--p", value.toFixed(3));
-  }, []);
-  useLayoutEffect(() => setProgress(0), [chapterId, slideIndex, setProgress]);
-
-  const showSlide = (index: number, dir: 1 | -1, manual = true) => {
-    if (manual) setAutoTour(false);
-    setDirection(dir);
-    setSlideIndex(index);
-  };
-  const showChapter = (id: string, manual = true) => {
-    if (manual) setAutoTour(false);
-    setDirection(1);
-    setChapterId(id);
-    setSlideIndex(0);
-  };
-  const nextSlide = () =>
-    showSlide(slideIndex + 1 < chapter.slides.length ? slideIndex + 1 : 0, 1);
-  const prevSlide = () =>
-    showSlide(slideIndex > 0 ? slideIndex - 1 : chapter.slides.length - 1, -1);
-  // Ended clips advance; an untouched tour visits every feature once, then
-  // keeps looping the last one instead of downloading the whole set again.
-  const onClipEnded = () => {
-    const nextChapter = chapterIndex + 1;
-    if (slideIndex + 1 < chapter.slides.length)
-      showSlide(slideIndex + 1, 1, false);
-    else if (autoTour && nextChapter < TOUR_CHAPTERS.length)
-      showChapter(TOUR_CHAPTERS[nextChapter].id, false);
-    else {
-      setAutoTour(false);
-      showSlide(0, 1, false);
-    }
-  };
-  const stopAutoTour = () => setAutoTour(false);
-  const pointerFrame = useRef(0);
-  const jumpToChapter = (id: string) => {
-    showChapter(id);
-    tour.current?.scrollIntoView({
-      behavior: motionEnabled ? "smooth" : "auto",
-      block: "start",
-    });
-    tour.current
-      ?.querySelector<HTMLElement>(`[data-chapter="${id}"]`)
-      ?.focus({ preventScroll: true });
-  };
 
   const studentButton = (
     <button
@@ -649,6 +750,7 @@ export default function PublicHome({
         lastPageFocus.current = event.target as HTMLElement;
       }}
     >
+      <span className="ph-progress" aria-hidden="true" />
       <div className="ph-aurora" aria-hidden="true">
         <span />
         <span />
@@ -696,32 +798,19 @@ export default function PublicHome({
               </div>
             </div>
 
-            <div className="ph-hero-visual" data-ph-play="hero">
+            <div className="ph-hero-visual">
               <div className="ph-hero-glow" aria-hidden="true" />
               <div className="ph-tilt ph-hero-tilt" ref={heroTilt}>
-                <DeviceFrame slide={HERO_SLIDE} size={null}>
+                <DeviceFrame step={HERO_SLIDE} size={null}>
                   <Screen
-                    slide={HERO_SLIDE}
+                    step={HERO_SLIDE}
                     play={canPlay && heroVisible}
-                    loop
                     eager
-                    onBlocked={() => setPlaying(false)}
+                    onBlocked={blockPlay}
                   />
                 </DeviceFrame>
               </div>
-              <ul className="ph-orbit" aria-label="기능 바로 보기">
-                {HERO_CHIPS.map(([id, label], index) => (
-                  <li
-                    key={id}
-                    className={`ph-orbit-item ph-orbit-${index + 1}`}
-                    style={{ "--i": index } as CSSProperties}
-                  >
-                    <button type="button" onClick={() => jumpToChapter(id)}>
-                      {label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <PlayToggle playing={playing} onToggle={togglePlay} />
               <div className="ph-hero-say" aria-hidden="true">
                 <p className="ph-bubble ph-bubble--hero">
                   <Marked text={HERO_BUBBLE} />
@@ -730,207 +819,45 @@ export default function PublicHome({
               </div>
             </div>
           </div>
-        </section>
-
-        <section
-          ref={tour}
-          className="ph-section ph-tour"
-          aria-labelledby="ph-tour-title"
-          data-ph-live
-        >
-          <div className="ph-tour-head" data-ph-reveal>
-            <h2 id="ph-tour-title">기능 둘러보기</h2>
-            <div className="ph-picker" onFocusCapture={stopAutoTour}>
-              {GROUPS.map((group) => (
-                <div
-                  key={group.id}
-                  className="ph-picker-group"
-                  role="group"
-                  aria-label={group.label}
-                >
-                  <span className="ph-picker-label" aria-hidden="true">
-                    {group.label}
-                  </span>
-                  {TOUR_CHAPTERS.filter((item) => item.group === group.id).map(
-                    (item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="ph-chip"
-                        data-chapter={item.id}
-                        aria-pressed={item.id === chapter.id}
-                        aria-controls="ph-stage"
-                        onClick={() => showChapter(item.id)}
-                      >
-                        {item.label}
-                      </button>
-                    ),
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div
-            id="ph-stage"
-            className="ph-stage"
-            role="region"
-            aria-label={`${chapter.label} 소개 ${slideIndex + 1}/${chapter.slides.length}`}
-            data-ph-reveal
-            onFocusCapture={stopAutoTour}
-            onPointerMove={(event) => {
-              if (!motionEnabled || pointerFrame.current) return;
-              const stage = event.currentTarget;
-              const x = event.clientX;
-              const y = event.clientY;
-              pointerFrame.current = window.requestAnimationFrame(() => {
-                pointerFrame.current = 0;
-                const rect = stage.getBoundingClientRect();
-                stage.style.setProperty(
-                  "--mx",
-                  `${Math.round(x - rect.left)}px`,
-                );
-                stage.style.setProperty(
-                  "--my",
-                  `${Math.round(y - rect.top)}px`,
-                );
-              });
-            }}
+          <button
+            type="button"
+            className="ph-scroll-cue"
+            onClick={() =>
+              story.current?.scrollIntoView({
+                behavior: motionEnabled ? "smooth" : "auto",
+                block: "start",
+              })
+            }
           >
-            <div className="ph-stage-top">
-              <div className="ph-steps" ref={progressBar}>
-                {chapter.slides.map((item, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    className="ph-step"
-                    data-state={
-                      index < slideIndex
-                        ? "done"
-                        : index === slideIndex
-                          ? "active"
-                          : "next"
-                    }
-                    aria-label={`${index + 1}번째 장면`}
-                    aria-current={index === slideIndex ? "step" : undefined}
-                    onClick={() =>
-                      showSlide(index, index >= slideIndex ? 1 : -1)
-                    }
-                  >
-                    <span />
-                  </button>
-                ))}
-              </div>
-              <span className="ph-count" aria-hidden="true">
-                {slideIndex + 1} / {chapter.slides.length}
-              </span>
-            </div>
-
-            <div className="ph-stage-body">
-              <div
-                className="ph-stage-copy"
-                key={`copy-${slide.id}`}
-                data-dir={direction}
-              >
-                <p className="ph-slide-kicker">
-                  <span aria-hidden="true" />
-                  {slide.kicker}
-                </p>
-                <SlideTitle text={slide.title} id="ph-slide-title" />
-                <div className="ph-say">
-                  <Character id={slide.char} className="ph-say-char" />
-                  <p className="ph-bubble">
-                    <Marked text={slide.bubble} />
-                  </p>
-                </div>
-              </div>
-
-              <div
-                className="ph-stage-device"
-                data-ph-play="tour"
-                ref={stageBox}
-                style={frameSize?.box ? { height: frameSize.box } : undefined}
-              >
-                <span
-                  className="ph-device-ruler"
-                  ref={stageRuler}
-                  aria-hidden="true"
-                />
-                <div className="ph-stage-glow" aria-hidden="true" />
-                <div className="ph-tilt" ref={stageTilt}>
-                  <DeviceFrame slide={slide} size={frameSize}>
-                    <Screen
-                      key={slide.id}
-                      slide={slide}
-                      play={canPlay && tourVisible}
-                      onEnded={onClipEnded}
-                      onProgress={setProgress}
-                      onBlocked={() => setPlaying(false)}
-                    />
-                  </DeviceFrame>
-                </div>
-              </div>
-            </div>
-
-            <div className="ph-stage-controls">
-              <button
-                type="button"
-                className="ph-round"
-                onClick={prevSlide}
-                aria-label="이전 장면"
-              >
-                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                  <path
-                    d={ARROW.prev}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="ph-round ph-round--play"
-                onClick={() => setPlaying((value) => !value)}
-                aria-label={playing ? "화면 영상 멈추기" : "화면 영상 재생"}
-              >
-                {playing ? (
-                  <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                    <path
-                      d="M7 4.5v11M13 4.5v11"
-                      stroke="currentColor"
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                    <path d="M6.5 4.2v11.6L16 10Z" fill="currentColor" />
-                  </svg>
-                )}
-              </button>
-              <button
-                type="button"
-                className="ph-round"
-                onClick={nextSlide}
-                aria-label="다음 장면"
-              >
-                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                  <path
-                    d={ARROW.next}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            </div>
-          </div>
+            아래로 둘러보기
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path
+                d="m5 8 5 5 5-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
         </section>
+
+        <div className="ph-acts" ref={story}>
+          {STORY_ACTS.map((act, index) => (
+            <StoryActSection
+              key={act.id}
+              act={act}
+              index={index}
+              total={STORY_ACTS.length}
+              canPlay={canPlay}
+              playing={playing}
+              motionEnabled={motionEnabled}
+              onTogglePlay={togglePlay}
+              onBlocked={blockPlay}
+            />
+          ))}
+        </div>
 
         <section
           className="ph-section ph-finale"
