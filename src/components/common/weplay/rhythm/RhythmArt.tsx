@@ -86,7 +86,14 @@ export function RhythmOrientationGuide() {
 export function RhythmIcon({
   name,
 }: {
-  name: "sound" | "muted" | "pause" | "expand" | "collapse" | "play";
+  name:
+    | "sound"
+    | "muted"
+    | "pause"
+    | "expand"
+    | "collapse"
+    | "play"
+    | "restart";
 }) {
   return (
     <svg
@@ -102,6 +109,12 @@ export function RhythmIcon({
     >
       {name === "play" && <path d="m8 4 12 8-12 8Z" fill="currentColor" />}
       {name === "pause" && <path d="M8 5v14M16 5v14" strokeWidth="4" />}
+      {name === "restart" && (
+        <>
+          <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8.3" />
+          <path d="M3 3v5.3h5.3" />
+        </>
+      )}
       {(name === "expand" || name === "collapse") && (
         <path
           d={

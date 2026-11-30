@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -63,6 +64,8 @@ import "./rhythm.css";
 
 type Phase = "ready" | "starting" | "playing" | "paused" | "result";
 const PAUSE_LIMIT_SECONDS = 10;
+// The server refuses a challenge start within 5 s of the previous one.
+const CHALLENGE_RESTART_COOLDOWN_MS = 5500;
 const DIFFICULTIES: { id: RhythmDifficulty; name: string }[] = [
   { id: "easy", name: "중모리 장단" },
   { id: "normal", name: "자진모리 장단" },
@@ -191,6 +194,14 @@ export default function RhythmGame({
   const mascotRef = useRef<HTMLDivElement>(null);
   const [feedbackId, setFeedbackId] = useState(0);
   const [error, setError] = useState("");
+  // A student challenge restart abandons a run already paid for, so it asks first.
+  const [restartConfirm, setRestartConfirm] = useState(false);
+  const restartConfirmRef = useRef(false);
+  const restartCancelRef = useRef<HTMLButtonElement>(null);
+  const [restartLocked, setRestartLocked] = useState(false);
+  const restartUnlockTimer = useRef(0);
+  const restartTitleId = useId();
+  const restartDescriptionId = useId();
   // Rhythm is played by listening to the chart. Another game's background
   // music preference must not silently mute a new rhythm session.
   const [muted, setMuted] = useState(false);
@@ -268,6 +279,7 @@ export default function RhythmGame({
     () => () => {
       generation.current++;
       audio.current?.dispose();
+      window.clearTimeout(restartUnlockTimer.current);
     },
     [],
   );
@@ -359,6 +371,7 @@ export default function RhythmGame({
     setLastStrike(null);
     setEffects([]);
     setError("");
+    setRestartConfirm(false);
     setGamePhase("starting");
     setRankingSave("idle");
     if (
@@ -394,6 +407,12 @@ export default function RhythmGame({
                 difficulty: run.difficulty,
                 paid: run.paid,
               });
+              window.clearTimeout(restartUnlockTimer.current);
+              setRestartLocked(true);
+              restartUnlockTimer.current = window.setTimeout(
+                () => setRestartLocked(false),
+                CHALLENGE_RESTART_COOLDOWN_MS,
+              );
               if (token !== generation.current || rankingRun.current !== run)
                 return false;
               run.sessionId = saved.sessionId;
@@ -876,7 +895,11 @@ export default function RhythmGame({
           : event.code === "KeyZ" || event.code === "KeyX"
             ? "rim"
             : null;
-      if (kind && phaseRef.current === "playing") {
+      if (
+        kind &&
+        phaseRef.current === "playing" &&
+        !restartConfirmRef.current
+      ) {
         event.preventDefault();
         strike(
           kind,
@@ -900,9 +923,36 @@ export default function RhythmGame({
     setError("");
     setEffects([]);
     setCollected([]);
+    setRestartConfirm(false);
     rankingRun.current = null;
     setRankingSave("idle");
   };
+  // 다시하기 ends the current run and starts the same song and 장단 again.
+  // A student challenge abandons a run the server never records, and the new
+  // run uses a free try or 50위스, so it is confirmed first.
+  const restartNeedsConfirm = mode === "challenge" && !preview;
+  const restartPaid = restartNeedsConfirm && challenge?.freeRemaining === 0;
+  const restartDisabled =
+    !playable || (restartNeedsConfirm && (restartLocked || !challenge));
+  const restartShown =
+    restartConfirm && (phase === "playing" || phase === "paused");
+  restartConfirmRef.current = restartShown;
+  const requestRestart = () => {
+    if (
+      restartDisabled ||
+      (phaseRef.current !== "playing" && phaseRef.current !== "paused")
+    )
+      return;
+    if (restartNeedsConfirm) setRestartConfirm(true);
+    else void start();
+  };
+  const cancelRestart = () => {
+    setRestartConfirm(false);
+    gameRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (restartShown) restartCancelRef.current?.focus({ preventScroll: true });
+  }, [restartShown]);
   const active =
     phase === "playing" || phase === "paused" || phase === "starting";
   // A challenge only shows this screen when the browser itself held the sound.
@@ -1090,6 +1140,21 @@ export default function RhythmGame({
                 >
                   <RhythmIcon name={muted ? "muted" : "sound"} />
                 </button>
+                {/* Pausing removes the end button; restarting keeps this one
+                    while the song loads. Either way the button that slides
+                    under the pointer is never the help button. */}
+                {(phase === "playing" || phase === "starting") && (
+                  <button
+                    type="button"
+                    className="rhythm-tool rhythm-icon-button"
+                    onClick={requestRestart}
+                    disabled={phase !== "playing" || restartDisabled}
+                    aria-label="다시하기"
+                    aria-haspopup={restartNeedsConfirm ? "dialog" : undefined}
+                  >
+                    <RhythmIcon name="restart" />
+                  </button>
+                )}
                 {phase === "playing" && mode !== "challenge" && (
                   <button
                     type="button"
@@ -1621,12 +1686,82 @@ export default function RhythmGame({
                         <button
                           type="button"
                           className="rhythm-tool"
+                          disabled={restartDisabled}
+                          aria-haspopup={
+                            restartNeedsConfirm ? "dialog" : undefined
+                          }
+                          onClick={requestRestart}
+                        >
+                          다시하기
+                        </button>
+                        <button
+                          type="button"
+                          className="rhythm-tool"
                           onClick={reset}
                         >
                           곡 고르기
                         </button>
                       </div>
                     )}
+                  </div>
+                )}
+                {restartShown && (
+                  <div
+                    className="rhythm-pause rhythm-restart-confirm"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby={restartTitleId}
+                    aria-describedby={restartDescriptionId}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape") return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      cancelRestart();
+                    }}
+                  >
+                    <h2 id={restartTitleId}>도전을 다시 시작할까요?</h2>
+                    <div
+                      id={restartDescriptionId}
+                      className="rhythm-restart-text"
+                    >
+                      <p>
+                        지금 연주는 기록되지 않고, 이미 사용한 도전은 돌려받을
+                        수 없습니다.
+                      </p>
+                      <p>
+                        {restartPaid ? (
+                          <strong>
+                            새 도전에 {challenge?.paidCost ?? 50}위스가
+                            차감됩니다.
+                          </strong>
+                        ) : (
+                          `새 도전에 오늘 무료 도전 1회를 사용합니다. (남은 무료 ${challenge?.freeRemaining ?? 0}회)`
+                        )}
+                      </p>
+                      {phase === "playing" && (
+                        <p>확인하는 동안에도 곡은 계속 흐릅니다.</p>
+                      )}
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        className="rhythm-primary"
+                        disabled={restartDisabled}
+                        onClick={() => void start(restartPaid)}
+                      >
+                        {restartPaid
+                          ? `${challenge?.paidCost ?? 50}위스로 다시 도전`
+                          : "무료로 다시 도전"}
+                      </button>
+                      <button
+                        ref={restartCancelRef}
+                        type="button"
+                        className="rhythm-tool"
+                        onClick={cancelRestart}
+                      >
+                        {phase === "playing" ? "계속 연주" : "취소"}
+                      </button>
+                    </div>
                   </div>
                 )}
                 <span className="rhythm-sr-only" aria-live="polite">

@@ -1495,6 +1495,86 @@ try {
   await shot(challengePage, 'challenge-limit');
   checks.push({ name: 'fever and challenge', fever: [10, 20, 50, 100], score: expectedFeverScore, practiceRequests: 0, challengeStateRequests: 2, challengeStarts: 2, limit: 30, retrySameRequest: true, paidExplicit: true });
   await challengePage.close();
+  // 다시하기: practice starts over at once; a student challenge warns first.
+  for (const [width, height] of [[1280, 900], [844, 390]]) {
+    const restartPage = await pageFor(width, height);
+    await restartPage.goto(`${base}/?open`);
+    await phase(restartPage, 'ready');
+    const restartStarts = () => restartPage.evaluate(() => window.rhythmQA.rankingCalls.filter(call => call.name === 'startRhythmRankingGame').map(call => call.data));
+    const restartButton = restartPage.getByRole('button', { name: '다시하기', exact: true });
+    const restartNote = (await restartPage.evaluate(() => window.rhythmQA.chart(0, 'normal')))[0];
+    await start(restartPage);
+    await time(restartPage, restartNote.time);
+    await restartPage.keyboard.press(physicalNoteKey(restartNote));
+    assert.equal(await score(restartPage), 1000);
+    if (width === 1280) await shot(restartPage, `${width}x${height}-restart-toolbar`);
+    const players = await restartPage.evaluate(() => window.rhythmQA.audio.length);
+    await time(restartPage, 0);
+    await restartButton.click();
+    await phase(restartPage, 'playing');
+    assert.equal(await score(restartPage), 0, 'practice restart clears the run');
+    assert.equal(await restartPage.evaluate(() => window.rhythmQA.audio.length), players + 1, 'practice restart starts the song again');
+    assert.equal(await restartPage.evaluate(() => window.rhythmQA.audioStates().at(-2)), 'closed', 'the abandoned song is closed');
+    await restartPage.getByRole('button', { name: '일시정지', exact: true }).click();
+    await phase(restartPage, 'paused');
+    await restartButton.click();
+    await phase(restartPage, 'playing');
+    assert.equal(await restartPage.evaluate(() => window.rhythmQA.audio.length), players + 2, 'the pause screen restarts too');
+    assert.deepEqual(await restartStarts(), [], 'practice restarts send no requests');
+    await resetToLobby(restartPage);
+    await restartPage.evaluate(() => window.rhythmQA.challenge.freeRemaining = 2);
+    await restartPage.getByRole('button', { name: '도전', exact: true }).click();
+    await restartPage.locator('.rhythm-game[data-mode="challenge"]').waitFor();
+    await time(restartPage, 0);
+    await restartPage.getByRole('button', { name: '도전 시작', exact: true }).click();
+    await phase(restartPage, 'playing');
+    assert.equal(await restartButton.isDisabled(), true, 'no restart inside the server start limit');
+    const confirm = restartPage.getByRole('alertdialog');
+    const openConfirm = async () => {
+      await restartPage.waitForFunction(() => {
+        const button = document.querySelector('.rhythm-stage-tools [aria-label="다시하기"]');
+        return button && !button.disabled;
+      }, null, { timeout: 7000 });
+      await restartButton.click();
+      await confirm.waitFor();
+    };
+    await openConfirm();
+    assert.match(await confirm.textContent(), /기록되지 않고.*무료 도전 1회.*남은 무료 1회/);
+    assert.equal(await restartPage.evaluate(() => document.activeElement.textContent), '계속 연주', 'the warning focuses the safe choice');
+    const hits = await hitCount(restartPage);
+    await restartPage.keyboard.press('ArrowLeft');
+    assert.equal(await hitCount(restartPage), hits, 'the drum is closed while the warning is open');
+    await restartPage.keyboard.press('Escape');
+    await confirm.waitFor({ state: 'detached' });
+    assert.equal(await restartPage.locator('.rhythm-game--playing').count(), 1, 'Escape keeps the challenge running');
+    assert.equal((await restartStarts()).length, 1);
+    await openConfirm();
+    await confirm.getByRole('button', { name: '무료로 다시 도전', exact: true }).click();
+    await phase(restartPage, 'playing');
+    let starts = await restartStarts();
+    assert.equal(starts.length, 2);
+    assert.notEqual(starts[1].requestId, starts[0].requestId, 'a restarted challenge is a new request');
+    assert.equal(starts[1].paid, false);
+    await openConfirm();
+    assert.match(await confirm.textContent(), /50위스가 차감됩니다/);
+    await shot(restartPage, `${width}x${height}-restart-paid-warning`);
+    const layout = await confirm.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return [...element.querySelectorAll('h2, p, button')].map((child) => {
+        const rect = child.getBoundingClientRect();
+        return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1 && rect.left >= box.left - 1 && rect.right <= box.right + 1;
+      });
+    });
+    assert(layout.every(Boolean), `the warning fits its cover at ${width}x${height}`);
+    await confirm.getByRole('button', { name: '50위스로 다시 도전', exact: true }).click();
+    await phase(restartPage, 'playing');
+    starts = await restartStarts();
+    assert.equal(starts.length, 3);
+    assert.equal(starts[2].paid, true, 'the paid restart is explicit');
+    assert.equal(await restartPage.evaluate(() => window.rhythmQA.rankingCalls.filter(call => call.name === 'finishRhythmRankingGame').length), 0, 'abandoned runs send no finish');
+    checks.push({ name: 'restart', width, height, practiceRequests: 0, challengeStarts: 3, paidExplicit: true, finishRequests: 0 });
+    await restartPage.close();
+  }
   // Practice: a pause shows its remaining seconds and ends by itself after 10 s.
   const pausePage = await pageFor();
   await pausePage.goto(`${base}/?open`);

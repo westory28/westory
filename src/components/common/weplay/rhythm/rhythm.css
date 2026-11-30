@@ -890,6 +890,21 @@
   flex-wrap: wrap;
   gap: 16px;
 }
+.rhythm-pause > .rhythm-restart-text {
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  font-size: 18px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--rh-ink);
+}
+.rhythm-restart-text p {
+  margin: 0;
+}
+.rhythm-restart-text strong {
+  color: var(--rh-red);
+}
 .rhythm-result {
   position: relative;
   flex: 1;
@@ -1273,6 +1288,11 @@
   }
   .rhythm-pause-timer strong {
     font-size: 24px;
+  }
+  .rhythm-pause > .rhythm-restart-text {
+    gap: 4px;
+    font-size: 16px;
+    line-height: 1.3;
   }
   .rhythm-result {
     gap: 16px;
