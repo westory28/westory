@@ -12,17 +12,16 @@ import {
 import { OVERSEAS_STOCK_VENUE } from "../../../../lib/studentWisStockVenue";
 import type { WisStockScope } from "../../../../lib/studentWisStockTypes";
 import {
-  WIS_STOCK_FX_UNIT,
   quoteWisStockExchange,
   type WisStockFxDirection,
 } from "../../../../../functions/wisStockFx.mjs";
+import {
+  WisStockFxBoard,
+  WisStockFxHistory,
+} from "../../../../components/common/WisStockFxBoard";
 import StudentWisStockReadStatus from "./StudentWisStockReadStatus";
 
 const money = (value: number) => value.toLocaleString("ko-KR");
-const shortDate = (dayKey: string) => {
-  const [, month, day] = dayKey.split("-").map(Number);
-  return `${month}.${day}`;
-};
 const units = {
   WIS_TO_YUS: { from: "위스", to: "유스", label: "위스 → 유스" },
   YUS_TO_WIS: { from: "유스", to: "위스", label: "유스 → 위스" },
@@ -128,22 +127,53 @@ export default function StudentWisStockExchangePanel({
       if (mounted.current && owner.current === key) setBusy(false);
     }
   };
-  const history =
-    fx.status === "ready" && fx.data ? fx.data.history.slice(-7) : [];
   const unit = units[direction];
+  const fromLabel = direction === "WIS_TO_YUS" ? "위스 계좌" : "유스 계좌";
+  const toLabel = direction === "WIS_TO_YUS" ? "유스 계좌" : "위스 계좌";
+  const toBalance =
+    direction === "WIS_TO_YUS"
+      ? abroad.status === "ready"
+        ? abroad.data.account.stockCash
+        : null
+      : home.status === "ready"
+        ? home.data.account.stockCash
+        : null;
+  const counterOpen = overseasOpened && exchangeOpen && !!rate;
+  const swap = () => {
+    setDirection((current) =>
+      current === "WIS_TO_YUS" ? "YUS_TO_WIS" : "WIS_TO_YUS",
+    );
+    setAmount("");
+    setError("");
+  };
   return (
-    <section className="student-wispi-exchange" aria-label="환전">
+    <section className="student-wispi-exchange" aria-label="환전소">
       <StudentWisStockReadStatus
-        loading={fx.status === "loading"}
+        loading={false}
         error={fx.error}
         label="오늘의 환율"
       />
+      <WisStockFxBoard
+        fx={fx.status === "ready" ? fx.data : null}
+        loading={fx.status === "loading"}
+        status={{
+          open: counterOpen,
+          label: counterOpen ? "환전 가능" : "환전 중지",
+        }}
+      />
       <div className="student-wispi-exchange-layout">
-        <section className="student-wispi-fx-rate" aria-label="오늘의 환율">
-          <div className="student-wispi-inline">
-            <h2>오늘의 환율</h2>
+        <form
+          className="student-wispi-exchange-counter"
+          aria-label="환전 창구"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="student-wispi-exchange-title">
+            <h2>환전 창구</h2>
             <InfoHelp
-              label="환율 기준"
+              label="환전 기준"
               sections={[
                 {
                   items: [
@@ -156,129 +186,94 @@ export default function StudentWisStockExchangePanel({
               ]}
             />
           </div>
-          {fx.status === "ready" && fx.data ? (
-            <>
-              <p className="student-wispi-fx-main">
-                <span>1,000 유스</span>
-                <strong>
-                  {money(fx.data.rate)} <small>위스</small>
-                </strong>
-              </p>
-              <p className="student-wispi-muted">
-                1유스 ≈ {(fx.data.rate / WIS_STOCK_FX_UNIT).toFixed(3)}위스 ·
-                원/달러 {money(fx.data.krwPerUsd)}원 ·{" "}
-                {shortDate(fx.data.sourceDate)} 기준
-                {!fx.data.current && " · 오늘 환율 대기 중"}
-              </p>
-              {history.length > 1 && (
-                <ol className="student-wispi-fx-history" aria-label="최근 환율">
-                  {history
-                    .map((point, index) => ({
-                      ...point,
-                      change: index
-                        ? point.rate - history[index - 1].rate
-                        : null,
-                    }))
-                    .slice(1)
-                    .reverse()
-                    .map((point) => (
-                      <li key={point.dayKey}>
-                        <span>{shortDate(point.dayKey)}</span>
-                        <strong>{money(point.rate)}</strong>
-                        <span
-                          className={`student-wispi-change ${point.change === null || point.change === 0 ? "is-flat" : point.change > 0 ? "is-up" : "is-down"}`}
-                        >
-                          {point.change === null || point.change === 0
-                            ? "보합"
-                            : `${point.change > 0 ? "▲" : "▼"} ${money(Math.abs(point.change))}`}
-                        </span>
-                      </li>
-                    ))}
-                </ol>
-              )}
-            </>
-          ) : (
-            fx.status === "ready" && (
-              <p className="student-wispi-muted">아직 환율이 없습니다.</p>
-            )
-          )}
-        </section>
-        <form
-          className="student-wispi-exchange-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <h2>환전하기</h2>
-          <div className="student-wispi-segments" aria-label="환전 방향">
-            {(["WIS_TO_YUS", "YUS_TO_WIS"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={direction === value}
-                disabled={busy}
-                onClick={() => {
-                  setDirection(value);
-                  setAmount("");
+          <div className="student-wispi-exchange-leg">
+            <div className="student-wispi-exchange-leg-head">
+              <span>보내는 돈</span>
+              <span className="student-wispi-exchange-leg-value">
+                <span>{fromLabel} · 환전 가능</span>
+                <b>{money(available)}</b> {unit.from}
+              </span>
+            </div>
+            <label className="student-wispi-exchange-input" htmlFor={amountId}>
+              <span className="sr-only">바꿀 {unit.from}</span>
+              <input
+                id={amountId}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                placeholder="0"
+                value={amount}
+                disabled={busy || !overseasOpened}
+                onChange={(event) => {
+                  setAmount(event.target.value.replace(/[^0-9]/g, ""));
                   setError("");
                 }}
-              >
-                {units[value].label}
-              </button>
-            ))}
-          </div>
-          <dl className="student-wispi-balances">
-            <div>
-              <dt>위스 계좌 환전 가능</dt>
-              <dd>
-                {money(homeAvailable)} <small>위스</small>
-              </dd>
+                aria-describedby={problem ? `${amountId}-problem` : undefined}
+              />
+              <small aria-hidden="true">{unit.from}</small>
+            </label>
+            <div
+              className="student-wispi-quick-amounts"
+              role="group"
+              aria-label="빠른 금액"
+            >
+              {[25, 50, 100].map((percent) => (
+                <button
+                  key={percent}
+                  type="button"
+                  disabled={busy || available <= 0}
+                  onClick={() =>
+                    setAmount(
+                      String(Math.floor((available * percent) / 100) || ""),
+                    )
+                  }
+                >
+                  {percent === 100 ? "전액" : `${percent}%`}
+                </button>
+              ))}
             </div>
-            <div>
-              <dt>유스 계좌 환전 가능</dt>
-              <dd>
-                {money(abroadAvailable)} <small>유스</small>
-              </dd>
-            </div>
-          </dl>
-          <label className="student-wispi-exchange-amount" htmlFor={amountId}>
-            <span>바꿀 {unit.from}</span>
-            <input
-              id={amountId}
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={amount}
-              disabled={busy || !overseasOpened}
-              onChange={(event) => {
-                setAmount(event.target.value.replace(/[^0-9]/g, ""));
-                setError("");
-              }}
-              aria-describedby={problem ? `${amountId}-problem` : undefined}
-            />
-          </label>
-          <div className="student-wispi-quick-amounts" aria-label="빠른 금액">
-            {[25, 50, 100].map((percent) => (
-              <button
-                key={percent}
-                type="button"
-                disabled={busy || available <= 0}
-                onClick={() =>
-                  setAmount(
-                    String(Math.floor((available * percent) / 100) || ""),
-                  )
-                }
-              >
-                {percent === 100 ? "전액" : `${percent}%`}
-              </button>
-            ))}
           </div>
-          <p className="student-wispi-exchange-preview" aria-live="polite">
-            <span>받을 {unit.to}</span>
-            <strong>
-              {preview ? money(preview.credit) : "—"} <small>{unit.to}</small>
-            </strong>
-          </p>
+          <div className="student-wispi-exchange-swap-row">
+            <button
+              type="button"
+              className="student-wispi-exchange-swap"
+              disabled={busy}
+              onClick={swap}
+              aria-label={`환전 방향 바꾸기, 지금 ${unit.label}`}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  d="M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <span>{unit.label}</span>
+          </div>
+          <div className="student-wispi-exchange-leg is-receive">
+            <div className="student-wispi-exchange-leg-head">
+              <span>받는 돈</span>
+              <span className="student-wispi-exchange-leg-value">
+                <span>
+                  {toLabel}
+                  {toBalance !== null && " · 잔액"}
+                </span>
+                {toBalance !== null && (
+                  <>
+                    <b>{money(toBalance)}</b> {unit.to}
+                  </>
+                )}
+              </span>
+            </div>
+            <p className="student-wispi-exchange-preview" aria-live="polite">
+              <span className="sr-only">받을 {unit.to}</span>
+              <strong>{preview ? money(preview.credit) : "—"}</strong>
+              <small>{unit.to}</small>
+            </p>
+          </div>
           {problem && parsed > 0 && (
             <p
               id={`${amountId}-problem`}
@@ -306,6 +301,9 @@ export default function StudentWisStockExchangePanel({
             </p>
           )}
         </form>
+        {fx.status === "ready" && fx.data && fx.data.history.length > 1 && (
+          <WisStockFxHistory history={fx.data.history} limit={7} />
+        )}
       </div>
     </section>
   );

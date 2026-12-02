@@ -431,6 +431,14 @@ export const getStudentRouteAccess = (
     };
   }
 
+  // The former 해외 주식 submenu (2026-11-26~12-02) is now the 해외 side of
+  // 주식 시장; its saved address is checked exactly like 주식 시장 itself.
+  if (
+    pathname === "/student/wispi" &&
+    new URLSearchParams(normalizeSearch(target.search)).get("tab") ===
+      "overseas"
+  )
+    target = { ...target, search: "" };
   const routeParams = new URLSearchParams(normalizeSearch(target.search));
   if (
     pathname === "/student/wispi" &&

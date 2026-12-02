@@ -5,12 +5,21 @@ import { auth, db } from "./firebase";
 export const teacherShortcutOptions = [
   { id: "/teacher/dashboard", label: "대시보드", icon: "m3 10 9-7 9 7v10H3z" },
   ...MENUS.teacher.flatMap((menu) =>
-    (menu.children ?? [menu]).map((item) => ({
-      id: item.url,
-      label: item.name,
-      icon: menu.icon,
-    })),
+    (menu.children ?? [menu])
+      // The saved-shortcut rule lists its allowed addresses; 환전소 (2026-12-02)
+      // is not among them yet, so it is not offered as a shortcut.
+      .filter((item) => item.url !== "/teacher/wispi?tab=exchange")
+      .map((item) => ({
+        id: item.url,
+        label: item.name,
+        icon: menu.icon,
+      })),
   ),
+  {
+    id: "/teacher/wispi?tab=overseas",
+    label: "해외 종목 관리",
+    icon: MENUS.teacher.find((menu) => menu.url === "/teacher/wispi")!.icon,
+  },
   {
     id: "/teacher/points?tab=ranks",
     label: "등급 관리",

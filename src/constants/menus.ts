@@ -98,10 +98,9 @@ export const MENUS: MenuConfig = {
       url: "/student/wispi",
       icon: WISPI_MENU_ICON,
       children: [
-        { name: "국내 주식", url: "/student/wispi" },
-        { name: "해외 주식", url: "/student/wispi?tab=overseas" },
+        { name: "주식 시장", url: "/student/wispi" },
         { name: "주식 계좌", url: "/student/wispi?tab=account" },
-        { name: "환전", url: "/student/wispi?tab=exchange" },
+        { name: "환전소", url: "/student/wispi?tab=exchange" },
         { name: "투자 랭킹", url: "/student/wispi?tab=ranking" },
       ],
     },
@@ -172,8 +171,8 @@ export const MENUS: MenuConfig = {
       url: "/teacher/wispi",
       icon: WISPI_MENU_ICON,
       children: [
-        { name: "국내 종목 관리", url: "/teacher/wispi" },
-        { name: "해외 시장", url: "/teacher/wispi?tab=overseas" },
+        { name: "종목 관리", url: "/teacher/wispi" },
+        { name: "환전소", url: "/teacher/wispi?tab=exchange" },
         { name: "시장 규칙", url: "/teacher/wispi?tab=rules" },
         { name: "주식 차트 관리", url: "/teacher/wispi?tab=preview" },
         { name: "학생 투자 현황", url: "/teacher/wispi?tab=investments" },
@@ -299,6 +298,10 @@ const normalizeMenuName = (
     name === "위스 주식"
   )
     return "위스피(WsPI)";
+  // 위스피 개편 (2026-12-02): 국내/해외 moved under one submenu each.
+  if (url === "/teacher/wispi" && name === "국내 종목 관리") return "종목 관리";
+  if (url === "/student/wispi" && name === "국내 주식") return "주식 시장";
+  if (url === "/student/wispi?tab=exchange" && name === "환전") return "환전소";
   // Older settings overwrote both the score group and its first child.
   if (path === "/student/score" && name === "점수 계산기") return "점수";
   if (
@@ -408,6 +411,32 @@ const consolidateAssessmentChildren = (item: MenuItem): MenuItem => {
   };
 };
 
+// 2026-12-02: the 해외 주식 / 해외 시장 submenus became the 국내/해외 switch of
+// 주식 시장 and 종목 관리. A saved teacher menu gets 환전소 in the removed
+// child's place; the student 환전 child is renamed by normalizeMenuName.
+const consolidateWispiChildren = (
+  item: MenuItem,
+  portal: PortalType,
+): MenuItem => {
+  const wispiUrl = portal === "student" ? "/student/wispi" : "/teacher/wispi";
+  if (item.url !== wispiUrl) return item;
+  const overseasUrl = `${wispiUrl}?tab=overseas`;
+  const exchangeUrl = `${wispiUrl}?tab=exchange`;
+  const children = item.children || [];
+  if (!children.some((child) => child.url === overseasUrl)) return item;
+  const hasExchange = children.some((child) => child.url === exchangeUrl);
+  return {
+    ...item,
+    children: children.flatMap((child) =>
+      child.url !== overseasUrl
+        ? [child]
+        : portal === "teacher" && !hasExchange
+          ? [{ name: "환전소", url: exchangeUrl, hidden: false }]
+          : [],
+    ),
+  };
+};
+
 export const cloneDefaultMenus = (): MenuConfig => deepCloneMenus(MENUS);
 
 export const sanitizeMenuConfig = (raw: unknown): MenuConfig => {
@@ -441,6 +470,7 @@ export const sanitizeMenuConfig = (raw: unknown): MenuConfig => {
       .map((item) =>
         portal === "teacher" ? consolidateAssessmentChildren(item) : item,
       )
+      .map((item) => consolidateWispiChildren(item, portal))
       .map((item) => ({
         ...item,
         icon:

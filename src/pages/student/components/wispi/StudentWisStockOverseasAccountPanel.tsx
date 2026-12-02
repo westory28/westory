@@ -11,6 +11,7 @@ import StudentWisStockWalletOrders, {
   type WalletOrderTarget,
 } from "./StudentWisStockWalletOrders";
 import StudentWisStockWalletDetails from "./StudentWisStockWalletDetails";
+import StudentWisStockRecentOrders from "./StudentWisStockRecentOrders";
 import { WisStockVenueContext } from "./wisStockVenueContext";
 
 const money = (n: number) => n.toLocaleString("ko-KR");
@@ -114,6 +115,7 @@ export default function StudentWisStockOverseasAccountPanel({
               >
                 환전하기
               </button>
+              <StudentWisStockRecentOrders state={state} />
             </section>
             <StudentWisStockWalletDetails
               key={ownerKey}

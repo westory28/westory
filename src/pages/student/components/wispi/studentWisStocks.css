@@ -935,147 +935,377 @@
   color: var(--ws-text-muted, #6b7280);
   font-size: 14px;
 }
-.student-wispi-account-switch {
-  flex-wrap: wrap;
-  margin-bottom: 24px;
-}
 .student-wispi-exchange-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
-}
-.student-wispi-fx-rate .student-wispi-inline {
-  justify-content: flex-start;
-}
-.student-wispi-fx-rate h2 {
-  margin: 0;
-}
-.student-wispi-fx-main {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 16px 0 4px;
-  font-variant-numeric: tabular-nums;
-}
-.student-wispi-fx-main > span {
-  color: var(--ws-text-muted, #6b7280);
-  font-size: 16px;
-}
-.student-wispi-fx-main strong {
-  color: var(--ws-text-strong, #111827);
-  font-size: 32px;
-  font-weight: 800;
-}
-.student-wispi-fx-main small {
-  font-size: 16px;
-  font-weight: 500;
-}
-.student-wispi-fx-history {
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--ws-border, #e5e7eb);
-  font-variant-numeric: tabular-nums;
-}
-.student-wispi-fx-history li {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 8px;
-  border-bottom: 1px solid var(--ws-border, #e5e7eb);
-  font-size: 14px;
-}
-.student-wispi-fx-history .student-wispi-change {
-  justify-content: flex-end;
-}
-.student-wispi-exchange-form {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-  padding-left: 24px;
-  border-left: 1px solid var(--ws-border, #e5e7eb);
-}
-.student-wispi-exchange-form h2 {
-  margin: 0;
-}
-.student-wispi-exchange-form .student-wispi-balances {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-}
-.student-wispi-exchange-form .student-wispi-balances dd {
-  font-size: 20px;
-}
-.student-wispi-exchange-amount {
-  display: grid;
-  gap: 8px;
-}
-.student-wispi-exchange-amount > span {
-  color: var(--ws-text-muted, #6b7280);
-  font-size: 14px;
-}
-.student-wispi-exchange-amount input {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 52px;
-  padding: 8px 12px;
-  border: 1px solid var(--ws-border, #e5e7eb);
-  border-radius: 8px;
-  background: var(--ws-surface, #fff);
-  font-size: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.student-wispi-quick-amounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.student-wispi-quick-amounts button {
-  min-width: 64px;
-}
-.student-wispi-exchange-preview {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 0;
-  padding: 16px 0;
-  border-block: 1px solid var(--ws-border, #e5e7eb);
-}
-.student-wispi-exchange-preview > span {
-  color: var(--ws-text-muted, #6b7280);
-  font-size: 14px;
-}
-.student-wispi-exchange-preview strong {
-  color: var(--ws-text-strong, #111827);
-  font-size: 24px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-.student-wispi-exchange-preview small {
-  font-size: 16px;
-  font-weight: 500;
-}
-.student-wispi-exchange-form > p {
-  margin: 0;
 }
 @container (max-width: 760px) {
   .student-wispi-exchange-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .student-wispi-exchange-form {
-    padding: 24px 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--ws-border, #e5e7eb);
-  }
 }
 @media (max-width: 767px) {
-  .student-wispi-asset-total > strong,
-  .student-wispi-fx-main strong {
+  .student-wispi-asset-total > strong {
     font-size: 28px;
   }
+}
+
+/* 2026-12-02 위스피 개편: 주식 시장·주식 계좌의 국내/해외 선택, 환전소 창구, 최근 주문 한 줄 목록,
+   모바일 한 줄 표시. 기존 토큰·8px 간격·44px 조작 영역을 재사용한다. */
+.student-wispi > div > .wis-market-switch {
+  margin-top: 4px;
+}
+.student-wispi button.student-wispi-fx-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-color: var(--ws-border, #e5e7eb);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.student-wispi button.student-wispi-fx-chip:hover {
+  border-color: var(--ws-border-blue, #bfdbfe);
+  background: var(--ws-primary-soft, #eff6ff);
+}
+
+/* 환전소 */
+.student-wispi-exchange {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.student-wispi-exchange-counter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--ws-surface, #fff);
+}
+.student-wispi-exchange-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.student-wispi .student-wispi-exchange-title h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+.student-wispi-exchange-leg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--ws-bg, #f9fafb);
+}
+.student-wispi-exchange-leg.is-receive {
+  background: var(--ws-primary-soft, #eff6ff);
+}
+.student-wispi-exchange-leg-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.student-wispi-exchange-leg-head > span:first-child {
+  flex: none;
+  color: var(--ws-text-strong, #111827);
+  font-weight: 700;
+}
+.student-wispi-exchange-leg-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.student-wispi-exchange-leg-value > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.student-wispi-exchange-leg-value > b {
+  flex: none;
+}
+.student-wispi-exchange-leg-head b {
+  color: var(--ws-text-strong, #111827);
+  font-variant-numeric: tabular-nums;
+}
+.student-wispi-exchange-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 14px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 10px;
+  background: var(--ws-surface, #fff);
+}
+.student-wispi-exchange-input:focus-within {
+  outline: 2px solid var(--ws-ring, #3b82f6);
+  outline-offset: 2px;
+}
+.student-wispi .student-wispi-exchange-input input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ws-text-strong, #111827);
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.student-wispi-exchange-input small,
+.student-wispi-exchange-preview small {
+  flex: none;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 15px;
+  font-weight: 600;
+}
+.student-wispi-exchange .student-wispi-quick-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.student-wispi-exchange .student-wispi-quick-amounts button {
+  min-width: 0;
+  white-space: nowrap;
+}
+.student-wispi-exchange-swap-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-block: -4px;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.student-wispi button.student-wispi-exchange-swap {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: var(--ws-border-blue, #bfdbfe);
+  border-radius: 50%;
+  color: var(--ws-primary, #2563eb);
+}
+.student-wispi button.student-wispi-exchange-swap:hover:not(:disabled) {
+  background: var(--ws-primary-soft, #eff6ff);
+}
+.student-wispi-exchange-swap svg {
+  width: 20px;
+  height: 20px;
+}
+.student-wispi-exchange .student-wispi-exchange-preview {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  white-space: nowrap;
+}
+.student-wispi-exchange .student-wispi-exchange-preview strong {
+  color: var(--ws-primary-text, #1e3a8a);
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.student-wispi-exchange-counter > p {
+  margin: 0;
+}
+.student-wispi-exchange-counter > button.student-wispi-primary {
+  min-height: 52px;
+  font-size: 16px;
+}
+@container (max-width: 760px) {
+  .student-wispi-exchange-counter {
+    padding: 16px;
+  }
+}
+
+/* 최근 주문: 입출금 아래 한 줄 목록 */
+.student-wispi-recent {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ws-border, #e5e7eb);
+}
+.student-wispi-recent h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.student-wispi-recent h2 > span {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 14px;
+  font-weight: 500;
+}
+.student-wispi-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.student-wispi-recent li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--ws-border, #e5e7eb);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.student-wispi-recent li > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+.student-wispi-recent-side {
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.student-wispi-recent-side.is-buy {
+  background: var(--ws-danger-soft, #fef2f2);
+  color: var(--ws-danger-text, #b91c1c);
+}
+.student-wispi-recent-side.is-sell {
+  background: var(--ws-primary-soft, #eff6ff);
+  color: var(--ws-primary-text, #1e3a8a);
+}
+.student-wispi-recent-amount {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.student-wispi-recent-status {
+  min-width: 52px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+}
+.student-wispi-recent-status.is-filled {
+  color: var(--ws-text-strong, #111827);
+}
+.student-wispi-recent-status:is(.is-cancelled, .is-done) {
+  color: var(--ws-text-muted, #6b7280);
+}
+
+/* 좁은 본문: 글자 단위 줄바꿈 없이 한 줄로 */
+@container (max-width: 760px) {
+  .student-wispi-instruments .student-wispi-list-name strong,
+  .student-wispi-instruments .student-wispi-list-name small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .student-wispi-list-quote .student-wispi-change {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .student-wispi-list-quote > strong {
+    white-space: nowrap;
+  }
+}
+
+/* 거래 내역: 두 줄 명세(종류·내용·금액 / 일시·상세), 글자 줄바꿈 없음 */
+.student-wispi-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.student-wispi-history li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "kind title amount"
+    "kind meta note";
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--ws-border, #e5e7eb);
+  white-space: nowrap;
+}
+.student-wispi-history-kind {
+  grid-area: kind;
+  padding: 4px 0;
+  border-radius: 6px;
+  background: var(--ws-surface, #fff);
+  box-shadow: inset 0 0 0 1px var(--ws-border, #e5e7eb);
+  color: var(--ws-text, #1f2937);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.student-wispi-history-kind:is(.is-order_filled, .is-settle) {
+  box-shadow: none;
+  background: var(--ws-primary-soft, #eff6ff);
+  color: var(--ws-primary-text, #1e3a8a);
+}
+.student-wispi-history-kind.is-order_cancelled {
+  color: var(--ws-text-muted, #6b7280);
+}
+.student-wispi-history-title {
+  grid-area: title;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 700;
+}
+.student-wispi-history-amount {
+  grid-area: amount;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 700;
+}
+.student-wispi-account .student-wispi-history-amount.is-up,
+.student-wispi-account .student-wispi-history-amount.is-down {
+  color: var(--ws-text-strong, #111827);
+}
+.student-wispi-history-meta {
+  grid-area: meta;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+}
+.student-wispi-history-note {
+  grid-area: note;
+  text-align: right;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+}
+.student-wispi-upcoming .student-wispi-list-quote small {
+  white-space: nowrap;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { getStudentRouteAccess } from "../../lib/studentMenuAccess";
@@ -23,6 +23,9 @@ import StudentWisStockMarketView from "./components/wispi/StudentWisStockMarketV
 import StudentWisStockAccountView from "./components/wispi/StudentWisStockAccountView";
 import StudentWisStockExchangePanel from "./components/wispi/StudentWisStockExchangePanel";
 import { WisStockVenueContext } from "./components/wispi/wisStockVenueContext";
+import WisStockMarketSwitch, {
+  type WisStockMarketVenue,
+} from "../../components/common/WisStockMarketSwitch";
 import "./components/wispi/studentWisStocks.css";
 
 const money = (value: number) => value.toLocaleString("ko-KR");
@@ -48,16 +51,29 @@ export default function StudentWisStocks() {
       ).allowed,
   );
   const requested = params.get("tab");
+  // The former 해외 주식 submenu address opens 주식 시장 on 해외 주식.
+  const legacyOverseas = requested === "overseas";
   const tab: View = isView(requested)
     ? requested
     : views.some((view) => view.id === "market")
       ? "market"
       : (views[0]?.id ?? "market");
-  const go = (next: View, account?: "yus") => {
-    if (next === tab && !account) return;
+  // 국내/해외 is screen state shared by 주식 시장 and 주식 계좌, so the
+  // sidebar addresses stay one `?tab=` each.
+  const [venue, setVenue] = useState<WisStockMarketVenue>(() =>
+    legacyOverseas || params.get("account") === "yus" ? "OVERSEAS" : "DOMESTIC",
+  );
+  useEffect(() => {
+    if (legacyOverseas) {
+      setVenue("OVERSEAS");
+      setParams(new URLSearchParams(), { replace: true });
+    }
+  }, [legacyOverseas, setParams]);
+  const go = (next: View, nextVenue?: WisStockMarketVenue) => {
+    if (nextVenue) setVenue(nextVenue);
+    if (next === tab) return;
     const search = new URLSearchParams();
     if (next !== "market") search.set("tab", next);
-    if (account) search.set("account", account);
     setParams(search);
   };
   const status = useStudentWisStockStatus();
@@ -90,7 +106,9 @@ export default function StudentWisStocks() {
     overseasOpened &&
     overseasStatus.status === "ready" &&
     !overseasStatus.data.halted;
-  const activeOverseas = tab === "overseas";
+  // The 유스 side of the account exists once the overseas market has opened.
+  const venueTab = tab === "market" || (tab === "account" && overseasOpened);
+  const activeOverseas = venueTab && venue === "OVERSEAS";
   const stopped = activeOverseas
     ? overseasOpened && overseasStatus.data?.halted === true
     : tab !== "exchange" && opened && status.data?.halted === true;
@@ -99,12 +117,25 @@ export default function StudentWisStocks() {
     <main className="ws-page student-wispi">
       <header className="ws-page-header student-wispi-header">
         <h1>위스피(WsPI)</h1>
-        {rate && (
-          <p className="student-wispi-fx-chip">
-            오늘 환율
-            <strong>1,000유스 = {money(rate.rate)}위스</strong>
-          </p>
-        )}
+        {rate &&
+          opened &&
+          tab !== "exchange" &&
+          (views.some((view) => view.id === "exchange") ? (
+            <button
+              type="button"
+              className="student-wispi-fx-chip"
+              onClick={() => go("exchange")}
+              aria-label={`오늘 환율 1,000유스 = ${money(rate.rate)}위스, 환전소로 이동`}
+            >
+              오늘 환율
+              <strong>1,000유스 = {money(rate.rate)}위스</strong>
+            </button>
+          ) : (
+            <p className="student-wispi-fx-chip">
+              오늘 환율
+              <strong>1,000유스 = {money(rate.rate)}위스</strong>
+            </p>
+          ))}
       </header>
       <StudentWisStockReadStatus
         loading={status.status === "loading"}
@@ -134,6 +165,15 @@ export default function StudentWisStocks() {
               </button>
             ))}
           </nav>
+          {venueTab && (
+            <div hidden={!opened}>
+              <WisStockMarketSwitch
+                value={venue}
+                onChange={setVenue}
+                label={tab === "market" ? "주식 시장 선택" : "주식 계좌 선택"}
+              />
+            </div>
+          )}
           <div className="student-wispi-stage" hidden={!opened}>
             <div
               className={
@@ -146,7 +186,7 @@ export default function StudentWisStocks() {
                 if (node) node.inert = stopped;
               }}
             >
-              {tab === "market" && (
+              {tab === "market" && venue === "DOMESTIC" && (
                 <WisStockVenueContext.Provider value={DOMESTIC_STOCK_VENUE}>
                   <StudentWisStockMarketView
                     key={`${ownerKey}:DOMESTIC`}
@@ -154,12 +194,12 @@ export default function StudentWisStocks() {
                     ownerKey={ownerKey}
                     tradingEnabled={tradingEnabled}
                     tradingEpoch={status.data?.tradingEpoch}
-                    onOpenAccount={() => go("account")}
+                    onOpenAccount={() => go("account", "DOMESTIC")}
                     onOpenExchange={() => go("exchange")}
                   />
                 </WisStockVenueContext.Provider>
               )}
-              {tab === "overseas" && (
+              {tab === "market" && venue === "OVERSEAS" && (
                 <>
                   {overseasStatus.status !== "ready" && (
                     <StudentWisStockReadStatus
@@ -180,7 +220,7 @@ export default function StudentWisStocks() {
                           ownerKey={ownerKey}
                           tradingEnabled={overseasTradingEnabled}
                           tradingEpoch={overseasStatus.data?.tradingEpoch}
-                          onOpenAccount={() => go("account", "yus")}
+                          onOpenAccount={() => go("account", "OVERSEAS")}
                           onOpenExchange={() => go("exchange")}
                         />
                       </WisStockVenueContext.Provider>
@@ -196,8 +236,8 @@ export default function StudentWisStocks() {
               )}
               {tab === "account" && (
                 <StudentWisStockAccountView
-                  key={`${ownerKey}:${params.get("account") || ""}`}
-                  initialSide={params.get("account") === "yus" ? "YUS" : "WIS"}
+                  key={ownerKey}
+                  side={venue === "OVERSEAS" ? "YUS" : "WIS"}
                   scope={scope}
                   ownerKey={ownerKey}
                   tradingEnabled={tradingEnabled}

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import {
   useStudentWisStockAccount,
   useWisStockFxRate,
@@ -28,7 +27,8 @@ function accountValue(state: StudentWisStockState | null) {
   return total;
 }
 
-/** One stock account with a Wis side (domestic) and a 유스 side (overseas). */
+/** One stock account with a Wis side (domestic) and a 유스 side (overseas).
+ * The page's 국내/해외 switch chooses the side. */
 export default function StudentWisStockAccountView({
   scope,
   ownerKey,
@@ -38,9 +38,9 @@ export default function StudentWisStockAccountView({
   overseasTradingEnabled,
   overseasTradingEpoch,
   onOpenExchange,
-  initialSide = "WIS",
+  side,
 }: {
-  initialSide?: "WIS" | "YUS";
+  side: "WIS" | "YUS";
   scope: WisStockScope;
   ownerKey: string;
   tradingEnabled: boolean;
@@ -50,8 +50,6 @@ export default function StudentWisStockAccountView({
   overseasTradingEpoch?: number;
   onOpenExchange: () => void;
 }) {
-  const [side, setSide] = useState<"WIS" | "YUS">(initialSide);
-  useEffect(() => setSide(initialSide), [ownerKey, initialSide]);
   const home = useStudentWisStockAccount(true);
   const abroad = useStudentWisStockAccount(
     overseasOpened,
@@ -119,29 +117,6 @@ export default function StudentWisStockAccountView({
           )}
         </dl>
       </section>
-      {overseasOpened && (
-        <div
-          className="student-wispi-segments student-wispi-account-switch"
-          role="group"
-          aria-label="계좌 선택"
-        >
-          {(
-            [
-              ["WIS", "위스 계좌 · 국내"],
-              ["YUS", "유스 계좌 · 해외"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={side === value}
-              onClick={() => setSide(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
       {side === "WIS" || !overseasOpened ? (
         <StudentWisStockAccountPanel
           key={ownerKey}

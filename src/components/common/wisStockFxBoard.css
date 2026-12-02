@@ -1,0 +1,291 @@
+/* 2026-12-02 위스피 환전소 환율판. 교사 전광판의 남흑색·LED·상승/하락 색을 재사용하고 새 토큰은 없다. */
+.wis-fx-board {
+  --fx-text: #f1f5f9;
+  --fx-muted: #abbaca;
+  --fx-line: rgb(175 197 224 / 18%);
+  --fx-up: #ff7979;
+  --fx-down: #76b5ff;
+  --fx-led: #b5f6d7;
+  color-scheme: dark;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 40% 0, #23313d 0, transparent 62%),
+    linear-gradient(115deg, #10151d, #19232d 56%, #10151d);
+  color: var(--fx-text);
+  font-variant-numeric: tabular-nums;
+}
+.wis-fx-board__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--fx-line);
+  white-space: nowrap;
+}
+.wis-fx-board__title {
+  font-size: 16px;
+  font-weight: 800;
+}
+.wis-fx-board__date {
+  color: var(--fx-muted);
+  font-size: 14px;
+}
+.wis-fx-board__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.wis-fx-board__lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  font-size: 13px;
+  font-weight: 700;
+}
+.wis-fx-board__lamp::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fx-muted);
+}
+.wis-fx-board__lamp.is-open::before {
+  background: #74d8ac;
+  box-shadow: 0 0 8px #74d8ac;
+}
+.wis-fx-board__lamp.is-closed {
+  color: var(--fx-muted);
+}
+.wis-fx-board__quote {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  grid-template-areas: "base equals led change";
+  align-items: center;
+  gap: 12px 16px;
+  padding: 20px 0 16px;
+  white-space: nowrap;
+}
+.wis-fx-board__base {
+  grid-area: base;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 26px;
+  font-weight: 800;
+}
+.wis-fx-board__base small,
+.wis-fx-board__led small {
+  color: var(--fx-muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+.wis-fx-board__code {
+  padding: 2px 6px;
+  border: 1px solid var(--fx-line);
+  border-radius: 6px;
+  color: var(--fx-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.wis-fx-board__equals {
+  grid-area: equals;
+  color: var(--fx-muted);
+  font-size: 34px;
+  font-weight: 300;
+}
+.wis-fx-board__led {
+  grid-area: led;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.wis-fx-board__digits {
+  display: block;
+  height: 88px;
+  width: auto;
+  padding: 12px 18px;
+  border-radius: 8px;
+  background: linear-gradient(to bottom, #1d2933 50%, #16212b 50%);
+  box-shadow: inset 0 0 0 1px rgb(5 12 19 / 60%), 0 0 24px rgb(181 246 215 / 8%);
+  color: var(--fx-led);
+}
+.wis-fx-board__change {
+  grid-area: change;
+  justify-self: end;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+.wis-fx-board__change > span {
+  color: var(--fx-muted);
+}
+.wis-fx-board__change strong {
+  font-size: 24px;
+  font-weight: 800;
+}
+.wis-fx-board__change.is-up {
+  color: var(--fx-up);
+}
+.wis-fx-board__change.is-down {
+  color: var(--fx-down);
+}
+.wis-fx-board__change.is-flat {
+  color: var(--fx-muted);
+}
+.wis-fx-board__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--fx-line);
+  list-style: none;
+  color: var(--fx-muted);
+  font-size: 13px;
+}
+.wis-fx-board__facts li {
+  white-space: nowrap;
+}
+.wis-fx-board__facts b {
+  color: var(--fx-text);
+  font-weight: 700;
+}
+.wis-fx-board__stale,
+.wis-fx-board__empty {
+  margin: 12px 0 0;
+  color: #ffd27a;
+  font-size: 14px;
+  font-weight: 600;
+}
+.wis-fx-board__empty {
+  color: var(--fx-muted);
+  padding: 16px 0 4px;
+}
+
+.wis-fx-history {
+  min-width: 0;
+}
+.wis-fx-history h2.wis-fx-history__title {
+  margin: 0 0 8px;
+  color: var(--ws-text-strong, #111827);
+  font-size: 18px;
+  font-weight: 800;
+}
+.wis-fx-history ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ws-border, #e5e7eb);
+  font-variant-numeric: tabular-nums;
+}
+.wis-fx-history li {
+  display: grid;
+  grid-template-columns: 64px minmax(40px, 1fr) 56px 56px;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--ws-border, #e5e7eb);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.wis-fx-history__day small {
+  margin-left: 2px;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+}
+.wis-fx-history__bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ws-surface-muted, #f3f4f6);
+  overflow: hidden;
+}
+.wis-fx-history__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ws-border-blue, #bfdbfe);
+}
+.wis-fx-history li:first-child .wis-fx-history__bar i {
+  background: var(--ws-primary, #2563eb);
+}
+.wis-fx-history li > strong {
+  text-align: right;
+  font-weight: 700;
+}
+.wis-fx-history__change {
+  text-align: right;
+  font-size: 13px;
+}
+.wis-fx-history__change.is-up {
+  color: var(--ws-danger-text, #b91c1c);
+}
+.wis-fx-history__change.is-down {
+  color: var(--ws-primary, #2563eb);
+}
+.wis-fx-history__change.is-flat {
+  color: var(--ws-text-muted, #6b7280);
+}
+
+@media (max-width: 640px) {
+  .wis-fx-board {
+    padding: 16px;
+  }
+  .wis-fx-board__quote {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "base equals change"
+      "led led led";
+    gap: 12px 8px;
+    padding: 16px 0 12px;
+  }
+  .wis-fx-board__base {
+    font-size: 18px;
+  }
+  .wis-fx-board__equals {
+    font-size: 22px;
+  }
+  .wis-fx-board__led {
+    justify-content: center;
+  }
+  .wis-fx-board__digits {
+    height: 64px;
+    padding: 10px 14px;
+  }
+  .wis-fx-board__change {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .wis-fx-board__change > span {
+    display: none;
+  }
+  .wis-fx-board__change strong {
+    font-size: 17px;
+  }
+  .wis-fx-board__facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    font-size: 12px;
+  }
+  .wis-fx-board__facts li {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wis-fx-board__date {
+    font-size: 13px;
+  }
+  .wis-fx-history li {
+    grid-template-columns: 60px minmax(24px, 1fr) 52px 52px;
+    gap: 8px;
+  }
+}

@@ -165,12 +165,25 @@ for (const small of [false, true]) {
   assert(!wis.includes("tab=requests"), "Purchase requests are an internal shop tab");
   location.search = "?tab=requests";
   assert.match(submenu(render("teacher"), "teacher", "points"), /<a(?=[^>]*href="#\/teacher\/points\?tab=products")(?=[^>]*aria-current="page")[^>]*>/, "Old request bookmark selects the shop parent");
-  location = { pathname: "/teacher/wispi", search: "?tab=overseas" };
+  location = { pathname: "/teacher/wispi", search: "?tab=exchange" };
   html = render("teacher");
   const wispi = submenu(html, "teacher", "wispi");
-  assert.deepEqual(urls(wispi), ["/teacher/wispi", "/teacher/wispi?tab=overseas", "/teacher/wispi?tab=rules", "/teacher/wispi?tab=preview", "/teacher/wispi?tab=investments", "/teacher/wispi?tab=reports"], "WsPI is its own group of tabs");
-  assert.match(wispi, /<a(?=[^>]*href="#\/teacher\/wispi\?tab=overseas")(?=[^>]*aria-current="page")[^>]*>/);
-  assert.doesNotMatch(wispi, /<a(?=[^>]*href="#\/teacher\/wispi")(?=[^>]*aria-current="page")[^>]*>/, "Domestic tab is not current on another tab");
+  assert.deepEqual(urls(wispi), ["/teacher/wispi", "/teacher/wispi?tab=exchange", "/teacher/wispi?tab=rules", "/teacher/wispi?tab=preview", "/teacher/wispi?tab=investments", "/teacher/wispi?tab=reports"], "WsPI is its own group of tabs; 국내/해외 live inside 종목 관리");
+  assert(wispi.includes("종목 관리") && wispi.includes("환전소") && !wispi.includes("해외 시장"));
+  assert.match(wispi, /<a(?=[^>]*href="#\/teacher\/wispi\?tab=exchange")(?=[^>]*aria-current="page")[^>]*>/);
+  assert.doesNotMatch(wispi, /<a(?=[^>]*href="#\/teacher\/wispi")(?=[^>]*aria-current="page")[^>]*>/, "Stock management is not current on another tab");
+  const savedWispi = JSON.parse(JSON.stringify(auth.menuConfig));
+  savedWispi.teacher.find(item => item.url === "/teacher/wispi").children = [
+    { name: "국내 종목 관리", url: "/teacher/wispi" }, { name: "해외 시장", url: "/teacher/wispi?tab=overseas" },
+    { name: "시장 규칙", url: "/teacher/wispi?tab=rules" }, { name: "주식 차트 관리", url: "/teacher/wispi?tab=preview" },
+    { name: "학생 투자 현황", url: "/teacher/wispi?tab=investments" }, { name: "주식 보고서", url: "/teacher/wispi?tab=reports" }];
+  savedWispi.student.find(item => item.url === "/student/wispi").children = [
+    { name: "국내 주식", url: "/student/wispi" }, { name: "해외 주식", url: "/student/wispi?tab=overseas" },
+    { name: "주식 계좌", url: "/student/wispi?tab=account" }, { name: "환전", url: "/student/wispi?tab=exchange" },
+    { name: "투자 랭킹", url: "/student/wispi?tab=ranking" }];
+  const migrated = sanitizeMenuConfig(savedWispi);
+  assert.deepEqual(Array.from(migrated.teacher.find(item => item.url === "/teacher/wispi").children, child => child.name), ["종목 관리", "환전소", "시장 규칙", "주식 차트 관리", "학생 투자 현황", "주식 보고서"], "A saved teacher WsPI menu gets 환전소 in place of 해외 시장");
+  assert.deepEqual(Array.from(migrated.student.find(item => item.url === "/student/wispi").children, child => child.name), ["주식 시장", "주식 계좌", "환전소", "투자 랭킹"], "A saved student WsPI menu drops 해외 주식 and renames the rest");
   const renamed = JSON.parse(JSON.stringify(auth.menuConfig));
   renamed.teacher = renamed.teacher.filter(item => item.url !== "/teacher/wispi");
   renamed.teacher.find(item => item.url === "/teacher/points").children.push({ name: "우리 반 투자실", nameCustomized: true, url: "/teacher/points?tab=stocks" });
@@ -180,7 +193,7 @@ for (const small of [false, true]) {
   auth.currentUser.email = "staff@fixture.invalid";
   auth.userData = { role: "staff", teacherPortalEnabled: true, staffPermissions: ["point_read"] };
   html = render("teacher");
-  assert(urls(html).includes("/teacher/wispi?tab=overseas"));
+  assert(urls(html).includes("/teacher/wispi?tab=exchange"));
   assert(!urls(html).includes("/teacher/wispi?tab=reports"), "Weekly stock reports stay teacher-only");
   assert(!urls(html).some(url => url.includes("shop=avatar")), "Avatar administration stays restricted");
   auth.userData.staffPermissions = ["lesson_read"];
@@ -213,7 +226,7 @@ for (const small of [false, true]) {
   html = render('student');
   assert(urls(html).includes('/student/wispi'), 'Published WsPI remains in the menu while trading is halted');
   assert(!urls(submenu(html, 'student', 'points')).some(url => url.includes('wispi')), 'Student WsPI is its own menu, not inside Wis');
-  assert.deepEqual(urls(submenu(html, 'student', 'wispi')), ['/student/wispi', '/student/wispi?tab=overseas', '/student/wispi?tab=account', '/student/wispi?tab=exchange', '/student/wispi?tab=ranking']);
+  assert.deepEqual(urls(submenu(html, 'student', 'wispi')), ['/student/wispi', '/student/wispi?tab=account', '/student/wispi?tab=exchange', '/student/wispi?tab=ranking']);
   auth.config.studentMenuVisibility = { wispi: false };
   assert(!urls(render('student')).includes('/student/wispi'), 'Only interface visibility hides an already published market');
   marketPublished = false;

@@ -186,3 +186,42 @@
 /* Exchange display: the last item of the tab row, pushed to its right end. */
 .ws-page-tabs > button.wis-stocks__display-button { margin-left: auto; align-self: center; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 8px; background: var(--ws-primary-text, #1e3a8a); color: #fff; font-size: 14px; font-weight: 700; }
 .ws-page-tabs > button.wis-stocks__display-button:hover { background: var(--ws-primary, #2563eb); color: #fff; }
+/* 2026-12-02 종목 관리·차트 관리의 국내/해외 선택과 환전소. 기존 토큰·간격·44px 조작 영역. */
+.wis-stocks > .wis-market-switch { margin-top: 16px; margin-bottom: 8px; }
+.wis-stocks__overseas-chart { margin-top: 8px; }
+.wis-stocks__exchange { display: grid; gap: 24px; }
+.wis-stocks .wis-fx-board button.wis-stocks__fx-refresh { min-height: 36px; padding: 6px 12px; border-color: rgb(175 197 224 / 28%); background: #202b36; color: #f1f5f9; font-size: 13px; font-weight: 700; }
+.wis-stocks .wis-fx-board button.wis-stocks__fx-refresh:hover:not(:disabled) { background: #30404f; }
+.wis-stocks__exchange-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.wis-stocks__exchange-counter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; padding: 20px; border: 1px solid var(--ws-border, #e5e7eb); border-radius: 12px; background: var(--ws-surface, #fff); }
+.wis-stocks__exchange-counter h2 { margin: 0; color: var(--ws-text-strong, #111827); font-size: 18px; font-weight: 800; }
+.wis-stocks__exchange-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wis-stocks .wis-stocks__exchange-directions button { min-width: 0; padding-inline: 8px; white-space: nowrap; }
+.wis-stocks .wis-stocks__exchange-directions button[aria-pressed="true"] { color: var(--ws-primary, #2563eb); border-color: var(--ws-primary, #2563eb); background: var(--ws-primary-soft, #eff6ff); font-weight: 700; }
+.wis-stocks__exchange-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.wis-stocks__exchange-field > span:first-child { color: var(--ws-text-muted, #6b7280); font-size: 14px; }
+.wis-stocks__exchange-input { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 12px; border: 1px solid var(--ws-border, #e5e7eb); border-radius: 8px; background: var(--ws-surface, #fff); }
+.wis-stocks__exchange-input:focus-within { outline: 2px solid var(--ws-ring, #3b82f6); outline-offset: 2px; }
+.wis-stocks__exchange-input input { flex: 1; width: 100%; min-width: 0; height: 48px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wis-stocks__exchange-input small { color: var(--ws-text-muted, #6b7280); font-size: 14px; white-space: nowrap; }
+.wis-stocks__exchange-result { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding-top: 16px; border-top: 1px solid var(--ws-border, #e5e7eb); white-space: nowrap; }
+.wis-stocks__exchange-result > span { color: var(--ws-text-muted, #6b7280); font-size: 14px; }
+.wis-stocks__exchange-result strong { color: var(--ws-text-strong, #111827); font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.wis-stocks__exchange-result small { font-size: 15px; font-weight: 500; }
+.wis-stocks__fx { justify-content: flex-start; }
+@media (max-width: 760px) {
+  .wis-stocks__exchange-body { grid-template-columns: minmax(0, 1fr); }
+  .wis-stocks__exchange-counter { padding: 16px; }
+}
+/* 좁은 화면: 날짜·일정 항목은 글자 중간에서 줄바꿈하지 않고, 필터 칩은 한 줄 가로 탐색 */
+.wis-stocks__summary > span, .wis-stocks__schedule > span, .wis-stocks__overseas-exits li span { white-space: nowrap; }
+.wis-stocks__overseas-chart .wis-stock-catalog__event { grid-template-columns: 64px minmax(0, 1fr) 76px; }
+.wis-stocks__overseas-chart .wis-stock-catalog__event small { white-space: nowrap; }
+@media (max-width: 640px) {
+  .wis-stocks .wis-stocks__period-filters { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .wis-stocks .wis-stocks__period-filters::-webkit-scrollbar { display: none; }
+  .wis-stocks .wis-stocks__period-filters > span, .wis-stocks .wis-stocks__period-filters button { flex: none; white-space: nowrap; }
+  .wis-stocks__filters { flex-wrap: nowrap; flex-direction: column; align-items: stretch; }
+  .wis-stocks__filters > * { min-width: 0; }
+}
+.wis-stocks__overseas .wis-stocks__row-price > span { white-space: nowrap; }

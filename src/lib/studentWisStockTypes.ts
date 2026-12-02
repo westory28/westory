@@ -5,12 +5,12 @@ import type {
 } from "./wisStocksClient";
 
 export const STUDENT_WISPI_URL = "/student/wispi";
-// Each view is also a sidebar submenu: /student/wispi?tab=<id>.
+// Each view is also a sidebar submenu: /student/wispi?tab=<id>. 주식 시장 and
+// 주식 계좌 choose 국내/해외 with the switch under the tabs (2026-12-02).
 export const STUDENT_WISPI_VIEWS = [
-  { id: "market", label: "국내 주식" },
-  { id: "overseas", label: "해외 주식" },
+  { id: "market", label: "주식 시장" },
   { id: "account", label: "주식 계좌" },
-  { id: "exchange", label: "환전" },
+  { id: "exchange", label: "환전소" },
   { id: "ranking", label: "투자 랭킹" },
 ] as const;
 export type StudentWispiView = (typeof STUDENT_WISPI_VIEWS)[number]["id"];

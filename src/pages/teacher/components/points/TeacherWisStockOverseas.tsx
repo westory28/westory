@@ -5,6 +5,8 @@ import InfoHelp from "../../../../components/common/InfoHelp";
 import { useAppToast } from "../../../../components/common/AppToastProvider";
 import { useAuth } from "../../../../contexts/AuthContext";
 import WisStockMarketOverview from "./WisStockMarketOverview";
+import WisStockOverseasChart from "./WisStockOverseasChart";
+import TeacherWisStockExchange from "./TeacherWisStockExchange";
 import {
   quoteDirection,
   quoteNumber,
@@ -33,7 +35,6 @@ type CatalogEntry = (typeof overseasCatalog)[number];
 const catalog = overseasCatalog as CatalogEntry[];
 const byId = new Map(catalog.map((entry) => [entry.id, entry]));
 const eras = ["신항로 개척", "절대 왕정과 중상주의", "산업 혁명", "제국주의"];
-const money = (value: number) => value.toLocaleString("ko-KR");
 const when = new Intl.DateTimeFormat("ko-KR", {
   month: "numeric",
   day: "numeric",
@@ -42,6 +43,11 @@ const when = new Intl.DateTimeFormat("ko-KR", {
   minute: "2-digit",
   timeZone: "Asia/Seoul",
 });
+// The narrow price column of the list keeps a listing time on one line.
+const compact = (atMs: number) => {
+  const kst = new Date(atMs + 9 * 3_600_000);
+  return `${kst.getUTCMonth() + 1}.${kst.getUTCDate()} ${String(kst.getUTCHours()).padStart(2, "0")}:${String(kst.getUTCMinutes()).padStart(2, "0")}`;
+};
 const exitLabel = { delist: "상장 폐지", merge: "합병", survive: "존속" };
 const INDEX_NAME = "전체 해외 주식";
 /** The next Monday (KST) on or after today, as YYYY-MM-DD. */
@@ -62,12 +68,22 @@ export default function TeacherWisStockOverseas({
   semester,
   canManage,
   headerActions,
+  view = "stocks",
+  domesticOpen = false,
+  domesticReady = false,
+  onOpenExchange,
 }: {
   year: string;
   semester: string;
   canManage: boolean;
   /** The page title row's action slot, shared with the domestic market. */
   headerActions?: HTMLElement | null;
+  /** 종목 관리 · 해외, 주식 차트 관리 · 해외, or the 환전소. */
+  view?: "stocks" | "chart" | "exchange";
+  /** The domestic market is open to students and trading (exchange needs both). */
+  domesticOpen?: boolean;
+  domesticReady?: boolean;
+  onOpenExchange?: () => void;
 }) {
   const { showToast } = useAppToast();
   const { currentUser, authGeneration } = useAuth();
@@ -135,6 +151,24 @@ export default function TeacherWisStockOverseas({
       if (owner.current === key) setBusy("");
     }
   };
+  const refreshFx = async () => {
+    if (!canManage || busy) return;
+    const key = owner.current;
+    setBusy("fx");
+    setError("");
+    try {
+      const result = await refreshWisStockFxRateNow({ year, semester });
+      if (owner.current !== key) return;
+      setMarket((current) =>
+        current ? { ...current, fx: result.fx } : current,
+      );
+      showToast({ tone: "success", title: "오늘의 환율을 받았습니다." });
+    } catch (failure) {
+      if (owner.current === key) setError(wisStockErrorMessage(failure));
+    } finally {
+      if (owner.current === key) setBusy("");
+    }
+  };
   const plan = market?.catalogSchedule?.plan ?? null;
   const open = !!market?.studentOpen && !market.rules.halted;
   const stocks = market?.stocks ?? [];
@@ -189,7 +223,6 @@ export default function TeacherWisStockOverseas({
       })),
     [stocks],
   );
-  const fx = market?.fx ?? null;
   const index = market?.marketIndex;
   const indexChange = index?.history.length
     ? index.value - index.previousClose
@@ -234,64 +267,112 @@ export default function TeacherWisStockOverseas({
       </div>
     </dl>
   );
-  const controls = (
+  // Students exchange only while both markets trade and today's rate exists
+  // (the server checks the same three conditions).
+  const exchangeOpen =
+    market && domesticReady
+      ? open && domesticOpen && !!market.fx?.current
+      : null;
+  const exchangeControls = (
     <>
       <span className="wis-stocks__closed" role="status">
-        {!market
+        {exchangeOpen === null
           ? "확인 중"
-          : !market.studentOpen
-            ? "미개장"
-            : open
-              ? "거래 중"
-              : "거래 중지"}
+          : exchangeOpen
+            ? "환전 가능"
+            : "환전 중지"}
       </span>
       <InfoHelp
-        label="해외 시장 운영 기준"
+        label="환전소 운영 기준"
         sections={[
           {
             items: [
-              "가격 단위는 유스이며 국내와 같은 10분 시세 주기를 사용",
-              "거래 시간은 시차를 두어 평일 오후 4시~11시(한국 시간)",
-              "일정 적용 시 국내 시장의 거래 요일·수수료·한도를 복사하고 최소 잔액만 0으로 설정",
-              "학생은 위스를 매일 고정 환율로 유스로 환전해 매수",
-              "종목별 상승·하락 회차에 맞춰 시세 추세가 바뀌고 상장 폐지·합병 회차에 마지막 가격으로 정산",
-              "해외 시장을 닫으면 해외 주문과 환전만 멈추고 국내 시장은 그대로",
+              "매일 오전 7시 5분 한국수출입은행 원/달러 기준환율을 받아 그날 하루 고정",
+              "1,000유스 = 그날 원/달러 환율 숫자만큼의 위스, 받는 금액은 소수점 아래 버림",
+              "국내·해외 시장이 모두 열려 있고 오늘 환율을 받은 동안만 학생 환전 가능",
+              "매수 예약금과 이벤트 지원금 원금은 환전 불가",
             ],
           },
         ]}
       />
-      {market && plan && (
-        <div className="wis-stock-emergency" aria-label="해외 시장 거래 제어">
-          <button
-            type="button"
-            className={`wis-stock-emergency__button${open ? "" : " wis-stock-emergency__button--open"}`}
-            disabled={!canManage || !!busy || conflict}
-            onClick={() =>
-              void run(
-                "halt",
-                (revision) =>
-                  setWisStockOverseasMarketHalted(
-                    { year, semester },
-                    revision,
-                    open,
-                  ),
-                open ? "해외 시장을 닫았습니다." : "해외 시장을 열었습니다.",
-              )
-            }
-          >
-            {busy === "halt"
-              ? "처리 중…"
-              : open
-                ? "해외 시장 닫기"
-                : "해외 시장 열기"}
-          </button>
-        </div>
-      )}
     </>
   );
+  const controls =
+    view === "exchange" ? (
+      exchangeControls
+    ) : (
+      <>
+        <span className="wis-stocks__closed" role="status">
+          {!market
+            ? "확인 중"
+            : !market.studentOpen
+              ? "미개장"
+              : open
+                ? "거래 중"
+                : "거래 중지"}
+        </span>
+        <InfoHelp
+          label="해외 시장 운영 기준"
+          sections={[
+            {
+              items: [
+                "가격 단위는 유스이며 국내와 같은 10분 시세 주기를 사용",
+                "거래 시간은 시차를 두어 평일 오후 4시~11시(한국 시간)",
+                "일정 적용 시 국내 시장의 거래 요일·수수료·한도를 복사하고 최소 잔액만 0으로 설정",
+                "학생은 위스를 매일 고정 환율로 유스로 환전해 매수",
+                "종목별 상승·하락 회차에 맞춰 시세 추세가 바뀌고 상장 폐지·합병 회차에 마지막 가격으로 정산",
+                "해외 시장을 닫으면 해외 주문과 환전만 멈추고 국내 시장은 그대로",
+              ],
+            },
+          ]}
+        />
+        {market && plan && (
+          <div className="wis-stock-emergency" aria-label="해외 시장 거래 제어">
+            <button
+              type="button"
+              className={`wis-stock-emergency__button${open ? "" : " wis-stock-emergency__button--open"}`}
+              disabled={!canManage || !!busy || conflict}
+              onClick={() =>
+                void run(
+                  "halt",
+                  (revision) =>
+                    setWisStockOverseasMarketHalted(
+                      { year, semester },
+                      revision,
+                      open,
+                    ),
+                  open ? "해외 시장을 닫았습니다." : "해외 시장을 열었습니다.",
+                )
+              }
+            >
+              {busy === "halt"
+                ? "처리 중…"
+                : open
+                  ? "해외 시장 닫기"
+                  : "해외 시장 열기"}
+            </button>
+          </div>
+        )}
+      </>
+    );
   return (
-    <section className="wis-stocks__overseas" aria-label="해외 시장 관리">
-      <h2 className="sr-only">해외 시장</h2>
+    <section
+      className="wis-stocks__overseas"
+      aria-label={
+        view === "exchange"
+          ? "환전소"
+          : view === "chart"
+            ? "해외 주식 차트 관리"
+            : "해외 종목 관리"
+      }
+    >
+      <h2 className="sr-only">
+        {view === "exchange"
+          ? "환전소"
+          : view === "chart"
+            ? "해외 주식 차트"
+            : "해외 종목 관리"}
+      </h2>
       {headerActions
         ? createPortal(controls, headerActions)
         : headerActions === undefined && (
@@ -308,61 +389,29 @@ export default function TeacherWisStockOverseas({
         </div>
       )}
       {loading && !market && <InlineLoading />}
-      {market && (
-        <div
-          className="wis-stocks__summary wis-stocks__fx"
-          aria-label="오늘의 환율"
-        >
-          <strong>오늘의 환율</strong>
-          {fx ? (
-            <>
-              <span>
-                1,000유스 = <b>{money(fx.rate)}위스</b>
-              </span>
-              <span>
-                원/달러 {money(fx.krwPerUsd)}원 · {fx.sourceDate} 기준 ·{" "}
-                {fx.source}
-              </span>
-              {!fx.current && <span>오늘 환율 미수신</span>}
-            </>
-          ) : (
-            <span>환율 미수신</span>
-          )}
-          {(!fx || !fx.current) && (
-            <button
-              type="button"
-              disabled={!canManage || !!busy}
-              onClick={async () => {
-                const key = owner.current;
-                setBusy("fx");
-                setError("");
-                try {
-                  const result = await refreshWisStockFxRateNow({
-                    year,
-                    semester,
-                  });
-                  if (owner.current !== key) return;
-                  setMarket((current) =>
-                    current ? { ...current, fx: result.fx } : current,
-                  );
-                  showToast({
-                    tone: "success",
-                    title: "오늘의 환율을 받았습니다.",
-                  });
-                } catch (failure) {
-                  if (owner.current === key)
-                    setError(wisStockErrorMessage(failure));
-                } finally {
-                  if (owner.current === key) setBusy("");
-                }
-              }}
-            >
-              {busy === "fx" ? "받는 중…" : "환율 지금 받기"}
+      {market && view === "stocks" && (!market.fx || !market.fx.current) && (
+        <div className="wis-stocks__summary wis-stocks__fx" role="status">
+          <strong>{market.fx ? "오늘 환율 미수신" : "환율 미수신"}</strong>
+          {onOpenExchange && (
+            <button type="button" onClick={onOpenExchange}>
+              환전소에서 확인
             </button>
           )}
         </div>
       )}
-      {market && !plan && canManage && (
+      {market && view === "exchange" && (
+        <TeacherWisStockExchange
+          fx={market.fx}
+          loading={loading}
+          canManage={canManage}
+          refreshing={busy === "fx"}
+          onRefresh={() => void refreshFx()}
+        />
+      )}
+      {market && view === "chart" && (
+        <WisStockOverseasChart rows={rows} eras={eras} plan={plan} />
+      )}
+      {market && view === "stocks" && !plan && canManage && (
         <form
           className="wis-stocks__summary wis-stocks__schedule"
           aria-label="4주 해외 상장 일정"
@@ -425,13 +474,15 @@ export default function TeacherWisStockOverseas({
           </button>
         </form>
       )}
-      {market && plan && (
+      {market && view === "stocks" && plan && (
         <div className="wis-stocks__overseas-plan">
           <p className="wis-stocks__summary">
-            시작 {when.format(plan.startsAtMs)}
-            {market.catalogSchedule?.nextListingAtMs
-              ? ` · 다음 상장 ${when.format(market.catalogSchedule.nextListingAtMs)}`
-              : ""}
+            <span>시작 {when.format(plan.startsAtMs)}</span>
+            {market.catalogSchedule?.nextListingAtMs ? (
+              <span>
+                다음 상장 {when.format(market.catalogSchedule.nextListingAtMs)}
+              </span>
+            ) : null}
           </p>
           {upcomingExits.length > 0 && (
             <div className="wis-stocks__overseas-exits">
@@ -451,7 +502,7 @@ export default function TeacherWisStockOverseas({
           )}
         </div>
       )}
-      {market && (
+      {market && view === "stocks" && (
         <div className="wis-stocks__filters" aria-label="해외 종목 필터">
           <div
             className="wis-stocks__period-filters"
@@ -482,7 +533,7 @@ export default function TeacherWisStockOverseas({
           </span>
         </div>
       )}
-      {market && (
+      {market && view === "stocks" && (
         <div className="wis-stocks__workspace">
           <div className="wis-stocks__watchlist">
             <div className="wis-stocks__list-heading">
@@ -561,7 +612,7 @@ export default function TeacherWisStockOverseas({
                           <span>
                             {row.listingAtMs === null
                               ? "일정 적용 전"
-                              : when.format(row.listingAtMs)}
+                              : compact(row.listingAtMs)}
                           </span>
                         </>
                       )}

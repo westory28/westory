@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { canManagePoints, canReadPoints } from "../../lib/permissions";
@@ -18,6 +19,8 @@ export default function ManageWispi() {
   const canManage =
     !isSemesterArchive && canManagePoints(userData, currentUser?.email);
   const requested = params.get("tab");
+  // The former 해외 시장 submenu (saved bookmarks) opens 종목 관리 on 해외 주식.
+  const legacyOverseas = requested === "overseas";
   const tab: TeacherWispiTab =
     isTab(requested) &&
     (requested !== "reports" || userData?.role === "teacher")
@@ -26,6 +29,11 @@ export default function ManageWispi() {
   const scopeReady = Boolean(
     currentUser && configReady && config?.year && config?.semester,
   );
+  // Only once the stock screen has opened on 해외 (it waits for the config).
+  useEffect(() => {
+    if (legacyOverseas && scopeReady)
+      setParams(new URLSearchParams(), { replace: true });
+  }, [legacyOverseas, scopeReady, setParams]);
   if (!canRead)
     return (
       <div className="flex min-h-screen flex-col bg-gray-50">
@@ -50,6 +58,7 @@ export default function ManageWispi() {
               config={config}
               canManage={canManage}
               tab={tab}
+              initialVenue={legacyOverseas ? "OVERSEAS" : "DOMESTIC"}
               onTabChange={(next) => {
                 const search = new URLSearchParams();
                 if (next !== "stocks") search.set("tab", next);

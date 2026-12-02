@@ -11,6 +11,9 @@ import { useAuth } from "../../../../contexts/AuthContext";
 import { useAppToast } from "../../../../components/common/AppToastProvider";
 import InfoHelp from "../../../../components/common/InfoHelp";
 import PortalSubNavigation from "../../../../components/common/PortalSubNavigation";
+import WisStockMarketSwitch, {
+  type WisStockMarketVenue,
+} from "../../../../components/common/WisStockMarketSwitch";
 import WisStockChartPreview from "./WisStockChartPreview";
 import WisStockMarketRules from "./WisStockMarketRules";
 import WisStockInvestmentBoard from "./WisStockInvestmentBoard";
@@ -53,10 +56,12 @@ const TeacherWisStockOverseas = React.lazy(
   () => import("./TeacherWisStockOverseas"),
 );
 
-/** Submenus of the top-level WsPI menu, in sidebar order (`?tab=<key>`). */
+/** Submenus of the top-level WsPI menu, in sidebar order (`?tab=<key>`).
+ * 종목 관리 and 주식 차트 관리 choose 국내/해외 with the switch under the tabs;
+ * the former `?tab=overseas` opens 종목 관리 on 해외 주식 (2026-12-02). */
 export const TEACHER_WISPI_TABS = [
-  { key: "stocks", label: "국내 종목 관리" },
-  { key: "overseas", label: "해외 시장" },
+  { key: "stocks", label: "종목 관리" },
+  { key: "exchange", label: "환전소" },
   { key: "rules", label: "시장 규칙" },
   { key: "preview", label: "주식 차트 관리" },
   { key: "investments", label: "학생 투자 현황" },
@@ -101,12 +106,15 @@ export default function TeacherWisStocks({
   canManage,
   tab: routedTab,
   onTabChange,
+  initialVenue = "DOMESTIC",
 }: {
   config: WisStockConfig;
   canManage: boolean;
   /** Controlled by the WsPI page's URL; local state otherwise. */
   tab?: TeacherWispiTab;
   onTabChange?: (tab: TeacherWispiTab) => void;
+  /** 해외 주식 when the page was opened from the former overseas address. */
+  initialVenue?: WisStockMarketVenue;
 }) {
   const { currentUser, userData, authGeneration } = useAuth();
   const { showToast } = useAppToast();
@@ -119,8 +127,27 @@ export default function TeacherWisStocks({
   const tab: TeacherWispiTab = routedTab ?? localTab;
   const setTab = (next: TeacherWispiTab) =>
     onTabChange ? onTabChange(next) : setLocalTab(next);
-  // The overseas tab renders its status and open/close control into the page
-  // title row, where the domestic market shows its own.
+  // 국내/해외 choice shared by 종목 관리 and 주식 차트 관리. It is screen state:
+  // the sidebar and saved shortcuts keep their single `?tab=` addresses.
+  const [venue, setVenue] = useState<WisStockMarketVenue>(initialVenue);
+  useEffect(() => {
+    if (initialVenue === "OVERSEAS") setVenue("OVERSEAS");
+  }, [initialVenue]);
+  const venueTab = tab === "stocks" || tab === "preview";
+  const domesticStocks = tab === "stocks" && venue === "DOMESTIC";
+  // The overseas market's own data and controls serve its 종목 관리, its
+  // chart view and the exchange counter.
+  const overseasView: "stocks" | "chart" | "exchange" | null =
+    tab === "exchange"
+      ? "exchange"
+      : venueTab && venue === "OVERSEAS"
+        ? tab === "stocks"
+          ? "stocks"
+          : "chart"
+        : null;
+  // Overseas views render their status and open/close control (the exchange
+  // counter its status) into the page title row, where the domestic market
+  // shows its own.
   const [overseasActions, setOverseasActions] = useState<HTMLDivElement | null>(
     null,
   );
@@ -267,7 +294,7 @@ export default function TeacherWisStocks({
       ((atMs + 9 * 3_600_000) % 86_400_000),
   }));
   const watchListings =
-    tab === "stocks" &&
+    domesticStocks &&
     market?.studentOpen === true &&
     !market.rules.halted &&
     !saving &&
@@ -593,11 +620,11 @@ export default function TeacherWisStocks({
         title="위스피(WsPI)"
         activeLabel={
           TEACHER_WISPI_TABS.find((item) => item.key === tab)?.label ||
-          "국내 종목 관리"
+          "종목 관리"
         }
         variant="tabs"
         actions={
-          tab === "overseas" ? (
+          overseasView ? (
             <div ref={setOverseasActions} className="wis-stocks__header-slot" />
           ) : (
             <>
@@ -658,7 +685,14 @@ export default function TeacherWisStocks({
           </button>
         )}
       </PortalSubNavigation>
-      {haltError && (
+      {venueTab && (
+        <WisStockMarketSwitch
+          value={venue}
+          onChange={setVenue}
+          label={tab === "stocks" ? "종목 관리 시장" : "주식 차트 시장"}
+        />
+      )}
+      {haltError && !overseasView && (
         <div className="wis-stocks__error" role="alert">
           <p>{haltError}</p>
           <button
@@ -681,7 +715,7 @@ export default function TeacherWisStocks({
           </button>
         </div>
       )}
-      {market && tab === "stocks" && canManage && !schedule?.plan && (
+      {market && domesticStocks && canManage && !schedule?.plan && (
         <form
           className="wis-stocks__summary wis-stocks__schedule"
           onSubmit={activatePlan}
@@ -716,7 +750,7 @@ export default function TeacherWisStocks({
         </form>
       )}
       {market &&
-        tab === "stocks" &&
+        domesticStocks &&
         canManage &&
         schedule?.plan &&
         !schedule.plan.exitsEnabledAtMs && (
@@ -787,7 +821,7 @@ export default function TeacherWisStocks({
         </div>
       )}
       {loading && <InlineLoading />}
-      {market && tab === "stocks" && (
+      {market && domesticStocks && (
         <div className="wis-stocks__filters" aria-label="종목 필터">
           <label className="wis-stocks__type-filter">
             유형
@@ -833,7 +867,7 @@ export default function TeacherWisStocks({
         </div>
       )}
       {market && (
-        <div className="wis-stocks__management" hidden={tab !== "stocks"}>
+        <div className="wis-stocks__management" hidden={!domesticStocks}>
           <div className="wis-stocks__workspace">
             <div className="wis-stocks__watchlist">
               <div className="wis-stocks__list-heading">
@@ -946,7 +980,7 @@ export default function TeacherWisStocks({
               </div>
             </div>
             <aside className="wis-stocks__detail" aria-label="선택 종목 그래프">
-              {tab === "stocks" && (
+              {domesticStocks && (
                 <WisStockMarketOverview
                   index={market.marketIndex}
                   stock={viewedStock}
@@ -1310,7 +1344,7 @@ export default function TeacherWisStocks({
           />
         </div>
       )}
-      {market && tab === "preview" && (
+      {market && tab === "preview" && venue === "DOMESTIC" && (
         <WisStockChartPreview
           key={ownerKey}
           stocks={market.stocks}
@@ -1328,7 +1362,7 @@ export default function TeacherWisStocks({
           }}
         />
       )}
-      {tab === "overseas" && (
+      {overseasView && (
         <React.Suspense fallback={<InlineLoading />}>
           <TeacherWisStockOverseas
             key={ownerKey}
@@ -1336,6 +1370,10 @@ export default function TeacherWisStocks({
             semester={semester}
             canManage={canManage}
             headerActions={overseasActions}
+            view={overseasView}
+            domesticOpen={marketOpen}
+            domesticReady={!!market}
+            onOpenExchange={() => setTab("exchange")}
           />
         </React.Suspense>
       )}

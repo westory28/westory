@@ -15,6 +15,7 @@ import StudentWisStockWalletOrders, {
   type WalletOrderTarget,
 } from "./StudentWisStockWalletOrders";
 import StudentWisStockWalletDetails from "./StudentWisStockWalletDetails";
+import StudentWisStockRecentOrders from "./StudentWisStockRecentOrders";
 import "./studentWisStocks.css";
 
 const money = (n: number) => n.toLocaleString("ko-KR");
@@ -312,6 +313,7 @@ export default function StudentWisStockAccountPanel({
               disabled={working}
               onBusyChange={setClaimBusy}
             />
+            <StudentWisStockRecentOrders state={state} />
           </section>
           <StudentWisStockWalletDetails
             key={identity}
@@ -342,33 +344,6 @@ export default function StudentWisStockAccountPanel({
             }}
           />
         </div>
-      )}
-      {active && !!state?.account.recentOrders.length && (
-        <section className="student-wispi-section" aria-label="최근 주문 결과">
-          <h2>최근 주문</h2>
-          <ul className="student-wispi-list">
-            {state.account.recentOrders.map((order) => (
-              <li key={order.id}>
-                <div>
-                  <strong>
-                    {state.stocks.find((stock) => stock.id === order.stockId)
-                      ?.settings.name || "주식"}{" "}
-                    · {order.side === "BUY" ? "매수" : "매도"}{" "}
-                    {money(order.quantity)}주
-                  </strong>
-                  <small>접수 가격 {money(order.unitPrice)} 위스</small>
-                </div>
-                <strong>
-                  {order.status === "FILLED"
-                    ? "체결 완료"
-                    : order.status === "CANCELLED"
-                      ? "취소"
-                      : "처리 완료"}
-                </strong>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
     </section>
   );

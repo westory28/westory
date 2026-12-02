@@ -30,6 +30,15 @@ const historyLabels: Record<StudentWisStockHistoryEntry["kind"], string> = {
   ORDER_CANCELLED: "주문 취소",
   EXCHANGE: "환전",
 };
+const historyBadges: Record<StudentWisStockHistoryEntry["kind"], string> = {
+  DEPOSIT: "입금",
+  EVENT_BONUS: "보상",
+  WITHDRAW: "출금",
+  ORDER_ACCEPTED: "접수",
+  ORDER_FILLED: "체결",
+  ORDER_CANCELLED: "취소",
+  EXCHANGE: "환전",
+};
 const money = (n: number) => n.toLocaleString("ko-KR");
 const signed = (n: number) => (n > 0 ? "+" : "") + money(n);
 const date = new Intl.DateTimeFormat("ko-KR", {
@@ -39,6 +48,11 @@ const date = new Intl.DateTimeFormat("ko-KR", {
   minute: "2-digit",
   timeZone: "Asia/Seoul",
 });
+// Statement rows: 12.2 14:05 (KST) keeps the time on one line on phones.
+const stamp = (atMs: number) => {
+  const kst = new Date(atMs + 9 * 3_600_000);
+  return `${kst.getUTCMonth() + 1}.${kst.getUTCDate()} ${String(kst.getUTCHours()).padStart(2, "0")}:${String(kst.getUTCMinutes()).padStart(2, "0")}`;
+};
 const tone = (n: number | null) =>
   n === null || n === 0 ? "is-flat" : n > 0 ? "is-up" : "is-down";
 
@@ -150,9 +164,7 @@ function WalletTable({
   const profit = value === null ? null : value - cost;
   const investing = view === "investments";
   const rows = investing ? holdings : history?.entries;
-  const columns = investing
-    ? ["종목·보유량", "현재가", "평가 금액"]
-    : ["거래·일시", "종목·수량", "계좌 증감"];
+  const columns = ["종목·보유량", "현재가", "평가 금액"];
   const nextCursor = history?.nextCursor || "";
   return (
     <>
@@ -191,120 +203,146 @@ function WalletTable({
         aria-label={investing ? "보유 종목 목록" : "거래 내역 목록"}
         tabIndex={0}
       >
-        <table
-          className="student-wispi-wallet-table"
-          aria-label={investing ? "보유 종목" : "거래 내역"}
-        >
-          <thead>
-            <tr>
-              {columns.map((column) => (
-                <th key={column} scope="col">
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {investing
-              ? holdings.slice(0, visible).map((position) => (
-                  <tr
-                    key={position.stockId}
-                    className={
-                      onTrade && position.stock
-                        ? "student-wispi-tradable-holding"
-                        : undefined
-                    }
-                    onClick={
-                      onTrade && position.stock
-                        ? () => onTrade(position.stockId)
-                        : undefined
-                    }
-                  >
-                    <th scope="row">
-                      {onTrade && position.stock ? (
-                        <button
-                          type="button"
-                          className="student-wispi-holding-link"
-                          ref={
-                            focusHolding === position.stockId
-                              ? targetRow
-                              : undefined
-                          }
-                          aria-label={`${position.stock.settings.name} 거래`}
-                        >
-                          {position.stock.settings.name}
-                        </button>
-                      ) : (
-                        position.stock?.settings.name || "이전 종목"
-                      )}
-                      <small>
-                        {money(position.quantity)}주
-                        {position.reservedSellQuantity > 0 &&
-                          ` · 매도 예약 ${money(position.reservedSellQuantity)}주`}
-                      </small>
-                    </th>
-                    <td>
-                      {position.stock
-                        ? `${money(position.stock.price)} ${unit}`
-                        : "시세 확인 중"}
-                    </td>
-                    <td>
-                      {position.value === null
-                        ? "—"
-                        : `${money(position.value)} ${unit}`}
-                      <small>
-                        매수 {money(position.costBasis)} {unit}
-                      </small>
-                    </td>
-                  </tr>
-                ))
-              : history?.entries.map((entry) => (
-                  <tr key={entry.id}>
-                    <th scope="row">
-                      {entry.automaticSettlement === "GRADUATION"
-                        ? "거래 종료 정산"
-                        : historyLabels[entry.kind] || "거래 내역"}
-                      {entry.kind === "EXCHANGE" &&
-                        entry.direction &&
-                        ` · ${entry.direction === "WIS_TO_YUS" ? "위스→유스" : "유스→위스"}`}
-                      {entry.side &&
-                        ` · ${entry.side === "BUY" ? "매수" : "매도"}`}
-                      <small>{date.format(entry.atMs)}</small>
-                    </th>
-                    <td>
-                      {entry.stockId
-                        ? stocks.get(entry.stockId)?.settings.name ||
-                          "이전 종목"
-                        : entry.kind === "EXCHANGE" && entry.fxRate
-                          ? `1,000유스 = ${money(entry.fxRate)}위스`
-                          : "—"}
-                      {!!entry.quantity && (
-                        <small>{money(entry.quantity)}주</small>
-                      )}
-                    </td>
-                    <td>
-                      {signed(entry.stockCashDelta)} {unit}
-                      {entry.earnedDelta > 0 && (
-                        <small>
-                          출금 수익 +{money(entry.earnedDelta)} 위스
-                        </small>
-                      )}
-                      {entry.kind === "EXCHANGE" && !!entry.counterAmount && (
-                        <small>
-                          {entry.direction === "WIS_TO_YUS"
-                            ? unit === "유스"
-                              ? `${money(entry.counterAmount)} 위스에서`
-                              : `${money(entry.counterAmount)} 유스로`
-                            : unit === "유스"
-                              ? `${money(entry.counterAmount)} 위스로`
-                              : `${money(entry.counterAmount)} 유스에서`}
-                        </small>
-                      )}
-                    </td>
-                  </tr>
+        {investing ? (
+          <table className="student-wispi-wallet-table" aria-label="보유 종목">
+            <thead>
+              <tr>
+                {columns.map((column) => (
+                  <th key={column} scope="col">
+                    {column}
+                  </th>
                 ))}
-          </tbody>
-        </table>
+              </tr>
+            </thead>
+            <tbody>
+              {holdings.slice(0, visible).map((position) => (
+                <tr
+                  key={position.stockId}
+                  className={
+                    onTrade && position.stock
+                      ? "student-wispi-tradable-holding"
+                      : undefined
+                  }
+                  onClick={
+                    onTrade && position.stock
+                      ? () => onTrade(position.stockId)
+                      : undefined
+                  }
+                >
+                  <th scope="row">
+                    {onTrade && position.stock ? (
+                      <button
+                        type="button"
+                        className="student-wispi-holding-link"
+                        ref={
+                          focusHolding === position.stockId
+                            ? targetRow
+                            : undefined
+                        }
+                        aria-label={`${position.stock.settings.name} 거래`}
+                      >
+                        {position.stock.settings.name}
+                      </button>
+                    ) : (
+                      position.stock?.settings.name || "이전 종목"
+                    )}
+                    <small>
+                      {money(position.quantity)}주
+                      {position.reservedSellQuantity > 0 &&
+                        ` · 매도 예약 ${money(position.reservedSellQuantity)}주`}
+                    </small>
+                  </th>
+                  <td>
+                    {position.stock
+                      ? `${money(position.stock.price)} ${unit}`
+                      : "시세 확인 중"}
+                  </td>
+                  <td>
+                    {position.value === null
+                      ? "—"
+                      : `${money(position.value)} ${unit}`}
+                    <small>
+                      매수 {money(position.costBasis)} {unit}
+                    </small>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <ol className="student-wispi-history" aria-label="거래 내역">
+            {history?.entries.map((entry) => {
+              const graduation = entry.automaticSettlement === "GRADUATION";
+              const side = entry.side
+                ? entry.side === "BUY"
+                  ? "매수"
+                  : "매도"
+                : "";
+              const title = entry.stockId
+                ? [
+                    stocks.get(entry.stockId)?.settings.name || "이전 종목",
+                    side,
+                    entry.quantity ? `${money(entry.quantity)}주` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                : entry.kind === "EXCHANGE"
+                  ? entry.direction === "WIS_TO_YUS"
+                    ? "위스 → 유스"
+                    : entry.direction === "YUS_TO_WIS"
+                      ? "유스 → 위스"
+                      : "환전"
+                  : entry.kind === "DEPOSIT"
+                    ? "주식 계좌 입금"
+                    : entry.kind === "WITHDRAW"
+                      ? "일반 위스로 출금"
+                      : historyLabels[entry.kind] || "거래 내역";
+              const detail = graduation
+                ? "거래 종료 정산"
+                : entry.kind === "EXCHANGE" && entry.fxRate
+                  ? `1,000유스 = ${money(entry.fxRate)}위스`
+                  : "";
+              const note =
+                entry.earnedDelta > 0
+                  ? `출금 수익 +${money(entry.earnedDelta)} 위스`
+                  : entry.kind === "EXCHANGE" && entry.counterAmount
+                    ? entry.direction === "WIS_TO_YUS"
+                      ? unit === "유스"
+                        ? `${money(entry.counterAmount)} 위스에서`
+                        : `${money(entry.counterAmount)} 유스로`
+                      : unit === "유스"
+                        ? `${money(entry.counterAmount)} 위스로`
+                        : `${money(entry.counterAmount)} 유스에서`
+                    : "";
+              return (
+                <li key={entry.id}>
+                  <span
+                    className={`student-wispi-history-kind is-${graduation ? "settle" : entry.kind.toLowerCase()}`}
+                  >
+                    {graduation ? "정산" : historyBadges[entry.kind] || "내역"}
+                  </span>
+                  <strong className="student-wispi-history-title">
+                    {title}
+                  </strong>
+                  <span
+                    className={`student-wispi-history-amount ${tone(entry.stockCashDelta)}`}
+                  >
+                    {signed(entry.stockCashDelta)} {unit}
+                  </span>
+                  <span className="student-wispi-history-meta">
+                    <time dateTime={new Date(entry.atMs).toISOString()}>
+                      {stamp(entry.atMs)}
+                    </time>
+                    {detail && ` · ${detail}`}
+                  </span>
+                  {note && (
+                    <span className="student-wispi-history-note">{note}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
         {rows?.length === 0 && (
           <p className="student-wispi-wallet-empty">
             {investing ? "보유한 주식이 없습니다." : "아직 내역이 없습니다."}
