@@ -16,7 +16,7 @@ const sourceRoot = process.env.WEPLAY_RANKING_SOURCE_ROOT ? path.resolve(process
 const fromSource = file => require(path.join(sourceRoot, file));
 const { createWeplayRankingHandlers, replayChallenge } = fromSource('weplayRanking');
 const { createChart, replayRhythmPerformance } = fromSource('rhythmRankingCore/rhythmCore');
-const { RHYTHM_SONGS } = fromSource('rhythmRankingCore/rhythmSongs');
+const { RHYTHM_SONGS, LEGACY_RHYTHM_SONGS, RHYTHM_SONG_UPDATE_WEEK, rhythmChartVersion, rhythmSongForWeek } = fromSource('rhythmRankingCore/rhythmSongs');
 const { accountIdFor } = fromSource('studentWisWallet');
 const { weekAt, weeklyBoardId } = fromSource('weplayRankingStore');
 const { readSettings, challengeFor } = fromSource('rhythmChallenge');
@@ -24,7 +24,9 @@ const db = getFirestore(), scope = { year: '2026', semester: '2' }, semesterId =
 const hash = value => createHash('sha256').update(value).digest('hex');
 const authTime = Math.floor(Date.now() / 1000) - 10;
 const proof = { authorityGeneration: 'w1r2-2026-08-09', protocolVersion: 2, revision: 'a'.repeat(64) };
-let atMs = Date.parse('2026-11-17T03:00:00Z');
+// Also run with RHYTHM_CHALLENGE_TEST_AT=2026-12-03T03:00:00Z (a run crossing into the
+// week the songs were updated) and 2026-12-09T03:00:00Z (the updated songs).
+let atMs = Date.parse(process.env.RHYTHM_CHALLENGE_TEST_AT || '2026-11-17T03:00:00Z');
 let metrics = { reads: 0, writes: 0, guardReads: 0 };
 const reset = () => { metrics = { reads: 0, writes: 0, guardReads: 0 }; };
 const guard = new AsyncLocalStorage(), originalGet = DocumentReference.prototype.get;
@@ -74,14 +76,20 @@ async function seed() {
   await batch.commit();
 }
 const selection = () => challengeFor(readSettings(), weekAt(atMs));
-const startData = (extra = {}) => ({ challengeVersion: 1, requestId: randomUUID(), songId: selection().songId, difficulty: 'normal', paid: false, ...extra });
+const startData = (extra = {}) => ({ challengeVersion: 1, requestId: randomUUID(), songId: selection().songId, difficulty: 'normal', paid: false, chartVersion: rhythmChartVersion(weekAt(atMs).id), ...extra });
 async function main() {
   await seed();
   let state = await measure('studentState', () => api.getRhythmChallengeState(request('a')));
   assert.equal(state.freeRemaining, 3); assert.equal(state.missLimit, 30); assert.deepEqual(state.allowedDifficulties, ['normal', 'hard']);
   assert.equal(metrics.writes, 0);
   await measure('teacherState', () => api.getRhythmChallengeState(request('teacher'))); assert.equal(metrics.writes, 0);
-  const firstData = startData();
+  // A screen playing the other chart version is refused before any try or Wis is used;
+  // after the update a screen opened earlier sends no version at all.
+  const version = rhythmChartVersion(weekAt(atMs).id);
+  await measure('otherChartVersion', () => deny(api.startRhythmRankingGame(request('a', startData({ chartVersion: 3 - version }))), 'failed-precondition')); assert.equal(metrics.writes, 0);
+  if (version === 2) { await measure('staleScreen', () => deny(api.startRhythmRankingGame(request('a', startData({ chartVersion: undefined }))), 'failed-precondition')); assert.equal(metrics.writes, 0); }
+  // Before the update an earlier screen, which sends no version, still starts.
+  const firstData = startData(version === 1 ? { chartVersion: undefined } : {});
   const first = await measure('freeStart', () => api.startRhythmRankingGame(request('a', firstData)));
   assert.equal(first.freeRemaining, 2); assert.equal(first.chargedCost, 0); assert.equal(metrics.writes, 2);
   const replay = await measure('freeRetry', () => api.startRhythmRankingGame(request('a', firstData)));
@@ -120,7 +128,8 @@ async function main() {
   await deny(api.saveRhythmChallengeSettings(request('a', { ...saveData, requestId: randomUUID() })), 'permission-denied');
   await deny(api.saveRhythmChallengeSettings(request('teacher', { ...saveData, requestId: randomUUID(), missLimit: 4 })), 'aborted');
   const early = await api.startRhythmRankingGame(request('b', startData({ songId: 'arirang' })));
-  const song = RHYTHM_SONGS.find(value => value.id === 'arirang'), chart = createChart(song, 'normal');
+  const song = rhythmSongForWeek('arirang', weekAt(atMs).id), chart = createChart(song, 'normal');
+  assert.equal(song, (weekAt(atMs).id < RHYTHM_SONG_UPDATE_WEEK ? LEGACY_RHYTHM_SONGS : RHYTHM_SONGS).find(value => value.id === 'arirang'));
   const local = replayRhythmPerformance(chart, [], song.duration, 2);
   assert.equal(local.terminated, true); assert.equal(local.score.miss, 2);
   await deny(api.finishRhythmRankingGame(request('b', { sessionId: early.sessionId, events: [], endTime: local.endedAt })), 'failed-precondition');

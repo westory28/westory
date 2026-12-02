@@ -1,3 +1,10 @@
+import {
+  createRhythmSoundRig,
+  renderRhythmSpan,
+  rhythmSoundEvents,
+  rhythmSpans,
+  type RhythmSoundRig,
+} from "./rhythmArrangement";
 import { COUNT_IN_SECONDS, type DrumKind } from "./rhythmCore";
 import type { RhythmSong } from "./rhythmSongs";
 
@@ -15,6 +22,17 @@ const CLOCK_SETTLE_MS = 600;
 const CLOCK_SLEW = 0.012;
 const CLOCK_SNAP_MS = 60;
 const RIM_STRIKE_OFFSET = 0.5;
+// An arranged song renders its spans this far ahead, one span at a time.
+const RENDER_AHEAD_SECONDS = 12;
+// A span still rendering after this long is voiced live instead.
+const RENDER_DEADLINE_MS = 8000;
+
+interface RhythmSpanState {
+  from: number;
+  to: number;
+  state: "waiting" | "rendering" | "ready" | "failed" | "played";
+  buffer?: AudioBuffer;
+}
 
 /**
  * Original oscillator/noise synthesis. No samples, third-party recordings,
@@ -35,6 +53,10 @@ export class RhythmAudio {
   private bassWave: PeriodicWave | null = null;
   private origin = 0;
   private queue: { at: number; play: () => void }[] = [];
+  private arranged: RhythmSong | null = null;
+  private spans: RhythmSpanState[] = [];
+  private spanRendering = false;
+  private liveRig: RhythmSoundRig | null = null;
   private ticker: ReturnType<typeof setInterval> | undefined;
   private clock = {
     base: NaN,
@@ -153,7 +175,8 @@ export class RhythmAudio {
       void this.prepareStrikeBuffer(context);
       // A small scheduling lead keeps even the first cue out of the past.
       this.origin = context.currentTime + 0.08;
-      this.scheduleSong(song);
+      if (song.arrangement) this.scheduleArrangement(song);
+      else this.scheduleSong(song);
       this.pump();
       this.ticker = setInterval(() => {
         // Regular readings keep the clock even between a player's inputs.
@@ -288,6 +311,11 @@ export class RhythmAudio {
       source.disconnect();
     }
     this.sources.clear();
+    this.arranged = null;
+    this.spans = [];
+    this.spanRendering = false;
+    this.liveRig?.dispose();
+    this.liveRig = null;
     this.master?.disconnect();
     this.compressor?.disconnect();
     this.master = null;
@@ -468,7 +496,7 @@ export class RhythmAudio {
   /** Hand the due part of the song to the audio thread, a few seconds ahead. */
   private pump(): void {
     const context = this.context;
-    if (!context || !this.master || !this.queue.length) return;
+    if (!context || !this.master) return;
     const now = context.currentTime;
     let due = 0;
     while (
@@ -480,6 +508,114 @@ export class RhythmAudio {
       if (item.at >= now - 0.02) item.play();
     }
     if (due) this.queue.splice(0, due);
+    if (this.spans.length) this.pumpSpans(context, now);
+  }
+
+  private scheduleArrangement(song: RhythmSong): void {
+    const queue: { at: number; play: () => void }[] = [];
+    for (let count = 0; count < COUNT_IN_SECONDS; count++) {
+      const at = this.origin + count;
+      queue.push({
+        at,
+        play: () => this.tone(count === 2 ? 84 : 79, at, 0.065, 0.12, "pluck"),
+      });
+    }
+    this.queue = queue;
+    this.arranged = song;
+    this.spans = rhythmSpans(song).map((span) => ({
+      ...span,
+      state: "waiting",
+    }));
+  }
+
+  /**
+   * Render spans in order ahead of time and start each rendered buffer on the
+   * song clock. A late buffer starts part-way through, so it stays on the beat.
+   */
+  private pumpSpans(context: AudioContext, now: number): void {
+    const song = this.arranged;
+    if (!song) return;
+    const songStart = this.origin + COUNT_IN_SECONDS;
+    // After a long stall, spans already past are skipped, not rendered late.
+    for (const span of this.spans)
+      if (span.state === "waiting" && songStart + span.to < now)
+        span.state = "played";
+    if (!this.spanRendering) {
+      const next = this.spans.find((span) => span.state === "waiting");
+      if (next && songStart + next.from - now < RENDER_AHEAD_SECONDS) {
+        const generation = this.generation;
+        this.spanRendering = true;
+        next.state = "rendering";
+        this.withDeadline(
+          renderRhythmSpan(song, next.from, next.to, context.sampleRate),
+          RENDER_DEADLINE_MS,
+        )
+          .then(
+            (buffer) => {
+              if (this.generation !== generation) return;
+              next.buffer = buffer;
+              next.state = "ready";
+            },
+            () => {
+              if (this.generation === generation) next.state = "failed";
+            },
+          )
+          .finally(() => {
+            if (this.generation !== generation) return;
+            this.spanRendering = false;
+            this.pump();
+          });
+      }
+    }
+    for (const span of this.spans) {
+      const at = songStart + span.from;
+      if (at > now + SCHEDULE_AHEAD_SECONDS) break;
+      if (span.state === "ready") this.playSpan(context, span, at, now);
+      else if (span.state === "failed") this.playSpanLive(context, span, now);
+    }
+  }
+
+  private playSpan(
+    context: AudioContext,
+    span: RhythmSpanState,
+    at: number,
+    now: number,
+  ): void {
+    const buffer = span.buffer!;
+    span.buffer = undefined;
+    span.state = "played";
+    const when = Math.max(at, now + 0.01);
+    const offset = when - at;
+    if (offset >= buffer.duration) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.master!);
+    source.start(when, offset);
+    this.register(source, when + buffer.duration - offset, []);
+  }
+
+  /** Only when this device cannot render offline: the same voices, live. */
+  private playSpanLive(
+    context: AudioContext,
+    span: RhythmSpanState,
+    now: number,
+  ): void {
+    span.state = "played";
+    const songStart = this.origin + COUNT_IN_SECONDS;
+    try {
+      this.liveRig ??= createRhythmSoundRig(
+        context,
+        this.master!,
+        (source, end, chain) => this.register(source, end, chain),
+      );
+      for (const event of rhythmSoundEvents(this.arranged!)) {
+        if (event.at < span.from - 1e-6 || event.at >= span.to - 1e-6) continue;
+        const at = songStart + event.at;
+        if (at >= now + 0.01) this.liveRig.start(event, at);
+      }
+    } catch {
+      // The chart, clock and judgement continue without this span's music.
+    }
   }
 
   private scheduleSong(song: RhythmSong): void {

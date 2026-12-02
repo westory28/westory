@@ -32,7 +32,7 @@ const query=new URLSearchParams(location.search),teacher=query.has('teacher');
 const qa=window.rhythmQA={
  hidden:false,online:true,hold:false,pending:[],failure:false,reads:[],saves:[],toasts:[],rankingCalls:[],
  publication:{enabled:query.has('open'),revision:query.has('open')?1:0},audio:[],hits:[],time:null,saveFailure:false,
- challenge:{songId:'eolssu-run',automaticSongId:'eolssu-run',selection:'automatic',revision:0,allowedDifficulties:['normal','hard'],missLimit:30,freeRemaining:3,paidCost:50,weekId:'2026-11-16',week:{startsAtMs:1794754800000,endsAtMs:1795359600000},dailyFreeLimit:3,dailyUsed:0,preview:teacher},finishFailure:false,settingsFailure:false,weeklyPlans:{},weeklyFailure:false,
+ challenge:{songId:'eolssu-run',automaticSongId:'eolssu-run',selection:'automatic',revision:0,allowedDifficulties:['normal','hard'],missLimit:30,freeRemaining:3,paidCost:50,weekId:'2026-12-07',week:{startsAtMs:1796569200000,endsAtMs:1797174000000},dailyFreeLimit:3,dailyUsed:0,preview:teacher},finishFailure:false,settingsFailure:false,weeklyPlans:{},weeklyFailure:false,
  auth:{config:{year:'2026',semester:'2',showQuiz:true,showScore:true,showLesson:true},menuConfig:{student:[],teacher:[]},configReady:true,menuConfigReady:true,authGeneration:1,authPhase:'ready',
  currentUser:{uid:teacher?'qa-teacher':'qa-student',email:teacher?'teacher@yongshin-ms.ms.kr':'2630001@yongshin-ms.ms.kr'},
  userData:{role:teacher?'teacher':'student',registrationApprovalStatus:'APPROVED'}}
@@ -83,11 +83,11 @@ import React from 'react';import{createRoot}from'react-dom/client';import{Memory
 import Entry from ${modulePath("src/components/common/weplay/rhythm/RhythmGameEntry.tsx")};
 import WeeklyRewards from ${modulePath("src/components/common/weplay/WeplayWeeklyRewards.tsx")};
 import {RhythmAudio} from ${modulePath("src/components/common/weplay/rhythm/rhythmAudio.ts")};
-import {RHYTHM_SONGS} from ${modulePath("src/components/common/weplay/rhythm/rhythmSongs.ts")};
+import {RHYTHM_SONGS,LEGACY_RHYTHM_SONGS} from ${modulePath("src/components/common/weplay/rhythm/rhythmSongs.ts")};
 import {createChart, replayRhythmPerformance, HIT_WINDOW_SECONDS} from ${modulePath("src/components/common/weplay/rhythm/rhythmCore.ts")};
 import ${modulePath("src/assets/index.css")};import ${modulePath("assets/css/style.css")};
 const qa=window.rhythmQA;
-qa.songs=RHYTHM_SONGS;qa.chart=(song=0,difficulty='normal')=>createChart(RHYTHM_SONGS[song],difficulty);
+qa.songs=RHYTHM_SONGS;qa.legacySongs=LEGACY_RHYTHM_SONGS;qa.chart=(song=0,difficulty='normal')=>createChart(RHYTHM_SONGS[song],difficulty);
 qa.replay=replayRhythmPerformance;qa.hitWindow=HIT_WINDOW_SECONDS;
 const originalTime=Object.getOwnPropertyDescriptor(RhythmAudio.prototype,'currentTime').get;
 Object.defineProperty(RhythmAudio.prototype,'currentTime',{get(){
@@ -414,12 +414,12 @@ const spotPosition = (kind, hand) => ({
   x:
     kind === "center"
       ? hand === "left"
-        ? 0.38
-        : 0.62
+        ? 0.39
+        : 0.61
       : hand === "left"
-        ? 0.28
-        : 0.72,
-  y: kind === "center" ? 0.32 : 0.12,
+        ? 0.262
+        : 0.738,
+  y: kind === "center" ? 0.35 : 0.16,
 });
 const tapSpot = async (page, kind, hand, edge = false) => {
   const p = spotPosition(kind, hand);
@@ -1495,6 +1495,26 @@ try {
   await shot(challengePage, 'challenge-limit');
   checks.push({ name: 'fever and challenge', fever: [10, 20, 50, 100], score: expectedFeverScore, practiceRequests: 0, challengeStateRequests: 2, challengeStarts: 2, limit: 30, retrySameRequest: true, paidExplicit: true });
   await challengePage.close();
+  {
+    // A challenge of the week before the update plays the version that week is
+    // ranked on; practice in the same lobby plays the current version.
+    const legacyPage = await pageFor();
+    await legacyPage.goto(`${base}/?open`);
+    await phase(legacyPage, "ready");
+    await legacyPage.evaluate(() => Object.assign(window.rhythmQA.challenge, { weekId: '2026-11-30', week: { startsAtMs: 1795964400000, endsAtMs: 1796569200000 } }));
+    await legacyPage.getByRole('button', { name: '도전', exact: true }).click();
+    await legacyPage.locator('.rhythm-game[data-mode="challenge"]').waitFor();
+    await time(legacyPage, 0);
+    await legacyPage.getByRole('button', { name: '도전 시작', exact: true }).click();
+    await phase(legacyPage, 'playing');
+    const [progressMax, legacySeconds, currentSeconds] = await legacyPage.evaluate(() => [
+      Number(document.querySelector('.rhythm-progress').max),
+      window.rhythmQA.legacySongs[1].duration - 3,
+      window.rhythmQA.songs[1].duration - 3,
+    ]);
+    assert(Math.abs(progressMax - legacySeconds) < 1e-6 && Math.abs(progressMax - currentSeconds) > 1, 'an earlier week challenge plays the earlier version');
+    await legacyPage.close();
+  }
   // 다시하기: practice starts over at once; a student challenge warns first.
   for (const [width, height] of [[1280, 900], [844, 390]]) {
     const restartPage = await pageFor(width, height);

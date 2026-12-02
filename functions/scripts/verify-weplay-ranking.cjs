@@ -18,7 +18,7 @@ const fromSource = file => require(path.join(sourceRoot, file));
 const { createWeplayRankingHandlers, replayRhythm } = fromSource('weplayRanking');
 const { prepareRankingUpdate, weeklyBoardId, weekAt } = fromSource('weplayRankingStore');
 const { createChart, replayRhythmPerformance } = fromSource('rhythmRankingCore/rhythmCore');
-const { RHYTHM_SONGS } = fromSource('rhythmRankingCore/rhythmSongs');
+const { RHYTHM_SONGS, LEGACY_RHYTHM_SONGS, rhythmChartVersion, rhythmSongForWeek } = fromSource('rhythmRankingCore/rhythmSongs');
 const db = getFirestore(), scope = { year: '2026', semester: '2' }, base = 'years/2026/semesters/2';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const authTime = Math.floor(Date.now() / 1000) - 10;
@@ -96,13 +96,14 @@ async function seed() {
 }
 async function main() {
   await seed();
-  for (const song of RHYTHM_SONGS) for (const difficulty of ['easy', 'normal', 'hard']) {
+  for (const song of [...RHYTHM_SONGS, ...LEGACY_RHYTHM_SONGS]) for (const difficulty of ['easy', 'normal', 'hard']) {
     const chart = createChart(song, difficulty), events = chart.map(({ time, kind, hand }) => ({ time, kind, hand }));
     const score = replayRhythm(song, difficulty, events);
     assert.equal(score.score, replayRhythmPerformance(chart, events, song.duration).score.score); assert.equal(score.maxCombo, chart.length); assert.equal(score.miss, 0);
     assert.equal(replayRhythm(song, difficulty, []).score, 0);
   }
-  const song = RHYTHM_SONGS[0], chart = createChart(song, 'normal');
+  // A challenge is replayed with the version of the song its week is ranked on.
+  const song = rhythmSongForWeek(RHYTHM_SONGS[0].id, weekAt(atMs).id), chart = createChart(song, 'normal');
   const events = chart.map(({ time, kind, hand }) => ({ time, kind, hand }));
   for (const bad of [[{ ...events[0], time: Infinity }], [...events].reverse(), Array(5001).fill(events[0]), [{ ...events[0], hand: 'forged' }]]) assert.throws(() => replayRhythm(song, 'easy', bad), error => error.code === 'invalid-argument');
   const naval = { gameId: 'history-rain', category: 'mild', view: 'class', classId: 'class-one' };
@@ -127,7 +128,7 @@ async function main() {
   await db.doc(`application_sessions/a/sessions/${authTime}`).update({ status: 'revoked' });
   await deny(api.getWeplayRanking(request('a', naval)), 'unauthenticated');
   await db.doc(`application_sessions/a/sessions/${authTime}`).update({ status: 'active' });
-  const startReq = request('a', { songId: song.id, difficulty: 'normal', requestId: randomUUID(), challengeVersion: 1, paid: false });
+  const startReq = request('a', { songId: song.id, difficulty: 'normal', requestId: randomUUID(), challengeVersion: 1, paid: false, chartVersion: rhythmChartVersion(weekAt(atMs).id) });
   reset(); const started = await api.startRhythmRankingGame(startReq); counts.rhythmStart = { ...metrics }; assert.equal(metrics.writes, 2);
   reset(); assert.deepEqual(await api.startRhythmRankingGame(startReq), started); counts.rhythmStartRetry = { ...metrics }; assert.equal(metrics.writes, 0);
   const finishReq = request('a', { sessionId: started.sessionId, events, endTime: song.duration });
@@ -301,9 +302,9 @@ async function verifyWeeklyTransitions() {
   atMs = rollover - 500;
   const before = await api.getWeplayRanking(request('a', { gameId: 'history-rain', category: 'mild' }));
   assert.equal(before.week.id, priorWeek.id); assert.equal(before.cacheTtlMs, 500);
-  const song = RHYTHM_SONGS[0];
+  const song = rhythmSongForWeek(RHYTHM_SONGS[0].id, priorWeek.id);
   await db.doc(`${base}/rhythm_players/a`).update({ challengeDailyUsed: 0 });
-  const start = await api.startRhythmRankingGame(request('a', { songId: song.id, difficulty: 'normal', requestId: randomUUID(), challengeVersion: 1, paid: false }));
+  const start = await api.startRhythmRankingGame(request('a', { songId: song.id, difficulty: 'normal', requestId: randomUUID(), challengeVersion: 1, paid: false, chartVersion: rhythmChartVersion(priorWeek.id) }));
   atMs = rollover + Math.ceil(song.duration * 1000);
   const after = await api.getWeplayRanking(request('a', { gameId: 'history-rain', category: 'mild' }));
   assert.notEqual(after.week.id, priorWeek.id); assert.deepEqual(after.rows, []);

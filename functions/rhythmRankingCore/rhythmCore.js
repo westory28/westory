@@ -173,12 +173,28 @@ function replayRhythmPerformance(notes, events, endTime, missLimit = Infinity, p
         processedEvents,
     };
 }
+const CHART_LEVEL = {
+    easy: 1,
+    normal: 2,
+    hard: 3,
+};
 /**
- * Each chart follows actual melody onsets. Easier charts retain accented onsets;
- * hard adds audible accompaniment beats. No randomness or frame-based timing.
+ * An arranged song's own kick and snare play every stroke of the 휘모리 chart;
+ * easier charts keep its stronger strokes. Earlier song versions derive charts
+ * from melody onsets: easier charts retain accented onsets and hard adds audible
+ * accompaniment beats. No randomness or frame-based timing.
  */
 function createChart(song, difficulty) {
     const secondsPerBeat = 60 / song.bpm;
+    if (song.arrangement)
+        return song.arrangement.hits
+            .filter((hit) => hit.level <= CHART_LEVEL[difficulty])
+            .map((hit, i) => ({
+            id: `${song.id}-${difficulty}-${i}`,
+            time: exports.COUNT_IN_SECONDS + hit.beat * secondsPerBeat,
+            kind: hit.kind,
+            hand: i % 2 === 0 ? "left" : "right",
+        }));
     const candidates = new Map();
     let lastEasyBeat = -Infinity;
     let lastNormalBeat = -Infinity;

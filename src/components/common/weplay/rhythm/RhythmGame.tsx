@@ -32,6 +32,11 @@ import {
 import WeplayRanking from "../WeplayRanking";
 import RhythmDrum from "./RhythmDrum";
 import {
+  RhythmBeltFire,
+  RhythmDrumFire,
+  RhythmLaneSparks,
+} from "./RhythmFever";
+import {
   RhythmBrand,
   RhythmIcon,
   RhythmMascot,
@@ -41,7 +46,7 @@ import {
 } from "./RhythmArt";
 import useRhythmStage, { rhythmPointerPosition } from "./useRhythmStage";
 import { RhythmAudio } from "./rhythmAudio";
-import { RHYTHM_SONGS } from "./rhythmSongs";
+import { RHYTHM_SONGS, rhythmSongForWeek } from "./rhythmSongs";
 import {
   COUNT_IN_SECONDS,
   HIT_WINDOW_SECONDS,
@@ -77,11 +82,14 @@ const JUDGEMENT_TEXT = {
   ok: "좋다",
   miss: "어이쿠",
 };
+// Rim targets sit on the middle of the painted rim band (radius 0.415, 35° from
+// the top) clear of the mallets; center targets sit just below the resting
+// mallet heads, so a center stroke lands on them.
 const HIT_SPOTS = [
-  { kind: "rim", hand: "left", x: 0.28, y: 0.12, key: "Z" },
-  { kind: "rim", hand: "right", x: 0.72, y: 0.12, key: "X" },
-  { kind: "center", hand: "left", x: 0.38, y: 0.32, key: "←" },
-  { kind: "center", hand: "right", x: 0.62, y: 0.32, key: "→" },
+  { kind: "rim", hand: "left", x: 0.262, y: 0.16, key: "Z" },
+  { kind: "rim", hand: "right", x: 0.738, y: 0.16, key: "X" },
+  { kind: "center", hand: "left", x: 0.39, y: 0.35, key: "←" },
+  { kind: "center", hand: "right", x: 0.61, y: 0.35, key: "→" },
 ] as const;
 
 export default function RhythmGame({
@@ -214,8 +222,13 @@ export default function RhythmGame({
   const gameRef = useRef<HTMLElement>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const calibrationRef = useRef<HTMLDetailsElement>(null);
+  // A challenge plays the version its week is ranked on; practice the current one.
   const song =
-    RHYTHM_SONGS.find((item) => item.id === songId) || RHYTHM_SONGS[0];
+    (mode === "challenge" && challenge
+      ? rhythmSongForWeek(songId, challenge.weekId)
+      : undefined) ||
+    RHYTHM_SONGS.find((item) => item.id === songId) ||
+    RHYTHM_SONGS[0];
   const chart = useMemo(
     () => createChart(song, difficulty),
     [song, difficulty],
@@ -406,6 +419,7 @@ export default function RhythmGame({
                 songId: run.songId,
                 difficulty: run.difficulty,
                 paid: run.paid,
+                chartVersion: song.arrangement ? 2 : 1,
               });
               window.clearTimeout(restartUnlockTimer.current);
               setRestartLocked(true);
@@ -454,10 +468,16 @@ export default function RhythmGame({
         typeof reason === "object" && reason && "code" in reason
           ? String(reason.code)
           : "";
+      const message =
+        typeof reason === "object" && reason && "message" in reason
+          ? String(reason.message)
+          : "";
       setError(
         code.includes("resource-exhausted")
           ? "무료 도전 횟수 또는 위스 잔액을 확인해 주세요."
-          : "연주를 시작하지 못했습니다. 연결 상태를 확인한 뒤 다시 시작해 주세요.",
+          : message.includes("새로 고친")
+            ? "새 곡이 반영되었습니다. 화면을 새로 고친 뒤 다시 도전해 주세요."
+            : "연주를 시작하지 못했습니다. 연결 상태를 확인한 뒤 다시 시작해 주세요.",
       );
     }
   };
@@ -969,6 +989,14 @@ export default function RhythmGame({
       )
     : 0;
   const feverTier = getFeverTier(score.combo);
+  // Loading and the count-in draw the flames once at 1% opacity, so the
+  // browser's one-time GPU setup for them is done before the first fever
+  // ignites mid-song.
+  const feverWarmup =
+    (phase === "starting" || (phase === "playing" && countIn > 0)) &&
+    feverTier === 0 &&
+    !compactEffects;
+  const fireTier = feverTier || (feverWarmup ? 4 : 0);
 
   return (
     <section
@@ -986,6 +1014,7 @@ export default function RhythmGame({
       tabIndex={-1}
       aria-label="덩기덕 쿵더Rock 경기장"
       data-fever={active ? feverTier : 0}
+      data-fever-warmup={feverWarmup ? true : undefined}
       data-compact-effects={active && compactEffects ? true : undefined}
       data-mode={mode}
     >
@@ -1107,7 +1136,7 @@ export default function RhythmGame({
                     },
                     {
                       title: "키보드",
-                      text: "노트의 왼·오에 맞춰 치세요. ← / Z는 왼손, → / X는 오른손입니다. 방향키는 가운데, Z / X는 가장자리입니다. 모바일은 북 위의 원을 누르세요. Enter와 Space는 선택한 북 버튼입니다.",
+                      text: "노트의 왼·오에 맞춰 치세요. ← / Z는 왼손, → / X는 오른손입니다. 방향키는 가운데, Z / X는 가장자리입니다. 모바일은 북 위의 동그라미와 마름모를 누르세요. Enter와 Space는 선택한 북 버튼입니다.",
                     },
                     {
                       title: "일시정지",
@@ -1414,10 +1443,10 @@ export default function RhythmGame({
                 />
                 <div className="rhythm-play-field">
                   <div className="rhythm-lane-wrap">
-                    {feverTier > 0 && (
-                      <div
-                        className="rhythm-fever-aura rhythm-fever-aura--belt"
-                        aria-hidden="true"
+                    {fireTier > 0 && (
+                      <RhythmBeltFire
+                        key={`fever-${feverTier}`}
+                        tier={fireTier}
                       />
                     )}
                     <div
@@ -1426,6 +1455,7 @@ export default function RhythmGame({
                       aria-label="오른쪽에서 왼쪽으로 오는 한 줄 악보: 주홍 쿵, 남색 덕"
                     >
                       <div className="rhythm-lane-thread" />
+                      {fireTier >= 3 && <RhythmLaneSparks tier={fireTier} />}
                       <div className="rhythm-hit-line" ref={hitLineRef}>
                         <svg viewBox="0 0 100 100" aria-hidden="true">
                           <path d="M50 5Q63 18 70 12Q72 28 88 30Q82 42 95 50Q82 63 88 70Q72 72 70 88Q58 82 50 95Q37 82 30 88Q28 72 12 70Q18 58 5 50Q18 37 12 30Q28 28 30 12Q42 18 50 5Z" />
@@ -1455,10 +1485,12 @@ export default function RhythmGame({
                     </div>
                   </div>
                   <div className="rhythm-drum-zone">
-                    {feverTier > 0 && (
-                      <div
-                        className="rhythm-fever-aura rhythm-fever-aura--drum"
-                        aria-hidden="true"
+                    {/* A string key: the numeric keys of the feedback and
+                        cheer beside it must never collide with this one. */}
+                    {fireTier > 0 && (
+                      <RhythmDrumFire
+                        key={`fever-${feverTier}`}
+                        tier={fireTier}
                       />
                     )}
                     <div className="rhythm-stage-mascot" ref={mascotRef}>
@@ -1556,11 +1588,14 @@ export default function RhythmGame({
                                   strike(spot.kind, spot.hand);
                               }}
                             >
+                              <RhythmNoteArt kind={spot.kind} />
                               <span>
-                                {spot.hand === "left" ? "왼" : "오"}
-                                <small>
-                                  {spot.kind === "center" ? "쿵" : "덕"}
-                                </small>
+                                <b>
+                                  {spot.hand === "left" ? "왼" : "오"}
+                                  <small>
+                                    {spot.kind === "center" ? "쿵" : "덕"}
+                                  </small>
+                                </b>
                                 <kbd>{spot.key}</kbd>
                               </span>
                             </button>

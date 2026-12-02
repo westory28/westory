@@ -1,9 +1,44 @@
-import { COUNT_IN_SECONDS } from "./rhythmCore";
+import { COUNT_IN_SECONDS, type DrumKind } from "./rhythmCore";
 
 export interface MelodyEvent {
   beat: number;
   length: number;
   midi: number;
+}
+export type RhythmLeadVoice = "piri" | "daegeum" | "brass" | "gayageum";
+/** One drum stroke of the song. Level 1 is in every chart, 2 from 자진모리, 3 only in 휘모리. */
+export interface RhythmHitMark {
+  beat: number;
+  kind: DrumKind;
+  level: 1 | 2 | 3;
+}
+export interface RhythmChord {
+  beat: number;
+  length: number;
+  /** Pitch class of the root, 0 = C. */
+  root: number;
+  /** Semitones above the root. */
+  intervals: readonly number[];
+}
+export interface RhythmSection {
+  beat: number;
+  beats: number;
+  /** 0 sparse, 1 verse, 2 chorus, 3 final chorus. */
+  energy: 0 | 1 | 2 | 3;
+  voice: RhythmLeadVoice;
+}
+/**
+ * A full band arrangement. The song's own kick and snare play exactly these
+ * strokes, so every note on the lane is a beat the player can hear.
+ */
+export interface RhythmArrangement {
+  hits: readonly RhythmHitMark[];
+  chords: readonly RhythmChord[];
+  bass: readonly MelodyEvent[];
+  harmony: readonly MelodyEvent[];
+  sections: readonly RhythmSection[];
+  /** Sub-beats of the steady hi-hat. Three keeps the 세마치 lilt. */
+  pulse: 2 | 3 | 4;
 }
 export interface RhythmSong {
   id: string;
@@ -18,6 +53,8 @@ export interface RhythmSong {
   bassRoots: readonly number[];
   style: "arirang" | "rock" | "festival" | "anthem";
   credit: string;
+  /** Present on the current songs; the earlier versions derive charts from the melody. */
+  arrangement?: RhythmArrangement;
 }
 
 type Tone = readonly [midi: number, beats: number];
@@ -427,7 +464,11 @@ const LANDSCAPE_BARS: readonly Bar[] = [
   ],
 ];
 
-export const RHYTHM_SONGS: readonly RhythmSong[] = [
+/**
+ * The versions played until the week of 2026-11-30. A challenge of that week,
+ * its ranking and its replay keep these charts; practice uses RHYTHM_SONGS.
+ */
+export const LEGACY_RHYTHM_SONGS: readonly RhythmSong[] = [
   makeSong(
     {
       id: "arirang",
@@ -488,3 +529,573 @@ export const RHYTHM_SONGS: readonly RhythmSong[] = [
     1,
   ),
 ];
+
+/**
+ * A bar is written as [melody, chords, strokes].
+ * Melody: "A4:.5 D5:1 r:1" (note:beats, r rests). Chords: "Dm" or "C:2 A:2".
+ * Strokes: one character per grid step, D/d/o 쿵 and K/k/x 덕 for levels 1/2/3.
+ */
+type ArrangedBar = readonly [melody: string, chords: string, strokes: string];
+interface ArrangedSection {
+  energy: RhythmSection["energy"];
+  voice: RhythmLeadVoice;
+  /** One bar of bass on its own grid: R root, F fifth, O octave, - hold, . rest. */
+  bass: string;
+  harmony?: boolean;
+  bars: readonly ArrangedBar[];
+}
+
+const PITCH: Readonly<Record<string, number>> = {
+  C: 0,
+  D: 2,
+  E: 4,
+  F: 5,
+  G: 7,
+  A: 9,
+  B: 11,
+};
+const QUALITY: Readonly<Record<string, readonly number[]>> = {
+  "": [0, 4, 7],
+  m: [0, 3, 7],
+  "5": [0, 7],
+  sus2: [0, 2, 7],
+  sus4: [0, 5, 7],
+  "7": [0, 4, 7, 10],
+  m7: [0, 3, 7, 10],
+};
+const STROKES: Readonly<Record<string, Pick<RhythmHitMark, "kind" | "level">>> =
+  {
+    D: { kind: "center", level: 1 },
+    d: { kind: "center", level: 2 },
+    o: { kind: "center", level: 3 },
+    K: { kind: "rim", level: 1 },
+    k: { kind: "rim", level: 2 },
+    x: { kind: "rim", level: 3 },
+  };
+const pitchClass = (name: string) =>
+  (PITCH[name[0]] ?? NaN) + (name[1] === "#" ? 1 : name[1] === "b" ? -1 : 0);
+const noteOf = (name: string) =>
+  12 * (Number(name.replace(/^[A-G][#b]?/, "")) + 1) + pitchClass(name);
+const lengthOf = (value = "") => {
+  const [top, bottom = "1"] = value.split("/");
+  return Number(top) / Number(bottom);
+};
+
+/** Authoring mistakes found while building; the song checks require none. */
+export const RHYTHM_ARRANGEMENT_ISSUES: string[] = [];
+
+function makeArrangedSong(
+  meta: Omit<
+    RhythmSong,
+    "duration" | "melody" | "totalBeats" | "bassRoots" | "arrangement"
+  >,
+  scale: readonly number[],
+  pulse: RhythmArrangement["pulse"],
+  sections: readonly ArrangedSection[],
+): RhythmSong {
+  const melody: MelodyEvent[] = [];
+  const harmony: MelodyEvent[] = [];
+  const bass: MelodyEvent[] = [];
+  const hits: RhythmHitMark[] = [];
+  const chords: RhythmChord[] = [];
+  const parts: RhythmSection[] = [];
+  const bassRoots: number[] = [];
+  const issue = (bar: number, text: string) =>
+    RHYTHM_ARRANGEMENT_ISSUES.push(`${meta.id} bar ${bar + 1}: ${text}`);
+  // Two scale steps below: open fourths and thirds, the colour of 국악 ensembles.
+  const below = (midi: number) => {
+    let note = midi;
+    for (let steps = 0; steps < 2; )
+      if (scale.includes((((--note % 12) + 12) % 12) as number)) steps++;
+    return note;
+  };
+  const per = meta.beatsPerBar;
+  let bar = 0;
+  for (const section of sections) {
+    parts.push({
+      beat: bar * per,
+      beats: section.bars.length * per,
+      energy: section.energy,
+      voice: section.voice,
+    });
+    for (const [tones, symbols, strokes] of section.bars) {
+      const start = bar * per;
+      let beat = start;
+      for (const token of tones.split(" ")) {
+        const [name, value] = token.split(":");
+        const length = lengthOf(value);
+        if (name !== "r") {
+          const midi = noteOf(name);
+          if (!Number.isFinite(midi) || !(length > 0)) issue(bar, token);
+          melody.push({ beat, length, midi });
+          if (section.harmony)
+            harmony.push({ beat, length, midi: below(midi) });
+        }
+        beat += length;
+      }
+      if (Math.abs(beat - start - per) > 1e-6)
+        issue(bar, `melody lasts ${beat - start} beats`);
+
+      const names = symbols.split(" ");
+      const first = chords.length;
+      let chordBeat = start;
+      for (const symbol of names) {
+        const [name, value] = symbol.split(":");
+        const length =
+          value === undefined ? per / names.length : lengthOf(value);
+        const match = /^([A-G][#b]?)(.*)$/.exec(name);
+        const intervals = match ? QUALITY[match[2]] : undefined;
+        if (!match || !intervals) issue(bar, `chord ${symbol}`);
+        chords.push({
+          beat: chordBeat,
+          length,
+          root: match ? (pitchClass(match[1]) + 12) % 12 : 0,
+          intervals: intervals ?? QUALITY[""],
+        });
+        chordBeat += length;
+      }
+      if (Math.abs(chordBeat - start - per) > 1e-6)
+        issue(bar, `chords last ${chordBeat - start} beats`);
+      bassRoots.push(36 + chords[first].root);
+
+      if (strokes.length % per) issue(bar, `strokes ${strokes}`);
+      for (let i = 0; i < strokes.length; i++) {
+        const stroke = STROKES[strokes[i]];
+        if (stroke)
+          hits.push({ beat: start + (i * per) / strokes.length, ...stroke });
+        else if (strokes[i] !== "-") issue(bar, `stroke ${strokes[i]}`);
+      }
+
+      const step = per / section.bass.length;
+      let held: MelodyEvent | null = null;
+      for (let i = 0; i < section.bass.length; i++) {
+        const symbol = section.bass[i];
+        if (symbol === "-") {
+          if (held) held.length += step;
+          continue;
+        }
+        held = null;
+        if (symbol === ".") continue;
+        const at = start + i * step;
+        let chord = chords[first];
+        for (let c = chords.length - 1; c >= first; c--)
+          if (chords[c].beat <= at + 1e-6) {
+            chord = chords[c];
+            break;
+          }
+        const offset = { R: 0, F: 7, O: 12 }[symbol];
+        if (offset === undefined) issue(bar, `bass ${symbol}`);
+        held = {
+          beat: at,
+          length: step,
+          midi: 36 + chord.root + (offset ?? 0),
+        };
+        bass.push(held);
+      }
+      bar++;
+    }
+  }
+  const totalBeats = bar * per;
+  return {
+    ...meta,
+    melody,
+    bassRoots,
+    totalBeats,
+    duration: COUNT_IN_SECONDS + (totalBeats * 60) / meta.bpm + 1.2,
+    arrangement: { hits, chords, bass, harmony, sections: parts, pulse },
+  };
+}
+
+// 본조 아리랑 phrases (see ARIRANG_BARS above), re-arranged on a 세마치 grid.
+const A1 = "G4:5/3 A4:1/3 G4:2/3 A4:1/3";
+const A2 = "C5:5/3 D5:1/3 C5:2/3 D5:1/3";
+const A3 = "E5:1 D5:1/3 E5:1/3 D5:1/3 C5:2/3 A4:1/3";
+const A4 = "G4:5/3 A4:1/3 G4:1/3 A4:1/3 r:1/3";
+const A6 = "E5:2/3 D5:1/3 C5:2/3 A4:1/3 G4:2/3 A4:1/3";
+const A7 = "C5:5/3 D5:1/3 C5:1";
+const ARIRANG_VERSE: readonly ArrangedBar[] = [
+  [A1, "C", "D--d-xK--"],
+  [A2, "F", "D--d-xK--"],
+  [A3, "C:2 Am:1", "D--dx-K--"],
+  [A4, "G", "D--d-xK--"],
+  [A2, "F", "D--d-xK--"],
+  [A6, "C:2 G:1", "D-xd-xK-x"],
+  [A7, "F:2 G:1", "D--d-xK--"],
+  ["C5:2 r:1", "C", "D--d--K-x"],
+  ["G5:2 G5:1", "C", "D--d--K--"],
+  ["G5:1 E5:1 D5:1", "C:2 G:1", "D--d--K--"],
+  [A3, "C:2 Am:1", "D--dx-K--"],
+  [A4, "G", "D--d-xK--"],
+  [A2, "F", "D--d-xK--"],
+  [A6, "C:2 G:1", "D-xd-xK-x"],
+  [A7, "F:2 G:1", "D--d-xK--"],
+  ["C5:2 r:1", "C", "D--d--K--"],
+];
+// In the chorus the drum follows the sung rhythm itself.
+const ARIRANG_CHORUS: readonly ArrangedBar[] = [
+  [A1, "C", "D--k-xD-x"],
+  [A2, "F", "D--k-xD-x"],
+  [A3, "C:2 Am:1", "D--kxxD-x"],
+  [A4, "G", "D--k-xDx-"],
+  [A2, "F", "D--k-xD-x"],
+  [A6, "C:2 G:1", "D-xk-xD-x"],
+  [A7, "F:2 G:1", "D--k-xD--"],
+  ["C5:2 r:1", "C", "D--k--K-x"],
+  ["G5:2 G5:1", "C", "D--K--D--"],
+  ["G5:1 E5:1 D5:1", "C:2 G:1", "D--K--D--"],
+  [A3, "C:2 Am:1", "D--kxxD-x"],
+  [A4, "G", "D--k-xDx-"],
+  [A2, "F", "D--k-xD-x"],
+  [A6, "C:2 G:1", "D-xk-xD-x"],
+  [A7, "F:2 G:1", "D--k-xD--"],
+  ["C5:2 r:1", "C", "D--k--K--"],
+];
+
+// 얼쑤, 달려라: an original hook in D minor pentatonic (계면조 colour).
+const RUN_HOOK = "A4:.5 D5:1 C5:.5 D5:1 F5:1";
+const RUN_CHORUS: readonly ArrangedBar[] = [
+  [RUN_HOOK, "Dm", "Dk-xD-K-"],
+  ["F5:.5 D5:.5 C5:1 D5:2", "Bb", "Dxk-D-x-"],
+  ["C5:1 A4:.5 C5:1 D5:.5 C5:1", "F", "D-kxdxK-"],
+  ["G4:1.5 A4:.5 C5:1 r:1", "C", "D--xD-kx"],
+  [RUN_HOOK, "Dm", "Dk-xD-K-"],
+  ["G5:.5 F5:.5 D5:1 F5:1 G5:1", "Bb", "Dxk-D-K-"],
+  ["G5:1.5 F5:.5 D5:1 C5:1", "C", "D-kxD-K-"],
+];
+
+// 풍년 마당: an original festival tune in G major pentatonic.
+const YARD_HOOK = "E5:.5 G5:1 A5:.5 G5:1 E5:1";
+const YARD_CHORUS: readonly ArrangedBar[] = [
+  [YARD_HOOK, "C", "Dk-xD-K-"],
+  ["D5:.5 E5:1 D5:.5 A4:2", "D", "Dk-xD-k-"],
+  ["B4:.5 D5:1 B4:.5 G4:1 A4:1", "G", "Dk-xD-K-"],
+  ["B4:1.5 G4:.5 E4:2", "Em", "D-kxD-kx"],
+  [YARD_HOOK, "C", "Dk-xD-K-"],
+  ["D5:.5 E5:1 G5:.5 A5:2", "D", "Dk-xD-k-"],
+  ["B5:1 A5:.5 G5:.5 E5:1 D5:1", "G", "D-kxD-K-"],
+];
+
+// 우리의 강산: an original anthem in D major pentatonic.
+const LAND_CHORUS: readonly ArrangedBar[] = [
+  ["F#5:1.5 E5:.5 D5:1 A4:1", "D", "D-kxD-K-"],
+  ["E5:1.5 D5:.5 E5:1 A5:1", "A", "D-kxD-K-"],
+  ["F#5:1.5 E5:.5 D5:1 B4:1", "Bm", "D-kxD-K-"],
+  ["B4:1.5 D5:.5 E5:2", "G", "D-kxK-kx"],
+  ["F#5:1.5 E5:.5 D5:1 A4:1", "D", "D-kxD-K-"],
+  ["E5:1.5 D5:.5 E5:1 F#5:.5 A5:.5", "A", "D-kxD-Kx"],
+  ["B5:2 A5:1 F#5:1", "G", "D-k-D-K-"],
+  ["E5:1 F#5:1 D5:2", "A:2 D:2", "D-K-D-k-"],
+];
+
+/** The current arrangements. Ids and titles stay, so rankings and rewards carry over. */
+export const RHYTHM_SONGS: readonly RhythmSong[] = [
+  makeArrangedSong(
+    {
+      id: "arirang",
+      title: "아리랑",
+      subtitle: "전통 선율 · 세마치 록",
+      bpm: 132,
+      beatsPerBar: 3,
+      style: "arirang",
+      credit: "전통 민요 아리랑 · 위스토리 자체 합성 편곡",
+    },
+    [0, 2, 4, 7, 9],
+    3,
+    [
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R--------",
+        bars: [
+          ["r:3", "C", "D--d--K--"],
+          ["r:3", "C", "D--d--K-x"],
+          [A3, "C:2 Am:1", "D--dx-K--"],
+          [A4, "G", "D--d-xK--"],
+        ],
+      },
+      { energy: 1, voice: "daegeum", bass: "R--R--F--", bars: ARIRANG_VERSE },
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R--------",
+        bars: [
+          ["G5:3", "C", "D--d-Kox-"],
+          ["E5:3", "Am", "D--d-Kox-"],
+          ["D5:3", "G", "D--d-Kox-"],
+          ["C5:2 r:1", "G", "D--d-Kxxx"],
+        ],
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R-RF-O",
+        harmony: true,
+        bars: ARIRANG_CHORUS,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--",
+        harmony: true,
+        bars: [
+          [A3, "C:2 Am:1", "D--kx-D--"],
+          [A4, "G", "D--k-xDx-"],
+          [A7, "F:2 G:1", "D--K--D-x"],
+          ["C5:3", "C", "D--------"],
+        ],
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "eolssu-run",
+      title: "얼쑤, 달려라",
+      subtitle: "창작곡 · 경쾌한 국악 록",
+      bpm: 140,
+      beatsPerBar: 4,
+      style: "rock",
+      credit: "위스토리 자체 창작곡 · 외부 음원 미사용",
+    },
+    [2, 5, 7, 9, 0],
+    4,
+    [
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R---R---",
+        bars: [
+          ["r:4", "Dm", "D---D---"],
+          ["r:4", "Bb", "D---D-k-"],
+          [RUN_HOOK, "Dm", "Dk-xD-K-"],
+          ["D5:2 r:1 A4:.5 C5:.5", "C", "D---K-xx"],
+        ],
+      },
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R--R--R-",
+        bars: [
+          ["D4:1 F4:.5 G4:.5 A4:1 r:1", "Dm", "D-xxK-k-"],
+          ["G4:.5 A4:.5 G4:.5 F4:.5 D4:1 r:1", "Dm", "D-x-K-k-"],
+          ["G4:1 A4:.5 C5:.5 A4:1 r:1", "C", "D-xxK-k-"],
+          ["G4:.5 F4:.5 D4:1 C4:1 r:1", "C", "D-x-K-ko"],
+          ["F4:1 G4:.5 A4:.5 F4:1 D4:1", "Bb", "D-xxK-k-"],
+          ["F4:.5 G4:.5 F4:.5 D4:.5 F4:2", "Bb", "D-x-K-k-"],
+          ["G4:1 A4:.5 C5:1.5 D5:1", "C", "D-xxK-k-"],
+          ["C5:2 r:1 A4:.5 C5:.5", "C", "D---K-xx"],
+        ],
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "RRRRRRRR",
+        bars: [
+          ["D5:1 D5:.5 C5:.5 D5:1 F5:1", "Bb", "D-dxD-K-"],
+          ["G5:1 G5:.5 F5:.5 D5:1 C5:1", "C", "D-dxD-K-"],
+          ["D5:.5 F5:.5 G5:.5 A5:.5 G5:.5 F5:.5 D5:1", "Dm", "DxdxdxK-"],
+          ["C5:.5 D5:.5 F5:.5 G5:.5 A5:2", "C:2 A:2", "DxdxK-kk"],
+        ],
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "RRRRRRRR",
+        harmony: true,
+        bars: [...RUN_CHORUS, ["D5:2.5 r:.5 A4:.5 C5:.5", "Dm", "D---K-xx"]],
+      },
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R--R--R-",
+        bars: [
+          ["D5:.5 F5:.5 D5:1 r:2", "Dm", "DkD-K---"],
+          ["r:4", "Dm", "D-d-kxk-"],
+          ["G5:.5 F5:.5 D5:1 r:2", "C", "DkD-K---"],
+          ["r:4", "C:2 A:2", "D-d-KkKk"],
+        ],
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "RRRRRRRR",
+        harmony: true,
+        bars: [...RUN_CHORUS, ["D5:3 r:1", "Dm", "D---K-k-"]],
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "R-R-R-R-",
+        harmony: true,
+        bars: [
+          ["F5:1 G5:1 A5:2", "Bb:2 C:2", "D-D-K-Kk"],
+          ["D5:4", "Dm", "D-------"],
+        ],
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "harvest-yard",
+      title: "풍년 마당",
+      subtitle: "창작곡 · 신명 나는 풍물 잔치",
+      bpm: 128,
+      beatsPerBar: 4,
+      style: "festival",
+      credit: "위스토리 자체 창작곡 · 외부 음원 미사용",
+    },
+    [7, 9, 11, 2, 4],
+    4,
+    [
+      {
+        energy: 1,
+        voice: "gayageum",
+        bass: "R---R---",
+        bars: [
+          ["r:4", "G", "D-k-D-k-"],
+          ["r:4", "Em", "D-k-D-kx"],
+          ["B4:.5 D5:1 B4:.5 G4:1 A4:1", "G", "Dx-kD-k-"],
+          ["A4:2 r:2", "D", "D---K-kk"],
+        ],
+      },
+      {
+        energy: 1,
+        voice: "gayageum",
+        bass: "R.F.R.F.",
+        bars: [
+          ["G4:.5 A4:.5 B4:1 D5:1 B4:1", "G", "Dxk-D-k-"],
+          ["A4:.5 G4:.5 E4:1 G4:2", "Em", "Dxk-D-k-"],
+          ["E4:.5 G4:.5 A4:1 G4:.5 E4:.5 G4:1", "C", "Dxk-Dxk-"],
+          ["A4:2 r:1 D4:.5 E4:.5", "D", "D-k-D-xx"],
+          ["G4:.5 A4:.5 B4:1 D5:1 E5:1", "G", "Dxk-D-k-"],
+          ["D5:.5 B4:.5 G4:1 E4:1 G4:1", "Em", "Dxk-D-k-"],
+          ["A4:1 B4:.5 A4:.5 G4:1 E4:1", "C", "D-kxD-k-"],
+          ["D4:1 r:1 G4:.5 A4:.5 B4:.5 D5:.5", "D", "D-k-DxKx"],
+        ],
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R.FRR.FO",
+        harmony: true,
+        bars: [...YARD_CHORUS, ["G5:3 r:1", "G", "D-k-K-kk"]],
+      },
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R---R---",
+        bars: [
+          ["r:2 D5:.5 E5:.5 G5:1", "G", "D-d-KxK-"],
+          ["r:2 G5:.5 E5:.5 D5:1", "G", "D-d-KxK-"],
+          ["r:2 E5:.5 G5:.5 A5:1", "C", "D-d-KxK-"],
+          ["A5:1 G5:1 E5:1 D5:1", "D", "D-DoK-Kx"],
+        ],
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "R.FRR.FO",
+        harmony: true,
+        bars: [...YARD_CHORUS, ["G5:3 r:1", "G", "D-k-K-k-"]],
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "R---R---",
+        harmony: true,
+        bars: [
+          ["E5:.5 G5:1 A5:.5 G5:2", "C", "Dk-xD-K-"],
+          ["G5:4", "G", "D-------"],
+        ],
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "our-landscape",
+      title: "우리의 강산",
+      subtitle: "창작곡 · 웅장한 행진",
+      bpm: 108,
+      beatsPerBar: 4,
+      style: "anthem",
+      credit: "위스토리 자체 창작곡 · 외부 음원 미사용",
+    },
+    [2, 4, 6, 9, 11],
+    4,
+    [
+      {
+        energy: 0,
+        voice: "brass",
+        bass: "R-------",
+        bars: [
+          ["r:4", "D", "D---D---"],
+          ["r:4", "A", "D---D-Kk"],
+        ],
+      },
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R---F---",
+        bars: [
+          ["D5:1.5 A4:.5 F#4:1 A4:1", "D", "D--xK-k-"],
+          ["B4:1.5 A4:.5 F#4:1 D4:1", "Bm", "D--xK-k-"],
+          ["D4:1 E4:.5 F#4:.5 B4:1 A4:1", "G", "D-kxK-k-"],
+          ["A4:3 r:1", "A", "D---K-kx"],
+          ["D5:1.5 A4:.5 F#4:1 A4:1", "D", "D--xK-k-"],
+          ["B4:1.5 A4:.5 D5:1 B4:1", "Bm", "D--xK-k-"],
+          ["E5:1 D5:.5 B4:.5 D5:1 E5:1", "G", "D-kxK-k-"],
+          ["E5:2 r:1 A4:.5 B4:.5", "A", "D---K-xx"],
+        ],
+      },
+      {
+        energy: 2,
+        voice: "brass",
+        bass: "R-R-R-R-",
+        harmony: true,
+        bars: LAND_CHORUS,
+      },
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R---R---",
+        bars: [
+          ["B4:2 D5:1 E5:1", "Bm", "D---K-k-"],
+          ["D5:2 B4:1 A4:1", "G", "D---K-k-"],
+          ["A4:1 B4:1 D5:1 E5:1", "D", "D-d-K-k-"],
+          ["E5:2 F#5:1 A5:1", "A", "D-dxKxKx"],
+        ],
+      },
+      {
+        energy: 3,
+        voice: "brass",
+        bass: "RRRRRRRR",
+        harmony: true,
+        bars: LAND_CHORUS,
+      },
+      {
+        energy: 3,
+        voice: "brass",
+        bass: "R---R---",
+        harmony: true,
+        bars: [
+          ["B4:1 D5:1 E5:1 F#5:1", "G:2 A:2", "D-D-K-K-"],
+          ["D5:3 r:1", "D", "D-------"],
+        ],
+      },
+    ],
+  ),
+];
+
+/** Challenges of earlier weeks are replayed with the versions they were played on. */
+export const RHYTHM_SONG_UPDATE_WEEK = "2026-12-07";
+/** 1 for the earlier versions, 2 for the arranged ones; a challenge start names it. */
+export function rhythmChartVersion(weekId?: string): 1 | 2 {
+  return typeof weekId === "string" && weekId < RHYTHM_SONG_UPDATE_WEEK ? 1 : 2;
+}
+export function rhythmSongForWeek(
+  songId: string,
+  weekId?: string,
+): RhythmSong | undefined {
+  const songs =
+    rhythmChartVersion(weekId) === 1 ? LEGACY_RHYTHM_SONGS : RHYTHM_SONGS;
+  return songs.find((song) => song.id === songId);
+}

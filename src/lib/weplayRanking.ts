@@ -182,6 +182,8 @@ export const startRhythmRankingGame = (
     difficulty: string;
     requestId: string;
     paid: boolean;
+    /** The chart version this screen plays; the server refuses a mismatch before charging. */
+    chartVersion: 1 | 2;
   },
 ) =>
   call<{

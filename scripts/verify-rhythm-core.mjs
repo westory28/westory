@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
 import vm from "node:vm";
+import { createHash } from "node:crypto";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -33,16 +34,106 @@ const load = async (entry, globals = {}) => {
 };
 const base = "src/components/common/weplay/rhythm/";
 const core = await load(`${base}rhythmCore.ts`);
-const { RHYTHM_SONGS: songs } = await load(`${base}rhythmSongs.ts`);
+const {
+  RHYTHM_SONGS: songs,
+  LEGACY_RHYTHM_SONGS: legacySongs,
+  RHYTHM_ARRANGEMENT_ISSUES: arrangementIssues,
+  RHYTHM_SONG_UPDATE_WEEK: updateWeek,
+  rhythmSongForWeek,
+} = await load(`${base}rhythmSongs.ts`);
 
 assert.equal(songs.length, 4);
 assert.equal(new Set(songs.map((s) => s.id)).size, 4);
-assert.deepEqual(
-  Array.from(songs, (s) => s.title),
-  ["아리랑", "얼쑤, 달려라", "풍년 마당", "우리의 강산"],
-);
+// Same ids, titles and order: rankings, rewards and the weekly rotation carry over.
+for (const list of [songs, legacySongs])
+  assert.deepEqual(
+    Array.from(list, (s) => [s.id, s.title]),
+    [
+      ["arirang", "아리랑"],
+      ["eolssu-run", "얼쑤, 달려라"],
+      ["harvest-yard", "풍년 마당"],
+      ["our-landscape", "우리의 강산"],
+    ],
+  );
+assert.deepEqual(Array.from(arrangementIssues), []);
+assert.equal(updateWeek, "2026-12-07");
+for (const [index, song] of songs.entries()) {
+  assert.equal(rhythmSongForWeek(song.id), song);
+  assert.equal(rhythmSongForWeek(song.id, "2026-12-07"), song);
+  assert.equal(rhythmSongForWeek(song.id, "2026-11-30"), legacySongs[index]);
+}
+assert.equal(rhythmSongForWeek("missing"), undefined);
+// Earlier versions keep exactly the charts their weeks were ranked on.
+const legacyCharts = {
+  "arirang:easy": [40, "b7974e5b25367f37"],
+  "arirang:normal": [74, "ed45aa0df82d1f14"],
+  "arirang:hard": [148, "429e6c899fe827d9"],
+  "eolssu-run:easy": [48, "4b4035729703ba84"],
+  "eolssu-run:normal": [108, "f16bc2e5a079ae35"],
+  "eolssu-run:hard": [128, "e99e5d117d9c65c3"],
+  "harvest-yard:easy": [54, "5977b42e84f987a8"],
+  "harvest-yard:normal": [114, "bda4c995265f1296"],
+  "harvest-yard:hard": [146, "7afe0baab7b56010"],
+  "our-landscape:easy": [28, "44b9a72358c02fe5"],
+  "our-landscape:normal": [49, "51e0a33639a49a53"],
+  "our-landscape:hard": [71, "aff7ed53fc8c57a7"],
+};
+for (const song of legacySongs) {
+  assert.equal(song.arrangement, undefined);
+  for (const difficulty of ["easy", "normal", "hard"]) {
+    const chart = core.createChart(song, difficulty);
+    const hash = createHash("sha256")
+      .update(JSON.stringify(chart))
+      .digest("hex")
+      .slice(0, 16);
+    assert.deepEqual(
+      [chart.length, hash],
+      legacyCharts[`${song.id}:${difficulty}`],
+      `${song.id}/${difficulty}: earlier chart unchanged`,
+    );
+  }
+}
+// Every note is a stroke the song's own drums play, and each chart keeps a
+// playable spacing: 중모리 >= 0.42s, 자진모리 >= 0.2s, 휘모리 >= 0.15s.
 for (const song of songs) {
-  assert(song.duration >= 40 && song.duration <= 65, song.id);
+  const { hits, sections, chords, bass } = song.arrangement;
+  const spb = 60 / song.bpm;
+  assert(
+    hits.every((hit, i) => i === 0 || hit.beat > hits[i - 1].beat),
+    song.id,
+  );
+  assert(hits.every((hit) => hit.beat >= 0 && hit.beat < song.totalBeats));
+  assert.equal(
+    sections.reduce((sum, part) => sum + part.beats, 0),
+    song.totalBeats,
+  );
+  assert(chords.length && bass.length && song.melody.length > 100);
+  for (const [difficulty, gap, level] of [
+    ["easy", 0.42, 1],
+    ["normal", 0.2, 2],
+    ["hard", 0.15, 3],
+  ]) {
+    const chart = core.createChart(song, difficulty);
+    const strokes = hits.filter((hit) => hit.level <= level);
+    assert.equal(chart.length, strokes.length);
+    chart.forEach((note, i) => {
+      assert(Math.abs(note.time - (3 + strokes[i].beat * spb)) < 1e-9);
+      assert.equal(note.kind, strokes[i].kind);
+      if (i)
+        assert(
+          note.time - chart[i - 1].time >= gap - 1e-9,
+          `${song.id}/${difficulty}: spacing at note ${i}`,
+        );
+    });
+  }
+}
+for (const song of [...songs, ...legacySongs]) {
+  assert(
+    song.arrangement
+      ? song.duration >= 60 && song.duration <= 80
+      : song.duration >= 40 && song.duration <= 65,
+    song.id,
+  );
   assert(song.credit && song.bpm > 0);
   assert.equal(
     Math.round(song.totalBeats / song.beatsPerBar),
@@ -84,7 +175,7 @@ for (const song of songs) {
 }
 // Assign hands after time sorting and merging simultaneous melody onsets.
 const unorderedSong = {
-  ...songs[0],
+  ...legacySongs[0],
   id: "unordered-ties",
   bpm: 120,
   totalBeats: 0,
@@ -424,7 +515,7 @@ assert.deepEqual(
   mash(),
   "The same mash timeline has deterministic outcomes",
 );
-for (const song of songs)
+for (const song of [...songs, ...legacySongs])
   for (const difficulty of ["easy", "normal", "hard"]) {
     const chart = core.createChart(song, difficulty);
     for (const lateness of [0, 0.159, 0.16, "jitter"]) {
@@ -567,10 +658,13 @@ class Node {
 }
 class Source extends Node {
   frequency = new Parameter();
+  detune = new Parameter();
   stops = [];
-  start(time) {
+  start(time, offset = 0) {
     assert(Number.isFinite(time));
+    assert(Number.isFinite(offset) && offset >= 0);
     this.startTime = time;
+    this.offset = offset;
   }
   stop(time) {
     this.stops.push(time);
@@ -636,7 +730,15 @@ class Context {
   createBiquadFilter() {
     const node = new Node();
     node.frequency = new Parameter();
+    node.Q = new Parameter();
+    node.gain = new Parameter();
     return node;
+  }
+  createConvolver() {
+    return new Node();
+  }
+  createWaveShaper() {
+    return new Node();
   }
 }
 const { RhythmAudio } = await load(`${base}rhythmAudio.ts`, {
@@ -646,7 +748,7 @@ const audio = new RhythmAudio();
 let stateChanges = 0;
 audio.onStateChange = () => stateChanges++;
 assert.equal(audio.state, "idle");
-for (const song of songs) {
+for (const song of legacySongs) {
   await audio.start(song, 0.7);
   const context = contexts.at(-1);
   assert.equal(audio.state, "running");
@@ -733,11 +835,130 @@ for (const song of songs) {
 }
 assert(stateChanges > 8);
 {
+  // An arranged song: the count-in plays at once and the band arrives in
+  // rendered spans, each one buffer started on the song clock. Rendering runs
+  // ahead one span at a time and never holds the whole song.
+  const renders = [];
+  let holdRendering = false;
+  class FakeOffline extends Context {
+    constructor(channels, length, sampleRate) {
+      super();
+      contexts.pop();
+      assert.equal(channels, 1);
+      this.length = length;
+      this.sampleRate = sampleRate;
+      renders.push(this);
+    }
+    startRendering() {
+      const buffer = { duration: this.length / this.sampleRate };
+      if (!holdRendering) return Promise.resolve(buffer);
+      return new Promise((resolve) => (this.finish = () => resolve(buffer)));
+    }
+  }
+  const settle = async () => {
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+  };
+  const rendering = await load(`${base}rhythmAudio.ts`, {
+    window: { AudioContext: Context, OfflineAudioContext: FakeOffline },
+  });
+  const song = songs[1];
+  const spb = 60 / song.bpm;
+  const spanSeconds = 2 * song.beatsPerBar * spb;
+  const player = new rendering.RhythmAudio();
+  await player.start(song, 0.7);
+  const live = contexts.at(-1);
+  const songStart = 10.08 + 3;
+  const countIn = live.sources.filter((source) => source.startTime < songStart);
+  assert.deepEqual(
+    countIn.map((source) => source.startTime),
+    [10.08, 11.08, 12.08],
+  );
+  await settle();
+  const buffers = () =>
+    live.sources.filter((source) => source.startTime >= songStart - 1e-9);
+  assert.equal(buffers().length, 1, "only spans inside the lookahead start");
+  assert.equal(buffers()[0].startTime, songStart);
+  assert.equal(buffers()[0].offset, 0);
+  assert(
+    renders.length >= 2 && renders.length * spanSeconds < 12 + spanSeconds + 3,
+    "spans render ahead, never the whole song at once",
+  );
+  live.advance(3);
+  player.pump();
+  await settle();
+  assert.equal(buffers().length, 2);
+  assert(Math.abs(buffers()[1].startTime - (songStart + spanSeconds)) < 1e-9);
+  // A span rendered after its own start begins part-way, on the beat.
+  holdRendering = true;
+  live.advance(9);
+  player.pump();
+  await settle();
+  const held = renders.at(-1);
+  assert(held.finish, "a span is rendering");
+  const startedBefore = buffers().length;
+  live.advance(6);
+  held.finish();
+  await settle();
+  player.pump();
+  const late = buffers().find((source) => source.offset > 0);
+  assert(late, "the late span starts part-way through");
+  const place = (late.startTime - late.offset - songStart) / spanSeconds;
+  assert(
+    Math.abs(place - Math.round(place)) < 1e-6,
+    "a late span keeps its place on the song clock",
+  );
+  assert(buffers().length > startedBefore);
+  holdRendering = false;
+  // After a stall longer than a span, spans already past are not rendered.
+  const rendersBefore = renders.length;
+  live.advance(20);
+  player.pump();
+  await settle();
+  assert(
+    renders.slice(rendersBefore).length <= Math.ceil(12 / spanSeconds) + 1,
+    "a stall renders only what is still ahead",
+  );
+  assert(
+    buffers().every((source) => source.startTime >= songStart),
+    "no buffer starts before the first beat",
+  );
+  holdRendering = true;
+  live.advance(1);
+  player.pump();
+  await settle();
+  const pending = renders.at(-1);
+  const count = live.sources.length;
+  player.stop();
+  pending.finish?.();
+  await settle();
+  assert.equal(live.sources.length, count, "a stopped song schedules nothing more");
+  assert(live.sources.every((source) => source.disconnected));
+  holdRendering = false;
+
+  // Without offline rendering the same voices are scheduled live, span by span.
+  const liveAudio = await load(`${base}rhythmAudio.ts`, {
+    window: { AudioContext: Context },
+  });
+  const fallback = new liveAudio.RhythmAudio();
+  await fallback.start(song, 0.7);
+  const direct = contexts.at(-1);
+  await settle();
+  fallback.pump();
+  const voiced = direct.sources.filter((source) => source.startTime >= songStart);
+  assert(voiced.length > 40, "the first spans are voiced live");
+  assert(
+    voiced.every((source) => source.startTime <= 10 + 4 + spanSeconds + 0.01),
+    "live voices stay within the lookahead",
+  );
+  fallback.stop();
+  assert(direct.sources.every((source) => source.disconnected));
+}
+{
   // Uneven device clocks: coarse steps, bursts and late readings. The reported
   // time stays even, never runs backwards and stays close to the sound.
   for (const step of [0.003, 0.043, 0.093]) {
     const player = new RhythmAudio();
-    await player.start(songs[0], 0.7);
+    await player.start(legacySongs[0], 0.7);
     const context = contexts.at(-1);
     const realNow = performance.now.bind(performance);
     let now = realNow();
@@ -775,10 +996,10 @@ assert(stateChanges > 8);
 }
 audio.dispose();
 assert.equal(audio.state, "closed");
-await assert.rejects(() => audio.start(songs[0]), /종료된/);
+await assert.rejects(() => audio.start(legacySongs[0]), /종료된/);
 const unsupported = await load(`${base}rhythmAudio.ts`, { window: {} });
 await assert.rejects(
-  () => new unsupported.RhythmAudio().start(songs[0]),
+  () => new unsupported.RhythmAudio().start(legacySongs[0]),
   /지원하지/,
 );
 const guardedAudio = new RhythmAudio();
@@ -791,7 +1012,7 @@ const pendingAuthorization = () => {
 };
 let authorizationCalls = 0;
 const permission = pendingAuthorization();
-const guardedStart = guardedAudio.start(songs[0], 0.7, () => {
+const guardedStart = guardedAudio.start(legacySongs[0], 0.7, () => {
   authorizationCalls++;
   assert.equal(
     contexts.at(-1).state,
@@ -832,7 +1053,7 @@ assert.equal(guardedAudio.currentTime, 0);
 guardedAudio.stop();
 for (const [initialVolume, chosenVolume] of [[0, 0.65], [0.65, 0]]) {
   const confirmation = pendingAuthorization();
-  const pendingStart = guardedAudio.start(songs[0], initialVolume, () => confirmation.promise);
+  const pendingStart = guardedAudio.start(legacySongs[0], initialVolume, () => confirmation.promise);
   await new Promise(setImmediate);
   const context = contexts.at(-1);
   guardedAudio.setVolume(chosenVolume);
@@ -844,14 +1065,14 @@ for (const [initialVolume, chosenVolume] of [[0, 0.65], [0.65, 0]]) {
   guardedAudio.stop();
 }
 await assert.rejects(
-  () => guardedAudio.start(songs[0], 0.7, async () => false),
+  () => guardedAudio.start(legacySongs[0], 0.7, async () => false),
   /이용할 수/,
 );
 assert.equal(contexts.at(-1).sources.length, 0);
 assert.equal(contexts.at(-1).state, "closed");
 await assert.rejects(
   () =>
-    guardedAudio.start(songs[0], 0.7, async () => {
+    guardedAudio.start(legacySongs[0], 0.7, async () => {
       throw Error("synthetic server outage");
     }),
   /server outage/,
@@ -860,14 +1081,14 @@ assert.equal(contexts.at(-1).sources.length, 0);
 assert.equal(contexts.at(-1).state, "closed");
 const stalePermission = pendingAuthorization();
 const staleStart = guardedAudio.start(
-  songs[0],
+  legacySongs[0],
   0.7,
   () => stalePermission.promise,
 );
 await new Promise(setImmediate);
 const staleContext = contexts.at(-1);
 guardedAudio.stop();
-await guardedAudio.start(songs[1], 0.7, async () => true);
+await guardedAudio.start(legacySongs[1], 0.7, async () => true);
 const replacementContext = contexts.at(-1);
 stalePermission.resolve(true);
 await staleStart;
@@ -891,7 +1112,7 @@ const deadlineAudio = await load(`${base}rhythmAudio.ts`, {
 await assert.rejects(
   () =>
     new deadlineAudio.RhythmAudio().start(
-      songs[0],
+      legacySongs[0],
       0.7,
       () => new Promise(() => {}),
     ),
@@ -941,7 +1162,7 @@ const expireResume = () => {
   [...resumeDeadlines.values()][0]();
 };
 const timedResume = new delayedAudio.RhythmAudio();
-await timedResume.start(songs[0]);
+await timedResume.start(legacySongs[0]);
 await timedResume.pause();
 const timedContext = contexts.at(-1);
 timedContext.holdResume = true;
@@ -977,7 +1198,7 @@ assert.equal(resumeDeadlines.size, 0);
 timedResume.dispose();
 
 const rejectedResume = new delayedAudio.RhythmAudio();
-await rejectedResume.start(songs[0]);
+await rejectedResume.start(legacySongs[0]);
 await rejectedResume.pause();
 const rejectedContext = contexts.at(-1);
 rejectedContext.resume = async () => {
@@ -994,7 +1215,7 @@ rejectedResume.dispose();
 
 // A challenge cannot be paused: a refused recovery keeps its song for a retry.
 const interrupted = new delayedAudio.RhythmAudio();
-await interrupted.start(songs[0]);
+await interrupted.start(legacySongs[0]);
 const interruptedContext = contexts.at(-1);
 await interruptedContext.suspend();
 const nativeResume = interruptedContext.resume;
@@ -1020,7 +1241,7 @@ assert.equal(resumeDeadlines.size, 0);
 
 for (const staleOutcome of ["resolve", "timeout", "reject"]) {
   const player = new delayedAudio.RhythmAudio();
-  await player.start(songs[0]);
+  await player.start(legacySongs[0]);
   await player.pause();
   const oldContext = contexts.at(-1);
   oldContext.holdResume = true;
@@ -1032,7 +1253,7 @@ for (const staleOutcome of ["resolve", "timeout", "reject"]) {
           oldResume,
           staleOutcome === "timeout" ? /지연/ : /stale resume/,
         );
-  await player.start(songs[1]);
+  await player.start(legacySongs[1]);
   const replacement = contexts.at(-1);
   assert.notEqual(oldContext, replacement);
   assert.equal(oldContext.state, "closed");
@@ -1061,7 +1282,7 @@ for (const staleOutcome of ["resolve", "timeout", "reject"]) {
   player.dispose();
 }
 const disposedResume = new delayedAudio.RhythmAudio();
-await disposedResume.start(songs[0]);
+await disposedResume.start(legacySongs[0]);
 await disposedResume.pause();
 const disposedContext = contexts.at(-1);
 disposedContext.holdResume = true;
@@ -1102,7 +1323,7 @@ if (process.argv.includes("--audio-render")) {
     await page.route("**/*", (route) => route.abort());
     const bundle = await build({
       stdin: {
-        contents: `import {RhythmAudio} from './${base}rhythmAudio'; import {RHYTHM_SONGS} from './${base}rhythmSongs'; window.rhythmRenderQA={RhythmAudio,RHYTHM_SONGS};`,
+        contents: `import {RhythmAudio} from './${base}rhythmAudio'; import {renderRhythmSpan,rhythmSpans} from './${base}rhythmArrangement'; import {RHYTHM_SONGS,LEGACY_RHYTHM_SONGS} from './${base}rhythmSongs'; window.rhythmRenderQA={RhythmAudio,RHYTHM_SONGS,LEGACY_RHYTHM_SONGS,renderRhythmSpan,rhythmSpans};`,
         resolveDir: root,
         loader: "ts",
       },
@@ -1114,8 +1335,15 @@ if (process.argv.includes("--audio-render")) {
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     const metrics = await page.evaluate(async () => {
       const results = [];
-      const { RhythmAudio, RHYTHM_SONGS } = window.rhythmRenderQA;
-      for (const song of RHYTHM_SONGS) {
+      const {
+        RhythmAudio,
+        RHYTHM_SONGS,
+        LEGACY_RHYTHM_SONGS,
+        renderRhythmSpan,
+        rhythmSpans,
+      } = window.rhythmRenderQA;
+      // The earlier versions are scheduled live by the controller.
+      for (const song of LEGACY_RHYTHM_SONGS) {
         const offline = new OfflineAudioContext(
           1,
           Math.ceil((song.duration + 0.25) * 22050),
@@ -1161,7 +1389,7 @@ if (process.argv.includes("--audio-render")) {
         };
         const controller = new RhythmAudio();
         await controller.start(song, 1);
-        if (song === RHYTHM_SONGS[0]) {
+        if (song === LEGACY_RHYTHM_SONGS[0]) {
           // Compare matched center/rim pairs in the quiet spaces after the
           // first two identical count-in cues, including compressor output.
           const until = performance.now() + 5000;
@@ -1183,7 +1411,7 @@ if (process.argv.includes("--audio-render")) {
         }
         const rendered = await offline.startRendering();
         const samples = rendered.getChannelData(0);
-        if (song === RHYTHM_SONGS[0]) {
+        if (song === LEGACY_RHYTHM_SONGS[0]) {
           for (const [at, duration] of [[0.4, 0.36], [0.8, 0.13]]) {
             const start = Math.round(at * offline.sampleRate);
             const end = start + Math.ceil(duration * offline.sampleRate);
@@ -1223,6 +1451,52 @@ if (process.argv.includes("--audio-render")) {
           tailRms: Math.sqrt(tail / 2205),
         });
         controller.dispose();
+      }
+      // The arranged songs, span by span as the player starts them, through
+      // the player's own master gain and compressor.
+      for (const song of RHYTHM_SONGS) {
+        const rate = 22050;
+        const spans = rhythmSpans(song);
+        const buffers = [];
+        for (const span of spans)
+          buffers.push(await renderRhythmSpan(song, span.from, span.to, rate));
+        const seconds = (song.totalBeats * 60) / song.bpm + 2.4;
+        const mix = new OfflineAudioContext(1, Math.ceil(seconds * rate), rate);
+        const master = mix.createGain();
+        master.gain.value = 0.68;
+        const compressor = mix.createDynamicsCompressor();
+        compressor.threshold.value = -12;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 3;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.15;
+        master.connect(compressor);
+        compressor.connect(mix.destination);
+        spans.forEach((span, index) => {
+          const source = mix.createBufferSource();
+          source.buffer = buffers[index];
+          source.connect(master);
+          source.start(span.from);
+        });
+        const samples = (await mix.startRendering()).getChannelData(0);
+        let peak = 0,
+          sum = 0,
+          tail = 0,
+          finite = true;
+        for (let i = 0; i < samples.length; i++) {
+          const sample = samples[i];
+          finite &&= Number.isFinite(sample);
+          peak = Math.max(peak, Math.abs(sample));
+          sum += sample * sample;
+          if (i >= samples.length - 2205) tail += sample * sample;
+        }
+        results.push({
+          id: `${song.id} (arranged)`,
+          finite,
+          peak,
+          rms: Math.sqrt(sum / samples.length),
+          tailRms: Math.sqrt(tail / 2205),
+        });
       }
       return results;
     });

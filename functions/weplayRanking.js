@@ -4,7 +4,7 @@ const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { assertStudentMenuVisible } = require('./studentMenuVisibility');
 const { readGameSettings } = require('./weplayCore');
 const { LIMIT, root, weeklyBoardId, weekAt, studentLabel, prepareRankingUpdate } = require('./weplayRankingStore');
-const { RHYTHM_SONGS } = require('./rhythmRankingCore/rhythmSongs');
+const { rhythmChartVersion, rhythmSongForWeek } = require('./rhythmRankingCore/rhythmSongs');
 const { createChart, createScore, judgeInput, applyJudgement, HIT_WINDOW_SECONDS, rhythmPerfectBonus } = require('./rhythmRankingCore/rhythmCore');
 const { createStudentWisWallet } = require('./studentWisWallet');
 const { PAID_COST, ALLOWED_DIFFICULTIES, readSettings, challengeFor, dailyUsage, desiredSettings } = require('./rhythmChallenge');
@@ -37,8 +37,9 @@ const perfectBonusOf = profile => {
     || !record.values || typeof record.values !== 'object' || Array.isArray(record.values)) return 0;
   return rhythmPerfectBonus(record.values['rhythm-perfect']);
 };
-const rhythmChoice = (songId, difficulty) => {
-  const song = RHYTHM_SONGS.find(value => value.id === songId);
+// A challenge is replayed with the song version of the week it was played in.
+const rhythmChoice = (songId, difficulty, weekId) => {
+  const song = rhythmSongForWeek(String(songId), weekId);
   if (!song || !['easy', 'normal', 'hard'].includes(difficulty)) fail('invalid-argument', '곡과 장단을 다시 선택해 주세요.');
   return { song, difficulty, category: `${songId}:${difficulty}` };
 };
@@ -268,6 +269,11 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
       const player = playerSnap.data();
       const challenge = challengeFor(readSettings(settingsSnap.data()), weekAt(atMs));
       if (choice.song.id !== challenge.songId) fail('failed-precondition', '이번 주 도전 곡이 바뀌었습니다. 다시 확인해 주세요.');
+      // A screen opened before the songs were updated plays the earlier charts
+      // (and sends no version): it is stopped before any free try or Wis is used.
+      if ((request.data?.chartVersion ?? 1) !== rhythmChartVersion(challenge.weekId))
+        fail('failed-precondition', '새 곡이 반영되었습니다. 화면을 새로 고친 뒤 다시 도전해 주세요.');
+      const song = rhythmSongForWeek(choice.song.id, challenge.weekId);
       if (player?.challengeStartedAtMs && atMs < player.challengeStartedAtMs + 5000)
         fail('resource-exhausted', '잠시 후 다시 도전해 주세요.');
       const usage = dailyUsage(player, atMs), chargedCost = usage.freeRemaining > 0 ? 0 : PAID_COST;
@@ -284,7 +290,7 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
       transaction.create(runRef, { sessionId, challengeVersion: 1, paidAccepted: request.data.paid,
         ...(loaded ? { canonical: true, delta: -chargedCost, balanceAfter } : {}),
         uid: actor.uid, classId: actor.classId, enrollmentId: actor.enrollmentId,
-        songId: choice.song.id, difficulty: choice.difficulty, category: choice.category, duration: choice.song.duration,
+        songId: choice.song.id, difficulty: choice.difficulty, category: choice.category, duration: song.duration,
         missLimit: challenge.missLimit, weekId: challenge.weekId, settingsRevision: challenge.revision, startResult,
         perfectBonus: startResult.perfectBonus,
         startedAtMs: atMs, expiresAtMs: atMs + SESSION_MS, status: 'active' });
@@ -308,7 +314,7 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
       if (!Number.isFinite(endTime) || endTime < 0 || endTime > run.duration + 0.01
         || atMs < run.startedAtMs + (endTime - 1) * 1000 || atMs > run.expiresAtMs)
         fail('failed-precondition', '도전 종료 시각을 확인하지 못했습니다.');
-      const choice = rhythmChoice(run.songId, run.difficulty);
+      const choice = rhythmChoice(run.songId, run.difficulty, run.weekId);
       const replay = replayChallenge(choice.song, choice.difficulty, request.data?.events, endTime, run.missLimit, run.perfectBonus || 0);
       if (!replay.terminated && endTime < run.duration - 0.01) fail('failed-precondition', '도전을 마친 뒤 기록할 수 있습니다.');
       const score = { ...replay.score, noteCount: createChart(choice.song, choice.difficulty).length };

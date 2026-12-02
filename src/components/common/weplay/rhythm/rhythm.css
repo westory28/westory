@@ -673,42 +673,81 @@
   -webkit-tap-highlight-color: transparent;
 }
 .rhythm-drum-touch .rhythm-hit-spot {
-  width: clamp(44px, 11%, 80px);
+  width: clamp(44px, 10%, 76px);
   aspect-ratio: 1;
   height: auto;
   transform: translate(-50%, -50%);
-  border: 3px solid var(--rh-red);
   border-radius: 50%;
-  background: #f5e8bc99;
-  box-shadow:
-    inset 0 0 0 3px #fff8df55,
-    0 2px 0 #352c2633;
   color: var(--rh-ink);
-  display: grid;
-  place-items: center;
   cursor: pointer;
 }
+/* Each target wears its note's art: the vermilion circle in the middle, the
+   navy diamond on the rim band. Only the button's own box (a circle, or a
+   square turned into the diamond) takes a touch; art and label let it pass. */
+.rhythm-hit-spot > :is(img, span) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+.rhythm-hit-spot > img {
+  width: 120%;
+  height: 120%;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 2px 0 #352c2655);
+}
 .rhythm-drum-touch .rhythm-rim-button {
-  border-color: var(--rh-blue);
-  color: var(--rh-blue);
+  width: clamp(44px, 6.8%, 56px);
+  border-radius: 14%;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.rhythm-rim-button > img {
+  width: 165%;
+  height: 165%;
+  transform: translate(-50%, -50%) rotate(-45deg);
 }
 .rhythm-hit-spot > span {
-  display: block;
-  font-size: clamp(16px, 2cqw, 24px);
-  line-height: 1.05;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 66%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #f5e8bce8;
+  box-shadow: 0 1px 2px #352c2633;
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+  line-height: 1;
+}
+.rhythm-rim-button > span {
+  width: 89%;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+.rhythm-hit-spot b {
+  font-size: clamp(14px, calc(min(75cqw, 190cqh) * 0.026), 22px);
   font-weight: 900;
+  white-space: nowrap;
 }
 .rhythm-hit-spot small {
   font-size: 11px;
-  margin-left: 2px;
+  margin-left: 1px;
 }
 .rhythm-drum-touch kbd {
   display: block;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.1;
+  letter-spacing: 0;
 }
 .rhythm-drum-touch :focus-visible {
   outline-offset: -6px !important;
+}
+/* The art and label cover the inside of a target, so its focus ring sits just
+   outside the shape: cream with a navy edge, legible on every rim color. */
+.rhythm-drum-touch .rhythm-hit-spot:focus-visible {
+  outline: 3px solid #fff8df;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 8px var(--rh-blue);
 }
 .rhythm-stage-mascot {
   position: absolute;
@@ -815,9 +854,6 @@
 .rhythm-game[data-compact-effects] .rhythm-feedback {
   filter: none;
   text-shadow: 1px 2px 0 var(--rh-paper);
-}
-.rhythm-game[data-compact-effects] .rhythm-fever-aura {
-  animation: none;
 }
 .rhythm-shockwave {
   position: absolute;
@@ -1264,8 +1300,8 @@
   .rhythm-play-legend b {
     font-size: 11px;
   }
-  .rhythm-hit-spot > span {
-    font-size: 16px;
+  .rhythm-hit-spot b {
+    font-size: 14px;
   }
   .rhythm-hit-spot small {
     font-size: 10px;
@@ -1641,38 +1677,736 @@
 .rhythm-miss-counter strong {
   color: var(--rh-red);
 }
-.rhythm-game[data-fever="1"] { --rh-fever: #facc15; }
-.rhythm-game[data-fever="2"] { --rh-fever: #fb923c; }
-.rhythm-game[data-fever="3"] { --rh-fever: #f43f5e; }
-.rhythm-game[data-fever="4"] { --rh-fever: #facc15; }
-.rhythm-fever-aura {
+/* Fever: the drum, the lane and the combo burn hotter with each tier
+   (10·20·50·100 combo). Only transform and opacity move; gradients, masks and
+   shadows stay still, and every flame passes touches through. */
+.rhythm-game {
+  --rh-flame-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 80'%3E%3Cpath d='M25 80C10 80 2 70 3 57C4 46 11 41 13 31C14 24 12 17 9 10C17 15 22 22 23 30C25 21 26 12 24 0C33 10 40 22 41 34C44 31 45 27 45 22C50 34 49 48 47 58C45 72 38 80 25 80Z'/%3E%3C/svg%3E");
+}
+.rhythm-game[data-fever="1"] {
+  --rh-fire-hot: #fffbe8;
+  --rh-fire-core: #fde68a;
+  --rh-fire-mid: #facc15;
+  --rh-fire-edge: #f59e0b;
+  --rh-fire-glow: #fbbf2466;
+  --rh-fire-text: #b45309;
+  --rh-fire-scale: 0.7;
+}
+.rhythm-game[data-fever="2"] {
+  --rh-fire-hot: #fff4cc;
+  --rh-fire-core: #fcd34d;
+  --rh-fire-mid: #fb923c;
+  --rh-fire-edge: #ea580c;
+  --rh-fire-glow: #fb923c88;
+  --rh-fire-text: #c2410c;
+  --rh-fire-scale: 0.85;
+}
+.rhythm-game[data-fever="3"] {
+  --rh-fire-hot: #fff1c2;
+  --rh-fire-core: #fbbf24;
+  --rh-fire-mid: #f97316;
+  --rh-fire-edge: #dc2626;
+  --rh-fire-glow: #ef4444a0;
+  --rh-fire-text: #b91c1c;
+  --rh-fire-scale: 1;
+}
+.rhythm-game:is([data-fever="4"], [data-fever-warmup]) {
+  --rh-fire-hot: #ffffff;
+  --rh-fire-core: #bfe8ff;
+  --rh-fire-core-stop: 24%;
+  --rh-fire-mid: #fde047;
+  --rh-fire-edge: #f97316;
+  --rh-fire-glow: #facc15b8;
+  --rh-fire-text: #9a3412;
+  --rh-fire-scale: 1.18;
+}
+.rhythm-fever-aura,
+.rhythm-lane-sparks {
   position: absolute;
   pointer-events: none;
-  border-radius: 48px;
-  background: var(--rh-fever);
-  opacity: 0.42;
-  filter: blur(12px);
-  animation: rhythm-fever-breathe 2.4s ease-in-out infinite;
 }
-.rhythm-fever-aura--belt {
-  inset: -8px -8px 16px;
+.rhythm-flame,
+.rhythm-ember {
+  position: absolute;
+  display: block;
+}
+/* The box sits still at its base point; its body flickers. */
+.rhythm-flame {
+  width: calc(var(--rh-flame-width) * var(--size, 1));
+  aspect-ratio: 5 / 8;
+  transform: translate(-50%, -100%) rotate(var(--lean, 0deg))
+    scale(var(--rh-fire-scale));
+  transform-origin: 50% 100%;
+}
+.rhythm-flame::before,
+.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
+  .rhythm-combo
+  strong::before {
+  content: "";
+  position: absolute;
+  background:
+    radial-gradient(36% 26% at 50% 68%, var(--rh-fire-hot) 25%, transparent),
+    linear-gradient(
+      to top,
+      var(--rh-fire-core) var(--rh-fire-core-stop, 8%),
+      var(--rh-fire-mid) 42%,
+      var(--rh-fire-edge) 72%,
+      transparent
+    );
+  -webkit-mask: var(--rh-flame-shape) center / 100% 100% no-repeat;
+  mask: var(--rh-flame-shape) center / 100% 100% no-repeat;
+}
+.rhythm-flame::before {
+  inset: 0;
+}
+/* Only the two pose groups of a fire move: they cross-fade with a slight
+   swell while every flame inside stays still. Each loop is long and starts
+   with its layer, so the main thread wakes for a loop's end only every few
+   seconds. */
+.rhythm-fire-pose {
+  position: absolute;
+  inset: 0;
+  animation: rhythm-pose-a 6s ease-in-out infinite;
+}
+.rhythm-fire-pose--b {
+  opacity: 0;
+  animation-name: rhythm-pose-b;
+}
+.rhythm-ember {
+  width: 1.6%;
+  aspect-ratio: 1;
+  margin: -0.8% 0 0 -0.8%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle closest-side,
+    var(--rh-fire-hot) 25%,
+    var(--rh-fire-mid) 55%,
+    transparent
+  );
+  opacity: 0;
+  animation: rhythm-ember-left 5700ms ease-out var(--delay, 0ms) infinite;
+}
+.rhythm-ember--right {
+  animation-name: rhythm-ember-right;
 }
 .rhythm-fever-aura--drum {
-  bottom: -10%;
-  left: 50%;
-  width: min(80cqw, 205cqh);
-  height: min(43cqw, 108cqh);
-  transform: translateX(-50%);
-  border-radius: 50% 50% 0 0;
+  --rh-flame-width: 9%;
+  left: calc(50% - min(37.5cqw, 95cqh));
+  bottom: calc(min(37.5cqw, 95cqh) * -1);
+  width: min(75cqw, 190cqh);
+  aspect-ratio: 1;
+  animation: rhythm-fever-ignite 640ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.rhythm-game[data-fever="4"] .rhythm-fever-aura {
-  background: conic-gradient(#f43f5e, #fb923c, #facc15, #4ade80, #38bdf8, #a78bfa, #f43f5e);
+.rhythm-fever-aura--drum::before,
+.rhythm-fever-aura--drum::after {
+  content: "";
+  position: absolute;
+  inset: -9%;
+  border-radius: 50%;
 }
-.rhythm-game[data-fever]:not([data-fever="0"]) .rhythm-combo strong {
-  text-shadow: 0 0 12px var(--rh-fever);
+/* Wider than tall: the glow spreads over the open sides and has faded out
+   before the lane above. */
+.rhythm-fever-aura--drum::before {
+  inset: -2% -11%;
+  background: radial-gradient(
+    closest-side,
+    var(--rh-fire-glow) 76%,
+    transparent
+  );
+  opacity: 0.9;
 }
-@keyframes rhythm-fever-breathe {
-  50% { opacity: 0.26; }
+/* A one-time flare when a tier ignites; the aura remounts for each tier. */
+.rhythm-fever-aura--drum::after {
+  background: radial-gradient(
+    closest-side,
+    var(--rh-fire-hot) 45%,
+    var(--rh-fire-mid) 72%,
+    transparent
+  );
+  opacity: 0;
+  animation: rhythm-fever-flare 700ms ease-out both;
+}
+/* The drum outline itself glows; it moves with the drum's strike. */
+.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
+  .rhythm-drum-visual::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    transparent 89%,
+    var(--rh-fire-mid) 93%,
+    var(--rh-fire-hot) 96%,
+    var(--rh-fire-edge) 98.5%,
+    transparent
+  );
+  pointer-events: none;
+  animation: rhythm-fever-glow 8.32s ease-in-out infinite;
+}
+.rhythm-fever-aura--belt {
+  --rh-flame-width: clamp(22px, 2.6cqw, 34px);
+  inset: 0 0 24px;
+  border-radius: 48px;
+  transform-origin: 50% 0;
+  animation: rhythm-belt-ignite 560ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.rhythm-fever-aura--belt .rhythm-flame {
+  top: 12px;
+}
+.rhythm-fever-aura--belt .rhythm-fire-pose {
+  transform-origin: 50% 0;
+  animation-name: rhythm-belt-pose-a;
+}
+.rhythm-fever-aura--belt .rhythm-fire-pose--b {
+  animation-name: rhythm-belt-pose-b;
+}
+.rhythm-fever-aura--belt::before,
+.rhythm-fever-aura--belt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--rh-fire-mid);
+}
+.rhythm-fever-aura--belt::before {
+  box-shadow:
+    0 0 16px 5px var(--rh-fire-glow),
+    0 -9px 20px -2px var(--rh-fire-mid);
+  opacity: 0.85;
+}
+.rhythm-fever-aura--belt::after {
+  box-shadow:
+    0 0 0 4px var(--rh-fire-hot),
+    0 0 26px 10px var(--rh-fire-mid);
+  opacity: 0;
+  animation: rhythm-belt-flare 650ms ease-out both;
+}
+/* The scorebar stays over flames that reach it. */
+.rhythm-game:not([data-fever="0"]) .rhythm-scorebar {
+  position: relative;
+  z-index: 1;
+}
+.rhythm-game:not([data-fever="0"]) .rhythm-lanes {
+  border-color: var(--rh-fire-edge);
+  box-shadow:
+    0 5px 0 #352c2625,
+    inset 0 0 0 5px var(--rh-fire-glow);
+}
+.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
+  .rhythm-lanes::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  will-change: opacity;
+  height: 55%;
+  background: linear-gradient(to top, var(--rh-fire-glow), transparent);
+}
+.rhythm-lane-sparks {
+  inset: 0;
+}
+.rhythm-lane-sparks .rhythm-ember {
+  top: auto;
+  bottom: 0;
+  width: 9px;
+  margin: 0;
+  animation-name: rhythm-lane-spark;
+  animation-duration: 4800ms;
+}
+.rhythm-game:not([data-fever="0"]) .rhythm-hit-line svg {
+  fill: var(--rh-fire-mid);
+  stroke: #7c2d12;
+}
+.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
+  .rhythm-hit-line::before {
+  content: "";
+  position: absolute;
+  inset: -28%;
+  z-index: -1;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      closest-side,
+      var(--rh-fire-core) 48%,
+      var(--rh-fire-mid) 62%,
+      transparent 74%
+    ),
+    repeating-conic-gradient(
+      var(--rh-fire-edge) 0 9deg,
+      transparent 14deg 26deg,
+      var(--rh-fire-edge) 31deg 36deg
+    );
+  -webkit-mask: radial-gradient(closest-side, #000 62%, transparent);
+  mask: radial-gradient(closest-side, #000 62%, transparent);
+  animation: rhythm-fire-spin 13s linear infinite;
+}
+/* A still trail behind every moving note: it travels with the note's layer.
+   This and the other still fire marks sit in layers of their own, as they do
+   in the count-in warm-up, so igniting never repaints the moving notes. */
+.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
+  .rhythm-note::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  will-change: opacity;
+  left: 42%;
+  top: 20%;
+  width: 100%;
+  height: 60%;
+  background: radial-gradient(
+    farthest-side at 0 50%,
+    var(--rh-fire-core) 30%,
+    var(--rh-fire-mid) 55%,
+    var(--rh-fire-edge) 78%,
+    transparent
+  );
+  opacity: 0.9;
+}
+.rhythm-game:not([data-fever="0"]) .rhythm-combo span {
+  color: var(--rh-fire-text);
+}
+.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
+  .rhythm-combo
+  strong {
+  position: relative;
+  isolation: isolate;
+}
+.rhythm-game:not([data-fever="0"]) .rhythm-combo strong {
+  color: var(--rh-fire-text);
+  text-shadow:
+    0 0 2px var(--rh-paper),
+    0 0 10px var(--rh-fire-mid);
+}
+.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
+  .rhythm-combo
+  strong::before {
+  z-index: -1;
+  will-change: opacity;
+  left: -0.2em;
+  right: 1.1em;
+  bottom: 0;
+  height: 1.8em;
+}
+/* [data-fever] lifts these over the fever rules that start each animation. */
+.rhythm-game--paused[data-fever]
+  :is(.rhythm-fever-aura, .rhythm-fire-pose, .rhythm-ember),
+.rhythm-game--paused[data-fever]
+  :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
+.rhythm-game--paused[data-fever]
+  :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+  animation-play-state: paused;
+}
+/* Slow devices and reduced motion keep still flames: no flicker, no embers,
+   no flare. */
+.rhythm-game[data-compact-effects]
+  :is(.rhythm-fever-aura, .rhythm-fire-pose, .rhythm-ember),
+.rhythm-game[data-compact-effects]
+  :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
+.rhythm-game[data-compact-effects]
+  :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+  animation: none;
+}
+.rhythm-game[data-compact-effects] .rhythm-ember {
+  display: none;
+}
+/* Count-in warm-up: every fire layer is drawn once at full strength in its
+   own layer, which the screen then shows at 1%. */
+.rhythm-game[data-fever-warmup] :is(.rhythm-fever-aura, .rhythm-lane-sparks),
+.rhythm-game[data-fever-warmup]
+  :is(
+    .rhythm-lanes,
+    .rhythm-hit-line,
+    .rhythm-note,
+    .rhythm-combo strong
+  )::before,
+.rhythm-game[data-fever-warmup] .rhythm-drum-visual::after {
+  opacity: 0.01;
+  will-change: opacity;
+}
+/* The pose groups keep moving: the browser then prepares them as the moving
+   layers they become at ignition. */
+.rhythm-game[data-fever-warmup] :is(.rhythm-fever-aura, .rhythm-ember),
+.rhythm-game[data-fever-warmup]
+  :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
+.rhythm-game[data-fever-warmup]
+  :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+  animation: none;
+}
+.rhythm-game[data-fever-warmup] .rhythm-ember,
+.rhythm-game[data-fever-warmup] .rhythm-fever-aura::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rhythm-game[data-fever]
+    :is(.rhythm-fever-aura, .rhythm-fire-pose, .rhythm-ember),
+  .rhythm-game[data-fever] :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
+  .rhythm-game[data-fever] :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+    animation: none;
+  }
+  .rhythm-game .rhythm-ember {
+    display: none;
+  }
+}
+@keyframes rhythm-pose-a {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  8.33% {
+    transform: scale(1.03);
+    opacity: 0.45;
+  }
+  16.67% {
+    transform: scale(0.99);
+    opacity: 1;
+  }
+  25% {
+    transform: scale(1.04);
+    opacity: 0.55;
+  }
+  33.33% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  41.67% {
+    transform: scale(1.02);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(0.98);
+    opacity: 1;
+  }
+  58.33% {
+    transform: scale(1.03);
+    opacity: 0.6;
+  }
+  66.67% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.02);
+    opacity: 0.45;
+  }
+  83.33% {
+    transform: scale(0.99);
+    opacity: 1;
+  }
+  91.67% {
+    transform: scale(1.04);
+    opacity: 0.5;
+  }
+}
+@keyframes rhythm-pose-b {
+  0%,
+  100% {
+    transform: scale(1.02);
+    opacity: 0.35;
+  }
+  8.33% {
+    transform: scale(0.99);
+    opacity: 1;
+  }
+  16.67% {
+    transform: scale(1.03);
+    opacity: 0.4;
+  }
+  25% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  33.33% {
+    transform: scale(1.02);
+    opacity: 0.3;
+  }
+  41.67% {
+    transform: scale(0.99);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 0.45;
+  }
+  58.33% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  66.67% {
+    transform: scale(1.02);
+    opacity: 0.35;
+  }
+  75% {
+    transform: scale(0.98);
+    opacity: 1;
+  }
+  83.33% {
+    transform: scale(1.03);
+    opacity: 0.4;
+  }
+  91.67% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes rhythm-belt-pose-a {
+  0%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  8.33% {
+    transform: scale(1, 1.03);
+    opacity: 0.45;
+  }
+  16.67% {
+    transform: scale(1, 0.99);
+    opacity: 1;
+  }
+  25% {
+    transform: scale(1, 1.04);
+    opacity: 0.55;
+  }
+  33.33% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  41.67% {
+    transform: scale(1, 1.02);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1, 0.98);
+    opacity: 1;
+  }
+  58.33% {
+    transform: scale(1, 1.03);
+    opacity: 0.6;
+  }
+  66.67% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1, 1.02);
+    opacity: 0.45;
+  }
+  83.33% {
+    transform: scale(1, 0.99);
+    opacity: 1;
+  }
+  91.67% {
+    transform: scale(1, 1.04);
+    opacity: 0.5;
+  }
+}
+@keyframes rhythm-belt-pose-b {
+  0%,
+  100% {
+    transform: scale(1, 1.02);
+    opacity: 0.35;
+  }
+  8.33% {
+    transform: scale(1, 0.99);
+    opacity: 1;
+  }
+  16.67% {
+    transform: scale(1, 1.03);
+    opacity: 0.4;
+  }
+  25% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  33.33% {
+    transform: scale(1, 1.02);
+    opacity: 0.3;
+  }
+  41.67% {
+    transform: scale(1, 0.99);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1, 1.03);
+    opacity: 0.45;
+  }
+  58.33% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  66.67% {
+    transform: scale(1, 1.02);
+    opacity: 0.35;
+  }
+  75% {
+    transform: scale(1, 0.98);
+    opacity: 1;
+  }
+  83.33% {
+    transform: scale(1, 1.03);
+    opacity: 0.4;
+  }
+  91.67% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+}
+@keyframes rhythm-ember-left {
+  0%,
+  33.4%,
+  66.7% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0;
+  }
+  5%,
+  38%,
+  72% {
+    opacity: 1;
+  }
+  33.3% {
+    transform: translate(-320%, -1200%) scale(0.35);
+    opacity: 0;
+  }
+  66.6% {
+    transform: translate(-260%, -1000%) scale(0.35);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-340%, -1250%) scale(0.35);
+    opacity: 0;
+  }
+}
+@keyframes rhythm-ember-right {
+  0%,
+  33.4%,
+  66.7% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0;
+  }
+  5%,
+  38%,
+  72% {
+    opacity: 1;
+  }
+  33.3% {
+    transform: translate(320%, -1200%) scale(0.35);
+    opacity: 0;
+  }
+  66.6% {
+    transform: translate(260%, -1000%) scale(0.35);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(340%, -1250%) scale(0.35);
+    opacity: 0;
+  }
+}
+@keyframes rhythm-lane-spark {
+  0%,
+  33.4%,
+  66.7% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0;
+  }
+  5%,
+  38%,
+  72% {
+    opacity: 1;
+  }
+  33.3% {
+    transform: translate(-260%, -1100%) scale(0.4);
+    opacity: 0;
+  }
+  66.6% {
+    transform: translate(-200%, -950%) scale(0.4);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-300%, -1150%) scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes rhythm-fever-glow {
+  0%,
+  12.5%,
+  25%,
+  37.5%,
+  50%,
+  62.5%,
+  75%,
+  87.5%,
+  100% {
+    opacity: 1;
+  }
+  6.25% {
+    opacity: 0.62;
+  }
+  18.75% {
+    opacity: 0.7;
+  }
+  31.25% {
+    opacity: 0.66;
+  }
+  43.75% {
+    opacity: 0.74;
+  }
+  56.25% {
+    opacity: 0.6;
+  }
+  68.75% {
+    opacity: 0.68;
+  }
+  81.25% {
+    opacity: 0.72;
+  }
+  93.75% {
+    opacity: 0.64;
+  }
+}
+@keyframes rhythm-fire-spin {
+  to {
+    transform: rotate(5turn);
+  }
+}
+@keyframes rhythm-fever-ignite {
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes rhythm-fever-flare {
+  from {
+    transform: scale(0.75);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+@keyframes rhythm-belt-ignite {
+  from {
+    transform: scaleY(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+@keyframes rhythm-belt-flare {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.03, 1.35);
+    opacity: 0;
+  }
 }
 .rhythm-hit-effect--perfect {
   color: var(--rh-gold);
@@ -1908,6 +2642,9 @@
   }
   .rhythm-result dt[data-grade="miss"] {
     font-size: 21px;
+  }
+  .rhythm-fever-aura--belt {
+    bottom: 14px;
   }
 }
 
