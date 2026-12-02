@@ -1,5 +1,14 @@
 # 운영 배포 절차
 
+## 덩기덕 쿵더Rock 곡·채보 개편 (2026-12-02)
+
+- 기록: [개편 기록](../reviews/rhythm-overhaul-20261202.md). 커밋 `a905fc5b`.
+- 서버는 서울 `startRhythmRankingGame`·`finishRhythmRankingGame` 두 함수만 배포했다(`prepare-function-release.mjs prepare --region asia-northeast3 --file weplayRanking.js --file rhythmRankingCore/rhythmSongs.js --file rhythmRankingCore/rhythmCore.js --baseline 83b14af4 --out output/rhythm-release-20261202`, 이후 `output/rhythm-release-20261202/deploy-one.ps1 -Name <함수>`가 `npm ci`·패키지 로드 검사·preflight·배포·verify를 수행). 새 리비전 `startrhythmrankinggame-00005-vam`, `finishrhythmrankinggame-00006-nud`, verify 일치, 익명 호출 401. 운영 `weplayRanking.js`에는 랭킹 이름표 번호 처리 한 줄이 저장소보다 이전 판으로 남아 있고 그대로 두었다. 이 함수 패키지에는 `weplayWeeklyRewards.js`가 없다.
+- `getWeplayRanking`·`getRhythmChallengeState`·`saveRhythmChallengeSettings`·주간 보상 함수는 곡 ID만 쓰므로 재배포하지 않았다. 되돌릴 원본은 각 준비 폴더의 `release/original.zip`.
+- 두 함수는 2026-12-07 00:00(한국 시각) 전에 운영에 있어야 새 판 도전을 재판정한다. 이번에 반영했다.
+- Vercel `dpl_36tot3C7Pvp2vRV35zMgYY8WgfBk` 승격(직전 운영은 다른 세션의 `f1dc059d`). 운영 메인 번들 `main-CVBT1gJn.js`, 리듬 게임이 든 `WeplayWeeklyRewards-*` 청크에서 새 음원·채보 판 확인·전환 주차·도움말 문구를 확인했다. 로그인 후 실제 화면은 이 PC의 브라우저가 로그인되어 있지 않아 확인하지 못했다.
+- 에뮬레이터 검사(`verify-rhythm-challenge`를 세 시점, `verify-weplay-ranking`, `verify-weplay-weekly-rewards`)는 실행마다 Java 에뮬레이터가 남아 다음 실행이 포트 충돌로 실패한다. 실행 사이에 부모 없는 Java(포트 19071·8188·18193)를 종료한다.
+
 ## 윷 무활동 판 종료·아바타 게임 효과·날개와 고증 품목 (2026-11-29)
 
 변경과 검증은 [무활동 판·게임 효과 기록](../reviews/weplay-idle-effects-20261129.md)과 [아바타 품목 기록](../reviews/avatar-effects-20261129.md)을 따른다. 기준 커밋 `cda18d66`, 배포한 코드는 main `82f849c8`(운영 승격은 그 위의 `cbb73f58`, Vercel `dpl_EEgxTQr9tCTThJ1kdwFKSzDmS6Lh`).

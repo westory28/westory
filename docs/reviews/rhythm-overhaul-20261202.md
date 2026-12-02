@@ -42,3 +42,9 @@
 
 - `node scripts/verify-rhythm-core.mjs --audio-render`: 이전 판 채보 해시, 새 판 간격·노트=북 패턴 일치, 주차별 판 선택, 구간 렌더링(곡 시계 시작·늦은 구간 중간 재생·정지 후 생략·정지 후 예약 없음·실시간 대체), 실제 브라우저 오프라인 렌더(피크·잔향 종료).
 - 에뮬레이터: `verify-rhythm-challenge`를 11/17(이전 판), 12/03(주 경계를 넘는 판), 12/09(새 판) 세 시점으로, `verify-weplay-ranking`(현재 주), `verify-weplay-weekly-rewards` 통과.
+
+## 운영 반영 (2026-12-02)
+
+- 커밋 `a905fc5b`, Vercel `dpl_36tot3C7Pvp2vRV35zMgYY8WgfBk` 승격, 운영 번들에서 새 코드 확인.
+- 서울 `startRhythmRankingGame`·`finishRhythmRankingGame` 배포·verify 일치. 이번 주에는 배포 순서와 관계없이 이전 판으로 진행되고, 12/7부터 새 판으로 도전·재판정한다.
+- 배포 전 독립 검토의 지적(오래 열어 둔 화면의 채보 판 불일치, 심벌 끊김, 렌더링 무한 대기, 구간 경계)을 반영했다. 실제 학교 태블릿·iPad에서의 부하와 화면은 확인하지 못했다.
