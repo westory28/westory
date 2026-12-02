@@ -1479,9 +1479,46 @@ try {
   await challengePage.getByRole('button', { name: '도전', exact: true }).click();
   await challengePage.getByRole('button', { name: '50위스로 도전', exact: true }).waitFor();
   await time(challengePage, 0);
-  await challengePage.getByRole('button', { name: '50위스로 도전', exact: true }).click();
+  // A paid start asks first: the lobby's start button moves onto where the
+  // practice 장단 buttons were, so one tap there must not spend Wis.
+  const paidStarts = () => challengePage.evaluate(() => window.rhythmQA.rankingCalls.filter(call => call.name === 'startRhythmRankingGame').length);
+  const paidStartsBefore = await paidStarts();
+  const paidStartButton = challengePage.getByRole('button', { name: '50위스로 도전', exact: true });
+  const paidStartBox = await paidStartButton.boundingBox();
+  await paidStartButton.click();
+  const paidDialog = challengePage.getByRole('alertdialog', { name: '50위스로 도전할까요?' });
+  await paidDialog.waitFor();
+  assert.equal(await challengePage.locator('.rhythm-game--ready').count(), 1, 'a paid start waits for confirmation');
+  assert.equal(await paidStarts(), paidStartsBefore, 'no paid start request before confirmation');
+  assert.equal(await challengePage.evaluate(() => document.activeElement?.textContent), '취소', 'the paid start dialog focuses cancel');
+  const paidConfirmBox = await paidDialog.getByRole('button', { name: '50위스 내고 시작', exact: true }).boundingBox();
+  const paidTapPoint = { x: paidStartBox.x + paidStartBox.width / 2, y: paidStartBox.y + paidStartBox.height / 2 };
+  assert.ok(!(paidTapPoint.x >= paidConfirmBox.x && paidTapPoint.x <= paidConfirmBox.x + paidConfirmBox.width
+    && paidTapPoint.y >= paidConfirmBox.y && paidTapPoint.y <= paidConfirmBox.y + paidConfirmBox.height), 'a second tap on the start button does not confirm');
+  await shot(challengePage, 'paid-start-confirm');
+  await challengePage.keyboard.press('Escape');
+  await paidDialog.waitFor({ state: 'detached' });
+  assert.equal(await challengePage.evaluate(() => document.activeElement?.classList.contains('rhythm-start-button')), true, 'Escape returns to the start button');
+  await paidStartButton.click();
+  await paidDialog.getByRole('button', { name: '취소', exact: true }).click();
+  await paidDialog.waitFor({ state: 'detached' });
+  // The mode buttons stay above the dialog: leaving it open and switching back
+  // must not bring it back.
+  await paidStartButton.click();
+  await paidDialog.waitFor();
+  await challengePage.getByRole('button', { name: '연습', exact: true }).click();
+  await challengePage.locator('.rhythm-game[data-mode="practice"]').waitFor();
+  assert.equal(await paidDialog.count(), 0, 'practice closes the paid start dialog');
+  await challengePage.getByRole('button', { name: '도전', exact: true }).click();
+  await challengePage.locator('.rhythm-game[data-mode="challenge"]').waitFor();
+  await frames(challengePage);
+  assert.equal(await paidDialog.count(), 0, 'switching modes does not reopen the paid start dialog');
+  assert.equal(await paidStarts(), paidStartsBefore, 'cancel and mode switches spend nothing');
+  await paidStartButton.click();
+  await paidDialog.getByRole('button', { name: '50위스 내고 시작', exact: true }).click();
   await phase(challengePage, 'playing');
   calls = await challengePage.evaluate(() => window.rhythmQA.rankingCalls);
+  assert.equal(calls.filter(call => call.name === 'startRhythmRankingGame').length, paidStartsBefore + 1);
   assert.equal(calls.filter(call => call.name === 'startRhythmRankingGame').at(-1).data.paid, true);
   // A hidden tab does not stop the challenge clock: the run still ends and is saved.
   const finishedBefore = calls.filter(call => call.name === 'finishRhythmRankingGame').length;

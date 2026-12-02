@@ -210,6 +210,13 @@ export default function RhythmGame({
   const restartUnlockTimer = useRef(0);
   const restartTitleId = useId();
   const restartDescriptionId = useId();
+  // A paid challenge start spends Wis, so the lobby asks first: switching to a
+  // challenge moves the start button onto where the 장단 buttons were.
+  const [paidStartConfirm, setPaidStartConfirm] = useState(false);
+  const paidStartCancelRef = useRef<HTMLButtonElement>(null);
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  const paidStartTitleId = useId();
+  const paidStartDescriptionId = useId();
   // Rhythm is played by listening to the chart. Another game's background
   // music preference must not silently mute a new rhythm session.
   const [muted, setMuted] = useState(false);
@@ -249,6 +256,7 @@ export default function RhythmGame({
       const state = await getRhythmChallengeState(config);
       if (token !== generation.current) return;
       setChallenge(state);
+      setPaidStartConfirm(false);
       rankingRun.current = null;
       setSongId(state.songId);
       setDifficulty((current) => (current === "hard" ? "hard" : "normal"));
@@ -385,6 +393,7 @@ export default function RhythmGame({
     setEffects([]);
     setError("");
     setRestartConfirm(false);
+    setPaidStartConfirm(false);
     setGamePhase("starting");
     setRankingSave("idle");
     if (
@@ -944,6 +953,7 @@ export default function RhythmGame({
     setEffects([]);
     setCollected([]);
     setRestartConfirm(false);
+    setPaidStartConfirm(false);
     rankingRun.current = null;
     setRankingSave("idle");
   };
@@ -973,6 +983,22 @@ export default function RhythmGame({
   useEffect(() => {
     if (restartShown) restartCancelRef.current?.focus({ preventScroll: true });
   }, [restartShown]);
+  const startNeedsPayment =
+    mode === "challenge" && !preview && challenge?.freeRemaining === 0;
+  const paidStartShown =
+    paidStartConfirm && phase === "ready" && startNeedsPayment;
+  const requestStart = () => {
+    if (startNeedsPayment) setPaidStartConfirm(true);
+    else void start();
+  };
+  const cancelPaidStart = () => {
+    setPaidStartConfirm(false);
+    startButtonRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (paidStartShown)
+      paidStartCancelRef.current?.focus({ preventScroll: true });
+  }, [paidStartShown]);
   const active =
     phase === "playing" || phase === "paused" || phase === "starting";
   // A challenge only shows this screen when the browser itself held the sound.
@@ -1081,6 +1107,7 @@ export default function RhythmGame({
                     disabled={challengeLoading}
                     onClick={() => {
                       setMode("practice");
+                      setPaidStartConfirm(false);
                       rankingRun.current = null;
                       setError("");
                     }}
@@ -1297,16 +1324,12 @@ export default function RhythmGame({
                   )}
                   <div className="rhythm-start-row">
                     <button
+                      ref={startButtonRef}
                       type="button"
                       className="rhythm-primary rhythm-start-button"
                       disabled={!playable || challengeLoading}
-                      onClick={() =>
-                        void start(
-                          mode === "challenge" &&
-                            !preview &&
-                            challenge?.freeRemaining === 0,
-                        )
-                      }
+                      aria-haspopup={startNeedsPayment ? "dialog" : undefined}
+                      onClick={requestStart}
                     >
                       {mode === "practice"
                         ? "연주 시작"
@@ -1319,6 +1342,54 @@ export default function RhythmGame({
                     </button>
                   </div>
                 </div>
+                {paidStartShown && (
+                  <div
+                    className="rhythm-pause rhythm-restart-confirm"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby={paidStartTitleId}
+                    aria-describedby={paidStartDescriptionId}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape") return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      cancelPaidStart();
+                    }}
+                  >
+                    <h2 id={paidStartTitleId}>
+                      {challenge?.paidCost ?? 50}위스로 도전할까요?
+                    </h2>
+                    <div
+                      id={paidStartDescriptionId}
+                      className="rhythm-restart-text"
+                    >
+                      <p>
+                        <strong>
+                          오늘 무료 도전을 모두 사용해{" "}
+                          {challenge?.paidCost ?? 50}위스가 차감됩니다.
+                        </strong>
+                      </p>
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        className="rhythm-primary"
+                        disabled={!playable || challengeLoading}
+                        onClick={() => void start(true)}
+                      >
+                        {challenge?.paidCost ?? 50}위스 내고 시작
+                      </button>
+                      <button
+                        ref={paidStartCancelRef}
+                        type="button"
+                        className="rhythm-tool"
+                        onClick={cancelPaidStart}
+                      >
+                        취소
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : phase === "result" ? (
               <div className="rhythm-result">
