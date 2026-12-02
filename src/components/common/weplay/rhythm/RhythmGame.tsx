@@ -1659,7 +1659,6 @@ export default function RhythmGame({
                                   strike(spot.kind, spot.hand);
                               }}
                             >
-                              <RhythmNoteArt kind={spot.kind} />
                               <span>
                                 <b>
                                   {spot.hand === "left" ? "왼" : "오"}
