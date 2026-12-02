@@ -23,8 +23,8 @@ import StudentWisStockReadStatus from "./StudentWisStockReadStatus";
 
 const money = (value: number) => value.toLocaleString("ko-KR");
 const units = {
-  WIS_TO_YUS: { from: "위스", to: "유스", label: "위스 → 유스" },
-  YUS_TO_WIS: { from: "유스", to: "위스", label: "유스 → 위스" },
+  WIS_TO_YUS: { from: "위스", to: "어스", label: "위스 → 어스" },
+  YUS_TO_WIS: { from: "어스", to: "위스", label: "어스 → 위스" },
 } as const;
 
 export default function StudentWisStockExchangePanel({
@@ -128,8 +128,8 @@ export default function StudentWisStockExchangePanel({
     }
   };
   const unit = units[direction];
-  const fromLabel = direction === "WIS_TO_YUS" ? "위스 계좌" : "유스 계좌";
-  const toLabel = direction === "WIS_TO_YUS" ? "유스 계좌" : "위스 계좌";
+  const fromLabel = direction === "WIS_TO_YUS" ? "위스 계좌" : "어스 계좌";
+  const toLabel = direction === "WIS_TO_YUS" ? "어스 계좌" : "위스 계좌";
   const toBalance =
     direction === "WIS_TO_YUS"
       ? abroad.status === "ready"
@@ -178,7 +178,7 @@ export default function StudentWisStockExchangePanel({
                 {
                   items: [
                     "매일 오전 7시 무렵 실제 원/달러 기준환율을 받아 그날 하루 같은 환율을 씁니다.",
-                    "1,000유스는 그날의 원/달러 환율 숫자만큼의 위스와 같습니다.",
+                    "1,000어스는 그날의 원/달러 환율 숫자만큼의 위스와 같습니다.",
                     "환전할 때 받는 금액은 소수점 아래를 버립니다.",
                     "매수 예약금과 이벤트 지원금 원금은 환전할 수 없습니다.",
                   ],

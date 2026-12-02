@@ -306,7 +306,7 @@ await check('bonus deterministic rejection clears receipt and malformed grant re
   }
   const {qa,api,storage}=await setup();qa.handler=async()=>({changed:true,state:state(2),depositBonus:{...bonus(),qualifyingDepositAmount:501}});await assert.rejects(api.claimStudentWisStockBonus(scope),/지원금/);assert.equal(storage.size,1);assert.equal(qa.pointsEvents,0);
 });
-const overseas={id:'OVERSEAS',unit:'유스',label:'해외',accountCollection:'wis_stock_overseas_accounts',stateCallable:'getStudentWisStockOverseasState',
+const overseas={id:'OVERSEAS',unit:'어스',label:'해외',accountCollection:'wis_stock_overseas_accounts',stateCallable:'getStudentWisStockOverseasState',
   historyCallable:'getStudentWisStockOverseasHistory',placeCallable:'placeStudentWisStockOverseasOrder',cancelCallable:'cancelStudentWisStockOverseasOrder'};
 const overseasState=(revision=1)=>({...state(revision),venue:'OVERSEAS',unit:'유스',accountPath:'years/2026/semesters/2/wis_stock_overseas_accounts/wisacct_'+'a'.repeat(64)});
 await check('overseas venue reads its own state, listens to its own account and never shares the domestic entry',async()=>{
@@ -321,7 +321,7 @@ await check('a domestic-shaped response for the overseas venue is rejected',asyn
   const {qa,api}=await setup();qa.handler=async()=>state();
   const values=[],stop=api.watchStudentWisStockState(scope,s=>values.push(s),overseas);await eventually(()=>values.at(-1)?.status==='error');stop();
 });
-await check('overseas orders use overseas commands; exchange refreshes the open 유스 account once',async()=>{
+await check('overseas orders use overseas commands; exchange refreshes the open 어스 account once',async()=>{
   const {qa,api}=await setup();let reads=0;
   qa.handler=async(name)=>{
     if(name==='getStudentWisStockOverseasState'){reads++;return overseasState(reads)}

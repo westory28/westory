@@ -2,6 +2,7 @@ import { auth } from "./firebase";
 import { getHistoryDictionaryCallable } from "./historyDictionarySession";
 import { getYearSemester } from "./semesterScope";
 import { ensureSensitiveOperation } from "./sensitiveOperation";
+import { wisStockUnitText } from "./wisStockUnit";
 import type { SystemConfig } from "../types";
 import type { WisStockMarketRules } from "../../functions/wisStockMarketRules.mjs";
 import type { WisStockCatalogPlan } from "../../functions/wisStockCatalogTimeline.mjs";
@@ -281,7 +282,7 @@ export function wisStockErrorMessage(error: unknown): string {
     details?: { reason?: string };
   };
   if (failure?.details?.reason?.startsWith("WIS_STOCK_") && failure.message)
-    return failure.message;
+    return wisStockUnitText(failure.message);
   if (
     /SESSION|unauthenticated/.test(
       `${failure?.details?.reason} ${failure?.code}`,
@@ -293,7 +294,7 @@ export function wisStockErrorMessage(error: unknown): string {
   return "주식 자료를 처리하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.";
 }
 
-// ---- 해외 시장(유스) 관리: 국내와 같은 명령 형식, 별도 시장 문서 ----
+// ---- 해외 시장(어스) 관리: 국내와 같은 명령 형식, 별도 시장 문서 ----
 export interface WisStockFxSnapshot {
   rate: number;
   krwPerUsd: number;
@@ -306,6 +307,7 @@ export interface WisStockFxSnapshot {
 }
 export type WisStockOverseasManagement = WisStockManagement & {
   venue: "OVERSEAS";
+  /** Server contract value (the unit's old name); the screen shows 어스. */
   unit: "유스";
   fx: WisStockFxSnapshot | null;
 };

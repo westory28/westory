@@ -168,7 +168,7 @@
 .wis-stocks .wis-stock-order__cancel { margin-top: 20px; }
 @media (max-width: 600px) { .wis-stock-order__balances { grid-template-columns: repeat(2,minmax(0,1fr)); } .wis-stock-order__transfer { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .wis-stock-order__transfer button { grid-column: 1/-1; } }
 @media (max-width: 359px) { .wis-stock-preview__order { grid-template-columns: minmax(0,1fr); } }
-/* 해외 시장(유스) 관리: 기존 목록·차트·요약 클래스를 재사용하고 시대 진행만 추가 */
+/* 해외 시장(어스) 관리: 기존 목록·차트·요약 클래스를 재사용하고 시대 진행만 추가 */
 .wis-stocks__overseas { min-width: 0; margin-top: 16px; }
 .wis-stocks__fx b { color: var(--ws-text-strong, #111827); font-variant-numeric: tabular-nums; }
 .wis-stocks__overseas-plan { margin-top: 8px; }

@@ -45,7 +45,7 @@ const exitLabel: Record<string, string> = {
   survive: "존속",
 };
 
-/** 주식 차트 관리 · 해외 주식: recorded 유스 prices and each stock's 4-week
+/** 주식 차트 관리 · 해외 주식: recorded 어스 prices and each stock's 4-week
  * scenario. The overseas market has no engine forecast to preview. */
 export default function WisStockOverseasChart({
   rows,
@@ -108,7 +108,7 @@ export default function WisStockOverseasChart({
     <div className="wis-stock-preview wis-stocks__overseas-chart">
       <div className="wis-stock-preview__heading">
         <h2 className="sr-only">해외 주식 차트</h2>
-        <span className="wis-stocks__closed">유스 · 등록 시세</span>
+        <span className="wis-stocks__closed">어스 · 등록 시세</span>
       </div>
       <div
         className="wis-stock-catalog__filters"
@@ -188,7 +188,7 @@ export default function WisStockOverseasChart({
             {stock ? (
               <>
                 <strong>
-                  {money(stock.price)} <small>유스</small>
+                  {money(stock.price)} <small>어스</small>
                 </strong>
                 <p className={`is-${direction}`}>
                   {ended
@@ -215,7 +215,7 @@ export default function WisStockOverseasChart({
                   stock={stock}
                   days={period.days}
                   variant="candlestick"
-                  priceUnit="유스"
+                  priceUnit="어스"
                 />
               </div>
               <div

@@ -1,9 +1,9 @@
-/** A student stock venue: the Wis market at home or the 유스 market abroad.
+/** A student stock venue: the Wis market at home or the 어스 market abroad.
  * Each has its own public documents, own account and own server commands. */
 export type StudentWisStockVenueId = "DOMESTIC" | "OVERSEAS";
 export interface StudentWisStockVenue {
   id: StudentWisStockVenueId;
-  unit: "위스" | "유스";
+  unit: "위스" | "어스";
   label: "국내" | "해외";
   accountCollection: string;
   stateCallable: string;
@@ -23,7 +23,7 @@ export const DOMESTIC_STOCK_VENUE: StudentWisStockVenue = Object.freeze({
 });
 export const OVERSEAS_STOCK_VENUE: StudentWisStockVenue = Object.freeze({
   id: "OVERSEAS",
-  unit: "유스",
+  unit: "어스",
   label: "해외",
   accountCollection: "wis_stock_overseas_accounts",
   stateCallable: "getStudentWisStockOverseasState",

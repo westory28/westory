@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import "./wisStockFxBoard.css";
 
 /** Fields shared by the public daily rate (students) and the teacher snapshot. */
@@ -90,7 +90,7 @@ function previousRate(fx: WisStockFxBoardRate) {
   return fx.history.filter((point) => point.dayKey < fx.dayKey).at(-1) ?? null;
 }
 
-/** The exchange-booth rate board: 1,000유스 = N위스 in LED digits. */
+/** The exchange-booth rate board: 1,000어스 = N위스 in LED digits. */
 export function WisStockFxBoard({
   fx,
   loading = false,
@@ -141,17 +141,17 @@ export function WisStockFxBoard({
           <div className="wis-fx-board__quote">
             <span className="wis-fx-board__base">
               <span className="wis-fx-board__code" aria-hidden="true">
-                YUS
+                Us
               </span>
               <span>
-                1,000 <small>유스</small>
+                1,000 <small>어스</small>
               </span>
             </span>
             <span className="wis-fx-board__equals" aria-hidden="true">
               =
             </span>
             <span className="wis-fx-board__led">
-              <span className="sr-only">1,000유스는 {money(fx.rate)}위스</span>
+              <span className="sr-only">1,000어스는 {money(fx.rate)}위스</span>
               <SegmentNumber value={money(fx.rate)} />
               <small aria-hidden="true">위스</small>
             </span>
@@ -174,10 +174,10 @@ export function WisStockFxBoard({
           </div>
           <ul className="wis-fx-board__facts">
             <li>
-              1 유스 ≈ <b>{(fx.rate / 1000).toFixed(3)}</b> 위스
+              1 어스 ≈ <b>{(fx.rate / 1000).toFixed(3)}</b> 위스
             </li>
             <li>
-              1 위스 ≈ <b>{(1000 / fx.rate).toFixed(3)}</b> 유스
+              1 위스 ≈ <b>{(1000 / fx.rate).toFixed(3)}</b> 어스
             </li>
             <li>
               원/달러 <b>{fx.krwPerUsd.toLocaleString("ko-KR")}</b>원
@@ -201,7 +201,40 @@ export function WisStockFxBoard({
   );
 }
 
-/** Recent daily rates, newest first, with a bar for the range. */
+const DAY_MS = 86_400_000;
+const dayNumber = (dayKey: string) =>
+  Date.parse(`${dayKey}T00:00:00Z`) / DAY_MS;
+const changeTone = (change: number | null) =>
+  change === null || change === 0
+    ? "is-flat"
+    : change > 0
+      ? "is-up"
+      : "is-down";
+const changeText = (change: number | null) =>
+  change === null
+    ? "—"
+    : change === 0
+      ? "보합"
+      : `${change > 0 ? "▲" : "▼"} ${money(Math.abs(change))}`;
+
+/** Round gridline values around the daily rates (never from zero: a rate line
+ * reads its movement, not its size). */
+function rateAxis(low: number, high: number) {
+  const pad = high === low ? 5 : 0;
+  const rough = Math.max(1, (high + pad - (low - pad)) / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step =
+    ([1, 2, 5, 10].find((value) => value * magnitude >= rough) ?? 10) *
+    magnitude;
+  const start = Math.floor((low - pad) / step) * step;
+  const end = Math.max(start + step, Math.ceil((high + pad) / step) * step);
+  const ticks: number[] = [];
+  for (let value = start; value <= end + step / 2; value += step)
+    ticks.push(value);
+  return { start, end, ticks };
+}
+
+/** Recent daily rates as a line, oldest to newest, placed by calendar day. */
 export function WisStockFxHistory({
   history,
   limit = 7,
@@ -209,48 +242,258 @@ export function WisStockFxHistory({
   history: WisStockFxBoardRate["history"];
   limit?: number;
 }) {
+  const canvas = useRef<HTMLDivElement>(null);
+  const id = useId().replace(/:/g, "");
+  const [width, setWidth] = useState(480);
+  const [active, setActive] = useState<number | null>(null);
   const points = history.slice(-(limit + 1));
   const rows = points
     .map((point, index) => ({
       ...point,
       change: index ? point.rate - points[index - 1].rate : null,
     }))
-    .slice(points.length > limit ? 1 : 0)
-    .reverse();
-  if (!rows.length) return null;
+    .slice(points.length > limit ? 1 : 0);
+  const hasRows = rows.length > 0;
+  useEffect(() => {
+    if (!canvas.current) return;
+    const measure = () =>
+      setWidth(Math.max(240, canvas.current?.clientWidth || 480));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas.current);
+    return () => observer.disconnect();
+  }, [hasRows]);
+  if (!hasRows) return null;
+
   const rates = rows.map((row) => row.rate);
-  const low = Math.min(...rates);
-  const high = Math.max(...rates);
+  const axis = rateAxis(Math.min(...rates), Math.max(...rates));
+  const height = 216,
+    left = 48,
+    right = width - 12,
+    top = 30,
+    bottom = height - 44,
+    inset = 18;
+  const firstDay = dayNumber(rows[0].dayKey);
+  const span = dayNumber(rows[rows.length - 1].dayKey) - firstDay;
+  const plotted = rows.map((row) => ({
+    ...row,
+    x:
+      left +
+      inset +
+      (span > 0 ? (dayNumber(row.dayKey) - firstDay) / span : 0.5) *
+        (right - left - inset * 2),
+    y:
+      bottom -
+      ((row.rate - axis.start) / (axis.end - axis.start)) * (bottom - top),
+  }));
+  const last = plotted[plotted.length - 1];
+  const before = plotted[plotted.length - 2];
+  // The latest value sits on the side its incoming segment leaves free.
+  const labelBelow =
+    before !== undefined && before.y < last.y && last.y + 22 < bottom;
+  const spacing = (right - left - inset * 2) / Math.max(1, plotted.length - 1);
+  const labelEvery = Math.max(1, Math.ceil(44 / spacing));
+  const selected =
+    active !== null && active < plotted.length ? plotted[active] : null;
+  const tooltipWidth = 124;
+  const inspect = (clientX: number) => {
+    if (!canvas.current) return;
+    const localX = clientX - canvas.current.getBoundingClientRect().left;
+    let nearest = 0;
+    plotted.forEach((point, index) => {
+      if (Math.abs(point.x - localX) < Math.abs(plotted[nearest].x - localX))
+        nearest = index;
+    });
+    setActive(nearest);
+  };
   return (
     <section className="wis-fx-history" aria-label="최근 환율">
       <h2 className="wis-fx-history__title">최근 환율</h2>
-      <ol>
-        {rows.map((row) => (
-          <li key={row.dayKey}>
-            <span className="wis-fx-history__day">
-              {monthDay(row.dayKey)}
-              <small>({weekday(row.dayKey)})</small>
+      <p id={`${id}-help`} className="sr-only">
+        그래프에 마우스를 올리거나 터치하면 그날 환율을 확인합니다. 키보드 좌우
+        방향키로 날짜를 이동하고 Escape로 말풍선을 닫습니다.
+      </p>
+      <div
+        ref={canvas}
+        className="wis-fx-history__canvas"
+        tabIndex={0}
+        role="group"
+        aria-label={`최근 환율 그래프, ${monthDay(rows[0].dayKey)}부터 ${monthDay(last.dayKey)}까지`}
+        aria-describedby={`${id}-help${selected ? ` ${id}-value` : ""}`}
+        onFocus={() => setActive(plotted.length - 1)}
+        onBlur={() => setActive(null)}
+        onPointerMove={(event) => {
+          if (event.pointerType === "mouse") inspect(event.clientX);
+        }}
+        onPointerDown={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          inspect(event.clientX);
+        }}
+        onPointerLeave={(event) => {
+          if (
+            event.pointerType === "mouse" &&
+            document.activeElement !== canvas.current
+          )
+            setActive(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            setActive(null);
+            return;
+          }
+          if (
+            ![
+              "ArrowLeft",
+              "ArrowRight",
+              "ArrowUp",
+              "ArrowDown",
+              "Home",
+              "End",
+            ].includes(event.key)
+          )
+            return;
+          event.preventDefault();
+          const current = active ?? plotted.length - 1;
+          setActive(
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? plotted.length - 1
+                : Math.max(
+                    0,
+                    Math.min(
+                      plotted.length - 1,
+                      current +
+                        (["ArrowLeft", "ArrowDown"].includes(event.key)
+                          ? -1
+                          : 1),
+                    ),
+                  ),
+          );
+        }}
+      >
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          width={width}
+          height={height}
+          aria-hidden="true"
+          focusable="false"
+        >
+          <text x={left} y="14" className="wis-fx-history__caption">
+            위스 (1,000어스당)
+          </text>
+          <g className="wis-fx-history__grid">
+            {axis.ticks.map((tick) => {
+              const tickY =
+                bottom -
+                ((tick - axis.start) / (axis.end - axis.start)) *
+                  (bottom - top);
+              return (
+                <g key={tick}>
+                  <line x1={left} x2={right} y1={tickY} y2={tickY} />
+                  <text x={left - 8} y={tickY} dy=".35em" textAnchor="end">
+                    {money(tick)}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+          <g className="wis-fx-history__days">
+            {plotted.map((point, index) =>
+              (plotted.length - 1 - index) % labelEvery ? null : (
+                <text key={point.dayKey} x={point.x} y={bottom + 20}>
+                  <tspan x={point.x}>{monthDay(point.dayKey)}</tspan>
+                  <tspan x={point.x} dy="15">
+                    ({weekday(point.dayKey)})
+                  </tspan>
+                </text>
+              ),
+            )}
+          </g>
+          {selected && (
+            <line
+              className="wis-fx-history__crosshair"
+              x1={selected.x}
+              x2={selected.x}
+              y1={top - 6}
+              y2={bottom}
+            />
+          )}
+          <polyline
+            className="wis-fx-history__line"
+            points={plotted.map((point) => `${point.x},${point.y}`).join(" ")}
+          />
+          {plotted.map((point, index) => (
+            <circle
+              key={point.dayKey}
+              className={`wis-fx-history__dot${index === plotted.length - 1 ? " is-latest" : ""}`}
+              cx={point.x}
+              cy={point.y}
+              r={index === active ? 6 : index === plotted.length - 1 ? 5 : 4}
+            />
+          ))}
+          <text
+            className="wis-fx-history__latest"
+            x={last.x + 8}
+            y={labelBelow ? last.y + 22 : last.y - 12}
+            textAnchor="end"
+          >
+            {money(last.rate)}
+          </text>
+        </svg>
+        {selected && (
+          <div
+            id={`${id}-value`}
+            role="tooltip"
+            aria-live="polite"
+            className="wis-fx-history__tooltip"
+            style={{
+              width: tooltipWidth,
+              left: Math.max(
+                4,
+                Math.min(
+                  width - tooltipWidth - 4,
+                  selected.x - tooltipWidth / 2,
+                ),
+              ),
+              top: selected.y - 74 >= 0 ? selected.y - 74 : selected.y + 16,
+            }}
+          >
+            <span>
+              {monthDay(selected.dayKey)}({weekday(selected.dayKey)})
             </span>
-            <span className="wis-fx-history__bar" aria-hidden="true">
-              <i
-                style={{
-                  width: `${high === low ? 60 : 24 + ((row.rate - low) / (high - low)) * 76}%`,
-                }}
-              />
-            </span>
-            <strong>{money(row.rate)}</strong>
-            <span
-              className={`wis-fx-history__change ${row.change === null || row.change === 0 ? "is-flat" : row.change > 0 ? "is-up" : "is-down"}`}
+            <strong>{money(selected.rate)} 위스</strong>
+            <small
+              className={`wis-fx-history__change ${changeTone(selected.change)}`}
             >
-              {row.change === null
-                ? "—"
-                : row.change === 0
-                  ? "보합"
-                  : `${row.change > 0 ? "▲" : "▼"} ${money(Math.abs(row.change))}`}
-            </span>
-          </li>
-        ))}
-      </ol>
+              {selected.change === null
+                ? "전일 기록 없음"
+                : `전일 대비 ${changeText(selected.change)}`}
+            </small>
+          </div>
+        )}
+      </div>
+      <table className="sr-only">
+        <caption>최근 환율 (1,000어스당 위스)</caption>
+        <thead>
+          <tr>
+            <th scope="col">날짜</th>
+            <th scope="col">환율</th>
+            <th scope="col">전일 대비</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...rows].reverse().map((row) => (
+            <tr key={row.dayKey}>
+              <th scope="row">
+                {monthDay(row.dayKey)}({weekday(row.dayKey)})
+              </th>
+              <td>{money(row.rate)} 위스</td>
+              <td>{changeText(row.change)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

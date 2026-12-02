@@ -27,7 +27,7 @@ function accountValue(state: StudentWisStockState | null) {
   return total;
 }
 
-/** One stock account with a Wis side (domestic) and a 유스 side (overseas).
+/** One stock account with a Wis side (domestic) and a 어스 side (overseas).
  * The page's 국내/해외 switch chooses the side. */
 export default function StudentWisStockAccountView({
   scope,
@@ -83,7 +83,7 @@ export default function StudentWisStockAccountView({
                 {
                   items: [
                     "위스 계좌 잔액과 국내 주식 평가액",
-                    "유스 계좌 잔액과 해외 주식 평가액을 오늘 환율로 바꾼 위스",
+                    "어스 계좌 잔액과 해외 주식 평가액을 오늘 환율로 바꾼 위스",
                     "일반 위스는 포함하지 않습니다",
                   ],
                 },
@@ -103,10 +103,10 @@ export default function StudentWisStockAccountView({
           </div>
           {overseasOpened && (
             <div>
-              <dt>유스 계좌</dt>
+              <dt>어스 계좌</dt>
               <dd>
                 {abroadValue === null ? "—" : money(abroadValue)}{" "}
-                <small>유스</small>
+                <small>어스</small>
                 {abroadInWis !== null && abroadValue !== 0 && (
                   <small className="student-wispi-balance-note">
                     ≈ {money(abroadInWis)} 위스

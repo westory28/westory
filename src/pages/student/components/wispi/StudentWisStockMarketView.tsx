@@ -337,14 +337,14 @@ export default function StudentWisStockMarketView({
         <div className="student-wispi-market-pending">
           <strong>
             {venue.id === "OVERSEAS"
-              ? "유스 계좌가 비어 있습니다."
+              ? "어스 계좌가 비어 있습니다."
               : "주식 계좌가 비어 있습니다."}
           </strong>
           <button
             type="button"
             onClick={venue.id === "OVERSEAS" ? onOpenExchange : onOpenAccount}
           >
-            {venue.id === "OVERSEAS" ? "위스를 유스로 환전" : "위스 입금하기"}
+            {venue.id === "OVERSEAS" ? "위스를 어스로 환전" : "위스 입금하기"}
           </button>
         </div>
       )}

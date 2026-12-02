@@ -288,7 +288,7 @@ export default function TeacherWisStockOverseas({
           {
             items: [
               "매일 오전 7시 5분 한국수출입은행 원/달러 기준환율을 받아 그날 하루 고정",
-              "1,000유스 = 그날 원/달러 환율 숫자만큼의 위스, 받는 금액은 소수점 아래 버림",
+              "1,000어스 = 그날 원/달러 환율 숫자만큼의 위스, 받는 금액은 소수점 아래 버림",
               "국내·해외 시장이 모두 열려 있고 오늘 환율을 받은 동안만 학생 환전 가능",
               "매수 예약금과 이벤트 지원금 원금은 환전 불가",
             ],
@@ -316,10 +316,10 @@ export default function TeacherWisStockOverseas({
           sections={[
             {
               items: [
-                "가격 단위는 유스이며 국내와 같은 10분 시세 주기를 사용",
+                "가격 단위는 어스이며 국내와 같은 10분 시세 주기를 사용",
                 "거래 시간은 시차를 두어 평일 오후 4시~11시(한국 시간)",
                 "일정 적용 시 국내 시장의 거래 요일·수수료·한도를 복사하고 최소 잔액만 0으로 설정",
-                "학생은 위스를 매일 고정 환율로 유스로 환전해 매수",
+                "학생은 위스를 매일 고정 환율로 어스로 환전해 매수",
                 "종목별 상승·하락 회차에 맞춰 시세 추세가 바뀌고 상장 폐지·합병 회차에 마지막 가격으로 정산",
                 "해외 시장을 닫으면 해외 주문과 환전만 멈추고 국내 시장은 그대로",
               ],
@@ -555,7 +555,7 @@ export default function TeacherWisStockOverseas({
               >
                 <span className="wis-stocks__row-name">
                   <strong>{INDEX_NAME}</strong>
-                  <span>유스 지수</span>
+                  <span>어스 지수</span>
                 </span>
                 <span className="wis-stocks__row-price">
                   <strong>
@@ -604,7 +604,7 @@ export default function TeacherWisStockOverseas({
                       {row.stock ? (
                         <>
                           <strong>{quoteNumber(row.stock.price)}</strong>
-                          <span>유스</span>
+                          <span>어스</span>
                         </>
                       ) : (
                         <>
@@ -644,7 +644,7 @@ export default function TeacherWisStockOverseas({
                 <WisStockMarketOverview
                   stock={selectedRow.stock}
                   asOfMs={market.updatedAtMs}
-                  unit="유스"
+                  unit="어스"
                   indexName={INDEX_NAME}
                 />
                 {story(selectedRow.entry, false)}
@@ -677,7 +677,7 @@ export default function TeacherWisStockOverseas({
               <WisStockMarketOverview
                 index={index}
                 asOfMs={market.updatedAtMs}
-                unit="유스"
+                unit="어스"
                 indexName={INDEX_NAME}
               />
             )}

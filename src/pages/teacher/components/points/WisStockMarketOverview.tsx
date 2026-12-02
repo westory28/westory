@@ -30,8 +30,8 @@ export default function WisStockMarketOverview({
   stock?: WisStock;
   asOfMs: number;
   actions?: ReactNode;
-  /** Price unit of the venue (the overseas market quotes in 유스). */
-  unit?: "위스" | "유스";
+  /** Price unit of the venue (the overseas market quotes in 어스). */
+  unit?: "위스" | "어스";
   indexName?: string;
 }) {
   const series = useMemo(

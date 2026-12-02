@@ -106,7 +106,7 @@ export default function StudentWisStocks() {
     overseasOpened &&
     overseasStatus.status === "ready" &&
     !overseasStatus.data.halted;
-  // The 유스 side of the account exists once the overseas market has opened.
+  // The 어스 side of the account exists once the overseas market has opened.
   const venueTab = tab === "market" || (tab === "account" && overseasOpened);
   const activeOverseas = venueTab && venue === "OVERSEAS";
   const stopped = activeOverseas
@@ -125,15 +125,15 @@ export default function StudentWisStocks() {
               type="button"
               className="student-wispi-fx-chip"
               onClick={() => go("exchange")}
-              aria-label={`오늘 환율 1,000유스 = ${money(rate.rate)}위스, 환전소로 이동`}
+              aria-label={`오늘 환율 1,000어스 = ${money(rate.rate)}위스, 환전소로 이동`}
             >
               오늘 환율
-              <strong>1,000유스 = {money(rate.rate)}위스</strong>
+              <strong>1,000어스 = {money(rate.rate)}위스</strong>
             </button>
           ) : (
             <p className="student-wispi-fx-chip">
               오늘 환율
-              <strong>1,000유스 = {money(rate.rate)}위스</strong>
+              <strong>1,000어스 = {money(rate.rate)}위스</strong>
             </p>
           ))}
       </header>

@@ -9,6 +9,7 @@ import {
   watchStudentWisStockSession,
 } from "./studentWisStockSession";
 import { withStudentWisStockReadRetry } from "./studentWisStockReadRetry";
+import { wisStockUnitText } from "./wisStockUnit";
 import {
   DOMESTIC_STOCK_VENUE,
   OVERSEAS_STOCK_VENUE,
@@ -189,7 +190,7 @@ export function studentWisStockError(error: unknown) {
   if (code.includes("permission-denied"))
     return "지금은 이 작업을 할 수 없습니다. 화면을 다시 열어 주세요.";
   return (
-    e.message?.replace(/^Firebase:\s*/, "") ||
+    wisStockUnitText(e.message?.replace(/^Firebase:\s*/, "")) ||
     "작업을 완료하지 못했습니다. 다시 시도해 주세요."
   );
 }
@@ -610,7 +611,7 @@ async function prepareMutation(
           : {}),
       };
       entries.get(b.key)?.apply(result.state);
-      // An exchange also changed the paired 유스 account; its open view
+      // An exchange also changed the paired 어스 account; its open view
       // re-reads once (its own account listener may race this harmlessly).
       if (name === "exchangeStudentWisStockCurrency" && result.changed) {
         const peer = entries.get(venueKey(b.key, OVERSEAS_STOCK_VENUE));
@@ -741,7 +742,7 @@ export const cancelStudentWisStockOrder = (
   orderId: string,
   venue: StudentWisStockVenue = DOMESTIC_STOCK_VENUE,
 ) => mutate(scope, venue.cancelCallable, { orderId }, false, venue);
-/** Wis ↔ 유스 at the confirmed daily rate; the server re-checks every value. */
+/** Wis ↔ 어스 at the confirmed daily rate; the server re-checks every value. */
 export const exchangeStudentWisStockCurrency = (
   scope: WisStockScope,
   input: {

@@ -98,8 +98,8 @@ export default function WisStockPriceChart({
   days: number;
   kind?: "price" | "index";
   variant?: "line" | "candlestick";
-  /** Currency of a price series: 위스 at home, 유스 abroad. */
-  priceUnit?: "위스" | "유스";
+  /** Currency of a price series: 위스 at home, 어스 abroad. */
+  priceUnit?: "위스" | "어스";
 }) {
   const candlestick = variant === "candlestick";
   const [interval, setInterval] = useState<WisStockCandleInterval>("day");

@@ -288,9 +288,9 @@ function WalletTable({
                     .join(" ")
                 : entry.kind === "EXCHANGE"
                   ? entry.direction === "WIS_TO_YUS"
-                    ? "위스 → 유스"
+                    ? "위스 → 어스"
                     : entry.direction === "YUS_TO_WIS"
-                      ? "유스 → 위스"
+                      ? "어스 → 위스"
                       : "환전"
                   : entry.kind === "DEPOSIT"
                     ? "주식 계좌 입금"
@@ -300,19 +300,19 @@ function WalletTable({
               const detail = graduation
                 ? "거래 종료 정산"
                 : entry.kind === "EXCHANGE" && entry.fxRate
-                  ? `1,000유스 = ${money(entry.fxRate)}위스`
+                  ? `1,000어스 = ${money(entry.fxRate)}위스`
                   : "";
               const note =
                 entry.earnedDelta > 0
                   ? `출금 수익 +${money(entry.earnedDelta)} 위스`
                   : entry.kind === "EXCHANGE" && entry.counterAmount
                     ? entry.direction === "WIS_TO_YUS"
-                      ? unit === "유스"
+                      ? unit === "어스"
                         ? `${money(entry.counterAmount)} 위스에서`
-                        : `${money(entry.counterAmount)} 유스로`
-                      : unit === "유스"
+                        : `${money(entry.counterAmount)} 어스로`
+                      : unit === "어스"
                         ? `${money(entry.counterAmount)} 위스로`
-                        : `${money(entry.counterAmount)} 유스에서`
+                        : `${money(entry.counterAmount)} 어스에서`
                     : "";
               return (
                 <li key={entry.id}>

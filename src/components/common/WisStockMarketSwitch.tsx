@@ -8,7 +8,7 @@ const DEFAULT_OPTIONS: ReadonlyArray<{
   unit: string;
 }> = [
   { value: "DOMESTIC", label: "국내 주식", unit: "위스" },
-  { value: "OVERSEAS", label: "해외 주식", unit: "유스" },
+  { value: "OVERSEAS", label: "해외 주식", unit: "어스" },
 ];
 
 /** 국내 / 해외 selector under a WsPI tab (teacher and student portals). */

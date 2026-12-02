@@ -8,8 +8,8 @@ import { wisToYus, yusToWis } from "../../../../../functions/wisStockFx.mjs";
 
 const money = (value: number) => value.toLocaleString("ko-KR");
 const directions = {
-  WIS_TO_YUS: { from: "위스", to: "유스", label: "위스 → 유스" },
-  YUS_TO_WIS: { from: "유스", to: "위스", label: "유스 → 위스" },
+  WIS_TO_YUS: { from: "위스", to: "어스", label: "위스 → 어스" },
+  YUS_TO_WIS: { from: "어스", to: "위스", label: "어스 → 위스" },
 } as const;
 
 /** 환전소 (teacher): today's rate board, a counter calculation that writes

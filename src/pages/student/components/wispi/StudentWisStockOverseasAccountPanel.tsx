@@ -16,7 +16,7 @@ import { WisStockVenueContext } from "./wisStockVenueContext";
 
 const money = (n: number) => n.toLocaleString("ko-KR");
 
-/** The 유스 account: funded only by exchange, holding overseas stocks. */
+/** The 어스 account: funded only by exchange, holding overseas stocks. */
 export default function StudentWisStockOverseasAccountPanel({
   scope,
   ownerKey,
@@ -48,11 +48,11 @@ export default function StudentWisStockOverseasAccountPanel({
     : 0;
   return (
     <WisStockVenueContext.Provider value={OVERSEAS_STOCK_VENUE}>
-      <section className="student-wispi-account" aria-label="유스 계좌">
+      <section className="student-wispi-account" aria-label="어스 계좌">
         <StudentWisStockReadStatus
           loading={account.status === "loading"}
           error={account.error}
-          label="유스 계좌"
+          label="어스 계좌"
           retry={account.retry}
         />
         <StudentWisStockWalletOrders
@@ -77,17 +77,17 @@ export default function StudentWisStockOverseasAccountPanel({
           <div className="student-wispi-wallet-layout">
             <section
               className="student-wispi-wallet-funding"
-              aria-label="유스 잔액"
+              aria-label="어스 잔액"
             >
-              <h2>유스 잔액</h2>
+              <h2>어스 잔액</h2>
               <dl className="student-wispi-balances">
                 <div>
                   <dt>계좌 잔액</dt>
                   <dd>
-                    {money(state.account.stockCash)} <small>유스</small>
+                    {money(state.account.stockCash)} <small>어스</small>
                     {state.account.reservedCash > 0 && (
                       <small className="student-wispi-balance-note">
-                        매수 예약 {money(state.account.reservedCash)} 유스
+                        매수 예약 {money(state.account.reservedCash)} 어스
                       </small>
                     )}
                   </dd>
@@ -95,7 +95,7 @@ export default function StudentWisStockOverseasAccountPanel({
                 <div>
                   <dt>매수 가능</dt>
                   <dd>
-                    {money(available)} <small>유스</small>
+                    {money(available)} <small>어스</small>
                   </dd>
                 </div>
                 <div>

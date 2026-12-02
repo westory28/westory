@@ -355,7 +355,7 @@ export const watchStudentWisStockMarket = (
     listener,
     stores.market,
   );
-/** The 유스 venue's two safe public documents, watched only by its own view. */
+/** The 어스 venue's two safe public documents, watched only by its own view. */
 export const watchStudentWisStockOverseasStatus = (
   scope: WisStockScope,
   listener: Listener<StudentWisStockStatus>,
