@@ -15,6 +15,7 @@ import {
   quoteWisStockExchange,
   type WisStockFxDirection,
 } from "../../../../../functions/wisStockFx.mjs";
+import { wisStockUnitText } from "../../../../lib/wisStockUnit";
 import {
   WisStockFxBoard,
   WisStockFxHistory,
@@ -97,7 +98,7 @@ export default function StudentWisStockExchangePanel({
         available,
       });
     } catch (cause) {
-      problem = (cause as Error).message;
+      problem = wisStockUnitText((cause as Error).message);
     }
   }
   const ready = !!preview && !problem && !busy && home.status === "ready";
