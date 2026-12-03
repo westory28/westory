@@ -12,12 +12,16 @@ const pageIntervalMs = 8_000;
 const rowDelay = (row: number, rows: number) =>
   Math.round(row * Math.min(110, 700 / Math.max(1, rows - 1)));
 
+export type QuoteUnit = "위스" | "어스";
+
 function QuoteFace({
   stock,
   flip,
+  unit,
 }: {
   stock?: ExchangeQuote;
   flip?: QuotePriceTransition;
+  unit: QuoteUnit;
 }) {
   // A stock coming onto the board starts at its latest price.
   const [initialTick] = useState(flip?.id);
@@ -30,6 +34,7 @@ function QuoteFace({
           <WisStockQuotePrice
             price={stock.price}
             transition={flip?.id === initialTick ? undefined : flip}
+            unit={unit}
           />
         </span>
         <span className="sr-only">전일 대비 </span>
@@ -46,11 +51,13 @@ export default function WisStockQuotePages({
   flips,
   rows,
   active,
+  unit,
 }: {
   stocks: ExchangeQuote[] | undefined;
   flips: ReadonlyMap<string, QuotePriceTransition>;
   rows: number;
   active: boolean;
+  unit: QuoteUnit;
 }) {
   const size = 2 * Math.max(1, rows);
   const pages = Math.ceil((stocks?.length ?? 0) / size);
@@ -159,7 +166,7 @@ export default function WisStockQuotePages({
       <div className="wis-exchange__heading wis-exchange__quote-heading">
         <div className="wis-exchange__quote-title">
           <h3 id="wis-exchange-quotes">종목 시세</h3>
-          <WisStockQuoteHelp />
+          <WisStockQuoteHelp unit={unit} />
         </div>
         {pages > 1 && (
           <div
@@ -228,6 +235,7 @@ export default function WisStockQuotePages({
                       key={stock?.id}
                       stock={stock}
                       flip={tick && { ...tick, delayMs }}
+                      unit={unit}
                     />
                   </div>
                   {previous && old?.id !== stock?.id && (
@@ -237,11 +245,11 @@ export default function WisStockQuotePages({
                       aria-hidden="true"
                     >
                       <div className="wis-ticker-tile__outgoing">
-                        <QuoteFace stock={old} />
+                        <QuoteFace stock={old} unit={unit} />
                       </div>
                       <WisStockFlapFaces
-                        before={<QuoteFace stock={old} />}
-                        after={<QuoteFace stock={stock} />}
+                        before={<QuoteFace stock={old} unit={unit} />}
+                        after={<QuoteFace stock={stock} unit={unit} />}
                         delayMs={delayMs}
                       />
                     </div>
@@ -258,7 +266,7 @@ export default function WisStockQuotePages({
         >
           {stocks?.map((stock) => (
             <li key={stock.id}>
-              <QuoteFace stock={stock} />
+              <QuoteFace stock={stock} unit={unit} />
             </li>
           ))}
         </ul>

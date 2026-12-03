@@ -1,11 +1,29 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
-import type { ExchangeMarket } from "../../../../lib/wisStockExchangeDisplayClient";
-import type { WisStockManagement } from "../../../../lib/wisStocksClient";
+import {
+  watchWisStockExchange,
+  watchWisStockOverseasExchange,
+  type ExchangeMarket,
+  type ExchangeWatch,
+} from "../../../../lib/wisStockExchangeDisplayClient";
+import type {
+  WisStockManagement,
+  WisStockOverseasManagement,
+} from "../../../../lib/wisStocksClient";
+import type { WisStockMarketVenue } from "../../../../components/common/WisStockMarketSwitch";
 import { quoteNumber, signedQuote, wisStockQuote } from "./wisStockQuote";
 import { Movement, direction } from "./WisStockMovement";
-import WisStockQuotePages from "./WisStockQuotePages";
+import WisStockQuotePages, { type QuoteUnit } from "./WisStockQuotePages";
 import WisStockTradeFeed, { exchangeDateTime } from "./WisStockTradeFeed";
+import WisStockOverseasSide from "./WisStockOverseasSide";
+import { useWisStockOverseasBoard } from "./useWisStockOverseasBoard";
 import WisStockFlapFaces from "./WisStockFlapFaces";
 import type { StockBulletinItem } from "./wisStockDisplayBulletins";
 import { useWisStockDisplayRows } from "./useWisStockDisplayRows";
@@ -24,7 +42,35 @@ function bulletinHeading(stocks: StockBulletinItem[]) {
   const down = stocks.some((item) => "percent" in item && item.percent < 0);
   return up && down ? "급등·급락 속보" : up ? "급등 속보" : "급락 속보";
 }
-function surgeList(stocks: StockBulletinItem[]) {
+const VENUES = {
+  DOMESTIC: {
+    label: "국내 주식",
+    unit: "위스",
+    index: "위스피 종합지수",
+    side: "체결",
+  },
+  OVERSEAS: {
+    label: "해외 주식",
+    unit: "어스",
+    index: "어스 지수",
+    side: "환율",
+  },
+} as const satisfies Record<
+  WisStockMarketVenue,
+  { label: string; unit: QuoteUnit; index: string; side: string }
+>;
+// Minutes after KST midnight as HH:MM (rules store trading hours this way).
+const kstClock = (minute: number) =>
+  `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+/** The overseas board before its first snapshot arrives. */
+const WAITING: ExchangeMarket = {
+  updatedAtMs: 0,
+  halted: true,
+  index: null,
+  stocks: [],
+};
+
+function surgeList(stocks: StockBulletinItem[], unit: QuoteUnit) {
   return (
     <ul aria-label={bulletinHeading(stocks)}>
       {stocks.map((stock) => (
@@ -43,13 +89,13 @@ function surgeList(stocks: StockBulletinItem[]) {
             <strong>
               <small>{stock.hasListingPrice ? "상장가" : "현재가"} </small>
               {quoteNumber(stock.price)}
-              <small> 위스</small>
+              <small> {unit}</small>
             </strong>
           ) : stock.kind === "exit" ? (
             <strong>
               <small>마지막 가격 </small>
               {quoteNumber(stock.price)}
-              <small> 위스</small>
+              <small> {unit}</small>
             </strong>
           ) : (
             <strong>
@@ -119,12 +165,17 @@ export default function WisStockExchangeDisplay({
   semester,
   classKey,
   initialMarket,
+  initialVenue = "DOMESTIC",
+  loadOverseas,
   onClose,
 }: {
   year: string;
   semester: string;
   classKey: string;
   initialMarket: WisStockManagement;
+  initialVenue?: WisStockMarketVenue;
+  /** The overseas management snapshot; rejects with a message to show. */
+  loadOverseas: () => Promise<WisStockOverseasManagement>;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -145,14 +196,53 @@ export default function WisStockExchangeDisplay({
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-  const initial = useMemo(() => initialQuotes(initialMarket), [initialMarket]);
+  const [venue, setVenue] = useState(initialVenue);
+  const domestic = venue === "DOMESTIC";
+  const unit = VENUES[venue].unit;
+  const { board: overseas, refresh: refreshOverseas } =
+    useWisStockOverseasBoard(loadOverseas, !domestic, retry);
+  const domesticInitial = useMemo(
+    () => initialQuotes(initialMarket),
+    [initialMarket],
+  );
+  const overseasFirst = overseas.status === "ready" ? overseas.first : null;
+  const overseasInitial = useMemo(
+    () => (overseasFirst ? initialQuotes(overseasFirst) : WAITING),
+    [overseasFirst],
+  );
+  const overseasLatest = overseas.status === "ready" ? overseas.latest : null;
+  const overseasError = overseas.status === "error" ? overseas.message : null;
+  const domesticWatch = useCallback<ExchangeWatch>(
+    (next) => watchWisStockExchange(year, semester, classKey, next),
+    [year, semester, classKey],
+  );
+  // Subscribe once the snapshot that seeds the board has arrived.
+  const overseasWatch = useMemo<ExchangeWatch>(
+    () =>
+      overseasFirst
+        ? (next) => watchWisStockOverseasExchange(year, semester, next)
+        : (next) => {
+            next(
+              overseasError === null
+                ? { status: "loading" }
+                : { status: "error", message: overseasError },
+            );
+            return () => {};
+          },
+    [overseasFirst, overseasError, year, semester],
+  );
+  const initial = domestic ? domesticInitial : overseasInitial;
   const {
     state,
     flips,
     bulletin,
     tradeSession,
     dismissBulletin: dismissRotation,
-  } = useWisStockExchangeDisplay(year, semester, classKey, retry, initial);
+  } = useWisStockExchangeDisplay(
+    domestic ? domesticWatch : overseasWatch,
+    retry,
+    initial,
+  );
   const audio = useWisStockBulletinAudio(
     bulletin,
     state.status === "ready" && !(state.market ?? initial).halted,
@@ -191,10 +281,27 @@ export default function WisStockExchangeDisplay({
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
   }, []);
-  const rows = useWisStockDisplayRows(panel);
+  const rows = useWisStockDisplayRows(panel, venue);
   const market = state.status === "ready" ? (state.market ?? initial) : null;
-  const index = market?.index;
+  const overseasIndex = overseasLatest?.marketIndex;
+  const index = domestic
+    ? market?.index
+    : overseasIndex?.history.length
+      ? overseasIndex
+      : null;
+  const rules = domestic ? initialMarket.rules : overseasLatest?.rules;
   const trades = state.status === "ready" ? state.trades : null;
+  // The public overseas documents carry no index: reload it for newer quotes.
+  const liveAtMs =
+    !domestic && state.status === "ready" ? state.market?.updatedAtMs : 0;
+  useEffect(() => {
+    if (liveAtMs) refreshOverseas(liveAtMs);
+  }, [liveAtMs, refreshOverseas]);
+  const chooseVenue = (next: WisStockMarketVenue) => {
+    if (next === venue) return;
+    audio.stop();
+    setVenue(next);
+  };
   // Delisted and merged stocks leave the quote board and the breadth count;
   // the bulletin still announces the trading end on its day.
   const quotedStocks = useMemo(
@@ -243,6 +350,22 @@ export default function WisStockExchangeDisplay({
       >
         <div className="wis-exchange__bar">
           <h2 id="wis-exchange-title">위스피 전광판</h2>
+          <div
+            className="wis-exchange__venues"
+            role="group"
+            aria-label="전광판 시장"
+          >
+            {(["DOMESTIC", "OVERSEAS"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={venue === key}
+                onClick={() => chooseVenue(key)}
+              >
+                {VENUES[key].label}
+              </button>
+            ))}
+          </div>
           <span
             className={
               "wis-exchange__connection" +
@@ -328,10 +451,12 @@ export default function WisStockExchangeDisplay({
               aria-pressed={mobilePanel === "trades"}
               onClick={() => setMobilePanel("trades")}
             >
-              체결
+              {VENUES[venue].side}
             </button>
           </div>
           <WisStockQuotePages
+            key={venue}
+            unit={unit}
             stocks={quotedStocks}
             flips={flips}
             rows={rows.quotes}
@@ -339,11 +464,23 @@ export default function WisStockExchangeDisplay({
               state.status === "ready" && (!narrow || mobilePanel === "quotes")
             }
           />
-          <section className="wis-exchange__index" aria-label="위스피 종합지수">
+          <section
+            className="wis-exchange__index"
+            aria-label={VENUES[venue].index}
+          >
             <div className="wis-exchange__index-main">
               <h3>
-                <span lang="en">WsPI</span>
-                <small>위스피 종합지수</small>
+                {domestic ? (
+                  <>
+                    <span lang="en">WsPI</span>
+                    <small>위스피 종합지수</small>
+                  </>
+                ) : (
+                  <>
+                    <span>어스 지수</span>
+                    <small>전체 해외 주식</small>
+                  </>
+                )}
               </h3>
               <strong className="wis-exchange__index-value">
                 {index ? quoteNumber(index.value, 2) : "—"}
@@ -361,7 +498,11 @@ export default function WisStockExchangeDisplay({
               )}
               {market && (
                 <div className="wis-exchange__index-time">
-                  <span>{market.halted ? "거래 정지" : "거래 중"}</span>
+                  <span>
+                    {market.halted ? "거래 정지" : "거래 중"}
+                    {rules &&
+                      ` · ${kstClock(rules.openMinuteKst)}~${kstClock(rules.closeMinuteKst)}`}
+                  </span>
                   {market.updatedAtMs > 0 && (
                     <time dateTime={new Date(market.updatedAtMs).toISOString()}>
                       {exchangeDateTime.format(market.updatedAtMs)}{" "}
@@ -406,12 +547,24 @@ export default function WisStockExchangeDisplay({
               </div>
             )}
           </section>
-          <WisStockTradeFeed
-            trades={trades}
-            rows={rows.trades}
-            classKey={classKey}
-            session={tradeSession}
-          />
+          {domestic ? (
+            <WisStockTradeFeed
+              trades={trades}
+              rows={rows.trades}
+              classKey={classKey}
+              session={tradeSession}
+            />
+          ) : (
+            <WisStockOverseasSide
+              fx={overseasLatest?.fx ?? null}
+              loading={!overseasLatest}
+              upcoming={state.status === "ready" ? state.upcoming : undefined}
+              nextListingAtMs={
+                overseasLatest?.catalogSchedule?.nextListingAtMs ?? null
+              }
+              rows={rows.trades}
+            />
+          )}
         </div>
         <div
           className="wis-exchange__bulletin"
@@ -448,12 +601,12 @@ export default function WisStockExchangeDisplay({
                 </span>
               </div>
               <div className="wis-exchange__surge-page">
-                {surgeList(bulletin.stocks)}
+                {surgeList(bulletin.stocks, unit)}
                 {bulletin.before.length > 0 && (
                   <WisStockFlapFaces
                     key={bulletin.id}
-                    before={surgeList(bulletin.before)}
-                    after={surgeList(bulletin.stocks)}
+                    before={surgeList(bulletin.before, unit)}
+                    after={surgeList(bulletin.stocks, unit)}
                   />
                 )}
               </div>

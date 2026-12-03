@@ -81,6 +81,7 @@ qa.connection=state=>listeners.filter(item=>item.active).forEach(item=>item.onCo
 qa.fail=()=>listeners.filter(item=>item.active).forEach(item=>{item.stop();item.onError(new Error('투자 현황 조회 권한이나 로그인 상태를 확인해 주세요.'));});
 qa.active=()=>listeners.filter(item=>item.active).length;
 qa.pricePush=raw=>{qa.last=raw;listeners.filter(item=>item.active).forEach(item=>item.onData(parse(raw,item.scope)));};
+export const watchWisStockOverseasExchange=()=>{throw Error('Unexpected overseas subscription')};
 export function watchWisStockExchange(year,semester,group,send){
  qa.displayStarts=(qa.displayStarts||0)+1;qa.displayActive=true;qa.displayGroup=group;
  const names=['조선상회','금강철도','한양은행','한글 이름이 긴 주식회사'];

@@ -13,6 +13,14 @@ import {
   wisStockViewError,
 } from "./wisStockInvestmentBoardClient";
 import { normalizeWisStockInvestmentBoardScope } from "../../functions/wisStockInvestmentBoard.mjs";
+import {
+  parseStudentWisStockMarket,
+  parseStudentWisStockStatus,
+} from "./studentWisStockPublic";
+import type {
+  StudentWisStockMarket,
+  StudentWisStockStatus,
+} from "./studentWisStockTypes";
 
 export type ExchangeQuote = {
   id: string;
@@ -42,10 +50,26 @@ export type ExchangeTrade = {
   quantity: number;
   unitPrice: number;
 };
+/** Overseas only: a catalog stock not listed yet. */
+export type ExchangeUpcoming = {
+  id: string;
+  name: string;
+  period: string;
+  listingAtMs: number;
+};
 export type ExchangeState =
   | { status: "loading" | "paused" | "offline" }
-  | { status: "ready"; market: ExchangeMarket | null; trades: ExchangeTrade[] }
+  | {
+      status: "ready";
+      market: ExchangeMarket | null;
+      trades: ExchangeTrade[];
+      upcoming?: ExchangeUpcoming[];
+    }
   | { status: "error"; message: string };
+/** Starts one board subscription; returns its stop function. */
+export type ExchangeWatch = (
+  next: (state: ExchangeState) => void,
+) => () => void;
 
 const price = (value: number) => Number.isFinite(value) && value > 0;
 const positiveInt = (value: number) => Number.isSafeInteger(value) && value > 0;
@@ -206,6 +230,177 @@ export function watchWisStockExchange(
         clearTimeout(timeout);
         stopMarket();
         stopTrades();
+      };
+    },
+    pause,
+    (error) =>
+      next({ status: "error", message: wisStockViewError(error).message }),
+  );
+}
+
+const KST_OFFSET_MS = 9 * 3_600_000;
+const DAY_MS = 86_400_000;
+const kstDay = (atMs: number) => Math.floor((atMs + KST_OFFSET_MS) / DAY_MS);
+
+/** The board's daily change base: the last price before today's KST start, or
+ * the first observation (as the teacher quote does). */
+function previousClose(
+  stock: StudentWisStockMarket["stocks"][number],
+  asOfMs: number,
+) {
+  const points = [...stock.history].sort((a, b) => a.atMs - b.atMs);
+  const atMs = Math.max(asOfMs, stock.updatedAtMs, points.at(-1)?.atMs ?? 0);
+  const dayStart = kstDay(atMs) * DAY_MS - KST_OFFSET_MS;
+  return (
+    (points.filter((point) => point.atMs < dayStart).at(-1) ?? points[0])
+      ?.price ?? null
+  );
+}
+
+/** The overseas public document as display quotes. A stock whose trading ended
+ * stays only on its exit day, like the domestic display document. */
+function overseasExchangeMarket(
+  market: StudentWisStockMarket,
+  status: StudentWisStockStatus,
+): ExchangeMarket {
+  const today = kstDay(market.updatedAtMs);
+  return {
+    updatedAtMs: market.updatedAtMs,
+    halted: status.halted || !status.studentOpen || market.rules.halted,
+    // The public document carries no index; the board adds it separately.
+    index: null,
+    stocks: market.stocks
+      .filter((stock) => !stock.exit || kstDay(stock.exit.atMs) === today)
+      .map((stock): ExchangeQuote => {
+        const latest = stock.history.at(-1);
+        const previous = stock.history.at(-2);
+        return {
+          id: stock.id,
+          name: stock.settings.name,
+          price: stock.price,
+          previousClose: previousClose(stock, market.updatedAtMs),
+          ...(previous &&
+          latest?.price === stock.price &&
+          previous.atMs < latest.atMs
+            ? { previousPrice: previous.price, priceAtMs: latest.atMs }
+            : {}),
+          ...(stock.listedAtMs !== undefined
+            ? { listedAtMs: stock.listedAtMs }
+            : {}),
+          ...(stock.exit
+            ? { exitedAtMs: stock.exit.atMs, exitKind: stock.exit.kind }
+            : {}),
+        };
+      }),
+  };
+}
+
+/** Live overseas quotes for the teacher display: the same two public documents
+ * students read. The market document is readable only while the overseas
+ * market is open to students; until then the board keeps its loaded snapshot. */
+export function watchWisStockOverseasExchange(
+  year: string,
+  semester: string,
+  next: (state: ExchangeState) => void,
+) {
+  const scope = { year, semester };
+  const path = `years/${year}/semesters/${semester}/wis_stock_public/`;
+  const pause = () =>
+    next({
+      status:
+        navigator.onLine === false
+          ? "offline"
+          : document.hidden
+            ? "paused"
+            : "loading",
+    });
+  pause();
+  return withWisStockViewer(
+    ({ current, fail }) => {
+      let status: StudentWisStockStatus | undefined;
+      let raw: StudentWisStockMarket | null | undefined;
+      let stopMarket: (() => void) | undefined;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const options = { includeMetadataChanges: true };
+      const emit = () => {
+        if (status !== undefined && raw !== undefined) {
+          clearTimeout(timeout);
+          timeout = undefined;
+          const upcoming: ExchangeUpcoming[] = (raw?.upcoming ?? [])
+            .map((item) => ({
+              id: item.id,
+              name: item.name,
+              period: item.period,
+              listingAtMs: item.listingAtMs,
+            }))
+            .sort((a, b) => a.listingAtMs - b.listingAtMs);
+          next({
+            status: "ready",
+            market: raw ? overseasExchangeMarket(raw, status) : null,
+            trades: [],
+            upcoming,
+          });
+        } else {
+          next({ status: "loading" });
+          timeout ??= setTimeout(() => fail(new Error("timeout")), 15_000);
+        }
+      };
+      const stopStatus = onSnapshot(
+        doc(db, path + "overseas_current"),
+        options,
+        (snapshot) => {
+          if (!current()) return;
+          try {
+            if (
+              snapshot.metadata.fromCache ||
+              snapshot.metadata.hasPendingWrites
+            ) {
+              status = undefined;
+              emit();
+              return;
+            }
+            status = parseStudentWisStockStatus(
+              snapshot.exists() ? snapshot.data() : null,
+              scope,
+            );
+            if (!status.studentOpen) {
+              stopMarket?.();
+              stopMarket = undefined;
+              raw = null;
+            } else if (!stopMarket) {
+              raw = undefined;
+              stopMarket = onSnapshot(
+                doc(db, path + "overseas_market"),
+                options,
+                (market) => {
+                  if (!current()) return;
+                  try {
+                    raw =
+                      market.metadata.fromCache ||
+                      market.metadata.hasPendingWrites
+                        ? undefined
+                        : market.exists()
+                          ? parseStudentWisStockMarket(market.data(), scope)
+                          : null;
+                    emit();
+                  } catch (error) {
+                    fail(error);
+                  }
+                },
+                fail,
+              );
+            }
+            emit();
+          } catch (error) {
+            fail(error);
+          }
+        },
+        fail,
+      );
+      return () => {
+        clearTimeout(timeout);
+        stopStatus();
+        stopMarket?.();
       };
     },
     pause,

@@ -39,6 +39,7 @@ import {
   setWisStockMarketHalted,
   activateWisStockCatalogPlan,
   activateWisStockCatalogExits,
+  getWisStockOverseasManagement,
   wisStockErrorMessage,
   isWisStockRevisionConflict,
   type WisStock,
@@ -1402,6 +1403,14 @@ export default function TeacherWisStocks({
           semester={semester}
           classKey={boardClassKey}
           initialMarket={market}
+          initialVenue={overseasView ? "OVERSEAS" : "DOMESTIC"}
+          loadOverseas={() =>
+            getWisStockOverseasManagement({ year, semester }).catch(
+              (failure) => {
+                throw new Error(wisStockErrorMessage(failure));
+              },
+            )
+          }
           onClose={() => setDisplayOpen(false)}
         />
       )}

@@ -3,6 +3,8 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 /** Fit whole natural-height rows. Remember the tallest seen at this size so pages stay stable. */
 export function useWisStockDisplayRows(
   panel: RefObject<HTMLDivElement | null>,
+  /** Changes when the board swaps its columns (the market tab). */
+  layout: string,
 ) {
   const [rows, setRows] = useState({ quotes: 1, trades: 1 });
   useLayoutEffect(() => {
@@ -53,6 +55,6 @@ export function useWisStockDisplayRows(
       if (list) observer.observe(list);
     }
     return () => observer.disconnect();
-  }, [panel]);
+  }, [panel, layout]);
   return rows;
 }

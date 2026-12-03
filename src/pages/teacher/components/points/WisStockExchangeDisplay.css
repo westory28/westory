@@ -57,6 +57,10 @@
 .wis-exchange button:hover { background: #30404f; }
 .wis-exchange__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--exchange-line); }
 .wis-exchange__bar h2 { font-size: clamp(20px, 2vw, 30px); font-weight: 800; letter-spacing: -.04em; }
+.wis-exchange__venues { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--exchange-line); border-radius: 10px; background: rgb(16 21 29 / 60%); }
+.wis-exchange .wis-exchange__venues button { min-height: 40px; padding: 6px 16px; border: 0; border-radius: 7px; background: transparent; color: var(--exchange-muted); font-weight: 600; }
+.wis-exchange .wis-exchange__venues button:hover { background: #202b36; color: var(--exchange-text); }
+.wis-exchange .wis-exchange__venues button[aria-pressed="true"] { background: #f1f5f9; color: #10151d; font-weight: 800; }
 .wis-exchange__connection { display: inline-flex; gap: 8px; align-items: center; color: var(--exchange-muted); font-size: 14px; }
 .wis-exchange__connection::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .wis-exchange__connection.is-ready::before { background: #74d8ac; }
@@ -152,6 +156,16 @@
 .wis-exchange__trade-stock { margin-top: 4px; font-size: clamp(18px, 1.28vw, 36px); font-weight: 600; line-height: 1.35; }
 .wis-exchange__trade-amount { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6em; margin-left: auto; color: var(--exchange-muted); font-size: clamp(14px, 1.05vw, 28px); font-weight: 500; }
 .wis-exchange__trade-amount strong { color: var(--exchange-text); font-size: clamp(21px, 1.6vw, 46px); font-weight: 750; }
+.wis-exchange__fx { margin-bottom: clamp(14px, 2.4vh, 36px); padding: clamp(12px, 2vh, 28px) 0 clamp(16px, 2.6vh, 36px); border-block: 1px solid var(--exchange-line); }
+.wis-exchange__fx-rate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; }
+.wis-exchange__fx-rate > span { color: var(--exchange-muted); font-size: clamp(18px, 1.4vw, 38px); font-weight: 600; }
+.wis-exchange__fx-rate strong { font-size: clamp(40px, 3.7vw, 104px); font-weight: 800; line-height: 1.1; letter-spacing: -.05em; }
+.wis-exchange__fx-rate small { margin-left: 4px; color: var(--exchange-muted); font-size: .7em; font-weight: 500; letter-spacing: 0; }
+.wis-exchange__fx-rate strong small { font-size: .32em; }
+.wis-exchange__fx-change { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
+.wis-exchange__fx-change > span:first-child { color: var(--exchange-muted); font-size: clamp(14px, .95vw, 24px); }
+.wis-exchange__fx-change .wis-exchange__movement { flex-flow: row wrap; align-items: baseline; gap: 2px .18em; font-size: clamp(20px, 1.6vw, 46px); }
+.wis-exchange__overseas .wis-exchange__trade-stock { color: var(--exchange-muted); font-weight: 500; }
 @container (max-width: 162px) {
   .wis-exchange__quote-values { align-items: flex-start; flex-direction: column; }
   .wis-exchange__quote-values .wis-exchange__movement { flex-direction: row; flex-wrap: wrap; gap: 0 .3em; align-items: baseline; justify-content: flex-end; align-self: flex-end; }
@@ -190,6 +204,9 @@
   .wis-exchange__index-change { flex-basis: 100%; }
   .wis-exchange__index-main { gap: 2px 12px; }
   .wis-exchange__bar { padding-bottom: 6px; }
+  .wis-exchange__venues { order: 3; flex-basis: 100%; }
+  .wis-exchange .wis-exchange__venues button { flex: 1; }
+  .wis-exchange__fx { padding-block: 8px 12px; margin-bottom: 8px; }
 }
 @media (max-height: 650px) {
   .wis-exchange { padding-top: 4px; padding-bottom: 4px; }

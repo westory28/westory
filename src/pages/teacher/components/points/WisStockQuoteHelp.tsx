@@ -2,7 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { InfoHelpIcon } from "../../../../components/common/InfoHelp";
 
 /** Keep click-only help inside both the dialog and its fullscreen element. */
-export default function WisStockQuoteHelp() {
+export default function WisStockQuoteHelp({
+  unit = "위스",
+}: {
+  unit?: "위스" | "어스";
+}) {
   const id = useId();
   const root = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
@@ -48,7 +52,7 @@ export default function WisStockQuoteHelp() {
           role="tooltip"
           className="wis-exchange__quote-help-content"
         >
-          현재가 · 전일 대비 · 단위 위스
+          현재가 · 전일 대비 · 단위 {unit}
         </span>
       )}
     </span>

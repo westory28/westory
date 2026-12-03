@@ -16,7 +16,8 @@ import Display from './src/pages/teacher/components/points/WisStockExchangeDispl
 import './src/assets/index.css';
 const initial={updatedAtMs:0,studentOpen:true,rules:{halted:false},stocks:[],historyLimit:200};
 function App(){const[open,setOpen]=useState(false);return <><button onClick={()=>setOpen(true)}>전광판 열기</button>{open&&<Display year="2026" semester="2" classKey="all" initialMarket={initial} onClose={()=>setOpen(false)}/>}</>};createRoot(document.getElementById('root')).render(<App/>);`;
-const watcher = `export function watchWisStockExchange(year,semester,classKey,send){
+const watcher = `export const watchWisStockOverseasExchange=()=>{throw Error('Unexpected overseas subscription')};
+export function watchWisStockExchange(year,semester,classKey,send){
  const qa=window.qa;qa.starts++;qa.stopped=false;
  let market={updatedAtMs:Date.now(),halted:false,index:null,stocks:[
  {id:'move',name:'비파메탈',price:40,previousPrice:100,previousClose:100,priceAtMs:Date.now()},

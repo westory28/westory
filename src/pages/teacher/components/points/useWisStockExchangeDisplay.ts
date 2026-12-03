@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  watchWisStockExchange,
-  type ExchangeMarket,
-  type ExchangeState,
+import type {
+  ExchangeMarket,
+  ExchangeState,
+  ExchangeWatch,
 } from "../../../../lib/wisStockExchangeDisplayClient";
 import type { QuotePriceTransition } from "./WisStockQuotePrice";
 
@@ -14,10 +14,10 @@ import {
   type BulletinQuote,
 } from "./wisStockDisplayBulletins";
 
+/** `watch` must stay the same function while the board shows one market; a new
+ * one starts a new subscription. */
 export function useWisStockExchangeDisplay(
-  year: string,
-  semester: string,
-  classKey: string,
+  watch: ExchangeWatch,
   retry: number,
   initial: ExchangeMarket,
 ) {
@@ -45,7 +45,7 @@ export function useWisStockExchangeDisplay(
     const initialStocks = new Map(
       initial.stocks.map((stock) => [stock.id, stock]),
     );
-    const stop = watchWisStockExchange(year, semester, classKey, (next) => {
+    const stop = watch((next) => {
       if (next.status === "ready" && !connected)
         setTradeSession((value) => value + 1);
       connected = next.status === "ready";
@@ -158,6 +158,6 @@ export function useWisStockExchangeDisplay(
       rotation.clear();
       if (activeRotation.current === rotation) activeRotation.current = null;
     };
-  }, [year, semester, classKey, retry, initial]);
+  }, [watch, retry, initial]);
   return { state, flips, bulletin, tradeSession, dismissBulletin };
 }

@@ -74,9 +74,11 @@ export type QuotePriceTransition = {
 export default memo(function WisStockQuotePrice({
   price,
   transition,
+  unit = "위스",
 }: {
   price: number;
   transition?: QuotePriceTransition;
+  unit?: "위스" | "어스";
 }) {
   const [finishedId, setFinishedId] = useState<number>();
   const value = quoteNumber(price);
@@ -95,7 +97,10 @@ export default memo(function WisStockQuotePrice({
       className="wis-quote-price"
       style={{ width: `${width / 36}em`, aspectRatio: `${width} / 46` }}
     >
-      <span className="sr-only">현재가 {value}위스</span>
+      <span className="sr-only">
+        현재가 {value}
+        {unit}
+      </span>
       <span className="wis-quote-price__face" aria-hidden="true">
         <Face strip={current} width={width} />
       </span>

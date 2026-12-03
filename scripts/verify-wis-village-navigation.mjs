@@ -59,6 +59,7 @@ export const updateAvatarCatalogPricing=reject,getTeacherMyPage=reject,saveTeach
 `;
 const board = `
 export const watchWisStockExchange=()=>{throw Error("Unexpected exchange subscription")};
+export const watchWisStockOverseasExchange=()=>{throw Error("Unexpected overseas subscription")};
 export const getWisStockInvestmentHistories=async()=>{throw Error('Unexpected investment history read')};
 export const getWisStockRankTrace=async()=>{throw Error('Unexpected rank trace read')};
 export const wisStockInvestmentHistoryError=error=>error.message;
