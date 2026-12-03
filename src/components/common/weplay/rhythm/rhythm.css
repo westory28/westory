@@ -621,7 +621,14 @@
 .rhythm-target-ripple--rim {
   border-color: var(--rh-blue);
 }
+/* Only the top of a large drum rises into view: the drum is sized so that this
+   share of it fills the zone's height, which spreads the targets wide and low
+   toward the player's hands. Below 312px the 44px targets would crowd or drop
+   out of view, so a very short zone trims the top of the drum instead. Hit
+   spots, mallets and the fever aura use the same --rh-drum diameter. */
 .rhythm-drum-zone {
+  --rh-drum-show: 0.36;
+  --rh-drum: max(312px, min(75cqw, 95cqh / var(--rh-drum-show)));
   position: relative;
   min-height: 0;
   container: rhythm-drum-zone / size;
@@ -631,9 +638,8 @@
   position: absolute;
   bottom: 0;
   left: 50%;
-  width: min(75cqw, 190cqh);
-  height: min(37.5cqw, 95cqh);
-  aspect-ratio: 2 / 1;
+  width: var(--rh-drum);
+  height: calc(var(--rh-drum) * var(--rh-drum-show));
   transform: translateX(-50%);
   overflow: clip;
 }
@@ -712,7 +718,7 @@
   transform: translate(-50%, -50%) rotate(-45deg);
 }
 .rhythm-hit-spot b {
-  font-size: clamp(14px, calc(min(75cqw, 190cqh) * 0.026), 22px);
+  font-size: clamp(14px, calc(var(--rh-drum) * 0.026), 22px);
   font-weight: 900;
   white-space: nowrap;
 }
@@ -1778,9 +1784,9 @@
 }
 .rhythm-fever-aura--drum {
   --rh-flame-width: 9%;
-  left: calc(50% - min(37.5cqw, 95cqh));
-  bottom: calc(min(37.5cqw, 95cqh) * -1);
-  width: min(75cqw, 190cqh);
+  left: calc(50% - var(--rh-drum) / 2);
+  bottom: calc(var(--rh-drum) * (var(--rh-drum-show) - 1));
+  width: var(--rh-drum);
   aspect-ratio: 1;
   animation: rhythm-fever-ignite 640ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
@@ -2425,12 +2431,14 @@
   animation-name: rhythm-wave-echo;
   border-style: dashed;
 }
+/* The whole drum square, placed like the drum, so the mallets are laid out in
+   drum fractions: each head rests just above its center target. */
 .rhythm-mallets {
   position: absolute;
-  bottom: 0;
+  bottom: calc(var(--rh-drum) * (var(--rh-drum-show) - 1));
   left: 50%;
-  width: min(75cqw, 190cqh);
-  height: min(37.5cqw, 95cqh);
+  width: var(--rh-drum);
+  aspect-ratio: 1;
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 3;
@@ -2438,13 +2446,13 @@
 .rhythm-mallet-position {
   position: absolute;
   width: 24%;
-  bottom: -18%;
+  top: 15%;
 }
 .rhythm-mallet-position--left {
-  left: 20%;
+  left: 13.5%;
 }
 .rhythm-mallet-position--right {
-  right: 20%;
+  right: 13.5%;
 }
 .rhythm-mallet {
   width: 100%;

@@ -414,12 +414,12 @@ const spotPosition = (kind, hand) => ({
   x:
     kind === "center"
       ? hand === "left"
-        ? 0.39
-        : 0.61
+        ? 0.33
+        : 0.67
       : hand === "left"
-        ? 0.262
-        : 0.738,
-  y: kind === "center" ? 0.35 : 0.16,
+        ? 0.164
+        : 0.836,
+  y: kind === "center" ? 0.285 : 0.256,
 });
 const tapSpot = async (page, kind, hand, edge = false) => {
   const p = spotPosition(kind, hand);
@@ -885,10 +885,49 @@ const assertLayout = async (page, label) => {
     Math.abs(
       (result.rotated
         ? result.crop.width / result.drum.width
-        : result.crop.height / result.drum.height) - 0.5,
+        : result.crop.height / result.drum.height) - 0.36,
     ) < 0.01,
-    `exact upper half drum: ${JSON.stringify(result)}`,
+    `exact top 36% of the drum: ${JSON.stringify(result)}`,
   );
+  // Every target sits wholly inside the visible top of the drum.
+  const spots = await page.locator(".rhythm-hit-spot").evaluateAll((elements) =>
+    elements.map((el) => el.getBoundingClientRect().toJSON()),
+  );
+  for (const spot of spots)
+    assert(
+      spot.x >= result.crop.x - 1 &&
+        spot.y >= result.crop.y - 1 &&
+        spot.right <= result.crop.right + 1 &&
+        spot.bottom <= result.crop.bottom + 1,
+      `${label} hit target inside the visible drum: ${JSON.stringify({ spot, crop: result.crop })}`,
+    );
+  // A hand's center circle stays clear of its rim diamond (a square turned 45°).
+  for (const hand of ["left", "right"]) {
+    const shape = (kind) =>
+      hitSpot(page, kind, hand).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          x: r.x + r.width / 2,
+          y: r.y + r.height / 2,
+          half: el.offsetWidth / 2,
+        };
+      });
+    const circle = await shape("center"),
+      diamond = await shape("rim");
+    const dx = circle.x - diamond.x,
+      dy = circle.y - diamond.y;
+    const u = Math.abs(dx + dy) / Math.SQRT2,
+      v = Math.abs(dy - dx) / Math.SQRT2;
+    const gap =
+      Math.hypot(
+        Math.max(u - diamond.half, 0),
+        Math.max(v - diamond.half, 0),
+      ) - circle.half;
+    assert(
+      gap >= -1,
+      `${label} ${hand} center and rim targets do not overlap: ${JSON.stringify({ circle, diamond, gap })}`,
+    );
+  }
   if (result.rotated)
     assert.match(result.matrix, /matrix\(0, 1, -1, 0,/, "clockwise canvas");
   return result;
