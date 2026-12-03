@@ -10,12 +10,13 @@
     "src/features/avatar/catalog.ts": "8985c601603278b177a333c2c2f4e42bf4f801d1cd20a0acf1ab6d15531d8372",
     "src/features/avatar/minimi/bowlHair.ts": "d94aa59ddeb07cee0a6ece2cde6e28192edfae4aab4fd37fbb1f328580a6c9ad",
     "src/features/avatar/minimi/details.ts": "d5a82fae39c455e458b782f363ee33b1a550cde4b9d7548cddcd265699b96728",
-    "src/features/avatar/minimi/draw.ts": "0113787c7ae31ee8f960a51a03a1ce539a298c58ec3b678a555097417907b50a",
+    "src/features/avatar/minimi/draw.ts": "754f888b6ce2d64345e7b9a1dd26c4087e548b7920094ad37c85122f6cdac14c",
     "src/features/avatar/minimi/engine.ts": "9967b104d4ae495018c0dfa8a6b8e88d6af9cc7c5f70d005aff5e694c3d3aff1",
     "src/features/avatar/minimi/fantasy.ts": "4372676464d33bdeeea429f7a5f738f29a87f0a1da57f67c5d8950e9933b1c13",
     "src/features/avatar/minimi/hanbok.ts": "f17f398913fec5c71a386312ec21ef47bb7f482e809b586c9833989cde1733d6",
+    "src/features/avatar/minimi/hatFit.ts": "fb06746b3ad6575904bf9db2d81a5b9dc4a51a11f5d9daca5cab654cf45a4e0c",
     "src/features/avatar/minimi/heritage.ts": "41e4d1f3a4885e62eb102977ac92715fcf9761460945543ec9515e1b9d1d188a",
-    "src/features/avatar/minimi/joseon.ts": "3db6306b44bbb086b568c14297d862383bdbcce5f609d994091dbca36504e117",
+    "src/features/avatar/minimi/joseon.ts": "8ca2fa8db713f6872c030cbf8597365d76c6a93a54134a8d359a68a1b16d6821",
     "src/features/avatar/minimi/joseonHair.ts": "60b6b96d40007be963600a9a9fbc3545b254615eaae5b40648713c046055f841",
     "src/features/avatar/minimi/pixelRows.ts": "3465c5dae554aadafa604883e2e9274e810e9f5f348ff76195eb538a8d49e4c4",
     "src/features/avatar/minimi/rig.ts": "f2160f24440cd8a4bf12b09229f0d609c234087287bc52ae4feef4c3c09b2ae4",
@@ -302,8 +303,8 @@
       "id": "minimi-accessory-cap",
       "character": "girl",
       "file": "girl/accessory-mm-cap.webp",
-      "bytes": 270,
-      "sha256": "bc4c80bf4e6d8b2169940b9916c91f2fbc22bdeb02f0378fd86ae9507ab722e3"
+      "bytes": 244,
+      "sha256": "edc66e25f256ed55459028bb6cc3ddbbb23ac2d831e2f2b05ffa3295d6fecdb8"
     },
     {
       "id": "minimi-hairStyle-cloud-crop",
@@ -757,36 +758,36 @@
       "id": "minimi-accessory-hanbok-gat",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-gat.webp",
-      "bytes": 298,
-      "sha256": "113964929dc416cfbac8700a66623bce050fe1b1b4a3c135163e14070fc3186b"
+      "bytes": 300,
+      "sha256": "546a15604d0f65d63c9c0e5dc0acf94a02a56606c0113d5e552a29995bc4d95a"
     },
     {
       "id": "minimi-accessory-hanbok-baekrip",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-baekrip.webp",
-      "bytes": 298,
-      "sha256": "1fc78ebb848f90afdb78f40f3616fac8074891cedce695fd189cf6d3e6463b4b"
+      "bytes": 300,
+      "sha256": "d68312c1b53404ac75d2d4fbd2ba2f7bfb86cf5ee38c38e249e3dd33cf453e37"
     },
     {
       "id": "minimi-accessory-hanbok-jokduri",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-jokduri.webp",
-      "bytes": 284,
-      "sha256": "36271e2a1cd320f317593445eb34f7932c6cae77851d0465c0107d808a101850"
+      "bytes": 296,
+      "sha256": "d2fdd33f8cdb15ee0cb25305b6aec686c05bc0714c80b6c737a36d6015f1daa0"
     },
     {
       "id": "minimi-accessory-hanbok-satgat",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-satgat.webp",
-      "bytes": 386,
-      "sha256": "bb548d12bea5a4ea5deae65ded1305251b62c32a912182146e5528ec592d74c8"
+      "bytes": 442,
+      "sha256": "43abd0d58dd827f43240497502650a17a2fb53cde55a9da62055dc148f48733f"
     },
     {
       "id": "minimi-accessory-hanbok-ayam",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-ayam.webp",
-      "bytes": 268,
-      "sha256": "51fee5dee100a79caa3ba4d619bd45c9ff24ecbcb1ba93c182eb09981afccd24"
+      "bytes": 348,
+      "sha256": "0b7b60e5e3bce89e14511152a305d5671437cf349ac2d6b41f0baf5bde6ff4fc"
     },
     {
       "id": "minimi-accessory-hanbok-daenggi",
@@ -799,8 +800,8 @@
       "id": "minimi-accessory-hanbok-samo",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-samo.webp",
-      "bytes": 348,
-      "sha256": "fe74c526a95a65cbd6ac451260e10c978385784a2b83ee04b1f63922aa64f8df"
+      "bytes": 360,
+      "sha256": "bd5f5564f164536fb5b8259ab0a03016a96945b1fc0e51045c6ddca9f4e32b0a"
     },
     {
       "id": "minimi-accessory-hanbok-binyeo",
@@ -876,15 +877,15 @@
       "id": "minimi-accessory-hanbok-ikseongwan",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-ikseongwan.webp",
-      "bytes": 312,
-      "sha256": "6ec167839145c26a6c3573c0ebe9f760feacb8e86bcf5fc41e3d88a9c70e5cfd"
+      "bytes": 258,
+      "sha256": "00b246cc0ffac234553c531a00aa1ea2a31019c4ef3973b874a0f93eea9dad51"
     },
     {
       "id": "minimi-accessory-hanbok-waryonggwan",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-waryonggwan.webp",
-      "bytes": 288,
-      "sha256": "c611f5b24ba39852595233329e1e6711275a28ac9d644d2b6c741b7cdc1727ff"
+      "bytes": 354,
+      "sha256": "ff0b00676bea1cac981a79a885d313282cb5a014be5dfebac975e1b8bf203886"
     },
     {
       "id": "minimi-top-hanbok-court-dangui",
@@ -897,8 +898,8 @@
       "id": "minimi-accessory-hanbok-gache",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-gache.webp",
-      "bytes": 388,
-      "sha256": "f34c6419f4408f9d00609029060a5bb893b7e939f0840c9d656c1cb242caba88"
+      "bytes": 402,
+      "sha256": "34ab53c4ef4a29dd2427fcddfb7932ffa18979d07fb5fa9984e343d3c1ab3ee5"
     },
     {
       "id": "minimi-top-hanbok-silk-durumagi",
@@ -918,8 +919,8 @@
       "id": "minimi-accessory-hanbok-wide-gat",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-wide-gat.webp",
-      "bytes": 316,
-      "sha256": "ebe949e554060134a1b2b5f126ddeb7342bb4d12f44246460ea07641aabbd385"
+      "bytes": 322,
+      "sha256": "792e1373135b3f20605fe6ed1772646f0e230598aa334a37b8997a89a1169a6f"
     },
     {
       "id": "minimi-top-hanbok-silk-jeogori",
@@ -946,15 +947,15 @@
       "id": "minimi-accessory-hanbok-narrow-gat",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-narrow-gat.webp",
-      "bytes": 280,
-      "sha256": "8c03e7f8083dbf8a36fe531e9f9b36032dcf37cc7f01ab0262feef617aaab572"
+      "bytes": 298,
+      "sha256": "f4d417c4693619c7c43716572531c851bf6f3fe482c36007f01e67949de057e5"
     },
     {
       "id": "minimi-accessory-hanbok-tanggeon",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-tanggeon.webp",
-      "bytes": 202,
-      "sha256": "7c79c9012fd1e7fdf4b46ad8433249a09f5c315b798e36b4c37f63079f25867e"
+      "bytes": 186,
+      "sha256": "69bbd853e365a713a96cf0c507e7f62fe51632479927147fdc314a569ed2ee21"
     },
     {
       "id": "minimi-top-hanbok-cotton-jeogori",
@@ -995,8 +996,8 @@
       "id": "minimi-accessory-hanbok-headcloth",
       "character": "girl",
       "file": "girl/accessory-mm-hanbok-headcloth.webp",
-      "bytes": 228,
-      "sha256": "b28517f4c1e7cdc78ce259bb89c3c4df594ca73fec0771b1290e522c7d749d94"
+      "bytes": 270,
+      "sha256": "418c8be0580569f1531970492411554d043e68779b0163185907eb41a8326f9a"
     },
     {
       "id": "minimi-top-goguryeo-dot-jeogori",
@@ -1016,8 +1017,8 @@
       "id": "minimi-accessory-goguryeo-jougwan",
       "character": "girl",
       "file": "girl/accessory-mm-goguryeo-jougwan.webp",
-      "bytes": 296,
-      "sha256": "83d83afc81dbafb5a5609f77bb97a90304a874d0c8e311fb2e3816cc85ad3e1b"
+      "bytes": 324,
+      "sha256": "5ff4849fd1ec421060e69dadbf58b1814daf405dcfe1b7be1ba9c7a34ba2fb75"
     },
     {
       "id": "minimi-top-joseon-gugunbok",
@@ -1030,8 +1031,8 @@
       "id": "minimi-accessory-joseon-jeollip",
       "character": "girl",
       "file": "girl/accessory-mm-joseon-jeollip.webp",
-      "bytes": 512,
-      "sha256": "44cec40ec3dc1df6a80d87d7cee8ee9e4ce20f0f4416a67dac361e0c24c5a42d"
+      "bytes": 522,
+      "sha256": "6c5eae3857389062022dd83c53bfffa2cb2b14c880e24c1e162aae8e9459bbb2"
     },
     {
       "id": "minimi-top-joseon-hwarot",
@@ -1044,8 +1045,8 @@
       "id": "minimi-accessory-joseon-chilbo-hwagwan",
       "character": "girl",
       "file": "girl/accessory-mm-joseon-chilbo-hwagwan.webp",
-      "bytes": 228,
-      "sha256": "657447666a5449346af13d38801e6d033a936e0836559f00d0bf156ebd450271"
+      "bytes": 250,
+      "sha256": "bdfc1ac43563fa877681ec0ffeb7d3dc55b585710aeba03bfb83463e192dbda2"
     },
     {
       "id": "minimi-top-daehan-daeryebok",
@@ -1436,8 +1437,8 @@
       "id": "minimi-accessory-cap",
       "character": "boy",
       "file": "boy/accessory-mm-cap.webp",
-      "bytes": 270,
-      "sha256": "bc4c80bf4e6d8b2169940b9916c91f2fbc22bdeb02f0378fd86ae9507ab722e3"
+      "bytes": 244,
+      "sha256": "edc66e25f256ed55459028bb6cc3ddbbb23ac2d831e2f2b05ffa3295d6fecdb8"
     },
     {
       "id": "minimi-hairStyle-cloud-crop",
@@ -1891,36 +1892,36 @@
       "id": "minimi-accessory-hanbok-gat",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-gat.webp",
-      "bytes": 298,
-      "sha256": "113964929dc416cfbac8700a66623bce050fe1b1b4a3c135163e14070fc3186b"
+      "bytes": 300,
+      "sha256": "546a15604d0f65d63c9c0e5dc0acf94a02a56606c0113d5e552a29995bc4d95a"
     },
     {
       "id": "minimi-accessory-hanbok-baekrip",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-baekrip.webp",
-      "bytes": 298,
-      "sha256": "1fc78ebb848f90afdb78f40f3616fac8074891cedce695fd189cf6d3e6463b4b"
+      "bytes": 300,
+      "sha256": "d68312c1b53404ac75d2d4fbd2ba2f7bfb86cf5ee38c38e249e3dd33cf453e37"
     },
     {
       "id": "minimi-accessory-hanbok-jokduri",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-jokduri.webp",
-      "bytes": 284,
-      "sha256": "36271e2a1cd320f317593445eb34f7932c6cae77851d0465c0107d808a101850"
+      "bytes": 296,
+      "sha256": "d2fdd33f8cdb15ee0cb25305b6aec686c05bc0714c80b6c737a36d6015f1daa0"
     },
     {
       "id": "minimi-accessory-hanbok-satgat",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-satgat.webp",
-      "bytes": 386,
-      "sha256": "bb548d12bea5a4ea5deae65ded1305251b62c32a912182146e5528ec592d74c8"
+      "bytes": 442,
+      "sha256": "43abd0d58dd827f43240497502650a17a2fb53cde55a9da62055dc148f48733f"
     },
     {
       "id": "minimi-accessory-hanbok-ayam",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-ayam.webp",
-      "bytes": 268,
-      "sha256": "51fee5dee100a79caa3ba4d619bd45c9ff24ecbcb1ba93c182eb09981afccd24"
+      "bytes": 348,
+      "sha256": "0b7b60e5e3bce89e14511152a305d5671437cf349ac2d6b41f0baf5bde6ff4fc"
     },
     {
       "id": "minimi-accessory-hanbok-daenggi",
@@ -1933,8 +1934,8 @@
       "id": "minimi-accessory-hanbok-samo",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-samo.webp",
-      "bytes": 348,
-      "sha256": "fe74c526a95a65cbd6ac451260e10c978385784a2b83ee04b1f63922aa64f8df"
+      "bytes": 360,
+      "sha256": "bd5f5564f164536fb5b8259ab0a03016a96945b1fc0e51045c6ddca9f4e32b0a"
     },
     {
       "id": "minimi-accessory-hanbok-binyeo",
@@ -2010,15 +2011,15 @@
       "id": "minimi-accessory-hanbok-ikseongwan",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-ikseongwan.webp",
-      "bytes": 312,
-      "sha256": "6ec167839145c26a6c3573c0ebe9f760feacb8e86bcf5fc41e3d88a9c70e5cfd"
+      "bytes": 258,
+      "sha256": "00b246cc0ffac234553c531a00aa1ea2a31019c4ef3973b874a0f93eea9dad51"
     },
     {
       "id": "minimi-accessory-hanbok-waryonggwan",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-waryonggwan.webp",
-      "bytes": 288,
-      "sha256": "c611f5b24ba39852595233329e1e6711275a28ac9d644d2b6c741b7cdc1727ff"
+      "bytes": 354,
+      "sha256": "ff0b00676bea1cac981a79a885d313282cb5a014be5dfebac975e1b8bf203886"
     },
     {
       "id": "minimi-top-hanbok-court-dangui",
@@ -2031,8 +2032,8 @@
       "id": "minimi-accessory-hanbok-gache",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-gache.webp",
-      "bytes": 388,
-      "sha256": "f34c6419f4408f9d00609029060a5bb893b7e939f0840c9d656c1cb242caba88"
+      "bytes": 402,
+      "sha256": "34ab53c4ef4a29dd2427fcddfb7932ffa18979d07fb5fa9984e343d3c1ab3ee5"
     },
     {
       "id": "minimi-top-hanbok-silk-durumagi",
@@ -2052,8 +2053,8 @@
       "id": "minimi-accessory-hanbok-wide-gat",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-wide-gat.webp",
-      "bytes": 316,
-      "sha256": "ebe949e554060134a1b2b5f126ddeb7342bb4d12f44246460ea07641aabbd385"
+      "bytes": 322,
+      "sha256": "792e1373135b3f20605fe6ed1772646f0e230598aa334a37b8997a89a1169a6f"
     },
     {
       "id": "minimi-top-hanbok-silk-jeogori",
@@ -2080,15 +2081,15 @@
       "id": "minimi-accessory-hanbok-narrow-gat",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-narrow-gat.webp",
-      "bytes": 280,
-      "sha256": "8c03e7f8083dbf8a36fe531e9f9b36032dcf37cc7f01ab0262feef617aaab572"
+      "bytes": 298,
+      "sha256": "f4d417c4693619c7c43716572531c851bf6f3fe482c36007f01e67949de057e5"
     },
     {
       "id": "minimi-accessory-hanbok-tanggeon",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-tanggeon.webp",
-      "bytes": 202,
-      "sha256": "7c79c9012fd1e7fdf4b46ad8433249a09f5c315b798e36b4c37f63079f25867e"
+      "bytes": 186,
+      "sha256": "69bbd853e365a713a96cf0c507e7f62fe51632479927147fdc314a569ed2ee21"
     },
     {
       "id": "minimi-top-hanbok-cotton-jeogori",
@@ -2129,8 +2130,8 @@
       "id": "minimi-accessory-hanbok-headcloth",
       "character": "boy",
       "file": "boy/accessory-mm-hanbok-headcloth.webp",
-      "bytes": 228,
-      "sha256": "b28517f4c1e7cdc78ce259bb89c3c4df594ca73fec0771b1290e522c7d749d94"
+      "bytes": 270,
+      "sha256": "418c8be0580569f1531970492411554d043e68779b0163185907eb41a8326f9a"
     },
     {
       "id": "minimi-top-goguryeo-dot-jeogori",
@@ -2150,8 +2151,8 @@
       "id": "minimi-accessory-goguryeo-jougwan",
       "character": "boy",
       "file": "boy/accessory-mm-goguryeo-jougwan.webp",
-      "bytes": 296,
-      "sha256": "83d83afc81dbafb5a5609f77bb97a90304a874d0c8e311fb2e3816cc85ad3e1b"
+      "bytes": 324,
+      "sha256": "5ff4849fd1ec421060e69dadbf58b1814daf405dcfe1b7be1ba9c7a34ba2fb75"
     },
     {
       "id": "minimi-top-joseon-gugunbok",
@@ -2164,8 +2165,8 @@
       "id": "minimi-accessory-joseon-jeollip",
       "character": "boy",
       "file": "boy/accessory-mm-joseon-jeollip.webp",
-      "bytes": 512,
-      "sha256": "44cec40ec3dc1df6a80d87d7cee8ee9e4ce20f0f4416a67dac361e0c24c5a42d"
+      "bytes": 522,
+      "sha256": "6c5eae3857389062022dd83c53bfffa2cb2b14c880e24c1e162aae8e9459bbb2"
     },
     {
       "id": "minimi-top-joseon-hwarot",
@@ -2178,8 +2179,8 @@
       "id": "minimi-accessory-joseon-chilbo-hwagwan",
       "character": "boy",
       "file": "boy/accessory-mm-joseon-chilbo-hwagwan.webp",
-      "bytes": 228,
-      "sha256": "657447666a5449346af13d38801e6d033a936e0836559f00d0bf156ebd450271"
+      "bytes": 250,
+      "sha256": "bdfc1ac43563fa877681ec0ffeb7d3dc55b585710aeba03bfb83463e192dbda2"
     },
     {
       "id": "minimi-top-daehan-daeryebok",

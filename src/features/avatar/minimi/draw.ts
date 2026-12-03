@@ -5,7 +5,8 @@ import {
   type AvatarSlot,
 } from "../catalog";
 import { TOPS, BOTTOMS, SHOES, HAIR_BASES } from "./wardrobe";
-import { drawHairDetails, drawTopDetails } from "./details";
+import { drawHairDetails, drawTopDetails, type PixelPen } from "./details";
+import { fitHatPen } from "./hatFit";
 import { royalHairPalette, drawCherryRibbon } from "./royalHair";
 import {
   HANBOK_ACCESSORIES,
@@ -154,6 +155,47 @@ type PixelRect = (
   h: number,
   color: string,
 ) => void;
+/** The everyday cap, drawn at its base size; fitHatPen sizes it like every hat. */
+function drawCap({ poly, line, rect }: PixelPen) {
+  poly(
+    [
+      [22, 22],
+      [23, 15],
+      [28, 10],
+      [38, 7],
+      [48, 9],
+      [55, 14],
+      [57, 22],
+    ],
+    "#627d68",
+    INK,
+  );
+  poly(
+    [
+      [25, 17],
+      [29, 12],
+      [37, 10],
+      [39, 19],
+    ],
+    "#819c7f",
+  );
+  line([39, 10], [40, 20], "#3d5a50");
+  poly(
+    [
+      [21, 21],
+      [54, 20],
+      [61, 23],
+      [57, 26],
+      [46, 25],
+      [21, 24],
+    ],
+    "#415c50",
+    INK,
+  );
+  line([25, 22], [49, 22], "#99ae87");
+  rect(36, 14, 4, 3, "#eee6c9");
+  return true;
+}
 /** Raster primitives never use antialiased paths, fractional scaling or strokes. */
 function pixelPen(ctx: CanvasRenderingContext2D) {
   return penOver((x, y, w, h, color) => {
@@ -1550,7 +1592,13 @@ export function drawMinimi(
 
   if (bodyVisible || only === "accessory") {
     attach(rig.head);
-    if (
+    const drawHat = (hatPen: PixelPen) =>
+      drawHanbokAccessory(hatPen, look.accessory) ||
+      drawFantasyAccessory(hatPen, look.accessory) ||
+      (look.accessory === "mm-cap" && drawCap(hatPen));
+    if (HAT_ACCESSORIES.has(look.accessory)) {
+      drawHat(fitHatPen(pen, penOver, look.accessory, drawHat));
+    } else if (
       drawHanbokAccessory(pen, look.accessory) ||
       drawFantasyAccessory(pen, look.accessory)
     ) {
@@ -1655,44 +1703,6 @@ export function drawMinimi(
       line([46, 16], [49, 18], "#edafbb");
       line([55, 15], [58, 15], "#edafbb");
       rect(50, 16, 3, 4, "#e89eac");
-    } else if (look.accessory === "mm-cap") {
-      poly(
-        [
-          [22, 22],
-          [23, 15],
-          [28, 10],
-          [38, 7],
-          [48, 9],
-          [55, 14],
-          [57, 22],
-        ],
-        "#627d68",
-        INK,
-      );
-      poly(
-        [
-          [25, 17],
-          [29, 12],
-          [37, 10],
-          [39, 19],
-        ],
-        "#819c7f",
-      );
-      line([39, 10], [40, 20], "#3d5a50");
-      poly(
-        [
-          [21, 21],
-          [54, 20],
-          [61, 23],
-          [57, 26],
-          [46, 25],
-          [21, 24],
-        ],
-        "#415c50",
-        INK,
-      );
-      line([25, 22], [49, 22], "#99ae87");
-      rect(36, 14, 4, 3, "#eee6c9");
     }
   }
 

@@ -33,6 +33,7 @@ import {drawMinimi,MINIMI_WIDTH as W,MINIMI_HEIGHT as H,MINIMI_VALUES as V,creat
 import {defaultAvatarLook,AVATAR_ITEMS} from './src/features/avatar/catalog';
 import {hanbokHatHairLine,HANBOK_ACCESSORIES} from './src/features/avatar/minimi/hanbok';
 import {WING_ACCESSORIES} from './src/features/avatar/minimi/wings';
+import {HAT_FIT,WIDEST_HAIR_HALF_WIDTH} from './src/features/avatar/minimi/hatFit';
 window.run=async()=>{
 const assert=(condition,message)=>{if(!condition)throw Error(message)};
 const sprite=document.createElement('canvas');sprite.width=W;sprite.height=H;const ctx=sprite.getContext('2d',{willReadFrequently:true});
@@ -68,12 +69,28 @@ for(const accessory of ['mm-hanbok-wide-gat','mm-hanbok-narrow-gat','mm-hanbok-i
 }
 // Small headwear sits on the hair without clipping it, and never reaches the face.
 let ornamentFitChecks=0;
-for(const [accessory,maxWidth] of [['mm-goguryeo-jougwan',32],['mm-joseon-chilbo-hwagwan',22],['mm-starlight-tiara',24],['mm-cat-ear-band',38]]){
+for(const [accessory,maxWidth] of [['mm-goguryeo-jougwan',36],['mm-joseon-chilbo-hwagwan',26],['mm-starlight-tiara',24],['mm-cat-ear-band',38]]){
  drawMinimi(ctx,{...defaultAvatarLook(),accessory},{itemOnly:'accessory'});const data=ctx.getImageData(0,0,W,H).data;
  for(let y=28;y<=43;y++)for(let x=25;x<=55;x++)assert(data[(y*W+x)*4+3]===0,'Headwear crosses the face: '+accessory);
  let left=W,right=0,bottom=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(data[(y*W+x)*4+3]){left=Math.min(left,x);right=Math.max(right,x);bottom=Math.max(bottom,y)}
  assert(right-left+1<=maxWidth,'Headwear too wide: '+accessory);assert(bottom<=23,'Headwear hangs into the face: '+accessory);
  assert(hanbokHatHairLine(accessory)===0,'Small headwear must not clip the hair: '+accessory);ornamentFitChecks++;
+}
+// Every hat is fitted, and a hat that wraps the head reaches past the widest hair
+// beside its band (side tails, twin bunches and braids hang below a hat).
+let hatSizeChecks=0;
+const hatGroup=AVATAR_ITEMS.filter(i=>i.slot==='accessory'&&i.accessoryGroup==='hat').map(i=>i.value).sort();
+assert(JSON.stringify(hatGroup)===JSON.stringify(Object.keys(HAT_FIT).sort()),'Every hat needs a fitted size');
+for(const hairStyle of V.hairStyle.filter(h=>!['mm-twin-ribbon','mm-ponytail','mm-braided-twin','mm-joseon-gache-hair'].includes(h)))for(const character of V.character){
+ const base={...defaultAvatarLook(character),hairStyle,accessory:'mm-none'};const a=pixels({...base,hairTone:'mm-ink'}).slice(),b=pixels({...base,hairTone:'mm-honey'});
+ for(let y=16;y<=30;y++)for(let x=0;x<W;x++){const n=(y*W+x)*4;if(a[n]!==b[n]||a[n+1]!==b[n+1]||a[n+2]!==b[n+2])assert(Math.abs(x-40)<=WIDEST_HAIR_HALF_WIDTH,'Hair wider than hats are sized for: '+hairStyle)}
+ hatSizeChecks++;
+}
+for(const [accessory,fit] of Object.entries(HAT_FIT)){
+ if(!fit.wraps||fit.maxWidth)continue;
+ drawMinimi(ctx,{...defaultAvatarLook(),accessory},{itemOnly:'accessory'});const data=ctx.getImageData(0,0,W,H).data;const drop=fit.drop??1;
+ let left=0,right=0;for(let y=fit.band+drop-3;y<=fit.band+drop;y++)for(let x=0;x<W;x++)if(data[(y*W+x)*4+3]){left=Math.max(left,40-x);right=Math.max(right,x-40)}
+ assert(Math.min(left,right)>=WIDEST_HAIR_HALF_WIDTH,'Hat band narrower than the hair: '+accessory);hatSizeChecks++;
 }
 // Wings hang behind the body: every pixel of the figure is unchanged in every pose, skin and character.
 let wingFitChecks=0;
@@ -200,7 +217,7 @@ assert(!stage.setLook({hairStyle:'old-hair'}).applied,'Unknown values accepted')
 assert(stage.setLook({pose:'mm-wave'}).applied,'Valid pose rejected');assert(stage.capture()!==capture,'Pose did not update capture');
 const abort=new AbortController();abort.abort();let aborted=false;try{await stage.prepareLook(defaultAvatarLook(),{signal:abort.signal})}catch(e){aborted=e.name==='AbortError'}assert(aborted,'Cancelled preparation applied');
 stage.dispose();assert(!document.querySelector('#stage canvas'),'Canvas leaked on dispose');assert(!stage.setPose('mm-cheer').applied,'Disposed stage accepts changes');
-return {exhaustive:${exhaustive},combinations,headwearChecks,joseonFitChecks,ornamentFitChecks,wingFitChecks,isolatedChecks,skinChecks,footwearChecks,bowlFringeChecks,softHairChecks,roundedCrownChecks,schoolUniformChecks,distinct,minPixels,maxPixels,poseSheet,hanbokSheet,overview,polishSheet,softHairSheet,royalSheet,royalHeadSheet,lifecycle:true};
+return {exhaustive:${exhaustive},combinations,headwearChecks,joseonFitChecks,ornamentFitChecks,hatSizeChecks,wingFitChecks,isolatedChecks,skinChecks,footwearChecks,bowlFringeChecks,softHairChecks,roundedCrownChecks,schoolUniformChecks,distinct,minPixels,maxPixels,poseSheet,hanbokSheet,overview,polishSheet,softHairSheet,royalSheet,royalHeadSheet,lifecycle:true};
 };`,
     loader: "ts",
     resolveDir: root,

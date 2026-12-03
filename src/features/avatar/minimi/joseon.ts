@@ -6,7 +6,8 @@ type Point = readonly [number, number];
 const INK = "#262331",
   BLACK = "#30323b",
   MID = "#4e535c",
-  LIGHT = "#737985";
+  LIGHT = "#737985",
+  GAUZE = "#40434c";
 const GOLD = "#dfb865",
   JADE = "#c7d9b5",
   WHITE = "#fff7df";
@@ -318,50 +319,101 @@ export function drawJoseonAccessory(p: PixelPen, value: string) {
   if (value === "mm-hanbok-wide-gat" || value === "mm-hanbok-narrow-gat")
     gat(p, value === "mm-hanbok-wide-gat");
   else if (value === "mm-hanbok-ikseongwan") {
-    // Upright cicada wings with a broad cap seated above the existing hairline.
-    for (const offset of [0, 14]) {
-      p.poly(
-        [
-          [26 + offset, 12],
-          [25 + offset, 7],
-          [27 + offset, 3],
-          [30 + offset, 2],
-          [34 + offset, 5],
-          [35 + offset, 11],
-        ],
-        BLACK,
-        INK,
-      );
-      p.line([28 + offset, 4], [31 + offset, 10], LIGHT);
-      p.line([31 + offset, 4], [33 + offset, 8], MID);
+    // Two-step crown, low in front and high behind, with the two cicada wings
+    // standing up behind it. Mirrored about x=40, the head's centre.
+    const mirror = (points: readonly Point[]) =>
+      points.map(([x, y]): Point => [80 - x, y]);
+    // Gauze wings on a dark frame, so they read as wings rather than ears.
+    const wing: Point[] = [
+      [33, 13],
+      [29, 13],
+      [25, 10],
+      [22, 6],
+      [22, 3],
+      [24, 1],
+      [28, 1],
+      [31, 3],
+      [34, 6],
+      [35, 10],
+    ];
+    for (const side of [wing, mirror(wing)]) p.poly(side, GAUZE, INK);
+    for (const [a, b] of [
+      [
+        [26, 2],
+        [31, 11],
+      ],
+      [
+        [23, 4],
+        [29, 3],
+      ],
+      [
+        [25, 8],
+        [31, 7],
+      ],
+    ] as [Point, Point][]) {
+      p.line(a, b, MID);
+      p.line([80 - a[0], a[1]], [80 - b[0], b[1]], MID);
     }
+    // Tall rear crown.
     p.poly(
       [
-        [24, 12],
-        [29, 9],
-        [50, 9],
-        [55, 12],
-        [60, 19],
-        [58, 22],
-        [22, 22],
-        [20, 19],
+        [27, 15],
+        [27, 9],
+        [28, 7],
+        [30, 5],
+        [34, 4],
+        [46, 4],
+        [50, 5],
+        [52, 7],
+        [53, 9],
+        [53, 15],
       ],
       BLACK,
       INK,
     );
+    p.line([32, 5], [37, 5], LIGHT);
+    p.line([38, 5], [48, 5], MID);
+    p.line([29, 8], [29, 13], MID);
+    // Low front crown over the forehead.
     p.poly(
       [
-        [25, 13],
-        [30, 10],
-        [49, 10],
-        [54, 13],
+        [22, 20],
+        [23, 16],
+        [25, 15],
+        [29, 14],
+        [51, 14],
+        [55, 15],
+        [57, 16],
+        [58, 20],
+      ],
+      BLACK,
+      INK,
+    );
+    p.line([27, 15], [53, 15], LIGHT);
+    p.poly(
+      [
+        [24, 19],
+        [24, 16],
+        [27, 16],
+        [29, 16],
+        [27, 19],
       ],
       MID,
     );
-    p.line([22, 19], [58, 19], MID, 2);
-    p.line([28, 13], [51, 13], LIGHT);
-    p.line([38, 11], [38, 18], "#44424c");
-    p.line([41, 11], [41, 18], "#44424c");
+    // Band around the head.
+    p.poly(
+      [
+        [21, 21],
+        [23, 19],
+        [57, 19],
+        [59, 21],
+        [58, 24],
+        [22, 24],
+      ],
+      BLACK,
+      INK,
+    );
+    p.line([23, 21], [57, 21], MID);
   } else if (value === "mm-hanbok-waryonggwan") {
     p.poly(
       [
