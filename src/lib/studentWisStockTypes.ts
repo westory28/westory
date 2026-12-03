@@ -101,8 +101,7 @@ export interface StudentWisStockState {
   mainCash: number;
   /** Present only on the 어스 venue's state. */
   venue?: "OVERSEAS";
-  /** Server contract value (the unit's old name); the screen shows 어스. */
-  unit?: "유스";
+  unit?: "어스";
   accountPath: string | null;
   /** Local response receipt time; never sent as an execution timestamp. */
   clientReceivedAtMs?: number;

@@ -307,8 +307,7 @@ export interface WisStockFxSnapshot {
 }
 export type WisStockOverseasManagement = WisStockManagement & {
   venue: "OVERSEAS";
-  /** Server contract value (the unit's old name); the screen shows 어스. */
-  unit: "유스";
+  unit: "어스";
   fx: WisStockFxSnapshot | null;
 };
 const overseasFlights = new Map<string, Promise<WisStockOverseasManagement>>();

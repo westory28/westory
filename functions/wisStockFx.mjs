@@ -77,7 +77,7 @@ export function quoteWisStockExchange({ direction, amount, rate, available }) {
     reject('WIS_STOCK_FX_INPUT_INVALID', '환전 금액을 확인해 주세요.');
   if (amount > available) reject('WIS_STOCK_FX_INSUFFICIENT', direction === 'WIS_TO_YUS'
     ? '환전할 수 있는 위스가 부족합니다. 매수 예약금과 이벤트 지원금 원금은 환전할 수 없습니다.'
-    : '환전할 수 있는 유스가 부족합니다. 매수 예약금은 환전할 수 없습니다.');
+    : '환전할 수 있는 어스가 부족합니다. 매수 예약금은 환전할 수 없습니다.');
   const credit = direction === 'WIS_TO_YUS' ? wisToYus(amount, rate) : yusToWis(amount, rate);
   if (credit < 1) reject('WIS_STOCK_FX_TOO_SMALL', '환전 후 받을 금액이 1보다 작습니다. 금액을 늘려 주세요.');
   return { direction, debit: amount, credit, rate,

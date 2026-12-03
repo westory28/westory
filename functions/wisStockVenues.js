@@ -18,7 +18,7 @@ const DOMESTIC = Object.freeze({
   publishUpcoming: false,
 });
 const OVERSEAS = Object.freeze({
-  id: 'OVERSEAS', unit: '유스', label: '해외',
+  id: 'OVERSEAS', unit: '어스', label: '해외',
   marketDoc: 'overseas', publicMarketDoc: 'overseas_market', publicStatusDoc: 'overseas_current',
   receipts: 'wis_stock_overseas_receipts', graduations: 'wis_stock_overseas_graduations',
   graduationReceipts: 'wis_stock_overseas_graduation_receipts',

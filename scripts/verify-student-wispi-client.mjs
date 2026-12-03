@@ -308,7 +308,7 @@ await check('bonus deterministic rejection clears receipt and malformed grant re
 });
 const overseas={id:'OVERSEAS',unit:'어스',label:'해외',accountCollection:'wis_stock_overseas_accounts',stateCallable:'getStudentWisStockOverseasState',
   historyCallable:'getStudentWisStockOverseasHistory',placeCallable:'placeStudentWisStockOverseasOrder',cancelCallable:'cancelStudentWisStockOverseasOrder'};
-const overseasState=(revision=1)=>({...state(revision),venue:'OVERSEAS',unit:'유스',accountPath:'years/2026/semesters/2/wis_stock_overseas_accounts/wisacct_'+'a'.repeat(64)});
+const overseasState=(revision=1)=>({...state(revision),venue:'OVERSEAS',unit:'어스',accountPath:'years/2026/semesters/2/wis_stock_overseas_accounts/wisacct_'+'a'.repeat(64)});
 await check('overseas venue reads its own state, listens to its own account and never shares the domestic entry',async()=>{
   const {qa,api}=await setup();qa.handler=async name=>name==='getStudentWisStockOverseasState'?overseasState():state();
   const home=[],abroad=[],stopHome=api.watchStudentWisStockState(scope,s=>home.push(s)),stopAbroad=api.watchStudentWisStockState(scope,s=>abroad.push(s),overseas);

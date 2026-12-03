@@ -143,7 +143,7 @@ test('overseas launch keeps the 16:00-23:00 time difference, lifts the cash floo
   await assert.rejects(f.overseas.activateWisStockCatalogPlan(f.req({ requestId: 'overseas-plan-past-00001', expectedRevision: 0,
     startsAtMs: Date.parse('2026-11-16T07:00:00Z') })), reason('WIS_STOCK_CATALOG_EXIT_PAST'));
   const result = await f.overseas.activateWisStockCatalogPlan(f.req({ requestId: 'overseas-plan-00000001', expectedRevision: 0, startsAtMs: MONDAY }));
-  assert.equal(result.changed, true); assert.equal(result.venue, 'OVERSEAS'); assert.equal(result.unit, '유스');
+  assert.equal(result.changed, true); assert.equal(result.venue, 'OVERSEAS'); assert.equal(result.unit, '어스');
   const stored = f.db.documents.get(marketPath(scope, OVERSEAS));
   assert.equal(stored.rules.openMinuteKst, 960); assert.equal(stored.rules.closeMinuteKst, 1380);
   assert.equal(stored.rules.minimumCashReserve, 0); assert.equal(stored.rules.halted, false);
@@ -298,7 +298,7 @@ test('exchange moves only unreserved Wis into a separate 유스 account at the d
   const board = f.db.documents.get(`${root}/wis_stock_investment_boards/all`);
   assert.equal(board.rows[0].stockCash, 1655, 'domestic board reflects the exchanged cash');
   const state = await f.call(f.abroad.getStudentWisStockState, {}, false);
-  assert.equal(state.venue, 'OVERSEAS'); assert.equal(state.unit, '유스');
+  assert.equal(state.venue, 'OVERSEAS'); assert.equal(state.unit, '어스');
   assert.equal(state.account.stockCash, 1000); assert.equal(state.funding.maximumWithdrawal, 1000);
   assert.match(state.accountPath, new RegExp(`^${root}/${OVERSEAS.accounts}/wisacct_[a-f0-9]{64}$`));
   const back = await f.call(f.home.exchangeStudentWisStockCurrency, { direction: 'YUS_TO_WIS', amount: 500, rate: 1345 });

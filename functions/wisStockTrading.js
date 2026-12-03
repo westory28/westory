@@ -583,7 +583,7 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
       assertOpen(context);
       assertWisStockBonusReady(account);
       if (!context.accountExists) fail('WIS_STOCK_ACCOUNT_REQUIRED', venue.transfers
-        ? '먼저 주식 계좌에 위스를 입금해 주세요.' : '먼저 위스를 유스로 환전해 주세요.');
+        ? '먼저 주식 계좌에 위스를 입금해 주세요.' : '먼저 위스를 어스로 환전해 주세요.');
       if (Object.keys(account.pendingOrders).length >= MAX_PENDING) fail('WIS_STOCK_PENDING_LIMIT');
       const stock = context.market.stocks.find(item => item.id === input.stockId);
       if (!stock) fail('WIS_STOCK_NOT_FOUND');
