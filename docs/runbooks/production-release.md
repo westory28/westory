@@ -1,5 +1,11 @@
 # 운영 배포 절차
 
+## 덩기덕 쿵더Rock 북 확대·덕 표적 11시·1시 (2026-12-03)
+
+- 북을 키워 위쪽 36%만 하단에 보이게 했고(844×390 기준 지름 349px → 485px), 덕 표적을 북 테 띠 한가운데의 11시·1시(반지름 약 0.415, 위에서 30°)로 옮겨 쿵 표적(0.355/0.645, 0.285)과 떨어뜨렸다. 북채 머리는 쿵 표적 바깥 위에 둔다. 프론트엔드만 바꿨다.
+- 중간 커밋 `8c4f44d4`(덕 54° 배치, `dpl_4ht4J6qWALdmecgdvofjgxw1v1Ym`)는 승격하지 않았다. 최종 커밋 `6e2882b2`, Vercel `dpl_HXUUTTBgqU6KGuXY2UhxqxccyxZE` Staged → 승격(westory.kr·www.westory.kr 완료). 운영 `main-CtNMWz7R.js` → `WeplayWeeklyRewards-BIU63acA.js`의 새 표적 좌표와 `WeplayWeeklyRewards-5iTAIBFq.css`의 `--rh-drum-show: .36`·북채 위치 규칙을 확인했다.
+- 검증: `tsc --noEmit`, `vite build`, `node scripts/verify-rhythm-browser.mjs`(6개 화면 16항목 통과). 로컬 `npm run build`는 prebuild `verify-wis-stock-investment-board-client.mjs`에서 멈췄는데, 다른 세션이 커밋하지 않은 `src/lib/wisStockExchangeDisplayClient.ts` 수정(새 import가 `test:services` 대체 모듈에 없는 export를 끌어옴) 때문이고 이 변경과 무관하다. Vercel 빌드(커밋된 코드 기준)는 통과했다. 전체화면이 아닌 휴대폰 가로 화면(표적 영역 약 91px)은 여전히 표적이 붐빈다. 로그인한 운영 화면은 확인하지 못했다.
+
 ## 덩기덕 쿵더Rock 북 타격 표적 반투명 원·마름모 (2026-12-03)
 
 - 북 위 타격 지점에서 노트 그림을 빼고 반투명 크림 바탕의 주홍 테두리 원(쿵)·남색 테두리 마름모(덕)로 바꿨다. 그림을 120%·165%로 넣으면 Tailwind 기본 `img { max-width: 100% }`가 너비만 막아 세로로 늘어났던 문제도 함께 없어졌다. 프론트엔드만 바꿨다.
