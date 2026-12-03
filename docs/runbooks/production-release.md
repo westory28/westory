@@ -1,5 +1,11 @@
 # 운영 배포 절차
 
+## 교사 아바타 상점 미리보기 좌우 여백 (2026-12-03)
+
+- `학생 상점 미리보기`가 페이지 여백을 음수 여백(`188bb7fa`)으로 지워 휴대폰에서 화면 끝에 붙던 것을 없애, 학생 아바타 상점과 같은 공통 여백(휴대폰 16px, 큰 화면 24px)을 쓰게 했다(커밋 `dcdd3839`, `settingsAvatarPricing.css`만). 프론트엔드만 바꿨다.
+- Vercel `dpl_GATg3iHYn3vWnZ5J7yJ1XCGMi6NA` Staged → 승격. 운영 `SettingsAvatarPricing-C1AEXf_S.css`에서 `.avatar-pricing-student-preview{min-width:0}`만 남고 음수 여백 규칙이 없음을 확인했다.
+- 검증: `npm run build`(사전 검사 포함), `node scripts/verify-avatar-settings-browser.mjs`(5개 폭 통과), 390·1280px 미리보기 캡처 확인. 로그인한 운영 화면은 확인하지 못했다.
+
 ## 위스피 전광판 해외 주식 탭·국내 거래 시간·서버 단위 어스 (2026-12-03)
 
 - 교사 `위스피 전광판` 상단에 `국내 주식`·`해외 주식` 탭을 넣었다(커밋 `c5fec4ba`). 환전소·해외 화면에서 열면 해외로 시작한다. 해외 탭은 학생과 같은 공개 문서 `overseas_current`·`overseas_market`(학생 공개 중에만 읽힘)로 실시간 시세를, `getWisStockOverseasManagement` 스냅숏으로 첫 시세·어스 지수·환율·거래 시간을 받는다. 공개 문서에는 지수가 없어 더 새 시세가 올 때마다 관리 조회를 한 번 다시 부른다(10분 시세 주기). 오른쪽 칸은 국내 실시간 체결 대신 오늘의 환율·상장 예정 종목이다. 지수 칸에 두 시장 모두 거래 시간을 함께 적는다. 관리 조회는 교사 화면이 넘겨주므로 `wisStockExchangeDisplayClient.ts`는 `wisStocksClient`를 값으로 가져오지 않는다(가져오면 prebuild의 `verify-wis-stock-investment-board-client.mjs`가 깨진다. 아래 항목에 적힌 중간 상태의 실패가 이것이며 커밋본에서는 고쳤다).
