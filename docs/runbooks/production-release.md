@@ -1,5 +1,14 @@
 # 운영 배포 절차
 
+## 위스피 전광판 해외 주식 탭·국내 거래 시간·서버 단위 어스 (2026-12-03)
+
+- 교사 `위스피 전광판` 상단에 `국내 주식`·`해외 주식` 탭을 넣었다(커밋 `c5fec4ba`). 환전소·해외 화면에서 열면 해외로 시작한다. 해외 탭은 학생과 같은 공개 문서 `overseas_current`·`overseas_market`(학생 공개 중에만 읽힘)로 실시간 시세를, `getWisStockOverseasManagement` 스냅숏으로 첫 시세·어스 지수·환율·거래 시간을 받는다. 공개 문서에는 지수가 없어 더 새 시세가 올 때마다 관리 조회를 한 번 다시 부른다(10분 시세 주기). 오른쪽 칸은 국내 실시간 체결 대신 오늘의 환율·상장 예정 종목이다. 지수 칸에 두 시장 모두 거래 시간을 함께 적는다. 관리 조회는 교사 화면이 넘겨주므로 `wisStockExchangeDisplayClient.ts`는 `wisStocksClient`를 값으로 가져오지 않는다(가져오면 prebuild의 `verify-wis-stock-investment-board-client.mjs`가 깨진다. 아래 항목에 적힌 중간 상태의 실패가 이것이며 커밋본에서는 고쳤다).
+- 학생 위스피 국내 종목 목록에도 해외처럼 `· 거래 HH:MM~HH:MM`을 표시한다(커밋 `9d2a99ad`).
+- 아래 `위스피 해외 단위 어스` 항목에서 남겨 둔 서버 문구를 어스로 바꿨다(커밋 `15f1380e`): 해외 상태 `unit: '어스'`, 실패 문구 두 개. 환전 방향 `WIS_TO_YUS`·`YUS_TO_WIS`와 원장의 `YUS`는 그대로다. 화면은 `unit`을 검사하지 않으므로 함수가 섞인 동안에도 문제없다. 미국 해외 함수 8개를 `prepare-function-release.mjs prepare --region us-central1 --file wisStockTrading.js --file wisStockFx.mjs --file wisStockVenues.js --baseline 5c68d2ad --out output/wispi-us-unit-20261203`로 준비해 하나씩 배포했다. 구글 API 일시 오류(`Cloud Runtime Config is currently experiencing issues`, `Error generating the service identity for eventarc/pubsub`, `adminSdkConfig` 요청 실패)가 번갈아 나서 재시도했고, 남은 폴더의 `firebase.json`에는 `disallowLegacyRuntimeConfig: true`를 넣어 런타임 설정 조회를 건너뛰었다(함수가 `functions.config()`를 쓰지 않고 운영 ZIP에도 `.runtimeconfig.json`이 없다).
+- 배포 결과(8개 모두 `verify` 일치, 운영 데이터 읽기·쓰기 0): `placeStudentWisStockOverseasOrder-00002-kul`, `getWisStockOverseasManagement-00002-bix`, `exchangeStudentWisStockCurrency-00002-raz`, `cancelStudentWisStockOverseasOrder-00002-fam`, `setWisStockOverseasMarketHalted-00003-laq`, `activateWisStockOverseasCatalogPlan-00003-qaz`, `getStudentWisStockOverseasState-00002-xoy`, `saveWisStockOverseasMarketRules-00003-woy`(리비전 이름은 소문자). 익명 호출은 입력 오류·인증 필요로 거절된다. 되돌릴 원본은 각 준비 폴더의 `release/original.zip`.
+- Vercel `dpl_7CbLW9jBoD8KFdS5CfRfa5cNy4Gu`(`2422562f`, 그 아래 `c5fec4ba` 포함) Staged → 승격. 직전 운영은 다른 세션이 올린 `6e2882b2`(`9d2a99ad` 포함). 운영 `main-t4iXlZ0o.js`가 가리키는 `ManageWispi-*` 청크에서 시장 탭·해외 환율 문구, `WisStocks-*` 청크에서 조건 없는 거래 시간 표시를 확인했다.
+- 검증: `npm run build`(사전 검사 포함), `verify-wis-stock-bulletin-audio-browser.mjs` 통과, 모의 데이터 하네스로 1600·768·375px 국내↔해외 전환·로딩·휴대폰 환율 칸 확인. `verify-wis-stock-investment-board-browser`·`verify-wis-stocks-browser`·`verify-wis-village-navigation`은 변경 전 HEAD(`8c4f44d4`)에서도 같은 이유로 실패한다(초기 구독 대기 시간 초과, 픽스처에 해외 관리 함수 없음, `stockQa.saves` 없음). 로그인한 운영 전광판은 확인하지 못했다.
+
 ## 덩기덕 쿵더Rock 북 확대·덕 표적 11시·1시 (2026-12-03)
 
 - 북을 키워 위쪽 36%만 하단에 보이게 했고(844×390 기준 지름 349px → 485px), 덕 표적을 북 테 띠 한가운데의 11시·1시(반지름 약 0.415, 위에서 30°)로 옮겨 쿵 표적(0.355/0.645, 0.285)과 떨어뜨렸다. 북채 머리는 쿵 표적 바깥 위에 둔다. 프론트엔드만 바꿨다.
