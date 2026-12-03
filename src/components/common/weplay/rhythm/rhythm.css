@@ -623,12 +623,11 @@
 }
 /* Only the top of a large drum rises into view: the drum is sized so that this
    share of it fills the zone's height, which spreads the targets wide and low
-   toward the player's hands. Below 312px the 44px targets would crowd or drop
-   out of view, so a very short zone trims the top of the drum instead. Hit
-   spots, mallets and the fever aura use the same --rh-drum diameter. */
+   toward the player's hands. Hit spots, mallets and the fever aura use the
+   same --rh-drum diameter. */
 .rhythm-drum-zone {
   --rh-drum-show: 0.36;
-  --rh-drum: max(312px, min(75cqw, 95cqh / var(--rh-drum-show)));
+  --rh-drum: min(75cqw, 95cqh / var(--rh-drum-show));
   position: relative;
   min-height: 0;
   container: rhythm-drum-zone / size;
@@ -2432,7 +2431,8 @@
   border-style: dashed;
 }
 /* The whole drum square, placed like the drum, so the mallets are laid out in
-   drum fractions: each head rests just above its center target. */
+   drum fractions: each head rests at the outer top edge of its center target,
+   below the rim target at 11 or 1 o'clock. */
 .rhythm-mallets {
   position: absolute;
   bottom: calc(var(--rh-drum) * (var(--rh-drum-show) - 1));
@@ -2446,13 +2446,13 @@
 .rhythm-mallet-position {
   position: absolute;
   width: 24%;
-  top: 15%;
+  top: 21.1%;
 }
 .rhythm-mallet-position--left {
-  left: 13.5%;
+  left: 9.7%;
 }
 .rhythm-mallet-position--right {
-  right: 13.5%;
+  right: 9.7%;
 }
 .rhythm-mallet {
   width: 100%;

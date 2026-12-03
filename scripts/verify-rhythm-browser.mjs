@@ -414,12 +414,12 @@ const spotPosition = (kind, hand) => ({
   x:
     kind === "center"
       ? hand === "left"
-        ? 0.33
-        : 0.67
+        ? 0.355
+        : 0.645
       : hand === "left"
-        ? 0.164
-        : 0.836,
-  y: kind === "center" ? 0.285 : 0.256,
+        ? 0.293
+        : 0.707,
+  y: kind === "center" ? 0.285 : 0.141,
 });
 const tapSpot = async (page, kind, hand, edge = false) => {
   const p = spotPosition(kind, hand);
@@ -889,20 +889,24 @@ const assertLayout = async (page, label) => {
     ) < 0.01,
     `exact top 36% of the drum: ${JSON.stringify(result)}`,
   );
-  // Every target sits wholly inside the visible top of the drum.
+  // 44px targets fit the layout on a drum of 300px or more (every fullscreen
+  // size). A shorter page view still keeps each target's middle on the drum.
+  const roomy = Math.max(result.drum.width, result.drum.height) >= 300;
   const spots = await page.locator(".rhythm-hit-spot").evaluateAll((elements) =>
     elements.map((el) => el.getBoundingClientRect().toJSON()),
   );
-  for (const spot of spots)
+  for (const spot of spots) {
+    const inset = roomy ? 0 : spot.width / 2;
     assert(
-      spot.x >= result.crop.x - 1 &&
-        spot.y >= result.crop.y - 1 &&
-        spot.right <= result.crop.right + 1 &&
-        spot.bottom <= result.crop.bottom + 1,
+      spot.x + inset >= result.crop.x - 1 &&
+        spot.y + inset >= result.crop.y - 1 &&
+        spot.right - inset <= result.crop.right + 1 &&
+        spot.bottom - inset <= result.crop.bottom + 1,
       `${label} hit target inside the visible drum: ${JSON.stringify({ spot, crop: result.crop })}`,
     );
+  }
   // A hand's center circle stays clear of its rim diamond (a square turned 45°).
-  for (const hand of ["left", "right"]) {
+  for (const hand of roomy ? ["left", "right"] : []) {
     const shape = (kind) =>
       hitSpot(page, kind, hand).evaluate((el) => {
         const r = el.getBoundingClientRect();

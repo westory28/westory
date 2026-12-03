@@ -84,13 +84,13 @@ const JUDGEMENT_TEXT = {
 };
 // Only the top 36% of the drum shows (--rh-drum-show), so the targets sit low
 // and wide, toward the player's hands. Rim targets sit on the middle of the
-// painted rim band (radius 0.415, 54° from the top); center targets sit just
-// below the resting mallet heads, so a center stroke lands on them.
+// painted rim band at 11 and 1 o'clock (radius 0.415, 30° from the top), well
+// above the center targets; the mallet heads rest beside the center targets.
 const HIT_SPOTS = [
-  { kind: "rim", hand: "left", x: 0.164, y: 0.256, key: "Z" },
-  { kind: "rim", hand: "right", x: 0.836, y: 0.256, key: "X" },
-  { kind: "center", hand: "left", x: 0.33, y: 0.285, key: "←" },
-  { kind: "center", hand: "right", x: 0.67, y: 0.285, key: "→" },
+  { kind: "rim", hand: "left", x: 0.293, y: 0.141, key: "Z" },
+  { kind: "rim", hand: "right", x: 0.707, y: 0.141, key: "X" },
+  { kind: "center", hand: "left", x: 0.355, y: 0.285, key: "←" },
+  { kind: "center", hand: "right", x: 0.645, y: 0.285, key: "→" },
 ] as const;
 
 export default function RhythmGame({
