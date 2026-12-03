@@ -359,13 +359,11 @@ export default function StudentWisStockMarketView({
             <h2>
               {venue.label} 종목{" "}
               <span className="student-wispi-muted">{liveCount}</span>
-              {venue.id === "OVERSEAS" && (
-                <span className="student-wispi-muted">
-                  {" "}
-                  · 거래 {kstClock(market.data.rules.openMinuteKst)}~
-                  {kstClock(market.data.rules.closeMinuteKst)}
-                </span>
-              )}
+              <span className="student-wispi-muted">
+                {" "}
+                · 거래 {kstClock(market.data.rules.openMinuteKst)}~
+                {kstClock(market.data.rules.closeMinuteKst)}
+              </span>
             </h2>
             <div className="student-wispi-search">
               <input
