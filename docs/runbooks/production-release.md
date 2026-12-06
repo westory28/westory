@@ -1,5 +1,14 @@
 # 운영 배포 절차
 
+## 아바타 겹쳐 입기·움직이는 배경·전통 수호신 펫 (2026-12-06)
+
+- 커밋 `e2b8465e`. 액세서리는 착용 부위(머리·눈·등·옆머리·머리꽂이, 카탈로그 `wearZone`)마다 하나씩 겹쳐 입고 같은 부위만 교체한다(저장 키 `accessoryTwo`~`accessoryFive`). 배경 7종(`background`)은 꾸미기 무대에서만 움직이고 저장 썸네일에는 넣지 않으며, 펫 9종(`pet`)은 저장 썸네일에 정지 자세로 들어간다. 펫은 효과 2~3개, 가격 정책 `paid`, 최소 1,000위스이고 사신 4종은 기본가 2,500·하한(`minPrice`) 2,000이다. 덩기덕 어이쿠 상쇄(`rhythm-shield`, 최대 3)는 화면이 `shieldVersion: 1`을 보낼 때만 시작 결과에 실리고 종료 재판정에 같은 값을 쓴다. 아바타 상점 제목 오른쪽에 `내 아바타 옷장` 버튼을 두고 학생 옷장의 `내 아바타 보내기` 진입을 없앴다.
+- 함수(기준 `cfca1c82`, 준비·배포 스크립트는 `C:\westory-avatar-pets-20261206\output\avatar-pets-release-20261206\`): us `getWisRankingPreview`·`getWisEconomyState`(같은 소스의 서울도 갱신, 서울 `verify` 일치)·`getWisEconomyStateFast`와 서울 `manageGongsinmoongo`는 `avatarCatalog.json`·`studentAvatarCatalog.js`, us `getAvatarCatalogPricing`·`updateAvatarCatalogPricing`·`getStudentAvatar`·`getAvatarStudioState`·`getTeacherMyPage`·`purchaseStudentAvatarItem`·`saveStudentAvatar`·`saveTeacherAvatar`는 두 파일과 `avatarCatalogPricing.js`, 서울 `startRhythmRankingGame`·`finishRhythmRankingGame`은 `weplayRanking.js`·`rhythmRankingCore/rhythmCore.js`(운영본에만 있는 랭킹 표기 줄 보존). 14회 모두 패키지 로드 검사·preflight·`verify` 일치. `manageGongsinmoongo`는 서울 함수다.
+- 재배포하지 않은 것: `getRhythmChallengeState`(화면이 응답의 `missShield`를 쓰지 않음), 윷 함수(저장 기록의 효과 값만 읽고 상한 윷·모 30, 빽도 20이 새 값 이상).
+- Vercel `dpl_46f7FtdUpoMhj3xgQt7NscyQ76Cn` 승격. 운영 `catalog-C2knUnfF.js`(펫), `AvatarStudio-CunA66jM.js`(옷장 버튼·효과 목록), `engine-lV39gNfy.js`(배경), `WeplayWeeklyRewards-vot4CleE.js`(`shieldVersion`·상쇄 문구)를 확인했고 펫·배경 미리보기 webp와 `manifest.json`이 로컬과 같다. 로그인한 운영 화면은 확인하지 못했다.
+- 운영 데이터: 2026-2 `gongsinmoongo_config/settings`의 `avatarEvent.enabled`를 false로 바꾸고(revision 3→4, `public` 사본 함께) 콘테스트 알림장 `dW0dRFL4cEuYLEYnAdJZ`의 `expiresAt`을 게시 종료 시각으로 정했다(문서·이미지 보존). 이미 접수된 아바타의 보상 지급(`rewardAvatar`)은 행사 종료와 관계없이 된다. 새 공지는 개발자 일지 `avatar-guardian-pets-20261206`(기능 추가)과 같은 ID의 알림장(공지)이며, 이미지는 앱의 압축·워터마크 함수로 처리했다. 스크립트는 `C:\westory-avatar-pets-20261206\output\pet-notice-20261206\`(`ops.mjs`, `publish.mjs --verify`).
+- 검증: `npm run build`(사전 검사 포함), `npm --prefix functions run check`, `verify-student-avatar.cjs` 35건·가격·윷 배치·리듬 도전(세 시점) 에뮬레이터 검사, 아바타 화면 검사와 합성 화면 1280·390·320px. 변경 전 코드에서도 실패하는 검사: `verify-avatar-routes`, `verify-refresh-avatar-browser`, `verify-avatar-event-browser`(webp 로더 없음), `verify-avatar-catalog-browser`.
+
 ## 익선관 다시 그리기·모자 17종 크기 키우기 (2026-12-03)
 
 - 익선관을 앞이 낮고 뒤가 높은 2단 모체와, 뒷단 양 모서리에서 바깥으로 선 익선으로 다시 그렸다(`joseon.ts`). 모자 17종은 새 `minimi/hatFit.ts`가 머리에 닿는 행을 기준으로 위·바깥으로 15%까지 키운다. 머리를 감싸는 모자 5종(모자·아얌·와룡관·탕건·수건)은 띠 좌우가 모두 가장 넓은 헤어(애쉬 몽실·로열 애쉬, 중심에서 23px)보다 넓다. 크기는 모자에만 달려 착용 모습과 단독 미리보기가 같다. 머리 움직임에도 스프라이트 안에 남도록 위 2칸·좌우 4칸을 비워, 이미 맨 위에 닿던 모자는 높이가 5~10%만 늘었다. 커밋 `8552ccca`이며 프론트엔드와 미리보기 webp 34장만 바꿨다.
