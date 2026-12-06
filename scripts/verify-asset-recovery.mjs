@@ -137,11 +137,50 @@ await check(
   { reads: 0, reloads: 0, reservations: 0 },
 );
 
+let refreshes = 0;
+await check(
+  "same build reloads once a cached failed file loads again",
+  {
+    currentEntry: () => "https://fixture.invalid/assets/new.js",
+    refreshFailedAssets: async () => {
+      refreshes++;
+      return true;
+    },
+  },
+  "reloading",
+  { reads: 1, reloads: 1, reservations: 1 },
+);
+assert.equal(refreshes, 1, "one refresh for concurrent event/boundary");
+refreshes = 0;
+await check(
+  "same build stays when no failed file loads",
+  {
+    currentEntry: () => "https://fixture.invalid/assets/new.js",
+    refreshFailedAssets: async () => {
+      refreshes++;
+      return false;
+    },
+  },
+  "current-version",
+  { reads: 1, reloads: 0, reservations: 0 },
+);
+assert.equal(refreshes, 1);
+await check(
+  "refresh rejection does not block a new build",
+  {
+    refreshFailedAssets: async () => {
+      throw Error("Refresh failed");
+    },
+  },
+  "reloading",
+  { reads: 1, reloads: 1, reservations: 1 },
+);
+
 const modulePath = (file) =>
   JSON.stringify(path.join(root, file).replaceAll("\\", "/"));
 const bundle = await build({
   stdin: {
-    contents: `import React,{useEffect,useState} from "react";
+    contents: `import React,{useEffect,useState,lazy,Suspense} from "react";
 import {createRoot} from "react-dom/client";
 import ErrorBoundary from ${modulePath("src/components/common/ErrorBoundary.tsx")};
 import {LoadingProvider} from ${modulePath("src/components/common/LoadingState.tsx")};
@@ -149,6 +188,7 @@ import {installAssetRecovery,registerAssetRecoveryPreparation} from ${modulePath
 installAssetRecovery();
 const mode=new URLSearchParams(location.search).get('case');
 const current=document.querySelector('script[type="module"]').src;
+const StaleChunk=lazy(()=>import(location.origin+'/assets/stale-chunk-Ab12Cd34.js'));
 function Fixture(){
  const [failed,setFailed]=useState(false);
  const [draft,setDraft]=useState('');
@@ -157,6 +197,7 @@ function Fixture(){
   if(mode==='slow-save')await new Promise(resolve=>window.releaseSave=resolve);
   if(draft)sessionStorage.setItem('fixture-scoped-answer',draft);
  }),[draft]);
+ if(mode==='cached-404')return <Suspense fallback={null}><StaleChunk/></Suspense>;
  const fail=()=>{const error=new Error('Unable to preload CSS for /assets/GongsinmoongoWorkspace-old.css');const event=new Event('vite:preloadError',{cancelable:true});event.payload=error;window.dispatchEvent(event);if(mode!=='background')setFailed(true);};
  if(failed)throw new Error('Unable to preload CSS for /assets/GongsinmoongoWorkspace-old.css');
  if((current.endsWith('/new.js')||document.querySelector('link[href="/fixture-new.css"]'))&&mode!=='repeat')return <><p>새 버전 화면</p><p>{sessionStorage.getItem('fixture-scoped-answer')}</p></>;
@@ -193,9 +234,30 @@ const js = bundle.outputFiles.find((file) => file.path.endsWith(".js")).text;
 const css =
   bundle.outputFiles.find((file) => file.path.endsWith(".css"))?.text || "";
 const counts = new Map();
+// The first answer is the kind of 404 Vercel let browsers cache for a day.
+let staleChunkRequests = 0;
 const unavailableModes = new Set(["network", "manual"]);
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://fixture.invalid");
+  if (url.pathname === "/assets/stale-chunk-Ab12Cd34.js") {
+    staleChunkRequests++;
+    const cacheControl = "public, max-age=86400, immutable";
+    if (staleChunkRequests === 1)
+      response
+        .writeHead(404, {
+          "Cache-Control": cacheControl,
+          "Content-Type": "text/plain",
+        })
+        .end("Not Found");
+    else
+      response
+        .writeHead(200, {
+          "Cache-Control": cacheControl,
+          "Content-Type": "text/javascript; charset=utf-8",
+        })
+        .end('export default () => "복구된 청크";');
+    return;
+  }
   if (url.pathname.endsWith(".js")) {
     response.setHeader("Content-Type", "text/javascript");
     response.end(js);
@@ -227,7 +289,7 @@ const server = http.createServer(async (request, response) => {
   if (!documentRequest)
     await new Promise((resolve) => setTimeout(resolve, 180));
   const latest =
-    !["unchanged", "route-style"].includes(mode) &&
+    !["unchanged", "route-style", "cached-404"].includes(mode) &&
     (!documentRequest || state.documents > 1);
   const entry =
     mode === "css-update"
@@ -281,16 +343,19 @@ try {
     "repeat",
     "cancelled",
     "manual",
+    "cached-404",
   ]) {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
     });
     const page = await context.newPage();
-    await page.route("**/*", (route) =>
-      route.request().url().startsWith(origin)
-        ? route.continue()
-        : route.abort(),
-    );
+    // Request interception turns off the HTTP cache this scenario depends on.
+    if (mode !== "cached-404")
+      await page.route("**/*", (route) =>
+        route.request().url().startsWith(origin)
+          ? route.continue()
+          : route.abort(),
+      );
     if (["offline", "online"].includes(mode))
       await page.addInitScript(() => {
         window.fixtureOnline = false;
@@ -330,8 +395,16 @@ try {
             document.head.append(style);
           }),
       );
-    await page.getByRole("button", { name: "파일 오류 발생" }).click();
-    if (
+    if (mode !== "cached-404")
+      await page.getByRole("button", { name: "파일 오류 발생" }).click();
+    if (mode === "cached-404") {
+      // Same build: recovery refetches the cached 404 past the cache, and the
+      // reload then reuses that fresh entry instead of the stale failure.
+      await page.getByText("복구된 청크").waitFor();
+      assert.equal(new URL(page.url()).hash, "#/teacher/gongsinmoongo");
+      assert.deepEqual(counts.get(mode), { documents: 2, checks: 1 });
+      assert.equal(staleChunkRequests, 2, "one 404 and one refetch");
+    } else if (
       [
         "updated",
         "css-update",

@@ -17,10 +17,27 @@ for (const source of ["/", "/index.html"]) {
   assert.doesNotMatch(policy, /(?:default|script|connect|worker|frame)-src|form-action/);
 }
 assert.equal(headers("/(.*)")["Content-Security-Policy"], undefined);
-assert.deepEqual(config.rewrites, [{
+assert.deepEqual(config.rewrites[0], {
   source: "/__/auth/:path*",
   destination: "https://history-quiz-yongsin.firebaseapp.com/__/auth/:path*",
-}]);
+});
+// Vercel sends header rules on a missing file's 404 as well. Every long-lived
+// cache rule needs a rewrite (used only when no file matches) to a function
+// whose own no-store header wins, so browsers never keep that 404.
+const missingAssetRewrites = config.rewrites.slice(1);
+assert.ok(missingAssetRewrites.every((entry) => entry.destination === "/api/missing-asset"));
+for (const entry of config.headers) {
+  const cacheControl = entry.headers.find(({ key }) => key === "Cache-Control")?.value || "";
+  const maxAge = Number(cacheControl.match(/max-age=(\d+)/)?.[1] || 0);
+  if (maxAge > 0)
+    assert.ok(
+      missingAssetRewrites.some((rewrite) => rewrite.source === entry.source),
+      `${entry.source} caches for ${maxAge}s without a no-store 404 fallback`,
+    );
+}
+const missingAssetFunction = readFileSync("api/missing-asset.js", "utf8");
+assert.match(missingAssetFunction, /setHeader\("Cache-Control", "no-store"\)/);
+assert.match(missingAssetFunction, /status\(404\)/);
 assert.equal(headers("/assets/westory-:file*")["Cache-Control"], "public, max-age=31536000, immutable");
 // Vite's content-hashed build files sit directly under /assets; unhashed public
 // files live in subfolders (for example /assets/weplay/...) and must not match.

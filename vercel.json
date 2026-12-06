@@ -57,6 +57,22 @@
     {
       "source": "/__/auth/:path*",
       "destination": "https://history-quiz-yongsin.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/notice-guides/20261026/:file*",
+      "destination": "/api/missing-asset"
+    },
+    {
+      "source": "/assets/:file([^/]+-[A-Za-z0-9_-]{8}\\.[a-z0-9]+)",
+      "destination": "/api/missing-asset"
+    },
+    {
+      "source": "/assets/westory-:file*",
+      "destination": "/api/missing-asset"
+    },
+    {
+      "source": "/icons/:file*",
+      "destination": "/api/missing-asset"
     }
   ]
 }
