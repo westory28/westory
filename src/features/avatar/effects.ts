@@ -19,6 +19,7 @@ const EFFECT_TEXT: Record<AvatarEffectKind, (percent: number) => string> = {
   "yut-back": (percent) => `윷놀이 빽도 확률 ${percent}% 증가`,
   "rhythm-perfect": (percent) =>
     `덩기덕 지화자 좋다! 판정 범위 ${percent}% 확대`,
+  "rhythm-shield": (count) => `덩기덕 어이쿠 ${count}번 상쇄`,
 };
 
 export function describeAvatarEffect(effect: AvatarEffect) {
@@ -30,10 +31,13 @@ const SHORT_NAMES: Record<AvatarEffectKind, string> = {
   "yut-mo": "모",
   "yut-back": "빽도",
   "rhythm-perfect": "지화자",
+  "rhythm-shield": "어이쿠 상쇄",
 };
-/** "모 +15%" for a card badge. */
+/** "모 +15%" or "어이쿠 상쇄 2번" for a card badge. */
 export function shortAvatarEffect(effect: AvatarEffect) {
-  return `${SHORT_NAMES[effect.kind]} +${effect.percent}%`;
+  return effect.kind === "rhythm-shield"
+    ? `${SHORT_NAMES[effect.kind]} ${effect.percent}번`
+    : `${SHORT_NAMES[effect.kind]} +${effect.percent}%`;
 }
 
 type CatalogEntry = { id: string; effects?: AvatarEffect[] };

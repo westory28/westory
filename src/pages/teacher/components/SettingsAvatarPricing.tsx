@@ -25,6 +25,7 @@ import {
   avatarPurchaseTierLabel,
   isAvatarPurchaseTier,
   effectiveAvatarItemPrice,
+  avatarPetMinPrice,
   type AvatarItem,
   type AvatarItemMetadata,
   type AvatarPurchaseTier,
@@ -136,13 +137,19 @@ const changedFrom = (
     draft.description.trim() !== current.description
   );
 };
-const validationFor = (draft: ItemDraft): string => {
+const validationFor = (draft: ItemDraft, item?: AvatarItem): string => {
   if (!draft.label.trim() || draft.label.trim().length > 60)
     return "이름은 1~60자로 입력해 주세요.";
   if (draft.description.trim().length > 400)
     return "설명은 400자 이내로 입력해 주세요.";
   if (priceOf(draft) === null)
     return "가격은 1~1,000,000 위스의 정수로 입력해 주세요.";
+  if (
+    item?.slot === "pet" &&
+    item.value !== "mm-none" &&
+    (priceOf(draft) ?? 0) < avatarPetMinPrice(item)
+  )
+    return `이 펫의 가격은 ${avatarPetMinPrice(item).toLocaleString()} 위스 이상으로 입력해 주세요.`;
   if (!isAvatarPurchaseTier(draft.minPurchaseTier))
     return "구매 가능한 최소 등급을 선택해 주세요.";
   return "";
@@ -218,7 +225,7 @@ function ItemEditor({
   onClose: () => void;
 }) {
   const policy = avatarItemPricePolicy(item);
-  const invalid = validationFor(draft);
+  const invalid = validationFor(draft, item);
   return (
     <CatalogDialog
       title="아이템 수정"
@@ -526,7 +533,10 @@ export function AvatarPricingManager({
       loading ||
       busy.current ||
       !draft ||
-      validationFor(draft) ||
+      validationFor(
+        draft,
+        AVATAR_ITEMS.find((item) => item.id === id),
+      ) ||
       !changed.has(id)
     )
       return;
@@ -566,8 +576,13 @@ export function AvatarPricingManager({
     }
   };
   const editingItem = items.find((item) => item.id === editingId);
-  const invalidDraft = Object.values(drafts).some((draft) =>
-    Boolean(validationFor(draft)),
+  const invalidDraft = Object.entries(drafts).some(([id, draft]) =>
+    Boolean(
+      validationFor(
+        draft,
+        AVATAR_ITEMS.find((item) => item.id === id),
+      ),
+    ),
   );
   const previewPricing = useMemo<AvatarCatalogPricingState | null>(
     () =>
@@ -775,7 +790,7 @@ export function AvatarPricingManager({
           <ul className="avatar-pricing-items" aria-label="아바타 아이템 목록">
             {visibleItems.map((item) => {
               const draft = drafts[item.id];
-              const invalid = validationFor(draft);
+              const invalid = validationFor(draft, item);
               const isChanged = changed.has(item.id);
               const saving = savingId === item.id;
               return (

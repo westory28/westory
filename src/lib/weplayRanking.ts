@@ -196,7 +196,14 @@ export const startRhythmRankingGame = (
     chargedCost: number;
     /** The avatar bonus to the 지화자 좋다! window the server replays with. */
     perfectBonus?: number;
-  }>("startRhythmRankingGame", config, { ...data, challengeVersion: 1 });
+    /** 어이쿠 the avatar's pet forgives in this run, as the server replays it. */
+    missShield?: number;
+  }>("startRhythmRankingGame", config, {
+    ...data,
+    challengeVersion: 1,
+    // This screen applies the pet's 어이쿠 shield, so the server may grant one.
+    shieldVersion: 1,
+  });
 export const finishRhythmRankingGame = async (
   config: WeplayConfig,
   data: { sessionId: string; events: RhythmRankingEvent[]; endTime: number },

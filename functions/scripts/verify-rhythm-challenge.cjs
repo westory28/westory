@@ -168,6 +168,29 @@ async function main() {
   const tomorrow = new Date(atMs + 9 * 3600000); tomorrow.setUTCHours(0, 0, 0, 0);
   atMs = tomorrow.getTime() - 9 * 3600000 + 86400000;
   assert.equal((await api.getRhythmChallengeState(request('a'))).freeRemaining, 3);
+  // A pet's 어이쿠 shield is fixed at the start and granted only to screens that
+  // apply it (shieldVersion 1). Forgiven misses neither count nor break a combo.
+  await db.doc('users/b').update({ avatarEffects: { schemaVersion: 1, lookHash, values: { 'rhythm-shield': 9 } } });
+  assert.equal((await api.getRhythmChallengeState(request('b'))).missShield, 3, 'the shield is capped at 3');
+  await db.doc('users/b').update({ avatarEffects: { schemaVersion: 1, lookHash, values: { 'rhythm-shield': 2 } } });
+  const legacyShield = await api.startRhythmRankingGame(request('b', startData({ songId: 'arirang' })));
+  assert.equal(legacyShield.missShield, 0, 'a screen without the shield receives none');
+  atMs += 6000;
+  const shieldRun = await api.startRhythmRankingGame(request('b', startData({ songId: 'arirang', shieldVersion: 1 })));
+  assert.equal(shieldRun.missShield, 2);
+  const guarded = replayRhythmPerformance(chart, [], song.duration, 2, 0, 2);
+  assert.equal(guarded.terminated, true); assert.equal(guarded.score.miss, 2); assert.equal(guarded.score.shielded, 2);
+  assert.ok(guarded.endedAt > local.endedAt, 'forgiven misses do not end the run');
+  atMs += guarded.endedAt * 1000 + 1500;
+  const shieldFinish = await api.finishRhythmRankingGame(request('b', { sessionId: shieldRun.sessionId, events: [], endTime: guarded.endedAt }));
+  assert.equal(shieldFinish.terminated, true); assert.equal(shieldFinish.miss, 2); assert.equal(shieldFinish.shielded, 2);
+  const skippedTwo = events.filter((_, index) => index !== 3 && index !== 9);
+  const kept = replayRhythmPerformance(chart, skippedTwo, song.duration, 2, 0, 2).score;
+  assert.equal(kept.miss, 0); assert.equal(kept.shielded, 2); assert.equal(kept.maxCombo, chart.length - 2, 'the combo survives');
+  assert.ok(replayRhythmPerformance(chart, skippedTwo, song.duration, 3).score.maxCombo < kept.maxCombo);
+  await db.doc('users/b').update({ avatarEffects: { schemaVersion: 1, lookHash: 'c'.repeat(64), values: { 'rhythm-shield': 3 } } });
+  assert.equal((await api.getRhythmChallengeState(request('b'))).missShield, 0, 'a shield for another look grants nothing');
+  atMs += 6000;
   const late = await api.startRhythmRankingGame(request('b', startData({ songId: 'arirang' })));
   const beforeWeek = weekAt(atMs); atMs = beforeWeek.endsAtMs + 10;
   await db.doc(`${base}/rhythm_challenge_sessions/${late.sessionId}`).update({ startedAtMs: beforeWeek.endsAtMs - song.duration * 1000, expiresAtMs: atMs + 10000 });

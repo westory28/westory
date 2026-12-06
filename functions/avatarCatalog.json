@@ -538,7 +538,8 @@
         "boy"
       ],
       "accessoryGroup": "glasses",
-      "minPurchaseTier": "tier_1"
+      "minPurchaseTier": "tier_1",
+      "wearZone": "eyes"
     },
     {
       "id": "minimi-accessory-ribbon",
@@ -552,7 +553,8 @@
         "boy"
       ],
       "accessoryGroup": "accessory",
-      "minPurchaseTier": "tier_1"
+      "minPurchaseTier": "tier_1",
+      "wearZone": "side"
     },
     {
       "id": "minimi-accessory-cap",
@@ -566,7 +568,8 @@
         "boy"
       ],
       "accessoryGroup": "hat",
-      "minPurchaseTier": "tier_1"
+      "minPurchaseTier": "tier_1",
+      "wearZone": "head"
     },
     {
       "id": "minimi-hairStyle-cloud-crop",
@@ -1544,6 +1547,7 @@
         "boy"
       ],
       "gender": "boy",
+      "wearZone": "head",
       "description": "넓은 양태와 구슬 끈이 있는 검은 갓입니다.",
       "accessoryGroup": "hat",
       "minPurchaseTier": "tier_1"
@@ -1560,6 +1564,7 @@
         "boy"
       ],
       "gender": "unisex",
+      "wearZone": "head",
       "description": "밝은 빛깔과 작은 구슬 끈이 돋보이는 갓입니다.",
       "accessoryGroup": "hat",
       "minPurchaseTier": "tier_1"
@@ -1576,6 +1581,7 @@
         "boy"
       ],
       "gender": "girl",
+      "wearZone": "head",
       "description": "꽃과 금빛 장식을 얹은 작은 족두리입니다.",
       "accessoryGroup": "hat",
       "minPurchaseTier": "tier_1"
@@ -1592,6 +1598,7 @@
         "boy"
       ],
       "gender": "unisex",
+      "wearZone": "head",
       "description": "촘촘하게 엮은 결을 표현한 넓은 삿갓입니다.",
       "accessoryGroup": "hat",
       "minPurchaseTier": "tier_1"
@@ -1608,6 +1615,7 @@
         "boy"
       ],
       "gender": "girl",
+      "wearZone": "head",
       "description": "둥근 머리 부분과 길게 내린 뒷드림을 표현했습니다.",
       "accessoryGroup": "hat",
       "minPurchaseTier": "tier_1"
@@ -1624,6 +1632,7 @@
         "boy"
       ],
       "gender": "girl",
+      "wearZone": "side",
       "description": "꽃무늬와 금빛 선이 있는 긴 붉은 댕기입니다.",
       "accessoryGroup": "accessory",
       "minPurchaseTier": "tier_1"
@@ -1640,6 +1649,7 @@
         "boy"
       ],
       "gender": "boy",
+      "wearZone": "head",
       "description": "양옆 사모뿔과 앞 장식을 표현한 검은 관모입니다.",
       "accessoryGroup": "hat",
       "minPurchaseTier": "tier_1"
@@ -1656,6 +1666,7 @@
         "boy"
       ],
       "gender": "girl",
+      "wearZone": "side",
       "description": "두 송이 꽃과 작은 드리개가 달린 비녀 장식입니다.",
       "accessoryGroup": "accessory",
       "minPurchaseTier": "tier_1"
@@ -1688,6 +1699,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "glasses",
+      "wearZone": "eyes",
       "description": "짙은 렌즈와 은은한 빛 반사가 어우러진 선글라스입니다.",
       "minPurchaseTier": "tier_1"
     },
@@ -1704,6 +1716,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "glasses",
+      "wearZone": "eyes",
       "description": "알이 동그란 검은 테 안경입니다. 백범 김구의 사진에서 볼 수 있는 둥근 테 안경을 참고해 동그란 알과 코다리, 짧은 안경다리를 표현했습니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -1786,6 +1799,7 @@
       ],
       "gender": "girl",
       "accessoryGroup": "accessory",
+      "wearZone": "side",
       "description": "노란 꽃술의 분홍 벚꽃 아래로 긴 리본이 드리워진 머리핀입니다.",
       "minPurchaseTier": "tier_1"
     },
@@ -1817,6 +1831,7 @@
       ],
       "gender": "boy",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "곤룡포에 갖추는 왕·왕세자의 관모. 뒤의 매미 날개 두 개가 위로 향합니다. 옆으로 긴 날개가 달린 관리의 사모와 구분했습니다.",
       "minPurchaseTier": "tier_5"
     },
@@ -1833,6 +1848,7 @@
       ],
       "gender": "boy",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "학창의에 쓰는 연거복 관모. 세로 골과 양옆의 말린 형태를 표현했습니다. 흥선대원군의 착용례가 있으며 왕만의 관모는 아닙니다. 왕실은 상점의 구매 등급입니다.",
       "minPurchaseTier": "tier_5"
     },
@@ -1864,6 +1880,7 @@
       ],
       "gender": "girl",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "조선 후기 얹은머리를 가체로 풍성하게 꾸민 모습. 땋아 올린 머리와 비녀를 표현했습니다. 가체는 왕실 전용이 아니며 영조·정조 때 사치로 금지된 시기도 있습니다.",
       "minPurchaseTier": "tier_5"
     },
@@ -1910,6 +1927,7 @@
       ],
       "gender": "boy",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "조선 후기 넓은 양태의 갓. 검은 대우·양태와 장식 갓끈을 표현했습니다. 갓의 크기는 시대와 유행에 따라 달랐으므로 넓이만으로 신분을 단정할 수 없습니다.",
       "minPurchaseTier": "tier_4"
     },
@@ -1971,6 +1989,7 @@
       ],
       "gender": "boy",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "장식 끈을 덜고 양태를 좁게 만든 흑립. 작은 갓은 시대별 유행·규제와도 관계가 있으며 중인만의 관모로 단정하지 않았습니다.",
       "minPurchaseTier": "tier_3"
     },
@@ -1987,6 +2006,7 @@
       ],
       "gender": "boy",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "앞이 낮고 뒤가 높은 말총 관모. 망건 위에 쓰고 갓을 받치거나 실내에서 사용했습니다. 중인 전용 관모는 아닙니다.",
       "minPurchaseTier": "tier_3"
     },
@@ -2078,6 +2098,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "작업할 때 머리를 두르는 소박한 천 수건. 상투 주변을 감싼 형태로 표현했습니다. 노비만 착용하는 신분 표지가 아닙니다.",
       "minPurchaseTier": "tier_1"
     },
@@ -2136,6 +2157,7 @@
       ],
       "gender": "boy",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "고깔 모양의 절풍에 새 깃 두 개를 꽂은 관모입니다. 중국 역사서(『북사』 등)는 고구려 사람이 고깔 같은 절풍을 쓰고 사인(士人)은 새 깃 두 개를 더 꽂았다고 기록합니다. 고구려 고분벽화와, 고구려 사신으로 추정되는 아프라시압 궁전 벽화의 두 깃 장식 모자를 참고해 단순화했습니다. 모자의 재료·색과 깃의 종류는 확정하기 어려워 차분한 갈색과 흰 깃으로 그렸습니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2179,6 +2201,7 @@
       ],
       "gender": "boy",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "짐승 털을 다져 만든 검은 모전으로 지은 조선의 군모입니다. 갓보다 낮고 둥근 모정과 양태, 꼭대기의 쟁자 장식과 붉은 상모, 늘어뜨린 공작 깃, 밀화 구슬 끈을 표현했습니다. 양태 안쪽의 남색 비단은 가장자리 선으로만 나타냈고, 계급에 따라 달랐던 쟁자의 종류와 양옆의 밀화 매미 장식은 픽셀 크기에 맞춰 생략·단순화했습니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2222,6 +2245,7 @@
       ],
       "gender": "girl",
       "accessoryGroup": "hat",
+      "wearZone": "head",
       "description": "활옷 차림에서 머리 위에 얹던 작은 화관입니다. 칠보 장식을 여러 색 점으로, 작게 늘어진 장식을 양옆 구슬로 표현했습니다. 혼례 때는 용잠을 꽂고 칠보 화관을 썼다고 전하며, 이 상품에는 화관만 그렸습니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2370,6 +2394,7 @@
       ],
       "gender": "girl",
       "accessoryGroup": "accessory",
+      "wearZone": "head",
       "description": "머리 위에 살짝 얹는 작은 은빛 티아라에 별 하나와 하늘색 보석을 달았습니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2392,6 +2417,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "accessory",
+      "wearZone": "head",
       "description": "검은 머리띠에 안쪽이 분홍색인 작은 고양이 귀 두 개를 달았습니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2414,6 +2440,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "wings",
+      "wearZone": "back",
       "description": "흰 깃털에 옅은 청회색 그늘을 넣은 작은 날개입니다. 등 뒤에 달려 몸의 움직임을 따라갑니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2436,6 +2463,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "wings",
+      "wearZone": "back",
       "description": "분홍 윗날개와 하늘색 아랫날개를 겹친 파스텔색 나비 날개입니다. 등 뒤에 달려 몸의 움직임을 따라갑니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2458,6 +2486,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "wings",
+      "wearZone": "back",
       "description": "흰 날개 끝자락에 검은 깃을 넣어 두루미(단정학)를 본떠 그렸습니다. 학은 한국 미술에서 오래전부터 장수를 상징하는 무늬로 쓰였습니다. 실제로 옷처럼 착용한 역사 복식은 아닙니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2480,6 +2509,7 @@
       ],
       "gender": "unisex",
       "accessoryGroup": "wings",
+      "wearZone": "back",
       "description": "작은 자줏빛 박쥐 날개입니다. 박쥐는 조선의 장식 미술에서 복(福)을 뜻하는 무늬로 즐겨 쓰였습니다. 실제로 옷처럼 착용한 역사 복식은 아닙니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
@@ -2565,6 +2595,7 @@
       ],
       "gender": "girl",
       "accessoryGroup": "accessory",
+      "wearZone": "pin",
       "description": "비녀 머리에 여의주를 문 용머리를 새긴 금빛 비녀입니다. 국립고궁박물관의 영친왕비 도금 용잠은 이런 비녀 한 쌍으로, 꿩 무늬 예복인 적의를 갖춘 예장 때 큰머리 앞 양쪽에 꽂았습니다. 계절에 따라 겨울에는 용잠을 주로 썼다는 정리도 있습니다. 이 상품은 한 개를 쪽에 가로로 꽂은 모습으로 단순화해, 앞에서는 머리 뒤로 지나는 비녀의 양 끝만 보입니다.",
       "minPurchaseTier": "tier_5",
       "effects": [
@@ -2587,12 +2618,393 @@
       ],
       "gender": "girl",
       "accessoryGroup": "accessory",
+      "wearZone": "pin",
       "description": "장식을 새기지 않고 머리를 둥글게 다듬은 흰 옥빛 비녀입니다. 비녀는 재료나 머리 장식에 따라 이름이 붙었으며, 계절에 따라 여름에는 민옥잠을 썼다는 정리도 있습니다. 쪽에 가로로 꽂은 모습이라 앞에서는 머리 뒤로 지나는 비녀의 양 끝만 보입니다.",
       "minPurchaseTier": "tier_1",
       "effects": [
         {
           "kind": "rhythm-perfect",
           "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-background-none",
+      "slot": "background",
+      "value": "mm-none",
+      "label": "배경 없음",
+      "price": 0,
+      "tier": "basic",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "배경 없이 아바타만 보여 줍니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-background-bg-classroom",
+      "slot": "background",
+      "value": "mm-bg-classroom",
+      "label": "우리 교실",
+      "price": 0,
+      "tier": "basic",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "칠판과 창문이 있는 교실입니다. 창밖 구름이 천천히 흘러갑니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-background-bg-playground",
+      "slot": "background",
+      "value": "mm-bg-playground",
+      "label": "운동장",
+      "price": 150,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "축구 골대와 나무가 있는 맑은 날의 운동장입니다. 깃발이 바람에 나부낍니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-background-bg-snow",
+      "slot": "background",
+      "value": "mm-bg-snow",
+      "label": "눈 오는 날",
+      "price": 250,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "지붕과 나무에 눈이 쌓인 겨울 골목입니다. 함박눈이 쉬지 않고 내립니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-background-bg-autumn",
+      "slot": "background",
+      "value": "mm-bg-autumn",
+      "label": "단풍 든 공원",
+      "price": 250,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "붉고 노랗게 물든 나무와 벤치가 있는 공원입니다. 낙엽이 흩날립니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-background-bg-blossom",
+      "slot": "background",
+      "value": "mm-bg-blossom",
+      "label": "벚꽃길",
+      "price": 250,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "벚꽃이 활짝 핀 봄날의 길입니다. 꽃잎이 바람에 날립니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-background-bg-starry",
+      "slot": "background",
+      "value": "mm-bg-starry",
+      "label": "별이 빛나는 밤",
+      "price": 300,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "보름달과 별이 뜬 밤하늘입니다. 별빛이 반짝이고 별똥별이 지나갑니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-background-bg-palace",
+      "slot": "background",
+      "value": "mm-bg-palace",
+      "label": "고궁 앞마당",
+      "price": 300,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "단청을 칠한 전각과 박석을 깐 궁궐 마당입니다. 처마 끝 풍경 너머로 구름이 흐릅니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-pet-none",
+      "slot": "pet",
+      "value": "mm-none",
+      "label": "펫 없음",
+      "price": 0,
+      "tier": "basic",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "함께 다니는 펫 없이 아바타만 보여 줍니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-pet-jangseung",
+      "slot": "pet",
+      "value": "mm-jangseung",
+      "label": "장승",
+      "price": 1000,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "마을 어귀나 길가에 세워 나쁜 기운을 막고 마을의 경계와 길을 알려 주던 나무·돌 기둥입니다. 흔히 '천하대장군'과 '지하여장군'을 짝지어 세웠습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        },
+        {
+          "kind": "rhythm-shield",
+          "percent": 1
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-dolhareubang",
+      "slot": "pet",
+      "value": "mm-dolhareubang",
+      "label": "돌하르방",
+      "price": 1000,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "제주의 현무암을 깎아 만든 석상입니다. 조선 시대 제주목·정의현·대정현의 성문 앞에 세워 성을 지키고 안팎의 경계를 나타냈습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        },
+        {
+          "kind": "rhythm-shield",
+          "percent": 1
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-sapsal",
+      "slot": "pet",
+      "value": "mm-sapsal",
+      "label": "삽살개",
+      "price": 1200,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "긴 털이 눈을 덮는 우리 토종개입니다. 이름에 귀신과 액운을 쫓는 개라는 뜻이 담겼다고 전하며, 경산의 삽살개는 천연기념물입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 10
+        },
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-haetae",
+      "slot": "pet",
+      "value": "mm-haetae",
+      "label": "해태",
+      "price": 1500,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "옳고 그름을 가려낸다고 믿은 상상의 동물로 '해치'라고도 부릅니다. 조선 시대 사헌부의 으뜸 벼슬인 대사헌의 관복 흉배에 쓰였고, 경복궁 광화문 앞에도 해치 석상이 있습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-shield",
+          "percent": 2
+        },
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-bulgasari",
+      "slot": "pet",
+      "value": "mm-bulgasari",
+      "label": "불가사리",
+      "price": 1500,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "쇠를 먹고 자란다는 전설 속 동물입니다. 나쁜 기운을 물리친다고 여겨 경복궁 아미산 굴뚝에도 새겨졌습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-shield",
+          "percent": 2
+        },
+        {
+          "kind": "yut-back",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-cheongnyong",
+      "slot": "pet",
+      "value": "mm-cheongnyong",
+      "label": "청룡",
+      "price": 2500,
+      "minPrice": 2000,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "동쪽을 지키는 사신(四神)입니다. 고구려 강서대묘의 사신도에 백호·주작·현무와 함께 그려졌습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 20
+        },
+        {
+          "kind": "yut-mo",
+          "percent": 15
+        },
+        {
+          "kind": "rhythm-shield",
+          "percent": 3
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-baekho",
+      "slot": "pet",
+      "value": "mm-baekho",
+      "label": "백호",
+      "price": 2500,
+      "minPrice": 2000,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "서쪽을 지키는 사신(四神)으로 흰 호랑이의 모습입니다. 고구려 고분 벽화의 사신도에 등장합니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 20
+        },
+        {
+          "kind": "yut-back",
+          "percent": 15
+        },
+        {
+          "kind": "rhythm-shield",
+          "percent": 3
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-jujak",
+      "slot": "pet",
+      "value": "mm-jujak",
+      "label": "주작",
+      "price": 2500,
+      "minPrice": 2000,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "남쪽을 지키는 사신(四神)으로 붉은 새의 모습입니다. 고구려 강서대묘 남쪽 벽에는 날개를 펼친 주작 한 쌍이 그려졌습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 15
+        },
+        {
+          "kind": "rhythm-shield",
+          "percent": 3
+        },
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-pet-hyeonmu",
+      "slot": "pet",
+      "value": "mm-hyeonmu",
+      "label": "현무",
+      "price": 2500,
+      "minPrice": 2000,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "북쪽을 지키는 사신(四神)으로 거북과 뱀이 얽힌 모습입니다. 고구려 강서대묘 북쪽 벽의 현무도가 특히 유명합니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-shield",
+          "percent": 3
+        },
+        {
+          "kind": "rhythm-perfect",
+          "percent": 10
+        },
+        {
+          "kind": "yut-back",
+          "percent": 15
         }
       ]
     }

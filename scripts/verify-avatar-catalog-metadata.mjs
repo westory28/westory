@@ -34,7 +34,19 @@ for (const item of client.AVATAR_ITEMS) {
     gender: "unisex",
     description: "상품 설명\n둘째 줄",
   };
-  const price = client.avatarItemPricePolicy(item) === "free" ? 0 : 435;
+  // Pets keep their floor (1000, the 사신 2000) on both sides.
+  for (const override of [undefined, 0, 10, 435, 2400])
+    assert.equal(
+      client.effectiveAvatarItemPrice(item, override),
+      server.effectiveAvatarPrice(base, override),
+      item.id,
+    );
+  const price =
+    client.avatarItemPricePolicy(item) === "free"
+      ? 0
+      : item.slot === "pet" && item.value !== "mm-none"
+        ? Math.max(435, client.avatarPetMinPrice(item))
+        : 435;
   const configured = client.applyAvatarCatalogSettings(item, {
     prices: { [item.id]: price },
     metadata: { [item.id]: metadata },

@@ -58,6 +58,7 @@ import {
   createChart,
   createScore,
   judgeInput,
+  rhythmMissShield,
   rhythmPerfectBonus,
   type DrumKind,
   type DrumHand,
@@ -82,6 +83,8 @@ const JUDGEMENT_TEXT = {
   ok: "좋다",
   miss: "어이쿠",
 };
+// Shown when the avatar's pet forgives an 어이쿠.
+const SHIELD_TEXT = "펫이 막았다!";
 // Only the top 36% of the drum shows (--rh-drum-show), so the targets sit low
 // and wide, toward the player's hands. Rim targets sit on the middle of the
 // painted rim band at 11 and 1 o'clock (radius 0.415, 30° from the top), well
@@ -107,6 +110,11 @@ export default function RhythmGame({
     savedAvatarEffects(userData)["rhythm-perfect"],
   );
   const perfectBonus = useRef(0);
+  // 어이쿠 the saved avatar's pet forgives; a challenge uses the server's value.
+  const savedMissShield = rhythmMissShield(
+    savedAvatarEffects(userData)["rhythm-shield"],
+  );
+  const missShield = useRef(0);
   const rankingRun = useRef<{
     requestId: string;
     songId: string;
@@ -416,6 +424,7 @@ export default function RhythmGame({
     }
     if (mode === "practice" || preview) rankingRun.current = null;
     perfectBonus.current = savedPerfectBonus;
+    missShield.current = savedMissShield;
     try {
       await player.start(
         song,
@@ -442,6 +451,7 @@ export default function RhythmGame({
               run.sessionId = saved.sessionId;
               run.missLimit = saved.missLimit;
               perfectBonus.current = rhythmPerfectBonus(saved.perfectBonus);
+              missShield.current = rhythmMissShield(saved.missShield);
               runMissLimit.current = saved.missLimit;
               setChallenge((state) =>
                 state
@@ -662,11 +672,13 @@ export default function RhythmGame({
         scoreRef.current,
         time - offset / 1000,
         runMissLimit.current,
+        missShield.current,
       );
       const next = advanced.score;
       if (next !== scoreRef.current) {
-        setFeedback(JUDGEMENT_TEXT.miss);
-        setFeedbackGrade("miss");
+        const shielded = next.miss === scoreRef.current.miss;
+        setFeedback(shielded ? SHIELD_TEXT : JUDGEMENT_TEXT.miss);
+        setFeedbackGrade(shielded ? "good" : "miss");
         setFeedbackId((value) => value + 1);
         scoreRef.current = next;
         setScore(next);
@@ -801,11 +813,13 @@ export default function RhythmGame({
         scoreRef.current,
         now - offset / 1000,
         runMissLimit.current,
+        missShield.current,
       );
       if (advanced.score !== scoreRef.current) {
+        const shielded = advanced.score.miss === scoreRef.current.miss;
         setScore(advanced.score);
-        setFeedback(JUDGEMENT_TEXT.miss);
-        setFeedbackGrade("miss");
+        setFeedback(shielded ? SHIELD_TEXT : JUDGEMENT_TEXT.miss);
+        setFeedbackGrade(shielded ? "good" : "miss");
         setFeedbackId((value) => value + 1);
       }
       scoreRef.current = advanced.score;
@@ -868,12 +882,19 @@ export default function RhythmGame({
       }
       if (judgement === "ignored") return;
       const previousScore = scoreRef.current.score;
-      scoreRef.current = applyJudgement(scoreRef.current, judgement);
+      const previousMisses = scoreRef.current.miss;
+      scoreRef.current = applyJudgement(
+        scoreRef.current,
+        judgement,
+        missShield.current,
+      );
+      const shielded =
+        judgement === "miss" && scoreRef.current.miss === previousMisses;
       const earnedPoints = scoreRef.current.score - previousScore;
       setFeedbackPoints(earnedPoints);
       setScore(scoreRef.current);
-      setFeedback(JUDGEMENT_TEXT[judgement]);
-      setFeedbackGrade(judgement);
+      setFeedback(shielded ? SHIELD_TEXT : JUDGEMENT_TEXT[judgement]);
+      setFeedbackGrade(shielded ? "good" : judgement);
       setFeedbackId((value) => value + 1);
       if (scoreRef.current.miss >= runMissLimit.current) {
         finish(now - offset / 1000, true);
@@ -1316,11 +1337,18 @@ export default function RhythmGame({
                       <span>어이쿠 {challenge.missLimit}회면 종료</span>
                     </div>
                   )}
-                  {savedPerfectBonus > 0 && (
+                  {(savedPerfectBonus > 0 || savedMissShield > 0) && (
                     <div className="rhythm-challenge-status rhythm-avatar-effect">
-                      <span>
-                        아바타 효과 · 지화자 좋다! 판정 +{savedPerfectBonus}%
-                      </span>
+                      {savedPerfectBonus > 0 && (
+                        <span>
+                          아바타 효과 · 지화자 좋다! 판정 +{savedPerfectBonus}%
+                        </span>
+                      )}
+                      {savedMissShield > 0 && (
+                        <span>
+                          아바타 효과 · 어이쿠 {savedMissShield}번 상쇄
+                        </span>
+                      )}
                     </div>
                   )}
                   <div className="rhythm-start-row">
@@ -1413,6 +1441,9 @@ export default function RhythmGame({
                       ["얼씨구", score.good, "good"],
                       ["좋다", score.ok, "ok"],
                       ["어이쿠", score.miss, "miss"],
+                      ...(score.shielded
+                        ? [["어이쿠 상쇄", score.shielded, ""]]
+                        : []),
                     ].map(([label, value, grade]) => (
                       <div key={label}>
                         <dt data-grade={grade || undefined}>{label}</dt>

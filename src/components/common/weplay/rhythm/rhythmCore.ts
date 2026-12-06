@@ -26,6 +26,15 @@ export function rhythmPerfectBonus(percent: unknown): number {
     : 0;
 }
 
+/** Most 어이쿠 a saved avatar's pet forgives in one play. */
+export const RHYTHM_SHIELD_LIMIT = 3;
+/** A saved avatar's forgiven 어이쿠 count, cut to a whole number within the cap. */
+export function rhythmMissShield(count: unknown): number {
+  return Number.isSafeInteger(count) && (count as number) > 0
+    ? Math.min(RHYTHM_SHIELD_LIMIT, count as number)
+    : 0;
+}
+
 /** perfectBonus widens only the 지화자 좋다! window; 얼씨구 and 좋다 keep theirs. */
 export function getJudgement(delta: number, perfectBonus = 0): RhythmJudgement {
   const distance = Math.abs(delta);
@@ -120,6 +129,8 @@ export interface RhythmScore {
   good: number;
   ok: number;
   miss: number;
+  /** 어이쿠 forgiven by the avatar's pet: no miss, no lost combo, no points. */
+  shielded?: number;
 }
 
 export const FEVER_BONUSES = [0, 0.05, 0.1, 0.25, 0.5] as const;
@@ -150,7 +161,10 @@ export function createScore(): RhythmScore {
 export function applyJudgement(
   score: RhythmScore,
   judgement: RhythmJudgement,
+  missShield = 0,
 ): RhythmScore {
+  if (judgement === "miss" && (score.shielded ?? 0) < missShield)
+    return { ...score, shielded: (score.shielded ?? 0) + 1 };
   const combo = judgement === "miss" ? 0 : score.combo + 1;
   const points = Math.round(
     { perfect: 1000, good: 650, ok: 300, miss: 0 }[judgement] *
@@ -172,6 +186,7 @@ export function advanceMissedNotes(
   initial: RhythmScore,
   elapsed: number,
   missLimit = Infinity,
+  missShield = 0,
 ) {
   let score = initial;
   for (const note of notes) {
@@ -179,7 +194,7 @@ export function advanceMissedNotes(
     if (deadline + TIMING_EPSILON >= elapsed) break;
     if (judged.has(note.id)) continue;
     judged.add(note.id);
-    score = applyJudgement(score, "miss");
+    score = applyJudgement(score, "miss", missShield);
     if (score.miss >= missLimit)
       return {
         score,
@@ -197,6 +212,7 @@ export function replayRhythmPerformance(
   endTime: number,
   missLimit = Infinity,
   perfectBonus = 0,
+  missShield = 0,
 ) {
   const judged = new Set<string>();
   let score = createScore();
@@ -210,6 +226,7 @@ export function replayRhythmPerformance(
       score,
       event.time,
       missLimit,
+      missShield,
     );
     score = advanced.score;
     if (advanced.terminated) return { ...advanced, processedEvents };
@@ -226,12 +243,12 @@ export function replayRhythmPerformance(
     processedEvents++;
     if (input.judgement === "ignored") continue;
     if (input.note) judged.add(input.note.id);
-    score = applyJudgement(score, input.judgement);
+    score = applyJudgement(score, input.judgement, missShield);
     if (score.miss >= missLimit)
       return { score, terminated: true, endedAt: event.time, processedEvents };
   }
   return {
-    ...advanceMissedNotes(notes, judged, score, endTime, missLimit),
+    ...advanceMissedNotes(notes, judged, score, endTime, missLimit, missShield),
     processedEvents,
   };
 }

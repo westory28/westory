@@ -2,12 +2,27 @@ const { createHash } = require('node:crypto');
 const catalog = require('./avatarCatalog.json');
 
 const SLOTS = Object.freeze(['character', 'skinTone', 'faceShape', 'expression', 'hairStyle', 'hairTone', 'pose', 'top', 'bottom', 'shoes', 'accessory']);
+// Optional look keys: further accessories worn with `accessory`, a background
+// and a pet. A key is left out while it holds nothing, so a look without them
+// keeps the eleven keys, and the hash, it had before they existed.
+const NONE = 'mm-none';
+const EXTRA_ACCESSORY_KEYS = Object.freeze(['accessoryTwo', 'accessoryThree', 'accessoryFour', 'accessoryFive']);
+const ACCESSORY_KEYS = Object.freeze(['accessory', ...EXTRA_ACCESSORY_KEYS]);
+const OPTIONAL_SLOTS = Object.freeze(['background', 'pet']);
+const LOOK_KEYS = Object.freeze([...SLOTS, ...EXTRA_ACCESSORY_KEYS, ...OPTIONAL_SLOTS]);
+const ITEM_SLOTS = Object.freeze([...SLOTS, ...OPTIONAL_SLOTS]);
+// One accessory per place it is worn: two hats, two pairs of glasses or two
+// hairpins in one bun are never worn together; anything else may be.
+const WEAR_ZONES = Object.freeze(['head', 'eyes', 'back', 'side', 'pin']);
+const PET_MIN_PRICE = 1000;
+const slotForKey = key => ACCESSORY_KEYS.includes(key) ? 'accessory' : key;
 const PURCHASE_TIER_CODES = Object.freeze(['tier_1', 'tier_2', 'tier_3', 'tier_4', 'tier_5']);
 const itemMinPurchaseTier = item => item.minPurchaseTier ?? 'tier_1';
-// Game effects of worn items, in percent. The caps equal YUT_EFFECT_LIMITS in
-// yutCore.mjs and RHYTHM_EFFECT_LIMIT in rhythmCore.ts (checked by tests); the
-// games cap again when they read a saved record.
-const AVATAR_EFFECT_LIMITS = Object.freeze({ 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20, 'rhythm-perfect': 20 });
+// Game effects of worn items, in percent; 'rhythm-shield' counts the 어이쿠
+// a run cancels. The caps equal YUT_EFFECT_LIMITS in yutCore.mjs,
+// RHYTHM_EFFECT_LIMIT and RHYTHM_SHIELD_LIMIT in rhythmCore.ts (checked by
+// tests); the games cap again when they read a saved record.
+const AVATAR_EFFECT_LIMITS = Object.freeze({ 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20, 'rhythm-perfect': 20, 'rhythm-shield': 3 });
 const validEffects = effects => effects === undefined || (Array.isArray(effects) && effects.length <= 3
   && new Set(effects.map(effect => effect?.kind)).size === effects.length
   && effects.every(effect => effect && Object.keys(effect).length === 2 && Object.hasOwn(AVATAR_EFFECT_LIMITS, effect.kind)
@@ -20,16 +35,28 @@ const itemMetadata = item => ({
   description: item.description ?? '',
 });
 const freeClothingItemIds = new Set(catalog.freeClothingItemIds);
+// Pets are always sold; their price never drops below PET_MIN_PRICE.
 const itemPricePolicy = item => ['top', 'bottom'].includes(item.slot)
-  ? (freeClothingItemIds.has(item.id) ? 'free' : 'paid') : null;
+  ? (freeClothingItemIds.has(item.id) ? 'free' : 'paid')
+  : item.slot === 'pet' && item.value !== NONE ? 'paid' : null;
+// A pet's own floor (the 사신 keep 2000) or the general pet floor.
+const petMinPrice = item => item.minPrice ?? PET_MIN_PRICE;
 const effectiveAvatarPrice = (item, override) => {
   const policy = itemPricePolicy(item);
   if (policy === 'free') return 0;
   if (policy === 'paid' && override === 0) return item.price;
+  // A pet is never sold below its floor, whatever price is set for it.
+  if (item.slot === 'pet' && item.value !== NONE) return Math.max(petMinPrice(item), override ?? item.price);
   return override ?? item.price;
 };
+const catalogOrder = new Map(catalog.items.map((item, index) => [item.id, index]));
 for (const item of catalog.items) {
-  if (!SLOTS.includes(item.slot) || item.id !== itemIdFor(item.slot, item.value) || items.has(item.id)
+  if (!ITEM_SLOTS.includes(item.slot) || item.id !== itemIdFor(item.slot, item.value) || items.has(item.id)
+    || (item.slot === 'accessory' && (item.value === NONE ? item.wearZone !== undefined : !WEAR_ZONES.includes(item.wearZone)))
+    || (item.slot !== 'accessory' && item.wearZone !== undefined)
+    || (item.minPrice !== undefined && (item.slot !== 'pet' || item.value === NONE || !Number.isSafeInteger(item.minPrice)
+      || item.minPrice < PET_MIN_PRICE))
+    || (item.slot === 'pet' && item.value !== NONE && item.price < petMinPrice(item))
     || !PURCHASE_TIER_CODES.includes(itemMinPurchaseTier(item))
     || !Number.isSafeInteger(item.price) || item.price < 0 || !Array.isArray(item.characters)
     || (itemPricePolicy(item) === 'free' ? item.price !== 0 : itemPricePolicy(item) === 'paid' && item.price === 0)
@@ -39,6 +66,9 @@ for (const item of catalog.items) {
   }
   items.set(item.id, Object.freeze(item));
 }
+for (const slot of OPTIONAL_SLOTS) {
+  if (items.get(itemIdFor(slot, NONE))?.price !== 0) throw new Error('Invalid server avatar catalog');
+}
 const defaultLook = (character = 'girl') => Object.fromEntries(SLOTS.map(slot => {
   const preferred = slot === 'hairStyle' ? catalog.defaultHairStyle[character] : catalog.defaultClothing[slot];
   const item = catalog.items.find(entry => entry.slot === slot && entry.price === 0
@@ -47,20 +77,46 @@ const defaultLook = (character = 'girl') => Object.fromEntries(SLOTS.map(slot =>
   if (!item) throw new Error(`Missing free avatar slot: ${slot}`);
   return [slot, item.value];
 }));
+// Returns the canonical look: worn accessories in catalog order from
+// `accessory` on, and no optional key that holds nothing.
 const validateLook = (look, ownedItemIds) => {
   if (!look || typeof look !== 'object' || Array.isArray(look)
-    || Object.keys(look).length !== SLOTS.length || Object.keys(look).some(key => !SLOTS.includes(key))
+    || Object.keys(look).some(key => !LOOK_KEYS.includes(key)) || SLOTS.some(slot => !Object.hasOwn(look, slot))
     || !['girl', 'boy'].includes(look.character)) return null;
   const owned = ownedItemIds === undefined ? null : new Set(ownedItemIds);
+  const itemFor = key => {
+    if (typeof look[key] !== 'string') return null;
+    const item = items.get(itemIdFor(slotForKey(key), look[key]));
+    return !item || !item.characters.includes(look.character) || (owned && item.price > 0 && !owned.has(item.id)) ? null : item;
+  };
   const result = {};
   for (const slot of SLOTS) {
-    if (typeof look[slot] !== 'string') return null;
-    const item = items.get(itemIdFor(slot, look[slot]));
-    if (!item || !item.characters.includes(look.character) || (owned && item.price > 0 && !owned.has(item.id))) return null;
+    if (slot === 'accessory') continue;
+    const item = itemFor(slot);
+    if (!item) return null;
     result[slot] = item.value;
+  }
+  const worn = [];
+  for (const key of ACCESSORY_KEYS) {
+    if (!Object.hasOwn(look, key)) continue;
+    const item = itemFor(key);
+    if (!item) return null;
+    if (item.value !== NONE) worn.push(item);
+  }
+  if (new Set(worn.map(item => item.wearZone)).size !== worn.length) return null;
+  worn.sort((left, right) => catalogOrder.get(left.id) - catalogOrder.get(right.id));
+  result.accessory = worn[0]?.value ?? NONE;
+  worn.slice(1).forEach((item, index) => { result[EXTRA_ACCESSORY_KEYS[index]] = item.value; });
+  for (const slot of OPTIONAL_SLOTS) {
+    if (!Object.hasOwn(look, slot)) continue;
+    const item = itemFor(slot);
+    if (!item) return null;
+    if (item.value !== NONE) result[slot] = item.value;
   }
   return result;
 };
+// The catalog item IDs a look wears, one per key it holds.
+const lookItemIds = look => LOOK_KEYS.filter(key => typeof look?.[key] === 'string').map(key => itemIdFor(slotForKey(key), look[key]));
 // Editing eligibility follows the administrator's current gender setting. Keep
 // this separate from stored/public validation so older saved looks still render.
 const canWearItem = (item, character, metadata = {}) => {
@@ -71,18 +127,21 @@ const canWearItem = (item, character, metadata = {}) => {
 };
 const validateWearableLook = (look, metadata = {}) => {
   const validated = validateLook(look);
-  return validated && SLOTS.every(slot => canWearItem(items.get(itemIdFor(slot, validated[slot])), validated.character, metadata))
+  return validated && lookItemIds(validated).every(id => canWearItem(items.get(id), validated.character, metadata))
     ? validated : null;
 };
 // Retired generations must never reconnect through a per-slot fallback.
 const restoreStoredLook = look => validateLook(look);
-const lookHash = look => createHash('sha256').update(JSON.stringify(SLOTS.map(slot => [slot, look[slot]]))).digest('hex');
+// An optional key enters the hash only while it holds something.
+const lookHash = look => createHash('sha256').update(JSON.stringify(LOOK_KEYS
+  .filter(key => SLOTS.includes(key) || (typeof look[key] === 'string' && look[key] !== NONE))
+  .map(key => [key, look[key]]))).digest('hex');
 // Summed over the worn items and capped per kind; keys are sorted so equal
 // looks store equal records. Bound to the look hash it was derived from.
 const avatarEffectsForLook = look => {
   const totals = {};
-  for (const slot of SLOTS) {
-    for (const effect of items.get(itemIdFor(slot, look[slot]))?.effects || []) {
+  for (const id of lookItemIds(look)) {
+    for (const effect of items.get(id)?.effects || []) {
       totals[effect.kind] = Math.min(AVATAR_EFFECT_LIMITS[effect.kind], (totals[effect.kind] || 0) + effect.percent);
     }
   }
@@ -104,4 +163,4 @@ const sanitizePublicAvatar = value => {
   return result;
 };
 
-module.exports = { AVATAR_EFFECT_LIMITS, avatarEffectsForLook, avatarEffectsRecord, SLOTS, PURCHASE_TIER_CODES, itemMinPurchaseTier, catalog, items, itemIdFor, itemMetadata, itemPricePolicy, effectiveAvatarPrice, defaultLook, validateLook, canWearItem, validateWearableLook, restoreStoredLook, lookHash, sanitizePublicAvatar };
+module.exports = { AVATAR_EFFECT_LIMITS, avatarEffectsForLook, avatarEffectsRecord, SLOTS, LOOK_KEYS, ACCESSORY_KEYS, OPTIONAL_SLOTS, ITEM_SLOTS, WEAR_ZONES, PET_MIN_PRICE, petMinPrice, slotForKey, lookItemIds, PURCHASE_TIER_CODES, itemMinPurchaseTier, catalog, items, itemIdFor, itemMetadata, itemPricePolicy, effectiveAvatarPrice, defaultLook, validateLook, canWearItem, validateWearableLook, restoreStoredLook, lookHash, sanitizePublicAvatar };

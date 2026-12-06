@@ -6,7 +6,9 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
+import { STUDENT_AVATAR_WARDROBE_URL } from "../../lib/avatarRoutes";
 import { useAppToast } from "../../components/common/AppToastProvider";
 import WisIcon from "../../components/common/WisIcon";
 import RefreshButton from "../../components/common/RefreshButton";
@@ -20,6 +22,10 @@ import {
   avatarAccessoryGroup,
   canWearAvatarItem,
   canPurchaseAvatarItem,
+  isAvatarItemWorn,
+  lookItems,
+  lookSlotValue,
+  sameAvatarLook,
   avatarItemPurchaseTier,
   avatarPurchaseTierLabel,
   normalizeAvatarPurchaseTiers,
@@ -138,6 +144,9 @@ export function AvatarStudio({
   const [stageError, setStageError] = useState("");
   const [stageKey, setStageKey] = useState(0);
   const [purchase, setPurchase] = useState<AvatarItem | null>(null);
+  // The item last tried on; with several accessories worn it decides which one
+  // the purchase button offers.
+  const [picked, setPicked] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState("");
   const stage = useRef<StageControls | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -219,8 +228,7 @@ export function AvatarStudio({
       !preview &&
       saved &&
       characterChosen &&
-      (!saved.thumbnailUrl ||
-        JSON.stringify(saved.look) !== JSON.stringify(look))
+      (!saved.thumbnailUrl || !sameAvatarLook(saved.look, look))
     ) {
       const prevent = (event: BeforeUnloadEvent) => {
         event.preventDefault();
@@ -270,14 +278,17 @@ export function AvatarStudio({
     allAvailable || ownsAvatarItem(item, owned);
   const purchaseAllowed = (item: AvatarItem) =>
     available(item) || canPurchaseAvatarItem(item, allowedPurchaseTiers);
-  const itemForCurrentLook = (key: AvatarSlot) =>
-    pricedItems.find(
-      (item) =>
-        item.slot === key &&
-        item.value === look[key] &&
-        item.characters.includes(look.character),
-    );
-  const selected = itemForCurrentLook(slot);
+  const wornInSlot = pricedItems.filter(
+    (item) =>
+      item.slot === slot &&
+      item.characters.includes(look.character) &&
+      isAvatarItemWorn(look, item),
+  );
+  const selected =
+    wornInSlot.find((item) => item.id === picked) ??
+    wornInSlot.find((item) => !available(item)) ??
+    wornInSlot.find((item) => item.value === lookSlotValue(look, item.slot)) ??
+    wornInSlot[0];
   const items = pricedItems.filter(
     (item) =>
       item.slot === slot &&
@@ -304,24 +315,22 @@ export function AvatarStudio({
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
-  const missing = AVATAR_SLOTS.map(({ key }) => itemForCurrentLook(key)).filter(
-    (item): item is AvatarItem => Boolean(item && !available(item)),
+  // Every item on stage: one per slot plus each accessory, background and pet.
+  const wornItems = lookItems(look, pricedItems);
+  const missing = wornItems.filter((item): item is AvatarItem =>
+    Boolean(item && !available(item)),
   );
   // Game effects of the look on stage, capped as the server caps them on save.
   const wornEffects = sumAvatarEffects(
-    AVATAR_SLOTS.map(({ key }) => itemForCurrentLook(key)?.id).filter(
-      (id): id is string => Boolean(id),
-    ),
+    wornItems.map((item) => item?.id).filter((id): id is string => Boolean(id)),
   );
-  const incompatible = AVATAR_SLOTS.some(({ key }) => {
-    const item = itemForCurrentLook(key);
-    return !item || !canWearAvatarItem(item, look.character);
-  });
+  const incompatible = wornItems.some(
+    (item) => !item || !canWearAvatarItem(item, look.character),
+  );
   const dirty =
     saved &&
     characterChosen &&
-    (!saved.thumbnailUrl ||
-      JSON.stringify(saved.look) !== JSON.stringify(look));
+    (!saved.thumbnailUrl || !sameAvatarLook(saved.look, look));
   const choose = (item: AvatarItem) => {
     if (busyRef.current) return;
     if (item.slot !== "character" && !canWearAvatarItem(item, look.character))
@@ -338,6 +347,7 @@ export function AvatarStudio({
       setReady(false);
       setCharacterChosen(true);
     }
+    setPicked(item.id);
     setLook((previous) => selectAvatarItem(previous, item, pricedItems));
   };
   const buy = async () => {
@@ -474,13 +484,25 @@ export function AvatarStudio({
       <div className="avatar-studio-heading">
         <h2>{isShop ? "아바타 상점" : "아바타 옷장"}</h2>
         {!allAvailable && isShop && (
-          <span className="avatar-studio-wallet">
-            내 지갑{" "}
-            <strong>
-              {balance === null ? "확인 필요" : balance.toLocaleString("ko-KR")}
-            </strong>
-            <WisIcon />
-          </span>
+          <div className="avatar-studio-heading-actions">
+            <span className="avatar-studio-wallet">
+              내 지갑{" "}
+              <strong>
+                {balance === null
+                  ? "확인 필요"
+                  : balance.toLocaleString("ko-KR")}
+              </strong>
+              <WisIcon />
+            </span>
+            {!preview && (
+              <Link
+                to={STUDENT_AVATAR_WARDROBE_URL}
+                className="avatar-studio-wardrobe-link"
+              >
+                <i className="fas fa-shirt" aria-hidden="true" />내 아바타 옷장
+              </Link>
+            )}
+          </div>
         )}
       </div>
       <div className="avatar-studio-layout">
@@ -817,7 +839,7 @@ export function AvatarStudio({
                 key={item.id}
                 item={item}
                 character={look.character}
-                selected={selected?.id === item.id}
+                selected={isAvatarItemWorn(look, item)}
                 owned={available(item)}
                 hidePrice={allAvailable || !isShop}
                 purchaseLocked={!preview && !purchaseAllowed(item)}
@@ -1000,7 +1022,6 @@ export default function StudentAvatarStudio({
       key={`${user?.uid}:${authGeneration}:${config?.year}:${config?.semester}:${mode}`}
       adapter={adapter}
       mode={mode}
-      studentAvatarEvent={mode === "wardrobe"}
     />
   );
 }

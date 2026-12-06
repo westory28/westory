@@ -1,7 +1,7 @@
 const { Timestamp } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
-const { catalog, items, SLOTS, PURCHASE_TIER_CODES, itemMinPurchaseTier, itemIdFor, itemMetadata, effectiveAvatarPrice } = require('./studentAvatarCatalog');
+const { catalog, items, PURCHASE_TIER_CODES, itemMinPurchaseTier, itemMetadata, effectiveAvatarPrice, lookItemIds } = require('./studentAvatarCatalog');
 
 const PRICING_PATH = 'avatar_catalog_settings/current';
 const MAX_AVATAR_PRICE = 1000000;
@@ -67,7 +67,7 @@ const readAvatarTeacher = async (tx, db, identity) => {
   }
   return value;
 };
-const ownedLookIds = look => SLOTS.map(slot => itemIdFor(slot, look[slot]));
+const ownedLookIds = look => lookItemIds(look);
 const canUsePricedLook = (look, owned, pricing) => ownedLookIds(look)
   .every(id => pricing.prices[id] === 0 || owned.includes(id));
 

@@ -159,6 +159,17 @@ button.avatar-shop-item:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.avatar-shop-item-effect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px 4px;
+  color: var(--ws-primary, #2563eb);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  word-break: keep-all;
+}
 .avatar-shop-item-effects {
   font-size: 14px;
   font-weight: 700;

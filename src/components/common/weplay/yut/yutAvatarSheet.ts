@@ -1,7 +1,4 @@
-import type {
-  AvatarLook,
-  AvatarSlot,
-} from "../../../../features/avatar/catalog";
+import type { AvatarLook } from "../../../../features/avatar/catalog";
 import {
   drawMinimi,
   MINIMI_HEIGHT,
@@ -175,7 +172,7 @@ const pairBox = (ride: number) =>
 const SHEET_WIDTH = GUTTER + (MINIMI_WIDTH + REACH * 2 + GUTTER) * 3;
 
 const supported = (look: AvatarLook) =>
-  (Object.keys(MINIMI_VALUES) as AvatarSlot[]).every((slot) =>
+  (Object.keys(MINIMI_VALUES) as (keyof typeof MINIMI_VALUES)[]).every((slot) =>
     (MINIMI_VALUES[slot] as readonly string[]).includes(look?.[slot]),
   );
 const idle = () =>

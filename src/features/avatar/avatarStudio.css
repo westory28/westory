@@ -50,6 +50,34 @@
   font-size: 20px;
   font-weight: 800;
 }
+.avatar-studio-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.avatar-studio-wardrobe-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text-strong, #111827);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.avatar-studio-wardrobe-link:hover {
+  border-color: var(--ws-primary, #2563eb);
+  color: var(--ws-primary, #2563eb);
+}
+.avatar-studio-wardrobe-link:focus-visible {
+  outline: 2px solid var(--ws-primary, #2563eb);
+  outline-offset: 2px;
+}
 .avatar-studio-wallet {
   display: inline-flex;
   align-items: center;

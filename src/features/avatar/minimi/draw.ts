@@ -1,6 +1,7 @@
 import {
   AVATAR_ITEMS,
   avatarAccessoryGroup,
+  wornAccessoryValues,
   type AvatarLook,
   type AvatarSlot,
 } from "../catalog";
@@ -306,6 +307,10 @@ export function drawMinimi(
   );
   const only = options.itemOnly;
   const bodyVisible = !only || only === "character" || only === "pose";
+  // Every accessory worn, one per place; hats are painted last, over the rest.
+  const worn =
+    bodyVisible || only === "accessory" ? wornAccessoryValues(look) : [];
+  const hat = worn.find((value) => HAT_ACCESSORIES.has(value));
   const headVisible =
     bodyVisible ||
     (only === "accessory" && look.accessory === "mm-none") ||
@@ -316,10 +321,10 @@ export function drawMinimi(
   const bottomVisible = bodyVisible || only === "bottom";
   const shoesVisible = bodyVisible || only === "shoes";
   // An updo gathers the selected hair instead of leaving loose lengths beneath it.
-  const gatheredHair = bodyVisible && look.accessory === "mm-hanbok-gache";
+  const gatheredHair = bodyVisible && worn.includes("mm-hanbok-gache");
   // Under headwear a topknot hides in the crown and the braided 가체 gives way
   // to the flat 쪽진 머리, so every hat sits on the head as drawn.
-  const hatted = bodyVisible && HAT_ACCESSORIES.has(look.accessory);
+  const hatted = bodyVisible && Boolean(hat);
   const renderedHairStyle = gatheredHair
     ? "mm-parted"
     : hatted && look.hairStyle === "mm-joseon-gache-hair"
@@ -330,9 +335,11 @@ export function drawMinimi(
   const customBottom = BOTTOMS[look.bottom];
   const customShoe = SHOES[look.shoes];
   const hatLine = bodyVisible
-    ? look.accessory === "mm-cap"
-      ? 21
-      : hanbokHatHairLine(look.accessory)
+    ? worn.reduce(
+        (line, value) =>
+          line || (value === "mm-cap" ? 21 : hanbokHatHairLine(value)),
+        0,
+      )
     : 0;
   const clipHair = () => {
     ctx.save();
@@ -485,18 +492,15 @@ export function drawMinimi(
   }
 
   // A hairpin crosses the bun behind the head; the head then covers its middle.
-  if (
-    (bodyVisible || only === "accessory") &&
-    isMinimiHairpin(look.accessory)
-  ) {
+  for (const value of worn.filter(isMinimiHairpin)) {
     attach(rig.head);
-    drawMinimiHairpin(pen, look.accessory);
+    drawMinimiHairpin(pen, value);
   }
 
   // Wings hang from the back: behind the whole body, in front of the rear hair.
-  if ((bodyVisible || only === "accessory") && isMinimiWings(look.accessory)) {
+  for (const value of worn.filter(isMinimiWings)) {
     attach(rig.body);
-    drawMinimiWings([pen, mirrored], look.accessory);
+    drawMinimiWings([pen, mirrored], value);
   }
 
   // Legs and shoes share one family of anchors; each knee folds its own rows.
@@ -1582,28 +1586,29 @@ export function drawMinimi(
       hair,
       true,
       !bodyVisible ||
-        ["mm-none", "mm-glasses", "mm-sunglasses", "mm-round-glasses"].includes(
-          look.accessory,
-        ) ||
-        isMinimiWings(look.accessory),
+        worn.every(
+          (value) =>
+            ["mm-glasses", "mm-sunglasses", "mm-round-glasses"].includes(
+              value,
+            ) || isMinimiWings(value),
+        ),
     );
     ctx.restore();
   }
 
-  if (bodyVisible || only === "accessory") {
-    attach(rig.head);
+  const drawAccessory = (value: string) => {
     const drawHat = (hatPen: PixelPen) =>
-      drawHanbokAccessory(hatPen, look.accessory) ||
-      drawFantasyAccessory(hatPen, look.accessory) ||
-      (look.accessory === "mm-cap" && drawCap(hatPen));
-    if (HAT_ACCESSORIES.has(look.accessory)) {
-      drawHat(fitHatPen(pen, penOver, look.accessory, drawHat));
+      drawHanbokAccessory(hatPen, value) ||
+      drawFantasyAccessory(hatPen, value) ||
+      (value === "mm-cap" && drawCap(hatPen));
+    if (HAT_ACCESSORIES.has(value)) {
+      drawHat(fitHatPen(pen, penOver, value, drawHat));
     } else if (
-      drawHanbokAccessory(pen, look.accessory) ||
-      drawFantasyAccessory(pen, look.accessory)
+      drawHanbokAccessory(pen, value) ||
+      drawFantasyAccessory(pen, value)
     ) {
       // Traditional headwear shares the exact head anchors of all hairstyles.
-    } else if (look.accessory === "mm-glasses") {
+    } else if (value === "mm-glasses") {
       for (const x of [27, 44]) {
         line([x + 1, 32], [x + 8, 32], INK);
         line([x, 33], [x, 39], INK);
@@ -1612,7 +1617,7 @@ export function drawMinimi(
         rect(x + 1, 33, 2, 1, "#e0eee9");
       }
       line([37, 34], [43, 34], INK);
-    } else if (look.accessory === "mm-round-glasses") {
+    } else if (value === "mm-round-glasses") {
       // Round lenses on the same eye boxes as the square frames: a 10-pixel
       // ring each, a bridge across the nose and short temples to the ears.
       const ring = [
@@ -1652,7 +1657,7 @@ export function drawMinimi(
       line([37, 35], [43, 35], INK);
       line([24, 35], [26, 35], INK);
       line([54, 35], [56, 35], INK);
-    } else if (look.accessory === "mm-sunglasses") {
+    } else if (value === "mm-sunglasses") {
       for (const x of [26, 43]) {
         poly(
           [
@@ -1681,9 +1686,9 @@ export function drawMinimi(
       line([38, 34], [43, 34], "#151c2b", 2);
       line([23, 32], [26, 33], "#151c2b", 2);
       line([55, 33], [58, 32], "#151c2b", 2);
-    } else if (look.accessory === "mm-cherry-ribbon") {
+    } else if (value === "mm-cherry-ribbon") {
       drawCherryRibbon(pen);
-    } else if (look.accessory === "mm-ribbon") {
+    } else if (value === "mm-ribbon") {
       poly(
         [
           [51, 16],
@@ -1704,6 +1709,14 @@ export function drawMinimi(
       line([55, 15], [58, 15], "#edafbb");
       rect(50, 16, 3, 4, "#e89eac");
     }
+  };
+  if (worn.length) {
+    attach(rig.head);
+    for (const value of [
+      ...worn.filter((value) => value !== hat),
+      ...(hat ? [hat] : []),
+    ])
+      drawAccessory(value);
   }
 
   // Hands finish the arm segment and stay in front only where the pose requires.

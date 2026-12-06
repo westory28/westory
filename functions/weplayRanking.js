@@ -5,7 +5,7 @@ const { assertStudentMenuVisible } = require('./studentMenuVisibility');
 const { readGameSettings } = require('./weplayCore');
 const { LIMIT, root, weeklyBoardId, weekAt, studentLabel, prepareRankingUpdate } = require('./weplayRankingStore');
 const { rhythmChartVersion, rhythmSongForWeek } = require('./rhythmRankingCore/rhythmSongs');
-const { createChart, createScore, judgeInput, applyJudgement, HIT_WINDOW_SECONDS, rhythmPerfectBonus } = require('./rhythmRankingCore/rhythmCore');
+const { createChart, createScore, judgeInput, applyJudgement, HIT_WINDOW_SECONDS, rhythmPerfectBonus, rhythmMissShield } = require('./rhythmRankingCore/rhythmCore');
 const { createStudentWisWallet } = require('./studentWisWallet');
 const { PAID_COST, ALLOWED_DIFFICULTIES, readSettings, challengeFor, dailyUsage, desiredSettings } = require('./rhythmChallenge');
 
@@ -31,12 +31,15 @@ const scopeFrom = data => {
 };
 // The avatar save function derives this record and binds it to the saved
 // look's hash; a stale or foreign record grants nothing.
-const perfectBonusOf = profile => {
+const avatarEffectValues = profile => {
   const record = profile?.avatarEffects;
   if (!record || record.schemaVersion !== 1 || typeof record.lookHash !== 'string' || record.lookHash !== profile?.avatar?.lookHash
-    || !record.values || typeof record.values !== 'object' || Array.isArray(record.values)) return 0;
-  return rhythmPerfectBonus(record.values['rhythm-perfect']);
+    || !record.values || typeof record.values !== 'object' || Array.isArray(record.values)) return {};
+  return record.values;
 };
+const perfectBonusOf = profile => rhythmPerfectBonus(avatarEffectValues(profile)['rhythm-perfect']);
+// 어이쿠 forgiven by the saved avatar's pet, from the same server-derived record.
+const missShieldOf = profile => rhythmMissShield(avatarEffectValues(profile)['rhythm-shield']);
 // A challenge is replayed with the song version of the week it was played in.
 const rhythmChoice = (songId, difficulty, weekId) => {
   const song = rhythmSongForWeek(String(songId), weekId);
@@ -65,7 +68,7 @@ function replayRhythm(song, difficulty, events) {
   return { ...score, noteCount: chart.length };
 }
 
-function replayChallenge(song, difficulty, events, endTime, missLimit, perfectBonus = 0) {
+function replayChallenge(song, difficulty, events, endTime, missLimit, perfectBonus = 0, missShield = 0) {
   if (!Array.isArray(events) || events.length > 5000 || !Number.isSafeInteger(missLimit) || missLimit < 1 || missLimit > 300)
     fail('invalid-argument', '연주 기록을 확인하지 못했습니다. 다시 연주해 주세요.');
   let previous = -1;
@@ -76,7 +79,8 @@ function replayChallenge(song, difficulty, events, endTime, missLimit, perfectBo
     previous = event.time;
   }
   const { replayRhythmPerformance } = require('./rhythmRankingCore/rhythmCore');
-  const result = replayRhythmPerformance(createChart(song, difficulty), events, endTime, missLimit, rhythmPerfectBonus(perfectBonus));
+  const result = replayRhythmPerformance(createChart(song, difficulty), events, endTime, missLimit, rhythmPerfectBonus(perfectBonus),
+    rhythmMissShield(missShield));
   if (result.processedEvents !== events.length) fail('invalid-argument', '종료된 도전의 추가 입력은 기록할 수 없습니다.');
   return result;
 }
@@ -114,7 +118,7 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
       || (profile.role === 'staff' && profile.teacherPortalEnabled === true
         && Array.isArray(profile.staffPermissions) && profile.staffPermissions.includes('lesson_read')));
     if (manager) return { uid, manager: true, canWrite: email === ADMIN_EMAIL || profile.role === 'teacher', revision: `teacher:${manifest.revision}`,
-      perfectBonus: perfectBonusOf(profile) };
+      perfectBonus: perfectBonusOf(profile), missShield: missShieldOf(profile) };
     if (profile.role !== 'student') fail('permission-denied', '게임을 이용할 권한이 없습니다.');
     if (!allowManager && (Object.hasOwn(request.data || {}, 'classId') || request.data?.includeClasses === true)) fail('permission-denied', '본인의 연주만 기록할 수 있습니다.');
     assertStudentMenuVisible(config, ['weplay', menuKeys[gameId]]);
@@ -135,7 +139,7 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
     return { uid, classId: enrollment.classId, enrollmentId: slot.activeEnrollmentId, rankingLabel: studentLabel(profile, enrollment),
       classKey: classDetails(enrollment.classId, classroom, profile).classKey,
       classLabel: classDetails(enrollment.classId, classroom, profile).label,
-      revision: publication.revision ?? publication.version, perfectBonus: perfectBonusOf(profile) };
+      revision: publication.revision ?? publication.version, perfectBonus: perfectBonusOf(profile), missShield: missShieldOf(profile) };
   };
   const rankingTarget = async (request, scope, view) => {
     const requested = request.data?.classId;
@@ -220,7 +224,7 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
     return { ...challengeFor(readSettings(snapshots[0].data()), weekAt(atMs)),
       ...dailyUsage(snapshots[1]?.data(), atMs), preview: !!actor.manager,
       // Practice plays locally with the same widened window the challenge uses.
-      perfectBonus: actor.perfectBonus || 0 };
+      perfectBonus: actor.perfectBonus || 0, missShield: actor.missShield || 0 };
   };
   const saveRhythmChallengeSettings = async request => {
     await assertSession(request);
@@ -283,8 +287,10 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
       const startResult = { sessionId, songId: choice.song.id, difficulty: choice.difficulty,
         missLimit: challenge.missLimit, weekId: challenge.weekId, chargedCost,
         freeRemaining: Math.max(0, usage.freeRemaining - 1),
-        // Fixed for this run; the finish replays with the same value.
-        perfectBonus: actor.perfectBonus || 0 };
+        // Fixed for this run; the finish replays with the same values. Only a
+        // screen that applies the shield itself (shieldVersion 1) receives one.
+        perfectBonus: actor.perfectBonus || 0,
+        missShield: request.data?.shieldVersion === 1 ? actor.missShield || 0 : 0 };
       const balanceAfter = loaded ? wallet.write(transaction, scope, actor.uid, -chargedCost, 'rhythm_challenge_cost', sessionId,
         '덩기덕 쿵더Rock 추가 도전', loaded, runRef.path) : null;
       transaction.create(runRef, { sessionId, challengeVersion: 1, paidAccepted: request.data.paid,
@@ -292,7 +298,7 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
         uid: actor.uid, classId: actor.classId, enrollmentId: actor.enrollmentId,
         songId: choice.song.id, difficulty: choice.difficulty, category: choice.category, duration: song.duration,
         missLimit: challenge.missLimit, weekId: challenge.weekId, settingsRevision: challenge.revision, startResult,
-        perfectBonus: startResult.perfectBonus,
+        perfectBonus: startResult.perfectBonus, missShield: startResult.missShield,
         startedAtMs: atMs, expiresAtMs: atMs + SESSION_MS, status: 'active' });
       transaction.set(playerRef, { challengeDayId: usage.dayId, challengeDailyUsed: usage.dailyUsed + 1,
         challengeStartedAtMs: atMs, challengeSessionId: sessionId }, { merge: true });
@@ -315,7 +321,8 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
         || atMs < run.startedAtMs + (endTime - 1) * 1000 || atMs > run.expiresAtMs)
         fail('failed-precondition', '도전 종료 시각을 확인하지 못했습니다.');
       const choice = rhythmChoice(run.songId, run.difficulty, run.weekId);
-      const replay = replayChallenge(choice.song, choice.difficulty, request.data?.events, endTime, run.missLimit, run.perfectBonus || 0);
+      const replay = replayChallenge(choice.song, choice.difficulty, request.data?.events, endTime, run.missLimit, run.perfectBonus || 0,
+        run.missShield || 0);
       if (!replay.terminated && endTime < run.duration - 0.01) fail('failed-precondition', '도전을 마친 뒤 기록할 수 있습니다.');
       const score = { ...replay.score, noteCount: createChart(choice.song, choice.difficulty).length };
       const rankingSkipped = run.weekId !== weekAt(atMs).id;

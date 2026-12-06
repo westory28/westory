@@ -9,9 +9,11 @@ export type AvatarEffectKind =
   | "yut-yut"
   | "yut-mo"
   | "yut-back"
-  | "rhythm-perfect";
+  | "rhythm-perfect"
+  | "rhythm-shield";
 export interface AvatarEffect {
   kind: AvatarEffectKind;
+  /** A percentage, except "rhythm-shield", which counts misses forgiven. */
   percent: number;
 }
 export type AvatarEffectValues = Partial<Record<AvatarEffectKind, number>>;
@@ -22,6 +24,7 @@ export const AVATAR_EFFECT_LIMITS: Readonly<Record<AvatarEffectKind, number>> =
     "yut-mo": 30,
     "yut-back": 20,
     "rhythm-perfect": 20,
+    "rhythm-shield": 3,
   });
 export const AVATAR_EFFECT_KINDS = Object.keys(
   AVATAR_EFFECT_LIMITS,

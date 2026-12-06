@@ -43,7 +43,7 @@ export default function AvatarShopItemCard({
         <span className="avatar-shop-item-gender">
           {avatarGenderLabel(item)}
         </span>
-        {effects.length > 0 && (
+        {effects.length === 1 && (
           <span
             className="avatar-shop-item-effect"
             title={effects.map(describeAvatarEffect).join(", ")}
@@ -62,6 +62,17 @@ export default function AvatarShopItemCard({
       <span className="avatar-studio-item-name avatar-shop-item-name">
         {item.label}
       </span>
+      {effects.length > 1 && (
+        // Several effects (pets) are listed in full under the name.
+        <span
+          className="avatar-shop-item-effect-list"
+          title={effects.map(describeAvatarEffect).join(", ")}
+        >
+          {effects.map((effect) => (
+            <span key={effect.kind}>{shortAvatarEffect(effect)}</span>
+          ))}
+        </span>
+      )}
       {!hidePrice && (
         <span
           className={`avatar-shop-item-tier${purchaseLocked ? " is-locked" : ""}`}

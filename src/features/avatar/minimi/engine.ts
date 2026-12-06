@@ -1,14 +1,21 @@
 import {
   defaultAvatarLook,
+  EXTRA_ACCESSORY_KEYS,
   type AvatarLook,
-  type AvatarSlot,
 } from "../catalog";
 import type {
   AvatarApplyResult,
   AvatarRendererOptions,
   AvatarStageController,
 } from "../renderer/types";
+import {
+  drawMinimiBackground,
+  hasMinimiBackground,
+  MINIMI_BACKGROUND_FRAME_MS,
+  MINIMI_BACKGROUND_VALUES,
+} from "./backgrounds";
 import { drawMinimi, MINIMI_HEIGHT, MINIMI_VALUES, MINIMI_WIDTH } from "./draw";
+import { drawMinimiPet, MINIMI_PET_VALUES } from "./pets";
 
 export {
   drawMinimi,
@@ -20,15 +27,27 @@ export {
 
 const abortError = () =>
   new DOMException("Avatar preparation cancelled", "AbortError");
+/** Values each look key may take, including the optional extra keys. */
+const SUPPORTED: Readonly<Record<string, readonly string[]>> = {
+  ...MINIMI_VALUES,
+  ...Object.fromEntries(
+    EXTRA_ACCESSORY_KEYS.map((key) => [key, MINIMI_VALUES.accessory]),
+  ),
+  background: MINIMI_BACKGROUND_VALUES,
+  pet: MINIMI_PET_VALUES,
+};
 const unsupportedKeys = (look: Partial<AvatarLook>): string[] =>
   Object.entries(look)
-    .filter(([key, value]) => {
-      const values = MINIMI_VALUES[key as AvatarSlot] as
-        | readonly string[]
-        | undefined;
-      return !values || !values.includes(value);
-    })
+    .filter(
+      ([key, value]) =>
+        value !== undefined &&
+        !(
+          SUPPORTED[key] as readonly (string | undefined)[] | undefined
+        )?.includes(value),
+    )
     .map(([key]) => key);
+const reducedMotion = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A local, deterministic raster renderer. Nothing is fetched or persistently animated. */
 export async function createAvatarStage(
@@ -57,7 +76,15 @@ export async function createAvatarStage(
   sprite.width = MINIMI_WIDTH;
   sprite.height = MINIMI_HEIGHT;
   const spriteContext = sprite.getContext("2d", { alpha: true });
-  if (!ctx || !spriteContext) {
+  // The avatar sprite is repainted only when the look changes; the pet and
+  // backdrop are layered around it on every animation frame.
+  const scene = document.createElement("canvas");
+  scene.width = MINIMI_WIDTH;
+  scene.height = MINIMI_HEIGHT;
+  const sceneContext = scene.getContext("2d", { alpha: true });
+  const backdrop = document.createElement("canvas");
+  const backdropContext = backdrop.getContext("2d", { alpha: true });
+  if (!ctx || !spriteContext || !sceneContext || !backdropContext) {
     canvas.remove();
     throw new Error("미니미를 그릴 수 없습니다.");
   }
@@ -65,7 +92,11 @@ export async function createAvatarStage(
     frames = 0,
     zoom = 1,
     face = false,
-    blink = false;
+    blink = false,
+    spriteDirty = true,
+    tick = 0,
+    loop = 0,
+    lastTick = 0;
   let timers: ReturnType<typeof setTimeout>[] = [];
   const render = () => {
     if (disposed) return;
@@ -82,7 +113,13 @@ export async function createAvatarStage(
     }
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, width, height);
-    drawMinimi(spriteContext, look, { blink });
+    if (spriteDirty) {
+      drawMinimi(spriteContext, look, { blink });
+      spriteDirty = false;
+    }
+    sceneContext.clearRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
+    sceneContext.drawImage(sprite, 0, 0);
+    drawMinimiPet(sceneContext, look.pet, tick);
     const sourceHeight = face ? 57 : MINIMI_HEIGHT;
     const sourceWidth = face ? 64 : MINIMI_WIDTH;
     const sourceX = face ? 8 : 0;
@@ -93,24 +130,77 @@ export async function createAvatarStage(
       available >= 1 ? Math.max(1, Math.floor(available)) : available;
     const targetWidth = Math.round(sourceWidth * scale),
       targetHeight = Math.round(sourceHeight * scale);
+    const left = Math.floor((width - targetWidth) / 2),
+      top = Math.floor((height - targetHeight) / 2);
+    if (hasMinimiBackground(look.background)) {
+      // The backdrop shares the sprite's pixel grid and fills the whole stage.
+      const bounds = {
+        left: sourceX - Math.ceil(left / scale),
+        top: -Math.ceil(top / scale),
+        right: 0,
+        bottom: 0,
+      };
+      bounds.right = bounds.left + Math.ceil(width / scale) + 2;
+      bounds.bottom = bounds.top + Math.ceil(height / scale) + 2;
+      const columns = bounds.right - bounds.left,
+        rows = bounds.bottom - bounds.top;
+      if (backdrop.width !== columns || backdrop.height !== rows) {
+        backdrop.width = columns;
+        backdrop.height = rows;
+      }
+      drawMinimiBackground(backdropContext, look.background, bounds, tick);
+      ctx.drawImage(
+        backdrop,
+        left + (bounds.left - sourceX) * scale,
+        top + bounds.top * scale,
+        columns * scale,
+        rows * scale,
+      );
+    }
     ctx.drawImage(
-      sprite,
+      scene,
       sourceX,
       0,
       sourceWidth,
       sourceHeight,
-      Math.floor((width - targetWidth) / 2),
-      Math.floor((height - targetHeight) / 2),
+      left,
+      top,
       targetWidth,
       targetHeight,
     );
     frames++;
+  };
+  // The pet and backdrop move at a few frames a second while visible.
+  const animated = () =>
+    !disposed &&
+    !reducedMotion() &&
+    (hasMinimiBackground(look.background) ||
+      (look.pet !== undefined && look.pet !== "mm-none"));
+  const step = (time: number) => {
+    loop = 0;
+    if (!animated()) return;
+    if (time - lastTick >= MINIMI_BACKGROUND_FRAME_MS) {
+      lastTick = time;
+      tick++;
+      render();
+    }
+    loop = requestAnimationFrame(step);
+  };
+  const syncLoop = () => {
+    if (animated()) {
+      if (!loop) loop = requestAnimationFrame(step);
+    } else if (loop) {
+      cancelAnimationFrame(loop);
+      loop = 0;
+      tick = 0;
+    }
   };
   const stop = () => {
     timers.forEach(clearTimeout);
     timers = [];
     if (blink) {
       blink = false;
+      spriteDirty = true;
       render();
     }
   };
@@ -121,10 +211,15 @@ export async function createAvatarStage(
     output.height = 512;
     const outputContext = output.getContext("2d", { alpha: true });
     if (!outputContext) throw new Error("미니미 이미지를 저장할 수 없습니다.");
+    // Saved images keep the pet at rest and leave the backdrop out.
     drawMinimi(spriteContext, look);
+    spriteDirty = true;
+    sceneContext.clearRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
+    sceneContext.drawImage(sprite, 0, 0);
+    drawMinimiPet(sceneContext, look.pet, 0);
     outputContext.imageSmoothingEnabled = false;
     outputContext.drawImage(
-      sprite,
+      scene,
       (384 - MINIMI_WIDTH * 4) / 2,
       (512 - MINIMI_HEIGHT * 4) / 2,
       MINIMI_WIDTH * 4,
@@ -138,23 +233,26 @@ export async function createAvatarStage(
       return { applied: false, requiresReload: true };
     const unsupported = unsupportedKeys(candidate);
     if (unsupported.length) return { applied: false, unsupported };
-    look = { ...look, ...candidate };
+    // A full look (with its character) replaces the optional keys it omits.
+    look =
+      candidate.character !== undefined
+        ? { ...defaultAvatarLook(character), ...candidate, character }
+        : { ...look, ...candidate };
+    spriteDirty = true;
     stop();
     render();
+    syncLoop();
     return { applied: true };
   };
   const animateOnce = (durationMs = 1200) => {
     stop();
-    if (
-      disposed ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
+    if (disposed || reducedMotion()) return;
     const duration = Math.max(150, Math.min(5000, durationMs));
     timers.push(
       setTimeout(
         () => {
           blink = true;
+          spriteDirty = true;
           render();
         },
         Math.min(300, duration / 3),
@@ -164,6 +262,7 @@ export async function createAvatarStage(
       setTimeout(
         () => {
           blink = false;
+          spriteDirty = true;
           render();
           timers = [];
         },
@@ -177,13 +276,18 @@ export async function createAvatarStage(
     if (disposed) return;
     stop();
     disposed = true;
+    if (loop) cancelAnimationFrame(loop);
+    loop = 0;
     observer.disconnect();
     options.signal?.removeEventListener("abort", dispose);
     canvas.remove();
     sprite.width = sprite.height = 1;
+    scene.width = scene.height = 1;
+    backdrop.width = backdrop.height = 1;
   };
   options.signal?.addEventListener("abort", dispose, { once: true });
   render();
+  syncLoop();
   return {
     modelKey: "westory-minimi-v2",
     character,

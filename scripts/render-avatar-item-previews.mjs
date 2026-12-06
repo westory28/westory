@@ -111,12 +111,24 @@ const bundle = await build({
   stdin: {
     contents: `
 import {drawMinimi,MINIMI_WIDTH,MINIMI_HEIGHT} from './src/features/avatar/minimi/engine';
+import {drawMinimiBackground} from './src/features/avatar/minimi/backgrounds';
+import {drawMinimiPet} from './src/features/avatar/minimi/pets';
 import {defaultAvatarLook} from './src/features/avatar/catalog';
 window.renderItem=(item,character)=>{
- const look={...defaultAvatarLook(character),[item.slot]:item.value};
- const sprite=document.createElement('canvas');sprite.width=MINIMI_WIDTH;sprite.height=MINIMI_HEIGHT;
- drawMinimi(sprite.getContext('2d'),look,{itemOnly:item.slot});
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
+ const optional=item.slot==='background'||item.slot==='pet';
+ if(item.slot==='background'&&item.value!=='mm-none'){
+  // A 96-pixel square of the scene around the avatar's spot, without the avatar.
+  const scene=document.createElement('canvas');scene.width=scene.height=96;
+  drawMinimiBackground(scene.getContext('2d'),item.value,{left:-8,top:22,right:88,bottom:118},0);
+  ctx.drawImage(scene,32,32,192,192);
+  return canvas.toDataURL('image/png');
+ }
+ const look={...defaultAvatarLook(character),...(optional?{}:{[item.slot]:item.value})};
+ const sprite=document.createElement('canvas');sprite.width=MINIMI_WIDTH;sprite.height=MINIMI_HEIGHT;
+ if(item.slot==='pet'&&item.value!=='mm-none')drawMinimiPet(sprite.getContext('2d'),item.value,0,{x:2,y:2});
+ // "None" for a background or pet shows the plain avatar.
+ else drawMinimi(sprite.getContext('2d'),look,{itemOnly:optional?'character':item.slot});
  const pixels=sprite.getContext('2d').getImageData(0,0,MINIMI_WIDTH,MINIMI_HEIGHT).data;
  let left=MINIMI_WIDTH,top=MINIMI_HEIGHT,right=0,bottom=0;
  for(let y=0;y<MINIMI_HEIGHT;y++)for(let x=0;x<MINIMI_WIDTH;x++)if(pixels[(y*MINIMI_WIDTH+x)*4+3]){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}

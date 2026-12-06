@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 const sharp = require('sharp');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { createStudentAvatarHandlers, createStudentAvatarDeletionHandler, encodeThumbnail } = require('../studentAvatar');
-const { defaultLook, catalog, validateLook, canWearItem, sanitizePublicAvatar, lookHash } = require('../studentAvatarCatalog');
+const { defaultLook, catalog, validateLook, canWearItem, sanitizePublicAvatar, lookHash, SLOTS, PET_MIN_PRICE, petMinPrice, effectiveAvatarPrice, avatarEffectsForLook } = require('../studentAvatarCatalog');
 const { accountIdFor } = require('../studentWisWallet');
 
 const uid = 'avatar-student', semesterId = '2026-2', accountId = accountIdFor(semesterId, uid);
@@ -288,6 +288,67 @@ test('save validates every equipped slot and ownership; all minimi hair supports
   }
   await assert.rejects(state.api.saveStudentAvatar(await save({ look: { ...defaultLook(), top: 'none' } })), reason('AVATAR_INPUT_INVALID'));
   assert.equal(state.bucket.objects.size, 0); assert.equal(state.writes.length, 0);
+});
+test('accessories stack one per wear zone; background and pet are optional keys that keep legacy hashes', async () => {
+  const find = (slot, value) => catalog.items.find(item => item.slot === slot && item.value === value);
+  const accessories = catalog.items.filter(item => item.slot === 'accessory' && item.value !== 'mm-none');
+  const zone = name => accessories.filter(item => item.wearZone === name);
+  assert.ok(accessories.every(item => ['head', 'eyes', 'back', 'side', 'pin'].includes(item.wearZone)));
+  const [hat, otherHat] = zone('head'), [glasses] = zone('eyes'), [wings] = zone('back'), [ribbon] = zone('side');
+  const index = item => catalog.items.indexOf(item);
+  const look = validateLook({ ...defaultLook(), accessory: wings.value, accessoryTwo: hat.value, accessoryThree: glasses.value,
+    accessoryFour: ribbon.value, background: 'mm-none', pet: 'mm-haetae' });
+  assert.ok(look, 'a hat, wings, glasses and a ribbon are worn together');
+  assert.deepEqual([look.accessory, look.accessoryTwo, look.accessoryThree, look.accessoryFour],
+    [wings, hat, glasses, ribbon].sort((a, b) => index(a) - index(b)).map(item => item.value), 'stored in catalog order');
+  assert.equal(Object.hasOwn(look, 'background'), false, 'an empty optional key is not stored');
+  assert.equal(look.pet, 'mm-haetae');
+  assert.equal(lookHash(look), lookHash(validateLook({ ...defaultLook(), accessory: ribbon.value, accessoryTwo: glasses.value,
+    accessoryThree: hat.value, accessoryFour: wings.value, pet: 'mm-haetae' })), 'order of choosing does not change the hash');
+  assert.equal(validateLook({ ...defaultLook(), accessory: hat.value, accessoryTwo: otherHat.value }), null, 'never two hats');
+  assert.equal(validateLook({ ...defaultLook(), accessory: hat.value, accessoryTwo: hat.value }), null);
+  assert.equal(validateLook({ ...defaultLook(), pet: 'mm-unknown' }), null);
+  assert.equal(validateLook({ ...defaultLook(), accessorySix: hat.value }), null);
+  assert.equal(validateLook({ ...defaultLook(), pet: 'mm-bg-snow' }), null);
+  assert.ok(validateLook({ ...defaultLook(), background: 'mm-bg-snow' }));
+  // Saved avatars from before keep their hash, thumbnail and effect records.
+  for (const legacy of [defaultLook('girl'), { ...defaultLook('boy'), accessory: hat.value }]) {
+    const before = createHash('sha256').update(JSON.stringify(SLOTS.map(key => [key, legacy[key]]))).digest('hex');
+    assert.equal(lookHash(legacy), before);
+    assert.equal(lookHash(validateLook({ ...legacy, background: 'mm-none', pet: 'mm-none' })), before);
+  }
+  const pets = catalog.items.filter(item => item.slot === 'pet' && item.value !== 'mm-none');
+  assert.ok(pets.length >= 7);
+  for (const pet of pets) {
+    assert.ok(pet.price >= petMinPrice(pet) && petMinPrice(pet) >= PET_MIN_PRICE && (pet.effects || []).length >= 2, pet.id);
+    assert.equal(effectiveAvatarPrice(pet, 10), petMinPrice(pet)); assert.equal(effectiveAvatarPrice(pet, 0), pet.price);
+    assert.equal(effectiveAvatarPrice(pet, 3000), 3000);
+  }
+  // The four 사신 cost at least 2000 and outdo every other pet in each effect they grant.
+  const sasin = pets.filter(pet => ['mm-cheongnyong', 'mm-baekho', 'mm-jujak', 'mm-hyeonmu'].includes(pet.value));
+  const others = pets.filter(pet => !sasin.includes(pet));
+  const total = pet => pet.effects.reduce((sum, effect) => sum + effect.percent, 0);
+  const best = kind => Math.max(0, ...others.flatMap(pet => pet.effects.filter(effect => effect.kind === kind).map(effect => effect.percent)));
+  assert.equal(sasin.length, 4);
+  for (const pet of sasin) {
+    assert.ok(petMinPrice(pet) >= 2000 && pet.price >= 2000 && pet.effects.length >= 3, pet.id);
+    assert.ok(total(pet) > Math.max(...others.map(total)), pet.id);
+    assert.ok(pet.effects.every(effect => effect.percent >= best(effect.kind)), pet.id);
+  }
+  assert.deepEqual(avatarEffectsForLook({ ...defaultLook(), pet: 'mm-hyeonmu' }), { 'rhythm-perfect': 10, 'rhythm-shield': 3, 'yut-back': 15 });
+  assert.deepEqual(avatarEffectsForLook({ ...defaultLook(), pet: 'mm-haetae' }), { 'rhythm-perfect': 5, 'rhythm-shield': 2 });
+});
+test('a stacked look with a bought pet saves once and records its effects', async () => {
+  const state = fixture(3000), pet = catalog.items.find(item => item.slot === 'pet' && item.value === 'mm-jangseung');
+  await assert.rejects(state.api.saveStudentAvatar(await save({ look: { ...defaultLook(), pet: pet.value } })), reason('AVATAR_ITEM_NOT_OWNED'));
+  const bought = await state.api.purchaseStudentAvatarItem(purchase(pet, 'purchase-pet-01'));
+  assert.equal(bought.charged, pet.price);
+  const saved = await state.api.saveStudentAvatar(await save({ look: { ...defaultLook(), pet: pet.value, background: 'mm-bg-classroom' }, expectedRevision: bought.avatar.revision }));
+  assert.equal(saved.look.pet, pet.value); assert.equal(saved.look.background, 'mm-bg-classroom');
+  const profile = state.documents.get(`users/${uid}`);
+  assert.equal(profile.avatarEffects.lookHash, profile.avatar.lookHash);
+  assert.deepEqual(profile.avatarEffects.values, { 'rhythm-shield': 1, 'yut-yut': 10 });
+  assert.deepEqual(sanitizePublicAvatar(profile.avatar), profile.avatar);
 });
 test('save persists only validated public projection and immutable bounded reencoded WebP', async () => {
   const state = fixture(), saved = await state.api.saveStudentAvatar(await save());
