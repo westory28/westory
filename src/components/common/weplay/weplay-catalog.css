@@ -285,9 +285,11 @@
   .weplay-catalog .weplay-game-card-body {
     padding: 6px 6px 8px;
   }
+  /* Sized by the card, not the screen, so a page scrollbar cannot squeeze the
+     longest name (about 8.4em) out of its line. */
   .weplay-game-card .weplay-game-card-body h3 {
     overflow: hidden;
-    font-size: min(13px, 3vw);
+    font-size: clamp(10px, calc(11.7cqw - 1.5px), 13px);
     letter-spacing: -0.03em;
     text-overflow: ellipsis;
     white-space: nowrap;
