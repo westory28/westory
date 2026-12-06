@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
-  WEPLAY_GAMES,
+  WEPLAY_CATALOG_GAMES,
   getWeplayLobby,
   type WeplayLobby,
 } from "../../../lib/weplay";
@@ -13,18 +13,15 @@ import { prepareWeplayIntroAudio } from "./weplayIntroAudio";
 import { InlineLoading } from "../LoadingState";
 import useRhythmPublication from "./rhythm/useRhythmPublication";
 import { RhythmCover } from "./rhythm/RhythmArt";
+import useJumakState from "./jumak/useJumakState";
+import { JumakCover } from "./jumak/JumakArt";
+import WeplayUpdateHero from "./WeplayUpdateHero";
 import "./rhythm/rhythm.css";
 import useYongmoPublication from "./yongmo/useYongmoPublication";
-import { YONGMO_GAME_ID } from "../../../lib/yongmoPublication";
 import { YongmoCover } from "./yongmo/YongmoArt";
 import "./yongmo/yongmo.css";
+import "./jumak/jumak.css";
 import "./weplay-catalog.css";
-
-// 용모파기 keeps its own rooms and publication, apart from the 위플레이 backend.
-const CATALOG = [
-  ...WEPLAY_GAMES,
-  { id: YONGMO_GAME_ID, name: "용모파기" },
-] as const;
 
 export default function WeplayGameCatalog({
   gameTitle,
@@ -39,6 +36,7 @@ export default function WeplayGameCatalog({
 }) {
   const publication = useYutPublication(portal);
   const rhythmPublication = useRhythmPublication(portal, portal === "student");
+  const jumakAccess = useJumakState(portal, portal === "student");
   const yongmoPublication = useYongmoPublication(portal, portal === "student");
   const { currentUser, config, menuConfig, configReady, menuConfigReady } =
     useAuth();
@@ -80,7 +78,7 @@ export default function WeplayGameCatalog({
     };
   }, [portal, scope, revision, readNavalLobby]);
   const navalStatus = naval.scope === scope ? naval.status : "checking";
-  const games = CATALOG.filter(
+  const games = WEPLAY_CATALOG_GAMES.filter(
     (game) =>
       portal === "teacher" ||
       (configReady &&
@@ -94,10 +92,19 @@ export default function WeplayGameCatalog({
           ? publication.status === "open"
           : game.id === "gungdeok-rock"
             ? rhythmPublication.status === "open"
-            : game.id === "yongmo-pagi"
-              ? yongmoPublication.status === "open"
-              : navalStatus === "open")),
+            : game.id === "bbang-jumak"
+              ? jumakAccess.status === "open"
+              : game.id === "yongmo-pagi"
+                ? yongmoPublication.status === "open"
+                : navalStatus === "open")),
   );
+  const checking =
+    portal === "student" &&
+    ((navalAllowed && navalStatus === "checking") ||
+      publication.status === "checking" ||
+      rhythmPublication.status === "checking" ||
+      jumakAccess.status === "checking" ||
+      yongmoPublication.status === "checking");
   return (
     <section
       className="weplay-catalog"
@@ -108,17 +115,28 @@ export default function WeplayGameCatalog({
         <h1 id="weplay-catalog-title" tabIndex={-1}>
           {groupTitle ?? (portal === "teacher" ? "위플레이 관리" : "위플레이")}
         </h1>
-        <span>전체 게임 {games.length}</span>
       </div>
-      {portal === "student" &&
-        ((navalAllowed && navalStatus === "checking") ||
-          publication.status === "checking" ||
-          rhythmPublication.status === "checking" ||
-          yongmoPublication.status === "checking") && <InlineLoading />}
+      {checking ? (
+        // Holds the banner's place so cards that are already shown do not jump.
+        <div className="weplay-hero-placeholder">
+          <InlineLoading />
+        </div>
+      ) : (
+        <WeplayUpdateHero
+          portal={portal}
+          games={games.map((game) => ({
+            id: game.id,
+            name: game.id === "history-rain" ? gameTitle : game.name,
+            available:
+              game.id !== "joseon-yut" || publication.status === "open",
+          }))}
+        />
+      )}
       {portal === "student" &&
         ((navalAllowed && navalStatus === "error") ||
           publication.status === "error" ||
           rhythmPublication.status === "error" ||
+          jumakAccess.status === "error" ||
           yongmoPublication.status === "error") && (
           <div role="alert">
             게임을 확인하지 못했습니다.{" "}
@@ -130,6 +148,7 @@ export default function WeplayGameCatalog({
                 publication.retry();
                 if (rhythmPublication.status === "error")
                   rhythmPublication.retry();
+                if (jumakAccess.status === "error") jumakAccess.retry();
                 if (yongmoPublication.status === "error")
                   yongmoPublication.retry();
               }}
@@ -138,7 +157,14 @@ export default function WeplayGameCatalog({
             </button>
           </div>
         )}
-      <ul className="weplay-catalog-grid">
+      <div className="weplay-catalog-section-heading">
+        <h2 id="weplay-catalog-games">전체 게임</h2>
+        <span>{games.length}</span>
+      </div>
+      <ul
+        className="weplay-catalog-grid"
+        aria-labelledby="weplay-catalog-games"
+      >
         {games.map((game) => {
           const available =
             game.id !== "joseon-yut" || publication.status === "open";
@@ -146,6 +172,8 @@ export default function WeplayGameCatalog({
             <>
               {game.id === "gungdeok-rock" ? (
                 <RhythmCover />
+              ) : game.id === "bbang-jumak" ? (
+                <JumakCover />
               ) : game.id === "yongmo-pagi" ? (
                 <YongmoCover />
               ) : game.id === "joseon-yut" ? (
@@ -166,28 +194,27 @@ export default function WeplayGameCatalog({
                 />
               )}
               <div className="weplay-game-card-body">
-                <h2>{game.id === "history-rain" ? gameTitle : game.name}</h2>
+                <h3>{game.id === "history-rain" ? gameTitle : game.name}</h3>
                 <span className="weplay-game-card-kind">
                   {game.id === "joseon-yut"
                     ? "전통 · 전략 · 1~4인"
                     : game.id === "gungdeok-rock"
                       ? "국악 · 터치 리듬 · 1인"
-                      : game.id === "yongmo-pagi"
-                        ? "추리 · 역할 · 1~10인"
-                        : "역사 · 타자 · 1인"}
+                      : game.id === "bbang-jumak"
+                        ? "전통 음식 · 순발력 · 1인"
+                        : game.id === "yongmo-pagi"
+                          ? "추리 · 역할 · 1~10인"
+                          : "역사 · 타자 · 1인"}
                 </span>
-                <span className="weplay-game-card-action">
-                  {available
-                    ? portal === "teacher"
-                      ? "게임 관리"
-                      : "게임 선택"
-                    : publication.status === "checking"
+                {!available && (
+                  <span className="weplay-game-card-action">
+                    {publication.status === "checking"
                       ? "확인 중…"
                       : publication.status === "error"
                         ? "연결 확인 필요"
                         : "지금은 이용할 수 없음"}
-                  {available && <span aria-hidden="true">→</span>}
-                </span>
+                  </span>
+                )}
               </div>
             </>
           );
@@ -196,6 +223,7 @@ export default function WeplayGameCatalog({
               {available ? (
                 <Link
                   className="weplay-game-card"
+                  data-game={game.id}
                   to={`/${portal}/weplay?game=${game.id}`}
                   onClick={(event) => {
                     if (
@@ -213,6 +241,7 @@ export default function WeplayGameCatalog({
               ) : (
                 <div
                   className="weplay-game-card is-unavailable"
+                  data-game={game.id}
                   aria-disabled="true"
                 >
                   {content}

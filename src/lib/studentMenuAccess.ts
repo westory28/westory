@@ -42,6 +42,7 @@ export const buildStudentMenuVisibility = (menuConfig: MenuConfig) => {
       childVisible("/student/weplay?game=history-rain"),
     yut: weplay && childVisible("/student/weplay?game=joseon-yut"),
     rhythm: weplay && childVisible("/student/weplay?game=gungdeok-rock"),
+    jumak: weplay && childVisible("/student/weplay?game=bbang-jumak"),
     yongmo: weplay && childVisible("/student/weplay?game=yongmo-pagi"),
     mypage,
     profile:
@@ -337,6 +338,10 @@ export const getStudentVisibleMenuItems = (
           visibility?.rhythm === false
         ) &&
         !(
+          child.url === "/student/weplay?game=bbang-jumak" &&
+          visibility?.jumak === false
+        ) &&
+        !(
           child.url === "/student/weplay?game=yongmo-pagi" &&
           visibility?.yongmo === false
         ) &&
@@ -497,6 +502,7 @@ export const getStudentRouteAccess = (
           ? visible("naval") ||
             visible("yut") ||
             visible("rhythm") ||
+            visible("jumak") ||
             visible("yongmo")
           : game === "history-rain"
             ? visible("naval")
@@ -504,7 +510,9 @@ export const getStudentRouteAccess = (
               ? visible("yut")
               : game === "gungdeok-rock"
                 ? visible("rhythm")
-                : game === "yongmo-pagi" && visible("yongmo"));
+                : game === "bbang-jumak"
+                  ? visible("jumak")
+                  : game === "yongmo-pagi" && visible("yongmo"));
     }
     return allowed
       ? { allowed: true }

@@ -79,6 +79,7 @@ export const MENUS: MenuConfig = {
         { name: DEFAULT_WEPLAY_GAME_TITLE, url: WEPLAY_STUDENT_URL },
         { name: "마우저구 윷놀이", url: "/student/weplay?game=joseon-yut" },
         { name: "덩기덕 쿵더Rock", url: "/student/weplay?game=gungdeok-rock" },
+        { name: "빵주모의 주막", url: "/student/weplay?game=bbang-jumak" },
         { name: "용모파기", url: "/student/weplay?game=yongmo-pagi" },
       ],
     },

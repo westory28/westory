@@ -31,6 +31,7 @@ import Game from ${modulePath("src/components/common/weplay/yongmo/YongmoGame.ts
 import {YongmoCover} from ${modulePath("src/components/common/weplay/yongmo/YongmoArt.tsx")};
 import ${modulePath("src/assets/index.css")};import ${modulePath("assets/css/style.css")};
 import ${modulePath("src/components/common/portalPage.css")};
+import ${modulePath("src/components/common/weplay/weplay-catalog.css")};
 const query=new URLSearchParams(location.search);
 const qa=window.yongmoQA={calls:[]};
 function Multi(){
@@ -45,7 +46,7 @@ function Multi(){
   return <Game playerName='나' multi={api}/>;
 }
 createRoot(document.getElementById('root')).render(
-  query.has('cover')?<div style={{width:420}}><YongmoCover/></div>
+  query.has('cover')?<div style={{display:'flex',gap:16,alignItems:'flex-start',padding:8}}><div style={{width:420}}><YongmoCover/></div>{[158,200,260].map(width=><section className='weplay-catalog' style={{width,flex:'none'}} key={width}><div className='weplay-game-card' data-poster={width}><YongmoCover/><div className='weplay-game-card-body'><h3>용모파기</h3><span className='weplay-game-card-kind'>추리 · 역할 · 1~10인</span></div></div></section>)}</div>
   :<main className='ws-page'>{query.has('multi')?<Multi/>:<Game playerName={query.get('name')||'나'} multi={null}/>}</main>);
 `;
 const bundled = await build({
@@ -598,7 +599,36 @@ try {
     await page.close();
   }
   {
-    const page = await open(600, 400, "?cover");
+    const page = await open(1120, 420, "?cover");
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".yongmo-key-art")].every(
+        (image) => image.complete && image.naturalWidth > 0,
+      ),
+    );
+    const posters = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-poster] .yongmo-cover")].map(
+        (cover) => {
+          const box = cover.getBoundingClientRect();
+          const title = cover
+            .querySelector(".yongmo-title")
+            .getBoundingClientRect();
+          return {
+            ratio: box.width / box.height,
+            inside:
+              title.left >= box.left + 8 &&
+              title.right <= box.right - 8 &&
+              title.bottom <= box.bottom - 8 &&
+              title.top >= box.top + box.height / 2,
+          };
+        },
+      ),
+    );
+    assert.equal(posters.length, 3);
+    for (const poster of posters) {
+      assert.ok(Math.abs(poster.ratio - 0.8) < 0.01, "poster cover is 4:5");
+      assert.ok(poster.inside, "poster title stays inside the lower half");
+    }
+    checks.push("catalogue poster covers: 4:5, title inside at 158/200/260px");
     await shot(page, "cover");
     await page.close();
   }

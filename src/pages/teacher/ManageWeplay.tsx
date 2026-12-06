@@ -44,6 +44,7 @@ import { getWeplayGameTitle } from "../../lib/weplayTitle";
 
 import YutManagement from "./components/YutManagement";
 import RhythmManagement from "./components/RhythmManagement";
+import JumakManagement from "./components/JumakManagement";
 import YongmoManagement from "./components/YongmoManagement";
 import WeplayStudioIntro from "../../components/common/weplay/WeplayStudioIntro";
 import { prepareWeplayIntroAudio } from "../../components/common/weplay/weplayIntroAudio";
@@ -57,6 +58,7 @@ export default function ManageWeplay() {
   const [params] = useSearchParams();
   const { userData, currentUser } = useAuth();
   if (params.get("game") === "gungdeok-rock") return <RhythmManagement />;
+  if (params.get("game") === "bbang-jumak") return <JumakManagement />;
   if (params.get("game") === "yongmo-pagi") return <YongmoManagement />;
   if (params.get("game") === "joseon-yut") {
     if (!canReadLessonManagement(userData, currentUser?.email)) {
