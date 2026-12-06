@@ -5533,6 +5533,16 @@ exports.getWeplayRankingFast = onCall(
   weplayRankingHandlers.getWeplayRanking,
 );
 exports.saveWeplayWeeklyRewards = onCall(weplayRankingOptions, weplayWeeklyRewardHandlers.saveWeplayWeeklyRewards);
+
+// 빵주모의 주막 runs beside the Firestore database only (no Seoul copy). The browser
+// lists these names in its us-central1 callables (src/lib/firebase.ts).
+const jumakHandlers = require('./jumak').createJumakHandlers({ db });
+const jumakOptions = { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60, minInstances: 0, maxInstances: 10, concurrency: 80 };
+exports.getJumakState = onCall(jumakOptions, jumakHandlers.getJumakState);
+exports.saveJumakPublication = onCall(jumakOptions, jumakHandlers.saveJumakPublication);
+exports.startJumakGame = onCall(jumakOptions, jumakHandlers.startJumakGame);
+exports.finishJumakGame = onCall(jumakOptions, jumakHandlers.finishJumakGame);
+exports.getJumakRanking = onCall(jumakOptions, jumakHandlers.getJumakRanking);
 exports.settleWeplayWeeklyRewards = onSchedule({
   region: REGION, schedule: 'every 15 minutes', timeZone: 'Asia/Seoul',
   maxInstances: 1, memory: '256MiB', timeoutSeconds: 540,

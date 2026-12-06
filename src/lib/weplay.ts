@@ -193,6 +193,7 @@ export const WEPLAY_GAMES = [
   { id: "history-rain", name: DEFAULT_WEPLAY_GAME_TITLE },
   { id: "joseon-yut", name: "마우저구 윷놀이" },
   { id: "gungdeok-rock", name: "덩기덕 쿵더Rock" },
+  { id: "bbang-jumak", name: "빵주모의 주막" },
 ] as const;
 export const getWeplayNormalWordCount = (durationSeconds: number) =>
   Math.round((durationSeconds * 2) / 3);

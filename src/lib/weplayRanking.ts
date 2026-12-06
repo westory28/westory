@@ -94,7 +94,10 @@ export function getWeplayRanking(
   const existing = pending.get(key);
   if (existing) return existing;
   const startedGeneration = generation;
-  const request = call<WeplayRanking>("getWeplayRanking", config, {
+  // 빵주모의 주막 keeps its boards behind its own callable (functions/jumak.js).
+  const endpoint =
+    gameId === "bbang-jumak" ? "getJumakRanking" : "getWeplayRanking";
+  const request = call<WeplayRanking>(endpoint, config, {
     gameId,
     category,
     ...selection,

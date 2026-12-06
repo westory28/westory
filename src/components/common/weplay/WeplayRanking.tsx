@@ -17,6 +17,7 @@ import {
   type WeplayGameId,
 } from "../../../lib/weplay";
 import { RHYTHM_SONGS } from "./rhythm/rhythmSongs";
+import { JUMAK_DISHES } from "./jumak/jumakRecipes";
 import "./weplay-ranking.css";
 
 const rhythms = [
@@ -27,11 +28,13 @@ const themes = {
   "history-rain": "naval",
   "joseon-yut": "yut",
   "gungdeok-rock": "rhythm",
+  "bbang-jumak": "jumak",
 };
 const titles = {
   "history-rain": "해전 전적장",
   "joseon-yut": "윷놀이 명예방",
   "gungdeok-rock": "신명나는 명인록",
+  "bbang-jumak": "주막 장사 명부",
 };
 
 function RankIcon({ gameId }: { gameId: WeplayGameId }) {
@@ -49,6 +52,11 @@ function RankIcon({ gameId }: { gameId: WeplayGameId }) {
         <>
           <path d="M16 3v18M16 5l10 4-10 4M5 21h23l-5 6H10zM3 29h26" />
           <path d="M8 19V9l6 5" />
+        </>
+      ) : gameId === "bbang-jumak" ? (
+        <>
+          <path d="M4 15h24Q27 26 16 26Q5 26 4 15Z" />
+          <path d="M11 26l-1 3h12l-1-3M11 11q-2-3 0-6M16 11q-2-3 0-6M21 11q-2-3 0-6" />
         </>
       ) : gameId === "joseon-yut" ? (
         <>
@@ -126,7 +134,9 @@ export default function WeplayRanking({
         ? "mild"
         : gameId === "joseon-yut"
           ? "wins"
-          : `${RHYTHM_SONGS[0].id}:normal`),
+          : gameId === "bbang-jumak"
+            ? "mixed"
+            : `${RHYTHM_SONGS[0].id}:normal`),
   );
   const [data, setData] = useState<RankingData | null>(null);
   const [error, setError] = useState(false);
@@ -366,6 +376,25 @@ export default function WeplayRanking({
                     )}
                   </div>
                 )}
+                {gameId === "bbang-jumak" && (
+                  <div className="weplay-ranking-options">
+                    <label>
+                      요리
+                      <select
+                        aria-label="랭킹 요리"
+                        value={category}
+                        onChange={(event) => setCategory(event.target.value)}
+                      >
+                        <option value="mixed">여러 가지 요리</option>
+                        {JUMAK_DISHES.map((dish) => (
+                          <option key={dish.id} value={dish.id}>
+                            {dish.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
                 {gameId === "gungdeok-rock" && (
                   <div className="weplay-ranking-options">
                     <label>
@@ -408,7 +437,9 @@ export default function WeplayRanking({
                   ? "온라인 완주 우승"
                   : gameId === "history-rain"
                     ? "도전 최고 점수"
-                    : "도전 곡·장단별 최고 점수"}
+                    : gameId === "bbang-jumak"
+                      ? "요리별 최고 점수"
+                      : "도전 곡·장단별 최고 점수"}
                 {` · ${formatDate(period.startsAtMs)}–${formatDate(period.endsAtMs - 1)}`}
               </p>
               {data?.trackingSinceMs &&

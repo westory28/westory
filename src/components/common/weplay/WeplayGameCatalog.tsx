@@ -13,7 +13,10 @@ import { prepareWeplayIntroAudio } from "./weplayIntroAudio";
 import { InlineLoading } from "../LoadingState";
 import useRhythmPublication from "./rhythm/useRhythmPublication";
 import { RhythmCover } from "./rhythm/RhythmArt";
+import useJumakState from "./jumak/useJumakState";
+import { JumakCover } from "./jumak/JumakArt";
 import "./rhythm/rhythm.css";
+import "./jumak/jumak.css";
 import "./weplay-catalog.css";
 
 export default function WeplayGameCatalog({
@@ -29,6 +32,7 @@ export default function WeplayGameCatalog({
 }) {
   const publication = useYutPublication(portal);
   const rhythmPublication = useRhythmPublication(portal, portal === "student");
+  const jumakAccess = useJumakState(portal, portal === "student");
   const { currentUser, config, menuConfig, configReady, menuConfigReady } =
     useAuth();
   const navalAllowed =
@@ -83,7 +87,9 @@ export default function WeplayGameCatalog({
           ? publication.status === "open"
           : game.id === "gungdeok-rock"
             ? rhythmPublication.status === "open"
-            : navalStatus === "open")),
+            : game.id === "bbang-jumak"
+              ? jumakAccess.status === "open"
+              : navalStatus === "open")),
   );
   return (
     <section
@@ -100,11 +106,13 @@ export default function WeplayGameCatalog({
       {portal === "student" &&
         ((navalAllowed && navalStatus === "checking") ||
           publication.status === "checking" ||
-          rhythmPublication.status === "checking") && <InlineLoading />}
+          rhythmPublication.status === "checking" ||
+          jumakAccess.status === "checking") && <InlineLoading />}
       {portal === "student" &&
         ((navalAllowed && navalStatus === "error") ||
           publication.status === "error" ||
-          rhythmPublication.status === "error") && (
+          rhythmPublication.status === "error" ||
+          jumakAccess.status === "error") && (
           <div role="alert">
             게임을 확인하지 못했습니다.{" "}
             <button
@@ -115,6 +123,7 @@ export default function WeplayGameCatalog({
                 publication.retry();
                 if (rhythmPublication.status === "error")
                   rhythmPublication.retry();
+                if (jumakAccess.status === "error") jumakAccess.retry();
               }}
             >
               다시 확인
@@ -129,6 +138,8 @@ export default function WeplayGameCatalog({
             <>
               {game.id === "gungdeok-rock" ? (
                 <RhythmCover />
+              ) : game.id === "bbang-jumak" ? (
+                <JumakCover />
               ) : game.id === "joseon-yut" ? (
                 <div className="weplay-yut-cover" aria-hidden="true">
                   <img
@@ -153,7 +164,9 @@ export default function WeplayGameCatalog({
                     ? "전통 · 전략 · 1~4인"
                     : game.id === "gungdeok-rock"
                       ? "국악 · 터치 리듬 · 1인"
-                      : "역사 · 타자 · 1인"}
+                      : game.id === "bbang-jumak"
+                        ? "전통 음식 · 순발력 · 1인"
+                        : "역사 · 타자 · 1인"}
                 </span>
                 <span className="weplay-game-card-action">
                   {available
