@@ -527,7 +527,7 @@ const missCheck = async (page, label) => {
     `${label}: miss creates no score flight`,
   );
   const style = await feedbackStyle(page);
-  assert.match(style.font, /Dokdo/, `${label}: Korean brush judgement font`);
+  assert.match(style.font, /Gowun Batang/, `${label}: Korean serif judgement font`);
   const [red, green, blue] = style.color.match(/[\d.]+/g).map(Number);
   assert(
     red > green + 35 && red > blue + 35,
@@ -734,7 +734,7 @@ const antiSpamCheck = async () => {
     `${Math.round((fastCount / fastNotes.length) * 100)}%`,
     "extra misses cannot keep the original chart-only accuracy",
   );
-  await localFontCheck(page, ".rhythm-result", /Yeon Sung/);
+  await localFontCheck(page, ".rhythm-result", /Gowun Batang/);
   await resultActionsCheck(page, "physical spam");
   const gradeStyles = await page
     .locator(".rhythm-result dt[data-grade]")
@@ -752,8 +752,8 @@ const antiSpamCheck = async () => {
   for (const grade of ["perfect", "good", "ok", "miss"])
     assert.match(
       gradeStyles[grade].font,
-      /Dokdo/,
-      `result ${grade} uses brush lettering`,
+      /Gowun Batang/,
+      `result ${grade} uses the game serif`,
     );
   assert(
     gradeStyles.perfect.size > gradeStyles.good.size &&
@@ -779,6 +779,23 @@ const antiSpamCheck = async () => {
   });
   await page.close();
 };
+const pickSong = async (page, group, title) => {
+  await page.locator(".rhythm-song-groups button", { hasText: group }).click();
+  await page.locator(".rhythm-song", { hasText: title }).click();
+  assert.equal(
+    await page.locator('.rhythm-song[aria-pressed="true"]').textContent(),
+    title,
+  );
+};
+const SONG_GROUPS = [
+  ["아리랑", ["아리랑", "진도 아리랑", "밀양 아리랑"]],
+  ["민요", ["도라지 타령", "태평가"]],
+  ["창작곡", ["얼쑤, 달려라", "풍년 마당", "우리의 강산"]],
+  [
+    "크리스마스",
+    ["징글벨", "고요한 밤 거룩한 밤", "We Wish You a Merry Christmas"],
+  ],
+];
 const startVisible = (page) =>
   page
     .getByRole("button", { name: "연주 시작", exact: false })
@@ -1291,7 +1308,7 @@ if (process.argv.includes("--performance-only")) {
     const page = await pageFor();
     await page.goto(`${base}/?open`);
     await phase(page, "ready");
-    await page.locator(".rhythm-song").nth(1).click();
+    await pickSong(page, "창작곡", "얼쑤, 달려라");
     await page.locator(".rhythm-difficulty button").nth(2).click();
     await start(page);
     const session = await page.context().newCDPSession(page);
@@ -1430,7 +1447,7 @@ try {
   await challengePage.goto(`${base}/?open`);
   await phase(challengePage, "ready");
   assert.equal(await challengePage.locator('.rhythm-mode-options [aria-pressed="true"]').textContent(), "연습");
-  await challengePage.locator('.rhythm-song').nth(1).click();
+  await pickSong(challengePage, "창작곡", "얼쑤, 달려라");
   await start(challengePage);
   const feverNotes = await challengePage.evaluate(() => window.rhythmQA.chart(1, "normal"));
   let expectedFeverScore = 0;
@@ -1771,7 +1788,7 @@ try {
       );
     }
     await imageCheck(page);
-    await localFontCheck(page, ".rhythm-song-panel", /Yeon Sung/);
+    await localFontCheck(page, ".rhythm-song-panel", /Gowun Batang/);
     const rankingLauncher = page.getByRole("button", { name: "랭킹", exact: true });
     await rankingLauncher.click();
     await page.getByText("이번 주 기록이 없습니다.").waitFor();
@@ -1787,13 +1804,44 @@ try {
     if (portrait) assert.equal(await page.locator('.rhythm-game--rotated').count(), 1, 'ranking Escape preserves fullscreen');
     await shot(page, `${label}-lobby`);
     await helpCheck(page, label);
-    assert.equal(await page.locator(".rhythm-song").count(), 4);
-    assert.deepEqual(await page.locator(".rhythm-song").allTextContents(), [
-      "아리랑",
-      "얼쑤, 달려라",
-      "풍년 마당",
-      "우리의 강산",
-    ]);
+    assert.deepEqual(
+      await page.locator(".rhythm-song-groups button").allTextContents(),
+      SONG_GROUPS.map(([group]) => group),
+    );
+    // Each kind shows only its songs, every one inside the game, and a new
+    // kind starts on its first song.
+    for (const [group, titles] of [...SONG_GROUPS.slice(1), SONG_GROUPS[0]]) {
+      await page.locator(".rhythm-song-groups button", { hasText: group }).click();
+      assert.equal(
+        await page
+          .locator('.rhythm-song-groups button[aria-pressed="true"]')
+          .textContent(),
+        group,
+      );
+      assert.deepEqual(
+        await page.locator(".rhythm-song").allTextContents(),
+        titles,
+      );
+      assert.equal(
+        await page.locator('.rhythm-song[aria-pressed="true"]').textContent(),
+        titles[0],
+      );
+      // Layout sizes, not screen boxes: the rotated game turns the selected
+      // plaque's sideways nudge into a vertical one on screen.
+      const fits = await page.locator(".rhythm-song").evaluateAll((songs) =>
+        songs.map((song) => {
+          const list = song.closest(".rhythm-song-list"),
+            title = song.querySelector(".rhythm-song-name");
+          return (
+            song.offsetWidth > 0 &&
+            list.scrollHeight <= list.clientHeight + 1 &&
+            title.scrollWidth <= title.clientWidth + 1
+          );
+        }),
+      );
+      assert(fits.every(Boolean), `${label}: ${group} songs fit the list`);
+      await shot(page, `${label}-songs-${SONG_GROUPS.findIndex(([name]) => name === group)}`);
+    }
     assert.deepEqual(
       await page.locator(".rhythm-difficulty button").allTextContents(),
       ["중모리 장단", "자진모리 장단", "휘모리 장단"],
@@ -1851,7 +1899,7 @@ try {
       await page.locator(".rhythm-brand").getAttribute("alt"),
       "덩기덕 쿵더락",
     );
-    for (let songIndex = 0; songIndex < 4; songIndex++) {
+    for (let songIndex = 0; songIndex < 3; songIndex++) {
       const choice = page.locator(".rhythm-song").nth(songIndex);
       assert(await choice.isEnabled(), "Grey song remains selectable");
       await choice.click();
@@ -2154,8 +2202,8 @@ try {
       "지화자 좋다!+1,000",
     );
     const perfectStyle = await feedbackStyle(page);
-    assert.match(perfectStyle.font, /Dokdo/);
-    await localFontCheck(page, ".rhythm-feedback", /Dokdo/);
+    assert.match(perfectStyle.font, /Gowun Batang/);
+    await localFontCheck(page, ".rhythm-feedback", /Gowun Batang/);
     assert.equal(
       await page.locator(".rhythm-hit-effect--perfect .rhythm-sparks").getAttribute("data-sparks"),
       "12",
@@ -2252,7 +2300,7 @@ try {
       "얼씨구+650",
     );
     const goodStyle = await feedbackStyle(page);
-    assert.match(goodStyle.font, /Dokdo/);
+    assert.match(goodStyle.font, /Gowun Batang/);
     assert.equal(
       await page.locator(".rhythm-hit-effect--good .rhythm-sparks").getAttribute("data-sparks"),
       "6",
@@ -2268,7 +2316,7 @@ try {
       "좋다+300",
     );
     const okStyle = await feedbackStyle(page);
-    assert.match(okStyle.font, /Dokdo/);
+    assert.match(okStyle.font, /Gowun Batang/);
     assert(
       perfectStyle.size > goodStyle.size && goodStyle.size > okStyle.size,
       `${label}: perfect > good > ok brush size: ${JSON.stringify({ perfectStyle, goodStyle, okStyle })}`,
@@ -2338,7 +2386,7 @@ try {
       "result focus",
     );
     await imageCheck(page);
-    await localFontCheck(page, ".rhythm-result", /Yeon Sung/);
+    await localFontCheck(page, ".rhythm-result", /Gowun Batang/);
     await resultActionsCheck(page, label);
     await shot(page, `${label}-result`);
     await time(page, 0);
@@ -2386,7 +2434,7 @@ try {
       handAndJudgementChecks:
         "four spot centers/edges; wrong hand/type and lock miss; clean reset; three grades; success-only score flight and arrival; independent mallets",
       typography:
-        "local Yeon Sung/Dokdo loaded; perfect > good > ok; red 어이쿠",
+        "bundled Gowun Batang loaded; perfect > good > ok; red 어이쿠",
       jangdan:
         "all three actual choices show selected color and grey alternatives",
       resultActions:

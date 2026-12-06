@@ -67,6 +67,7 @@
     "verify:developer-log-likers": "node scripts/verify-developer-log-like-students-client.mjs"
   },
   "dependencies": {
+    "@fontsource/gowun-batang": "^5.3.0",
     "@fontsource/noto-serif-kr": "^5.3.1",
     "@fullcalendar/core": "^6.1.20",
     "@fullcalendar/daygrid": "^6.1.20",

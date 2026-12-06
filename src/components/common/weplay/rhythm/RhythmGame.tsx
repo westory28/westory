@@ -77,6 +77,16 @@ const DIFFICULTIES: { id: RhythmDifficulty; name: string }[] = [
   { id: "normal", name: "자진모리 장단" },
   { id: "hard", name: "휘모리 장단" },
 ];
+// Practice lists the songs of one kind at a time.
+const SONG_GROUPS: { name: string; songIds: readonly string[] }[] = [
+  { name: "아리랑", songIds: ["arirang", "jindo-arirang", "miryang-arirang"] },
+  { name: "민요", songIds: ["doraji", "taepyeongga"] },
+  { name: "창작곡", songIds: ["eolssu-run", "harvest-yard", "our-landscape"] },
+  {
+    name: "크리스마스",
+    songIds: ["jingle-bells", "silent-night", "merry-christmas"],
+  },
+];
 const JUDGEMENT_TEXT = {
   perfect: "지화자 좋다!",
   good: "얼씨구",
@@ -245,6 +255,17 @@ export default function RhythmGame({
       : undefined) ||
     RHYTHM_SONGS.find((item) => item.id === songId) ||
     RHYTHM_SONGS[0];
+  const songGroup = SONG_GROUPS.find((group) =>
+    group.songIds.includes(song.id),
+  );
+  const lobbySongs =
+    mode === "challenge"
+      ? RHYTHM_SONGS.filter((item) => item.id === challenge?.songId)
+      : songGroup
+        ? songGroup.songIds.flatMap((id) =>
+            RHYTHM_SONGS.filter((item) => item.id === id),
+          )
+        : RHYTHM_SONGS;
   const chart = useMemo(
     () => createChart(song, difficulty),
     [song, difficulty],
@@ -1275,42 +1296,74 @@ export default function RhythmGame({
                   </div>
                 </div>
                 <div className="rhythm-song-panel">
-                  <fieldset className="rhythm-songs">
+                  <fieldset
+                    className={
+                      mode === "practice"
+                        ? "rhythm-songs rhythm-songs--grouped"
+                        : "rhythm-songs"
+                    }
+                  >
                     <legend>
                       {mode === "challenge" ? "이번 주 도전곡" : "오늘의 장단"}
                     </legend>
-                    {RHYTHM_SONGS.filter(
-                      (item) =>
-                        mode === "practice" || item.id === challenge?.songId,
-                    ).map((item) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        className="rhythm-song"
-                        aria-pressed={song.id === item.id}
-                        onClick={() => setSongId(item.id)}
+                    {mode === "practice" && (
+                      <div
+                        className="rhythm-song-groups"
+                        role="group"
+                        aria-label="곡 분류"
                       >
-                        <span className="rhythm-song-name">
-                          <strong>{item.title}</strong>
-                        </span>
-                        {song.id === item.id && (
-                          <svg
-                            className="rhythm-song-check"
-                            width="26"
-                            height="26"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
+                        {SONG_GROUPS.map((group) => (
+                          <button
+                            type="button"
+                            key={group.name}
+                            aria-pressed={group === songGroup}
+                            onClick={() => {
+                              if (group !== songGroup)
+                                setSongId(group.songIds[0]);
+                            }}
                           >
-                            <path d="m5 12 4 4L19 6" />
-                          </svg>
-                        )}
-                      </button>
-                    ))}
+                            {group.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="rhythm-song-list">
+                      {lobbySongs.map((item) => (
+                        <button
+                          type="button"
+                          key={item.id}
+                          className={
+                            item.title.length > 16
+                              ? "rhythm-song rhythm-song--long rhythm-song--wide"
+                              : item.title.length > 10
+                                ? "rhythm-song rhythm-song--long"
+                                : "rhythm-song"
+                          }
+                          aria-pressed={song.id === item.id}
+                          onClick={() => setSongId(item.id)}
+                        >
+                          <span className="rhythm-song-name">
+                            <strong>{item.title}</strong>
+                          </span>
+                          {song.id === item.id && (
+                            <svg
+                              className="rhythm-song-check"
+                              width="26"
+                              height="26"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path d="m5 12 4 4L19 6" />
+                            </svg>
+                          )}
+                        </button>
+                      ))}
+                    </div>
                   </fieldset>
                   <fieldset className="rhythm-difficulty">
                     <legend>장단</legend>

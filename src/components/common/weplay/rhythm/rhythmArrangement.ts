@@ -7,7 +7,15 @@ import type { RhythmLeadVoice, RhythmSong } from "./rhythmSongs";
  * can also be scheduled live if a device cannot render offline.
  */
 
-type Hit = "kick" | "snare" | "hat" | "open-hat" | "crash" | "tom" | "bell";
+type Hit =
+  | "kick"
+  | "snare"
+  | "hat"
+  | "open-hat"
+  | "crash"
+  | "tom"
+  | "bell"
+  | "jingle";
 export type RhythmSoundEvent =
   | {
       type: "lead";
@@ -47,6 +55,8 @@ const WAVES = {
   daegeum: [0, 1, 0.24, 0.11, 0.05, 0.025],
   brass: saw.slice(0, 15),
   gayageum: [0, 1, 0.56, 0.4, 0.24, 0.17, 0.11, 0.07, 0.05],
+  // A struck bar: the fourth partial rings two octaves up.
+  celesta: [0, 1, 0.08, 0.04, 0.3, 0.02, 0.06],
   bass: [0, 1, 0.62, 0.4, 0.28, 0.18, 0.12, 0.08],
   pluck: [0, 1, 0.45, 0.25, 0.12, 0.06],
   saw,
@@ -102,6 +112,16 @@ const LEAD: Record<
     glide: -25,
     vibrato: 30,
     rate: 4.5,
+    pluck: true,
+  },
+  celesta: {
+    attack: 0.003,
+    sustain: 0.15,
+    release: 0.35,
+    level: 0.3,
+    glide: 0,
+    vibrato: 0,
+    rate: 5,
     pluck: true,
   },
 };
@@ -251,6 +271,13 @@ export function rhythmSoundEvents(song: RhythmSong): RhythmSoundEvent[] {
         at: beat * spb,
         level: (i % perBeat ? 0.6 : 1) * (section.energy >= 3 ? 1.1 : 1),
       });
+      // Sleigh bells shake through every carol section, louder off the beat.
+      if (song.style === "carol")
+        events.push({
+          type: "jingle",
+          at: beat * spb,
+          level: i % perBeat ? 1 : 0.7,
+        });
       // 꽹과리 answers between the beats of the festival.
       if (song.style === "festival" && section.energy >= 2 && !triplet) {
         const offbeat = Math.abs(((i / perBeat) % 1) - 0.5) < 1e-6;
@@ -400,6 +427,7 @@ export function createRhythmSoundRig(
     daegeum: withSend(chain(filter("lowpass", 3100), out), leadSend),
     brass: withSend(chain(filter("lowpass", 2500, 0.9), out), leadSend),
     gayageum: withSend(chain(filter("lowpass", 3600), out), leadSend),
+    celesta: withSend(chain(filter("lowpass", 6000), out), leadSend),
     bass: chain(filter("lowpass", 1250, 0.8), out),
     pluck: withSend(chain(filter("lowpass", 3000), out), padSend),
     pad: withSend(chain(filter("lowpass", 1500, 0.6), out), padSend),
@@ -421,6 +449,7 @@ export function createRhythmSoundRig(
     hat: chain(filter("highpass", 7800), out),
     crash: chain(filter("highpass", 4300), out),
     bell: chain(filter("bandpass", 2300, 1.6), out),
+    jingle: chain(filter("bandpass", 7200, 0.9), out),
   };
   const waves = new Map<WaveName, PeriodicWave>();
   const wave = (name: WaveName) => {
@@ -643,6 +672,18 @@ export function createRhythmSoundRig(
             0.045 * level,
             0.13,
           );
+        return;
+      case "jingle":
+        // Two shakes a moment apart, like a strap of small bells.
+        burst(noiseAt(), buses.jingle, at, 0.11 * level, 0.07, grain(at));
+        burst(
+          noiseAt(),
+          buses.jingle,
+          at + 0.028,
+          0.07 * level,
+          0.09,
+          grain(at + 0.17),
+        );
         return;
     }
   };

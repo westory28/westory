@@ -5,7 +5,12 @@ export interface MelodyEvent {
   length: number;
   midi: number;
 }
-export type RhythmLeadVoice = "piri" | "daegeum" | "brass" | "gayageum";
+export type RhythmLeadVoice =
+  | "piri"
+  | "daegeum"
+  | "brass"
+  | "gayageum"
+  | "celesta";
 /** One drum stroke of the song. Level 1 is in every chart, 2 from 자진모리, 3 only in 휘모리. */
 export interface RhythmHitMark {
   beat: number;
@@ -51,7 +56,7 @@ export interface RhythmSong {
   duration: number;
   melody: readonly MelodyEvent[];
   bassRoots: readonly number[];
-  style: "arirang" | "rock" | "festival" | "anthem";
+  style: "arirang" | "rock" | "festival" | "anthem" | "carol";
   credit: string;
   /** Present on the current songs; the earlier versions derive charts from the melody. */
   arrangement?: RhythmArrangement;
@@ -580,6 +585,36 @@ const lengthOf = (value = "") => {
   const [top, bottom = "1"] = value.split("/");
   return Number(top) / Number(bottom);
 };
+const FLAT_NAMES = [
+  "C",
+  "Db",
+  "D",
+  "Eb",
+  "E",
+  "F",
+  "Gb",
+  "G",
+  "Ab",
+  "A",
+  "Bb",
+  "B",
+];
+/** Moves the melody of bars written as printed, in the score's own key. */
+const shifted = (
+  semitones: number,
+  bars: readonly ArrangedBar[],
+): ArrangedBar[] =>
+  bars.map(([tones, chords, strokes]) => [
+    tones.replace(
+      /\b([A-G][#b]?)(\d)\b/g,
+      (_, name: string, octave: string) => {
+        const midi = noteOf(name + octave) + semitones;
+        return FLAT_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+      },
+    ),
+    chords,
+    strokes,
+  ]);
 
 /** Authoring mistakes found while building; the song checks require none. */
 export const RHYTHM_ARRANGEMENT_ISSUES: string[] = [];
@@ -786,6 +821,233 @@ const LAND_CHORUS: readonly ArrangedBar[] = [
   ["B5:2 A5:1 F#5:1", "G", "D-k-D-K-"],
   ["E5:1 F#5:1 D5:2", "A:2 D:2", "D-K-D-k-"],
 ];
+
+// The folk songs follow the 국립국악원 교과서 국악 표준악보 melodies. Melodies
+// are written as printed and moved by `shifted`; chords are written as played.
+// 9/8 and 12/8 bars count dotted beats.
+// 도라지 타령 (경기 민요), printed in F: 세마치 three beats a bar.
+const DJ_M2 = "A4:5/3 G4:1/3 F4:1";
+const DJ_M6 = "G4:2/3 A4:1/3 G4:2/3 F4:1/3 D4:1/3 C4:2/3";
+const DJ_M7 = "D4:1 F4:5/3 D4:1/3";
+const DJ_M8 = "C4:2 r:1";
+const DJ_R1 = "D4:1 D4:2/3 F4:1/3 C4:1";
+const DORAJI_VERSE = shifted(7, [
+  ["A4:1 A4:1 A4:1", "C", "D--d-xK--"],
+  [DJ_M2, "Am", "D--d-xK--"],
+  ["C5:2 D5:2/3 C5:1/3", "C", "D--d--K-x"],
+  [DJ_M2, "Am", "D--d-xK--"],
+  ["G4:2/3 A4:1/3 A4:2", "G:1 C:2", "D-xd--K--"],
+  [DJ_M6, "G:1 C:1 Am:1", "D-xd-xKx-"],
+  [DJ_M7, "F", "D--d--K-x"],
+  [DJ_M8, "G", "D--d--K--"],
+]);
+const DORAJI_CHORUS = shifted(7, [
+  [DJ_R1, "Am:2 G:1", "D--k-xD--"],
+  [DJ_R1, "Am:2 G:1", "D--k-xD-x"],
+  ["F4:1 F4:5/3 G4:1/3", "C:2 G:1", "D--k--K-x"],
+  ["F4:2 G4:1", "F:2 G:1", "D--k-xK-x"],
+  ["A4:1 A4:1 A4:1", "C", "D--K--D-x"],
+  [DJ_M2, "Am", "D--k-xD--"],
+  ["C5:2/3 C5:1/3 C5:1 D5:2/3 C5:1/3", "C:2 F:1", "D-xK--D-x"],
+  [DJ_M2, "Am", "D--k-xD--"],
+  ["G4:2/3 A4:1/3 A4:1 A4:1", "G:1 C:2", "D-xK--D--"],
+  [DJ_M6, "G:1 C:1 Am:1", "D-xk-xDx-"],
+  ["D4:1 F4:1 D4:1", "F", "D--K--D--"],
+  [DJ_M8, "G", "D--k--K--"],
+]);
+
+// 태평가 (정사인 곡, 신민요), printed in E♭: 굿거리 12/8, four beats a bar.
+const TP_T1 =
+  "G4:1/3 G4:1/3 G4:1/6 F4:1/6 Eb4:1/3 F4:1/6 Eb4:1/6 F4:1/6 G4:1/6 F4:1/6 Eb4:1/6 C4:1/6 Bb3:1/6 C4:1/3 Bb3:2/3 r:1/3";
+const TAEPYEONG_VERSE = shifted(7, [
+  [TP_T1, "Bb:2 Gm:1 F:1", "D-kd--K-kD-x"],
+  [
+    "G4:1/3 Bb4:1/3 G4:1/6 F4:1/6 Eb4:1/3 F4:1/6 Eb4:1/6 F4:1/6 G4:1/6 F4:1/6 Eb4:1/6 C4:1/6 Bb3:1/6 C4:1/3 Bb3:2/3 r:1/3",
+    "Bb:2 Gm:1 F:1",
+    "D-kd--K-kD--",
+  ],
+  [
+    "Bb3:1/6 C4:1/6 Eb4:2/3 Eb4:1 G4:1/3 F4:1/6 Bb4:1/6 G4:1/6 F4:1/6 Eb4:1/3 F4:1/6 Eb4:1/6 C4:1/6 Bb3:1/6",
+    "Bb:1 Eb:1 Bb:1 F:1",
+    "D-kd-xK-kD-x",
+  ],
+  [
+    "Eb4:1/3 F4:1/3 F4:1/6 Eb4:1/6 C4:1/3 Bb3:1/3 G4:1/6 F4:1/6 Eb4:1/3 F4:1/6 Eb4:1/6 C4:1/3 Bb3:2/3 r:1/3",
+    "Bb:1 F:1 Gm:1 F:1",
+    "D-kd--K-kDkx",
+  ],
+]);
+const TAEPYEONG_CHORUS = shifted(7, [
+  ["G4:1/6 F4:1/6 G4:1/6 Bb4:19/6 r:1/3", "Bb:2 Gm:1 F:1", "D--K--D-kd-x"],
+  [
+    "C5:1/3 C5:1/6 C5:1/6 Bb4:1/3 C5:1/3 C5:1/6 C5:1/6 Bb4:1/3 C5:1/6 Bb4:1/6 C5:1/6 Eb5:3/2",
+    "Gm:2 Eb:1 Bb:1",
+    "DkxDkxDx-K--",
+  ],
+  [
+    "C5:1/3 Bb4:1/3 G4:1/6 F4:1/6 Bb4:1/3 Bb4:2/3 C5:1/3 Bb4:1/6 Eb5:1/6 C5:1/6 Bb4:1/6 G4:1/3 G4:2/3",
+    "Gm:1 Bb:1 Eb:1 Gm:1",
+    "Dk-Kd-DkxK-d",
+  ],
+  [
+    "F4:1/2 G4:1/6 Bb4:2/3 C5:1/6 Eb5:1/6 C5:1/6 Bb4:1/6 G4:1/6 F4:1/6 Bb4:1/3 F4:1/6 Eb4:1/6 Eb4:1/3 F4:1/6 Eb4:1/6 C4:1/6 Bb3:1/6",
+    "F:1 Gm:1 Bb:1 F:1",
+    "D-kKd-DxkKdx",
+  ],
+  [
+    "Eb4:1/3 Eb4:2/3 Eb4:1/3 F4:1/6 Eb4:1/6 F4:1/6 G4:1/6 F4:1/6 Eb4:1/6 C4:1/6 Bb3:1/6 C4:1/3 Bb3:2/3 r:1/3",
+    "Bb:2 Gm:1 F:1",
+    "Dk-KkxDk-D--",
+  ],
+]);
+
+// 밀양 아리랑 (경상도 민요), printed in F: 세마치 three beats a bar.
+const MY_1 = "D5:1/3 D5:2/3 C5:2/3 C5:1/3 A4:1";
+const MY_4 = "C5:4/3 D5:1/3 C5:1/3 A4:1";
+const MY_7 = "F4:1 F4:1/3 G4:1/3 F4:1/3 D4:1/3 C4:1/3 A3:1/3";
+const MY_8 = "D4:5/3 F4:1/3 D4:1";
+const MR_1 = "D4:2/3 A3:1/3 D4:2/3 F4:1/3 D4:1";
+const MIRYANG_VERSE = shifted(7, [
+  [MY_1, "Am:1 G:1 Am:1", "Dx-d-xK--"],
+  [MY_1, "Am:1 G:1 Em:1", "Dx-d-xK-x"],
+  [
+    "D5:1 C5:1/3 D5:1/3 C5:1/3 A4:1/3 G4:1/3 A4:1/3",
+    "Am:1 G:1 Em:1",
+    "D--dxxKx-",
+  ],
+  [MY_4, "C:2 Am:1", "D--dxxK--"],
+  ["A4:1/3 A4:2/3 G4:2/3 F4:1/3 D4:1/3 F4:2/3", "C:1 G:1 Am:1", "Dx-d-xKx-"],
+  ["A4:1/3 A4:2/3 G4:2/3 C5:1/3 A4:2/3 G4:1/3", "Am:1 G:1 Em:1", "Dx-d-xK-x"],
+  [MY_7, "F:1 C:1 Am:1", "D--dxxKxx"],
+  [MY_8, "Am", "D--d-xK--"],
+]);
+const MIRYANG_CHORUS = shifted(7, [
+  [MR_1, "Am", "D-xk-xD--"],
+  [MR_1, "Am", "D-xk-xK--"],
+  [
+    "D5:1/3 D5:2/3 C5:1/3 D5:1/3 C5:1/3 A4:1/3 G4:1/3 A4:1/3",
+    "Am:1 G:1 Em:1",
+    "Dx-kx-Kx-",
+  ],
+  [MY_4, "C:2 Am:1", "D--kxxD--"],
+  ["A4:1 G4:2/3 F4:1/3 D4:1/3 F4:2/3", "Am:1 G:1 F:1", "D--K-xDx-"],
+  ["A4:1 G4:2/3 C5:1/3 A4:2/3 G4:1/3", "Am:1 G:1 Em:1", "D--K-xD-x"],
+  [MY_7, "F:1 C:1 Am:1", "D--kxxDxx"],
+  [MY_8, "Am", "D--k-xK--"],
+]);
+
+// 진도 아리랑 (전라도 민요), printed an octave lower: 세마치 three beats a bar.
+const JR_1 = "A3:2/3 D4:1/3 A3:2/3 D4:1/3 D4:1";
+const JR_7 = "D4:2/3 F4:1/3 A4:2/3 F4:1/6 E4:1/6 A3:1";
+const JD_END = "D4:1 D4:2";
+const JINDO_CHORUS = shifted(12, [
+  [JR_1, "Dm", "D-xk-xD--"],
+  [JR_1, "Dm", "D-xk-xK--"],
+  ["D4:1/3 D4:2/3 D4:1/3 F4:1/6 E4:1/2 F4:1/6 E4:5/6", "Dm:2 C:1", "Dx-kx-D--"],
+  ["D4:5/3 A4:1/3 F4:1/3 A4:2/3", "Dm:2 F:1", "D--k-xKx-"],
+  ["A3:5/3 D4:1/3 D4:1", "Dm", "D--k-xD--"],
+  ["D4:1 D4:1 F4:1/6 E4:5/6", "Dm:1 Bb:1 C:1", "D--K--Dx-"],
+  [JR_7, "Dm:1 F:1 Am:1", "D-xk-xK--"],
+  [JD_END, "Dm", "D--K--k-x"],
+]);
+const JINDO_VERSE = shifted(12, [
+  ["D4:1/3 F4:2/3 F4:2", "Dm:1 F:2", "Dx-d--K--"],
+  ["F4:1 F4:2/3 A4:1/3 F4:1/6 E4:5/6", "F:2 C:1", "D--d-xK--"],
+  ["D4:1 F4:2/3 A4:1/3 F4:1/6 E4:5/6", "Dm:2 C:1", "D--d-xK--"],
+  ["D4:1 A3:2", "Dm:1 Am:2", "D--d--K-x"],
+  ["D4:1/3 D4:2/3 D4:1 F4:1/6 E4:5/6", "Dm:2 C:1", "Dx-d--K--"],
+  ["A4:1/3 F4:2/3 F4:1/3 E4:2/3 D4:1", "F:1 C:1 Dm:1", "Dx-dx-K--"],
+  ["D4:2/3 F4:1/3 F4:1/6 E4:1/2 D4:1/3 A3:1", "Dm:1 C:1 Am:1", "D-xd-xK--"],
+  [JD_END, "Dm", "D--d--K-x"],
+]);
+
+// 징글벨 (J. 피어폰트, 1857), written in G as usually printed.
+const JB_1 = "D4:1 B4:1 A4:1 G4:1";
+const JB_5 = "E4:1 C5:1 B4:1 A4:1";
+const JINGLE_VERSE = shifted(5, [
+  [JB_1, "C", "D-k-K-kx"],
+  ["D4:3 D4:.5 D4:.5", "C", "D---K-kk"],
+  [JB_1, "C", "D-k-K-kx"],
+  ["E4:4", "F", "D---K-x-"],
+  [JB_5, "F", "D-k-K-kx"],
+  ["F#4:4", "G", "D---K-x-"],
+  ["D5:1 D5:1 C5:1 A4:1", "G7", "D-k-K-kx"],
+  ["B4:4", "C", "D---K-x-"],
+  [JB_1, "C", "D-k-K-kx"],
+  ["D4:4", "C", "D---K-x-"],
+  [JB_1, "C", "D-k-K-kx"],
+  ["E4:3 E4:1", "F", "D---K-k-"],
+  [JB_5, "F", "D-k-K-kx"],
+  ["D5:1 D5:1 D5:1 D5:1", "G", "D-k-K-kx"],
+  ["E5:1 D5:1 C5:1 A4:1", "G7", "D-k-K-kx"],
+  ["G4:2 r:2", "C", "D---K-x-"],
+]);
+const JINGLE_HOOK = shifted(5, [
+  ["B4:1 B4:1 B4:2", "C", "D-K-D-kx"],
+  ["B4:1 B4:1 B4:2", "C", "D-K-D-kx"],
+  ["B4:1 D5:1 G4:1.5 A4:.5", "C", "D-K-D-xk"],
+  ["B4:4", "C", "D-k-K-kx"],
+  ["C5:1 C5:1 C5:1.5 C5:.5", "F", "D-K-D-xk"],
+  ["C5:1 B4:1 B4:1 B4:.5 B4:.5", "C", "D-K-D-kk"],
+]);
+const JINGLE_CADENCE = shifted(5, [["D5:1 D5:1 C5:1 A4:1", "G7", "D-K-D-K-"]]);
+
+// 고요한 밤 거룩한 밤 (F. 그루버, 1818), written in C: 6/8 counted in two.
+const SN_1 = "G4:1 A4:1/3 G4:2/3";
+const SN_9 = "A4:4/3 A4:2/3";
+const SN_10 = "C5:1 B4:1/3 A4:2/3";
+const SILENT_OPEN = shifted(5, [
+  [SN_1, "F", "D-xKk-"],
+  ["E4:2", "F", "D-dK-x"],
+  [SN_1, "F", "D-xKk-"],
+  ["E4:2", "F", "D-dK-x"],
+  ["D5:4/3 D5:2/3", "C7", "D-xKk-"],
+  ["B4:2", "C7", "D-dK-x"],
+  ["C5:4/3 C5:2/3", "F", "D-xKk-"],
+  ["G4:2", "F", "D-dK-x"],
+]);
+const SILENT_MIDDLE = shifted(5, [
+  [SN_9, "Bb", "D-xKk-"],
+  [SN_10, "Bb", "D-xKk-"],
+  [SN_1, "F", "D-xKk-"],
+  ["E4:2", "F", "D-dK-x"],
+  [SN_9, "Bb", "D-xKk-"],
+  [SN_10, "Bb", "D-xKk-"],
+  [SN_1, "F", "D-xKk-"],
+  ["E4:2", "F", "D-dK-x"],
+]);
+const SILENT_CLOSE = (final: boolean) =>
+  shifted(5, [
+    ["D5:4/3 D5:2/3", "C7", final ? "DxxKkx" : "D-xKk-"],
+    ["F5:1 D5:1/3 B4:2/3", "C7", final ? "DxxKkx" : "D-xKk-"],
+    ["C5:2", "F", final ? "DxdK-x" : "D-dK-x"],
+    ["E5:2", "F", final ? "DxdK-x" : "D-dK-x"],
+    ["C5:1 G4:1/3 E4:2/3", "F", final ? "DxxKkx" : "D-xKk-"],
+    ["G4:1 F4:1/3 D4:2/3", "C7", final ? "DxxKkx" : "D-xKk-"],
+    ["C4:2", "F", final ? "DxdK-x" : "D-dK-x"],
+    ["r:2", "F", final ? "D-----" : "D--K-x"],
+  ]);
+
+// We Wish You a Merry Christmas (영국 전래 캐럴), written in G: three beats a bar.
+const WW_VERSE = shifted(5, [
+  ["G4:1 G4:.5 A4:.5 G4:.5 F#4:.5", "C", "D-kxKx"],
+  ["E4:1 E4:1 E4:1", "F", "D-k-K-"],
+  ["A4:1 A4:.5 B4:.5 A4:.5 G4:.5", "D7", "D-kxKx"],
+  ["F#4:1 D4:1 D4:1", "G", "D-k-K-"],
+  ["B4:1 B4:.5 C5:.5 B4:.5 A4:.5", "E7", "D-kxKx"],
+  ["G4:1 E4:1 D4:.5 D4:.5", "Am", "D-k-Kx"],
+  ["E4:1 A4:1 F#4:1", "F:1 G:2", "D-k-K-"],
+]);
+const WW_CHORUS = shifted(5, [
+  ["G4:1 G4:1 G4:1", "C", "D-K-D-"],
+  ["F#4:2 F#4:1", "G", "D-k-K-"],
+  ["G4:1 F#4:1 E4:1", "Am", "D-K-D-"],
+  ["D4:2 A4:1", "G", "D-k-Kx"],
+  ["B4:1 A4:1 G4:1", "C", "D-K-D-"],
+  ["D5:1 D4:1 D4:.5 D4:.5", "G", "D-K-Dk"],
+  ["E4:1 A4:1 F#4:1", "F:1 G:2", "D-K-D-"],
+  ["G4:2 D4:1", "C", "D-k-K-"],
+]);
 
 /** The current arrangements. Ids and titles stay, so rankings and rewards carry over. */
 export const RHYTHM_SONGS: readonly RhythmSong[] = [
@@ -1083,6 +1345,445 @@ export const RHYTHM_SONGS: readonly RhythmSong[] = [
       },
     ],
   ),
+  makeArrangedSong(
+    {
+      id: "doraji",
+      title: "도라지 타령",
+      subtitle: "경기 민요 · 세마치",
+      bpm: 126,
+      beatsPerBar: 3,
+      style: "arirang",
+      credit:
+        "경기 민요 · 국립국악원 교과서 국악 표준악보 선율 · 위스토리 자체 합성 편곡",
+    },
+    [0, 2, 4, 7, 9],
+    3,
+    [
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R--------",
+        bars: [
+          ["r:3", "C", "D--d--K--"],
+          ["r:3", "G", "D--d--K-x"],
+          ...shifted(7, [
+            [DJ_M7, "F", "D--d--K-x"],
+            [DJ_M8, "G", "D--d--K--"],
+          ]),
+        ],
+      },
+      { energy: 1, voice: "gayageum", bass: "R--R--F--", bars: DORAJI_VERSE },
+      { energy: 1, voice: "daegeum", bass: "R--R--F--", bars: DORAJI_VERSE },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R-RF-O",
+        harmony: true,
+        bars: DORAJI_CHORUS,
+      },
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R--------",
+        bars: shifted(7, [
+          ["C5:3", "C", "D--d-Kox-"],
+          ["A4:3", "Am", "D--d-Kox-"],
+          ["G4:3", "G", "D--d-Kox-"],
+          ["F4:2 r:1", "C:2 G:1", "D--d-Kxxx"],
+        ]),
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "R--R-RF-O",
+        harmony: true,
+        bars: DORAJI_CHORUS,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--",
+        harmony: true,
+        bars: shifted(7, [
+          ["D4:1 F4:1 D4:1", "F", "D--K--D--"],
+          ["C4:3", "G", "D--------"],
+        ]),
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "taepyeongga",
+      title: "태평가",
+      subtitle: "경기 신민요 · 굿거리",
+      bpm: 88,
+      beatsPerBar: 4,
+      style: "arirang",
+      credit:
+        "정사인 곡(1881~1958) · 국립국악원 교과서 국악 표준악보 선율 · 위스토리 자체 합성 편곡",
+    },
+    [10, 0, 2, 5, 7],
+    3,
+    [
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R-----------",
+        bars: [
+          ["r:4", "Bb", "D-----K-----"],
+          ["r:4", "F", "D-----K--k-x"],
+        ],
+      },
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R-----F-----",
+        bars: TAEPYEONG_VERSE,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--R--",
+        harmony: true,
+        bars: TAEPYEONG_CHORUS,
+      },
+      {
+        energy: 1,
+        voice: "gayageum",
+        bass: "R-----F-----",
+        bars: TAEPYEONG_VERSE,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--R--",
+        harmony: true,
+        bars: TAEPYEONG_CHORUS,
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "R--R-RF--O--",
+        harmony: true,
+        bars: TAEPYEONG_CHORUS,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F-----",
+        harmony: true,
+        bars: shifted(7, [["Bb3:3 r:1", "F", "D--K--D-----"]]),
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "miryang-arirang",
+      title: "밀양 아리랑",
+      subtitle: "경상도 민요 · 세마치",
+      bpm: 132,
+      beatsPerBar: 3,
+      style: "arirang",
+      credit:
+        "경상도 민요 · 국립국악원 교과서 국악 표준악보 선율 · 위스토리 자체 합성 편곡",
+    },
+    [9, 0, 2, 4, 7],
+    3,
+    [
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R--------",
+        bars: [
+          ["r:3", "Am", "D--d--K--"],
+          ["r:3", "G", "D--d--K-x"],
+          ...shifted(7, [
+            [MY_7, "F:1 C:1 Am:1", "D--dxxK--"],
+            [MY_8, "Am", "D--d-xK--"],
+          ]),
+        ],
+      },
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R--R--F--",
+        bars: MIRYANG_VERSE,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R-RF-O",
+        harmony: true,
+        bars: MIRYANG_CHORUS,
+      },
+      {
+        energy: 1,
+        voice: "piri",
+        bass: "R--------",
+        bars: shifted(7, [
+          ["D5:3", "Am", "D--d-Kox-"],
+          ["C5:3", "G", "D--d-Kox-"],
+          ["A4:3", "Am", "D--d-Kox-"],
+          ["G4:2 r:1", "G", "D--d-Kxxx"],
+        ]),
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--",
+        harmony: true,
+        bars: MIRYANG_VERSE,
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "R--R-RF-O",
+        harmony: true,
+        bars: MIRYANG_CHORUS,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--",
+        harmony: true,
+        bars: shifted(7, [
+          [MY_7, "F:1 C:1 Am:1", "D--kxxD--"],
+          ["D4:3", "Am", "D--------"],
+        ]),
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "jindo-arirang",
+      title: "진도 아리랑",
+      subtitle: "전라도 민요 · 세마치",
+      bpm: 120,
+      beatsPerBar: 3,
+      style: "arirang",
+      credit:
+        "전라도 민요 · 국립국악원 교과서 국악 표준악보 선율 · 위스토리 자체 합성 편곡",
+    },
+    [0, 2, 4, 5, 7, 9],
+    3,
+    [
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R--------",
+        bars: [
+          ["r:3", "Dm", "D--d--K--"],
+          ["r:3", "Dm", "D--d--K-x"],
+          ...shifted(12, [
+            [JR_7, "Dm:1 F:1 Am:1", "D-xd-xK--"],
+            [JD_END, "Dm", "D--d--K-x"],
+          ]),
+        ],
+      },
+      {
+        energy: 1,
+        voice: "daegeum",
+        bass: "R--R--F--",
+        bars: JINDO_CHORUS,
+      },
+      {
+        energy: 1,
+        voice: "gayageum",
+        bass: "R--R--F--",
+        bars: JINDO_VERSE,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R-RF-O",
+        harmony: true,
+        bars: JINDO_CHORUS,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--",
+        harmony: true,
+        bars: JINDO_VERSE,
+      },
+      {
+        energy: 3,
+        voice: "piri",
+        bass: "R--R-RF-O",
+        harmony: true,
+        bars: JINDO_CHORUS,
+      },
+      {
+        energy: 2,
+        voice: "piri",
+        bass: "R--R--F--",
+        harmony: true,
+        bars: shifted(12, [
+          [JR_7, "Dm:1 F:1 Am:1", "D-xk-xD--"],
+          ["D4:3", "Dm", "D--------"],
+        ]),
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "jingle-bells",
+      title: "징글벨",
+      subtitle: "크리스마스 캐럴",
+      bpm: 140,
+      beatsPerBar: 4,
+      style: "carol",
+      credit: "J. 피어폰트 곡(1857) · 공유 저작물 · 위스토리 자체 합성 편곡",
+    },
+    [0, 2, 4, 5, 7, 9, 11],
+    2,
+    [
+      {
+        energy: 1,
+        voice: "celesta",
+        bass: "R-------",
+        bars: [
+          ["r:4", "C", "D---K---"],
+          ["r:4", "G7", "D---K-kx"],
+        ],
+      },
+      {
+        energy: 1,
+        voice: "celesta",
+        bass: "R---F---",
+        bars: JINGLE_VERSE,
+      },
+      {
+        energy: 2,
+        voice: "brass",
+        bass: "R-F-R-F-",
+        harmony: true,
+        bars: [
+          ...JINGLE_HOOK,
+          ...shifted(5, [
+            ["B4:1 A4:1 A4:1 B4:1", "D7", "D-K-D-K-"],
+            ["A4:2 D5:2", "G7", "D-x-K---"],
+          ]),
+          ...JINGLE_HOOK,
+          ...JINGLE_CADENCE,
+          ...shifted(5, [["G4:4", "C", "D---K-kx"]]),
+        ],
+      },
+      {
+        energy: 3,
+        voice: "brass",
+        bass: "R-F-O-F-",
+        harmony: true,
+        bars: [
+          ...JINGLE_HOOK,
+          ...JINGLE_CADENCE,
+          ...shifted(5, [
+            ["G4:4", "C", "D---K---"],
+            ["G4:1 D4:1 G4:2", "C", "D-K-D---"],
+          ]),
+        ],
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "silent-night",
+      title: "고요한 밤 거룩한 밤",
+      subtitle: "크리스마스 캐럴",
+      bpm: 66,
+      beatsPerBar: 2,
+      style: "anthem",
+      credit: "F. 그루버 곡(1818) · 공유 저작물 · 위스토리 자체 합성 편곡",
+    },
+    [0, 2, 4, 5, 7, 9, 10],
+    3,
+    [
+      {
+        energy: 0,
+        voice: "celesta",
+        bass: "R-----",
+        bars: [
+          ["r:2", "F", "D-----"],
+          ["r:2", "C7", "D--K--"],
+        ],
+      },
+      { energy: 1, voice: "celesta", bass: "R--F--", bars: SILENT_OPEN },
+      { energy: 1, voice: "daegeum", bass: "R--F--", bars: SILENT_MIDDLE },
+      {
+        energy: 2,
+        voice: "brass",
+        bass: "R--F--",
+        harmony: true,
+        bars: SILENT_CLOSE(false),
+      },
+      {
+        energy: 3,
+        voice: "brass",
+        bass: "R--F-O",
+        harmony: true,
+        bars: SILENT_CLOSE(true),
+      },
+    ],
+  ),
+  makeArrangedSong(
+    {
+      id: "merry-christmas",
+      title: "We Wish You a Merry Christmas",
+      subtitle: "크리스마스 캐럴",
+      bpm: 138,
+      beatsPerBar: 3,
+      style: "carol",
+      credit: "영국 전래 캐럴 · 공유 저작물 · 위스토리 자체 합성 편곡",
+    },
+    [0, 2, 4, 5, 7, 9, 11],
+    2,
+    [
+      {
+        energy: 1,
+        voice: "celesta",
+        bass: "R-----",
+        bars: [
+          ["r:3", "C", "D---K-"],
+          ["r:3", "F", "D---K-"],
+          ["r:3", "G", "D---K-"],
+          ...shifted(5, [["r:2 D4:1", "G7", "D-k-K-"]]),
+        ],
+      },
+      {
+        energy: 1,
+        voice: "celesta",
+        bass: "R---F-",
+        bars: [...WW_VERSE, ...shifted(5, [["G4:2 D4:1", "C", "D-x-K-"]])],
+      },
+      {
+        energy: 2,
+        voice: "brass",
+        bass: "R-R-F-",
+        harmony: true,
+        bars: WW_CHORUS,
+      },
+      {
+        energy: 2,
+        voice: "daegeum",
+        bass: "R-R-F-",
+        bars: [...WW_VERSE, ...shifted(5, [["G4:2 D4:1", "C", "D-x-K-"]])],
+      },
+      {
+        energy: 3,
+        voice: "brass",
+        bass: "R-F-O-",
+        harmony: true,
+        bars: WW_CHORUS,
+      },
+      {
+        energy: 3,
+        voice: "brass",
+        bass: "R-F-O-",
+        harmony: true,
+        bars: [...WW_VERSE, ...shifted(5, [["G4:3", "C", "D-----"]])],
+      },
+    ],
+  ),
 ];
 
 /** Challenges of earlier weeks are replayed with the versions they were played on. */
@@ -1095,7 +1796,15 @@ export function rhythmSongForWeek(
   songId: string,
   weekId?: string,
 ): RhythmSong | undefined {
-  const songs =
-    rhythmChartVersion(weekId) === 1 ? LEGACY_RHYTHM_SONGS : RHYTHM_SONGS;
-  return songs.find((song) => song.id === songId);
+  const current = RHYTHM_SONGS.find((song) => song.id === songId);
+  if (rhythmChartVersion(weekId) === 2) return current;
+  // Songs added later have no earlier version.
+  return LEGACY_RHYTHM_SONGS.find((song) => song.id === songId) ?? current;
 }
+/** The automatic weekly challenge rotates through the first four songs only. */
+export const RHYTHM_ROTATION_SONG_IDS: readonly string[] = [
+  "arirang",
+  "eolssu-run",
+  "harvest-yard",
+  "our-landscape",
+];

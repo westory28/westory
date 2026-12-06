@@ -198,6 +198,24 @@ async function main() {
   assert.equal(skipped.rankingSkipped, true);
   const next = await api.getRhythmChallengeState(request('teacher'));
   assert.equal(next.selection, 'automatic'); assert.equal(next.missLimit, 2); assert.notEqual(next.weekId, saved.weekId);
+  // Songs added later are teacher choices only: the rotation keeps the first four in
+  // their order, and a week ranked on the earlier versions cannot name a new song.
+  const rotationIds = ['arirang', 'eolssu-run', 'harvest-yard', 'our-landscape'];
+  for (let offset = 0; offset < 8; offset++) {
+    const week = weekAt(atMs + offset * 7 * 86400000);
+    const index = Math.floor((week.startsAtMs - (4 * 86400000 - 9 * 3600000)) / (7 * 86400000));
+    assert.equal(challengeFor(readSettings(), week).songId, rotationIds[index % 4]);
+  }
+  const carolData = { requestId: randomUUID(), weekId: next.weekId, expectedRevision: next.revision, selection: 'manual', songId: 'jingle-bells', missLimit: 2 };
+  if (rhythmChartVersion(next.weekId) === 1) await deny(api.saveRhythmChallengeSettings(request('teacher', carolData)), 'invalid-argument');
+  else {
+    const carol = await api.saveRhythmChallengeSettings(request('teacher', carolData));
+    assert.equal(carol.songId, 'jingle-bells'); assert.equal(carol.selection, 'manual'); assert.equal(carol.automaticSongId, next.automaticSongId);
+    atMs += 6000;
+    const carolRun = await api.startRhythmRankingGame(request('a', startData({ songId: 'jingle-bells' })));
+    assert.equal(carolRun.songId, 'jingle-bells'); assert.equal(carolRun.weekId, next.weekId);
+    await deny(api.startRhythmRankingGame(request('b', startData({ songId: 'arirang' }))), 'failed-precondition');
+  }
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
   const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: 'a', user_id: 'a', email: 'a@yongshin-ms.ms.kr', email_verified: true,
     aud: projectId, iss: `https://securetoken.google.com/${projectId}`, iat: authTime, exp: authTime + 7200, auth_time: authTime, firebase: { sign_in_provider: 'google.com' } })}.`;

@@ -1,6 +1,6 @@
 .weplay-ranking--naval { --rank-ink: #f4e5c5; --rank-paper: #173644; --rank-accent: #d8ae66; --rank-line: #b28c4d; font-family: "Noto Serif KR", serif; }
 .weplay-ranking--yut { --rank-ink: #362619; --rank-paper: #f5e8c9; --rank-accent: #536143; --rank-line: #b28c4d; font-family: "Noto Serif KR", serif; }
-.weplay-ranking--rhythm { --rank-ink: #352c26; --rank-paper: #f5e8bc; --rank-accent: #164c35; --rank-line: #c4442d; font-family: "Rhythm Yeon Sung", "Noto Sans KR", sans-serif; }
+.weplay-ranking--rhythm { --rank-ink: #352c26; --rank-paper: #f5e8bc; --rank-accent: #164c35; --rank-line: #c4442d; font-family: "Gowun Batang", "Noto Serif KR", serif; }
 /* Keep the themed controls above the portal's generic button rules. */
 button.weplay-ranking-launch.weplay-ranking-launch { position: absolute; left: 16px; bottom: 16px; z-index: 35; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 2px solid var(--rank-line); border-radius: 8px; color: var(--rank-ink); background: var(--rank-paper); box-shadow: 0 4px 0 #362619; font-size: 16px; font-weight: 700; line-height: 1.25; cursor: pointer; }
 button.weplay-ranking-launch svg { width: 24px; height: 24px; flex: none; }

@@ -39,28 +39,47 @@ const {
   LEGACY_RHYTHM_SONGS: legacySongs,
   RHYTHM_ARRANGEMENT_ISSUES: arrangementIssues,
   RHYTHM_SONG_UPDATE_WEEK: updateWeek,
+  RHYTHM_ROTATION_SONG_IDS: rotation,
   rhythmSongForWeek,
 } = await load(`${base}rhythmSongs.ts`);
 
-assert.equal(songs.length, 4);
-assert.equal(new Set(songs.map((s) => s.id)).size, 4);
+const firstSongs = [
+  ["arirang", "아리랑"],
+  ["eolssu-run", "얼쑤, 달려라"],
+  ["harvest-yard", "풍년 마당"],
+  ["our-landscape", "우리의 강산"],
+];
 // Same ids, titles and order: rankings, rewards and the weekly rotation carry over.
-for (const list of [songs, legacySongs])
-  assert.deepEqual(
-    Array.from(list, (s) => [s.id, s.title]),
-    [
-      ["arirang", "아리랑"],
-      ["eolssu-run", "얼쑤, 달려라"],
-      ["harvest-yard", "풍년 마당"],
-      ["our-landscape", "우리의 강산"],
-    ],
-  );
+assert.deepEqual(
+  Array.from(legacySongs, (s) => [s.id, s.title]),
+  firstSongs,
+);
+assert.deepEqual(Array.from(songs, (s) => [s.id, s.title]), [
+  ...firstSongs,
+  ["doraji", "도라지 타령"],
+  ["taepyeongga", "태평가"],
+  ["miryang-arirang", "밀양 아리랑"],
+  ["jindo-arirang", "진도 아리랑"],
+  ["jingle-bells", "징글벨"],
+  ["silent-night", "고요한 밤 거룩한 밤"],
+  ["merry-christmas", "We Wish You a Merry Christmas"],
+]);
+assert.equal(new Set(songs.map((s) => s.id)).size, songs.length);
+// Songs added later are teacher choices only; the automatic rotation keeps four.
+assert.deepEqual(
+  Array.from(rotation),
+  firstSongs.map(([id]) => id),
+);
 assert.deepEqual(Array.from(arrangementIssues), []);
 assert.equal(updateWeek, "2026-12-07");
 for (const [index, song] of songs.entries()) {
   assert.equal(rhythmSongForWeek(song.id), song);
   assert.equal(rhythmSongForWeek(song.id, "2026-12-07"), song);
-  assert.equal(rhythmSongForWeek(song.id, "2026-11-30"), legacySongs[index]);
+  // A song without an earlier version plays its only one.
+  assert.equal(
+    rhythmSongForWeek(song.id, "2026-11-30"),
+    legacySongs[index] ?? song,
+  );
 }
 assert.equal(rhythmSongForWeek("missing"), undefined);
 // Earlier versions keep exactly the charts their weeks were ranked on.
@@ -107,7 +126,8 @@ for (const song of songs) {
     sections.reduce((sum, part) => sum + part.beats, 0),
     song.totalBeats,
   );
-  assert(chords.length && bass.length && song.melody.length > 100);
+  // 고요한 밤's long held notes keep its melody shorter than the others.
+  assert(chords.length && bass.length && song.melody.length >= 60);
   for (const [difficulty, gap, level] of [
     ["easy", 0.42, 1],
     ["normal", 0.2, 2],
