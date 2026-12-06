@@ -1369,11 +1369,15 @@ ul.yongmo-rules {
   inset: 12px 12px auto;
   z-index: 2;
   display: flex;
-  justify-content: space-between;
+  gap: 8px;
   pointer-events: none;
 }
 .yongmo-lobby-tools > * {
   pointer-events: auto;
+}
+/* Fullscreen keeps the left corner; the guide sits just left of the sound. */
+.yongmo-lobby-tools > :first-child {
+  margin-right: auto;
 }
 .yongmo-lobby-title {
   margin: 0;
