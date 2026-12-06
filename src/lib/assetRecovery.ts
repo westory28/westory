@@ -55,14 +55,15 @@ export function createAssetRecoveryController(env: AssetRecoveryEnvironment) {
       }
       if (!env.online()) return "offline";
       if (!latest) return "unavailable";
-      // A browser can keep a missing file's 404 in its HTTP cache, and a plain
-      // reload reuses it. Replace those entries first; on the same build only a
-      // file that now loads makes a reload worthwhile.
-      const refreshed =
-        (await env.refreshFailedAssets?.().catch(() => false)) ?? false;
-      if (!env.online()) return "offline";
-      if (latest === current && !options.manual && !refreshed)
-        return "current-version";
+      if (latest === current) {
+        // A browser can keep a missing file's 404 in its HTTP cache, and a
+        // plain reload of the same build reuses it. Replace those entries
+        // first; only a file that now loads makes an automatic reload useful.
+        const refreshed =
+          (await env.refreshFailedAssets?.().catch(() => false)) ?? false;
+        if (!env.online()) return "offline";
+        if (!refreshed && !options.manual) return "current-version";
+      }
       // Ordinary filters and saved input are not unsaved work. Only owning
       // features can provide a checkpoint, using their existing save contract.
       try {
@@ -194,8 +195,11 @@ const rememberFailedAsset = (value: string | null | undefined) => {
     if (
       url.origin === window.location.origin &&
       url.pathname.includes("/assets/")
-    )
+    ) {
+      // Keep the latest failures last so the refresh limit never drops them.
+      failedAssets.delete(url.href);
       failedAssets.add(url.href);
+    }
   } catch {
     // Not a URL: nothing to refresh.
   }
@@ -204,6 +208,8 @@ const rememberFailedAsset = (value: string | null | undefined) => {
 const refreshFailedAssets = async (): Promise<boolean> => {
   const urls = [...failedAssets].slice(-MAX_REFRESHED_ASSETS);
   if (!urls.length) return false;
+  // Each file is refetched once; a later failure records it again.
+  failedAssets.clear();
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 5000);
   try {
@@ -217,7 +223,6 @@ const refreshFailedAssets = async (): Promise<boolean> => {
           });
           // Read the body so the new response fully replaces the cached one.
           await response.arrayBuffer();
-          if (response.ok) failedAssets.delete(url);
           return response.ok;
         } catch {
           return false;
