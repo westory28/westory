@@ -16,6 +16,7 @@
 .avatar-pricing select:where(:not(.avatar-pricing-student-preview *)),
 .avatar-pricing textarea:where(:not(.avatar-pricing-student-preview *)),
 .avatar-pricing-dialog-heading button,
+.avatar-pricing-editor-actions button,
 .avatar-pricing-editor-fields :is(input, select, textarea) {
   min-width: 0;
   min-height: 44px;
@@ -31,6 +32,7 @@
 .avatar-pricing select:focus-visible,
 .avatar-pricing textarea:focus-visible,
 .avatar-pricing-dialog-heading button:focus-visible,
+.avatar-pricing-editor-actions button:focus-visible,
 .avatar-pricing-editor-fields :is(input, select, textarea):focus-visible {
   outline: 2px solid var(--ws-primary, #2563eb);
   outline-offset: 2px;
@@ -39,11 +41,13 @@
 .avatar-pricing input:disabled,
 .avatar-pricing select:disabled,
 .avatar-pricing textarea:disabled,
+.avatar-pricing-editor-actions button:disabled,
 .avatar-pricing-editor-fields :is(input, select, textarea):disabled {
   opacity: 0.5;
   cursor: default;
 }
-.avatar-pricing button.avatar-pricing-save {
+.avatar-pricing button.avatar-pricing-save,
+.avatar-pricing-editor-actions button.avatar-pricing-save {
   border-color: var(--ws-primary, #2563eb);
   background: var(--ws-primary, #2563eb);
   color: #fff;
@@ -273,7 +277,7 @@
 }
 .avatar-pricing-item-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   margin-top: auto;
 }
@@ -381,6 +385,19 @@
   .avatar-pricing-editor-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.avatar-pricing-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.avatar-pricing-editor-actions .avatar-pricing-draft-status {
+  margin: 0;
+}
+.avatar-pricing-editor-actions button {
+  min-width: 120px;
+  cursor: pointer;
 }
 .avatar-pricing-editor-fields input[aria-invalid="true"] {
   border-color: var(--ws-danger-text, #b91c1c);

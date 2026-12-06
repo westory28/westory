@@ -293,12 +293,16 @@ try {
       0,
     );
     assert.equal(
-      await knit
-        .getByRole("button", { name: "저장", exact: true })
-        .isDisabled(),
-      true,
+      await knit.getByRole("button", { name: "저장", exact: true }).count(),
+      0,
+      "Cards save only from the editor",
     );
     await school.locator(".avatar-pricing-edit").click();
+    assert.equal(
+      await editor.getByRole("button", { name: "저장", exact: true }).isDisabled(),
+      true,
+      "Unchanged item cannot be saved from the editor",
+    );
     assert.equal(
       await editor
         .getByLabel(labelFor("mm-school-white") + " 무료·유료", { exact: true })
@@ -335,8 +339,8 @@ try {
     await accessorySale.selectOption("paid");
     assert.equal(await accessoryTier.isDisabled(), false);
     assert.equal(await accessoryTier.inputValue(), "tier_1", "Returning to paid requires an explicit minimum selection");
+    assert.equal(await editor.getByRole("button", { name: "저장", exact: true }).isDisabled(), true);
     await closeEditor();
-    assert.equal(await accessoryCard.getByRole("button", { name: "저장", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "상의", exact: true }).click();
     const genderFilter = page.getByRole("group", { name: "성별", exact: true });
     const saleFilter = page.getByRole("group", {
@@ -591,7 +595,11 @@ try {
     await page
       .getByRole("button", { name: "동시 수정 오류", exact: true })
       .click();
-    await knit.getByRole("button", { name: "저장", exact: true }).click();
+    await knit.locator(".avatar-pricing-edit").click();
+    await editor.getByRole("button", { name: "저장", exact: true }).click();
+    await editor.getByRole("alert").filter({ hasText: "다른 관리자" }).waitFor();
+    assert.equal(await editor.isVisible(), true, "Failed save keeps the editor open");
+    await closeEditor();
     await knit.getByRole("alert").filter({ hasText: "다른 관리자" }).waitFor();
     const errorHeights = await page
       .locator(".avatar-pricing-item")
@@ -605,11 +613,11 @@ try {
     await knit.locator(".avatar-pricing-edit").click();
     assert.equal(await price.inputValue(), "750");
     assert.equal(await editor.getByLabel(originalName + " 구매 등급", { exact: true }).inputValue(), "tier_4", "Conflict keeps minimum tier draft");
-    await closeEditor();
-    await knit.getByRole("button", { name: "저장", exact: true }).click();
+    await editor.getByRole("button", { name: "저장", exact: true }).click();
     await page.waitForFunction(
       () => window.avatarPricingQa.toasts.length === 1,
     );
+    await editor.waitFor({ state: "hidden" });
     const requests = await page.evaluate(() => window.avatarPricingQa.saves);
     assert.equal(requests.length, 2);
     assert.equal(requests[0].expectedRevision, 4);
@@ -628,10 +636,9 @@ try {
       description: "포근한 짜임의 긴소매 니트입니다.",
     });
     assert.equal(
-      await knit
-        .getByRole("button", { name: "저장", exact: true })
-        .isDisabled(),
-      true,
+      await knit.locator(".avatar-pricing-changed").count(),
+      0,
+      "Saved item is no longer marked as changed",
     );
     await school.locator(".avatar-pricing-edit").click();
     assert.equal(
@@ -645,31 +652,33 @@ try {
     assert.equal(await page.locator(".avatar-pricing-item").count(), 1);
     await page.getByLabel("변경한 항목만", { exact: true }).uncheck();
     if (width === 1280) {
+      await page
+        .getByRole("button", { name: "저장 지연", exact: true })
+        .click();
       await knit.locator(".avatar-pricing-edit").click();
       await editor
         .getByLabel("구름 크림 니트 위스 가격", { exact: true })
         .fill("800");
-      await closeEditor();
-      await page
-        .getByRole("button", { name: "저장 지연", exact: true })
-        .click();
-      await knit.getByRole("button", { name: "저장", exact: true }).click();
+      await editor.getByRole("button", { name: "저장", exact: true }).click();
+      const savingButton = editor.getByRole("button", {
+        name: "저장 중",
+        exact: true,
+      });
+      await savingButton.waitFor();
+      assert.equal(await savingButton.isDisabled(), true);
       assert.equal(
         await knit.locator(".avatar-pricing-edit").isDisabled(),
         true,
       );
       assert.equal(
-        await school
-          .getByRole("button", { name: "저장", exact: true })
-          .isDisabled(),
+        await school.locator(".avatar-pricing-edit").isDisabled(),
         true,
       );
-      await page
-        .getByRole("button", { name: "저장 응답", exact: true })
-        .click();
+      await page.evaluate(() => window.avatarPricingQa.release());
       await page.waitForFunction(
         () => window.avatarPricingQa.toasts.length === 2,
       );
+      await editor.waitFor({ state: "hidden" });
       await page
         .getByRole("button", { name: "조회 오류", exact: true })
         .click();
@@ -984,7 +993,7 @@ try {
     JSON.stringify({ passed: true, reports }, null, 2),
   );
   console.log(
-    `PASS avatar shop management: ${reports.length} widths, local filters, three-row editing dialog, item-only save, full student shop preview and focus, unchanged save disabled, busy lock, failed reload, CAS draft preservation${process.argv.includes("--skip-studio") ? "" : ", hidden stage disposal"}${process.argv.includes("--require-previews") ? ", real static previews" : ""}.`,
+    `PASS avatar shop management: ${reports.length} widths, local filters, three-row editing dialog, editor save that closes on success, full student shop preview and focus, unchanged save disabled, busy lock, failed reload, CAS draft preservation${process.argv.includes("--skip-studio") ? "" : ", hidden stage disposal"}${process.argv.includes("--require-previews") ? ", real static previews" : ""}.`,
   );
 } finally {
   await browser?.close();

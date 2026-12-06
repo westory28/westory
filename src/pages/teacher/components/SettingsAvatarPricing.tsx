@@ -215,13 +215,21 @@ function ItemEditor({
   item,
   draft,
   changed,
+  saving,
+  locked,
+  error,
   onChange,
+  onSave,
   onClose,
 }: {
   item: AvatarItem;
   draft: ItemDraft;
   changed: boolean;
+  saving: boolean;
+  locked: boolean;
+  error: string;
   onChange: (patch: Partial<ItemDraft>) => void;
+  onSave: () => void;
   onClose: () => void;
 }) {
   const policy = avatarItemPricePolicy(item);
@@ -341,16 +349,26 @@ function ItemEditor({
               {policy === "free" ? "학교 체육복 · 무료" : "1~1,000,000 위스"}
             </p>
           )}
-          {invalid && (
+          {(invalid || error) && (
             <p className="avatar-pricing-item-error" role="alert">
-              {invalid}
+              {invalid || error}
             </p>
           )}
-          {changed && (
-            <p className="avatar-pricing-draft-status" role="status">
-              저장 전 변경 사항
-            </p>
-          )}
+          <div className="avatar-pricing-editor-actions">
+            {changed && (
+              <p className="avatar-pricing-draft-status" role="status">
+                저장 전 변경 사항
+              </p>
+            )}
+            <button
+              type="button"
+              className="avatar-pricing-save"
+              onClick={onSave}
+              disabled={locked || !changed || Boolean(invalid)}
+            >
+              {saving ? "저장 중" : "저장"}
+            </button>
+          </div>
         </div>
       </div>
     </CatalogDialog>
@@ -555,6 +573,7 @@ export function AvatarPricingManager({
       );
       if (request !== sequence.current) return;
       acceptState(next, id);
+      setEditingId((current) => (current === id ? null : current));
       showToast({
         tone: "success",
         title: "저장했습니다.",
@@ -792,7 +811,6 @@ export function AvatarPricingManager({
               const draft = drafts[item.id];
               const invalid = validationFor(draft, item);
               const isChanged = changed.has(item.id);
-              const saving = savingId === item.id;
               return (
                 <li
                   key={item.id}
@@ -848,19 +866,6 @@ export function AvatarPricingManager({
                     >
                       수정
                     </button>
-                    <button
-                      type="button"
-                      className="avatar-pricing-save"
-                      onClick={() => void save(item.id)}
-                      disabled={
-                        loading ||
-                        Boolean(savingId) ||
-                        !isChanged ||
-                        Boolean(invalid)
-                      }
-                    >
-                      {saving ? "저장 중" : "저장"}
-                    </button>
                   </div>
                 </li>
               );
@@ -876,7 +881,11 @@ export function AvatarPricingManager({
           item={editingItem}
           draft={drafts[editingItem.id]}
           changed={changed.has(editingItem.id)}
+          saving={savingId === editingItem.id}
+          locked={loading || Boolean(savingId)}
+          error={itemErrors[editingItem.id] || ""}
           onChange={(patch) => updateDraft(editingItem.id, patch)}
+          onSave={() => void save(editingItem.id)}
           onClose={() => setEditingId(null)}
         />
       )}
