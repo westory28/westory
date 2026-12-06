@@ -69,50 +69,66 @@
 .weplay-game-card:hover {
   border-color: var(--ws-primary, #2563eb);
 }
-/* NEW ribbon on a game released under two weeks ago (weplayUpdates.ts): a red
-   corner whose two ends fold back at the top and left edges. */
+/* NEW flag on a game released under two weeks ago (weplayUpdates.ts): a red
+   cloth banner with gold edging hangs from a gold rod at the card's top edge,
+   the letters stacked down it, and ends in a swallowtail. */
 .weplay-game-card {
   position: relative;
   container-type: inline-size;
-  --weplay-new-size: clamp(42px, 30cqw, 72px);
-  --weplay-new-tail: calc(var(--weplay-new-size) / 6);
+  --weplay-new-width: clamp(22px, 12cqw, 30px);
 }
 .weplay-game-card-new {
   position: absolute;
   z-index: 3;
   top: 0;
-  left: 0;
-  width: var(--weplay-new-size);
-  height: var(--weplay-new-size);
+  left: clamp(8px, 6cqw, 14px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--weplay-new-width);
+  padding: calc(var(--weplay-new-width) * 0.32) 0
+    calc(var(--weplay-new-width) * 0.62);
+  color: #fff7e0;
+  font-size: calc(var(--weplay-new-width) * 0.42);
+  font-weight: 800;
+  line-height: 1.08;
+  text-shadow: 0 1px 0 rgba(90, 14, 8, 0.6);
   pointer-events: none;
-  filter: drop-shadow(1px 2px 2px rgba(69, 10, 10, 0.4));
+  filter: drop-shadow(0 2px 2px rgba(40, 6, 2, 0.45));
 }
-.weplay-game-card-new::before,
+.weplay-game-card-new::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 2px,
+      #f3c24f 2px 3px,
+      transparent 3px calc(100% - 3px),
+      #f3c24f calc(100% - 3px) calc(100% - 2px),
+      transparent calc(100% - 2px)
+    ),
+    linear-gradient(90deg, #a8231b, #e04a3c 42%, #c1352b);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    50% calc(100% - var(--weplay-new-width) * 0.34),
+    0 100%
+  );
+}
+/* The rod it hangs from. */
 .weplay-game-card-new::after {
   content: "";
   position: absolute;
   top: 0;
-  left: 0;
-}
-.weplay-game-card-new::before {
-  inset: 0;
-  background: linear-gradient(135deg, #f25a50 0%, #e02424 46%, #b91c1c 100%);
-  clip-path: polygon(0 0, 100% 0, 0 100%);
-}
-/* Both folded ends in one shape; the joining edge hides under the red corner. */
-.weplay-game-card-new::after {
-  z-index: -1;
-  width: calc(var(--weplay-new-size) + var(--weplay-new-tail));
-  height: calc(var(--weplay-new-size) + var(--weplay-new-tail));
-  background: #7f1d1d;
-  clip-path: polygon(
-    var(--weplay-new-size) 0,
-    calc(var(--weplay-new-size) + var(--weplay-new-tail)) calc(var(--weplay-new-tail) * 0.3),
-    calc(var(--weplay-new-size) - var(--weplay-new-tail) * 0.4) calc(var(--weplay-new-tail) * 0.4),
-    calc(var(--weplay-new-tail) * 0.4) calc(var(--weplay-new-size) - var(--weplay-new-tail) * 0.4),
-    calc(var(--weplay-new-tail) * 0.3) calc(var(--weplay-new-size) + var(--weplay-new-tail)),
-    0 var(--weplay-new-size)
-  );
+  right: -3px;
+  left: -3px;
+  height: 3px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(#f7d77a, #b8861f);
 }
 .weplay-catalog-sr-only {
   position: absolute;
@@ -121,19 +137,6 @@
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
-}
-.weplay-game-card-new > span {
-  position: absolute;
-  top: calc(var(--weplay-new-size) * 0.35);
-  left: calc(var(--weplay-new-size) * 0.35);
-  color: #fff;
-  font-size: clamp(9px, 5.4cqw, 13px);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  text-shadow: 0 1px 1px rgba(69, 10, 10, 0.45);
-  transform: translate(-50%, -50%) rotate(-45deg);
 }
 .weplay-game-card.is-unavailable:hover { border-color: var(--ws-border, #e5e7eb); }
 .weplay-game-card.is-unavailable .weplay-game-card-action { color: var(--ws-text-muted, #6b7280); }
