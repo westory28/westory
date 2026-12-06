@@ -137,11 +137,64 @@ await check(
   { reads: 0, reloads: 0, reservations: 0 },
 );
 
+let refreshes = 0;
+await check(
+  "same build reloads once a cached failed file loads again",
+  {
+    currentEntry: () => "https://fixture.invalid/assets/new.js",
+    refreshFailedAssets: async () => {
+      refreshes++;
+      return true;
+    },
+  },
+  "reloading",
+  { reads: 1, reloads: 1, reservations: 1 },
+);
+assert.equal(refreshes, 1, "one refresh for concurrent event/boundary");
+refreshes = 0;
+await check(
+  "same build stays when no failed file loads",
+  {
+    currentEntry: () => "https://fixture.invalid/assets/new.js",
+    refreshFailedAssets: async () => {
+      refreshes++;
+      return false;
+    },
+  },
+  "current-version",
+  { reads: 1, reloads: 0, reservations: 0 },
+);
+assert.equal(refreshes, 1);
+await check(
+  "refresh rejection keeps the same-build error",
+  {
+    currentEntry: () => "https://fixture.invalid/assets/new.js",
+    refreshFailedAssets: async () => {
+      throw Error("Refresh failed");
+    },
+  },
+  "current-version",
+  { reads: 1, reloads: 0, reservations: 0 },
+);
+refreshes = 0;
+await check(
+  "new build reloads without refetching old files",
+  {
+    refreshFailedAssets: async () => {
+      refreshes++;
+      return true;
+    },
+  },
+  "reloading",
+  { reads: 1, reloads: 1, reservations: 1 },
+);
+assert.equal(refreshes, 0);
+
 const modulePath = (file) =>
   JSON.stringify(path.join(root, file).replaceAll("\\", "/"));
 const bundle = await build({
   stdin: {
-    contents: `import React,{useEffect,useState} from "react";
+    contents: `import React,{useEffect,useState,lazy,Suspense} from "react";
 import {createRoot} from "react-dom/client";
 import ErrorBoundary from ${modulePath("src/components/common/ErrorBoundary.tsx")};
 import {LoadingProvider} from ${modulePath("src/components/common/LoadingState.tsx")};
@@ -149,6 +202,12 @@ import {installAssetRecovery,registerAssetRecoveryPreparation} from ${modulePath
 installAssetRecovery();
 const mode=new URLSearchParams(location.search).get('case');
 const current=document.querySelector('script[type="module"]').src;
+const StaleChunk=lazy(()=>import(location.origin+'/assets/stale-chunk-Ab12Cd34.js'));
+const PreloadedChunk=lazy(()=>{
+ // Like Vite's preload helper, and with Safari's error text that names no file.
+ for(const href of ['/assets/preload-chunk-Ij90Kl12.js','/assets/preload-dep-Mn34Op56.js']){const link=document.createElement('link');link.rel='modulepreload';link.href=href;document.head.append(link);}
+ return import(location.origin+'/assets/preload-chunk-Ij90Kl12.js').catch(()=>{throw new Error('Importing a module script failed.');});
+});
 function Fixture(){
  const [failed,setFailed]=useState(false);
  const [draft,setDraft]=useState('');
@@ -157,6 +216,8 @@ function Fixture(){
   if(mode==='slow-save')await new Promise(resolve=>window.releaseSave=resolve);
   if(draft)sessionStorage.setItem('fixture-scoped-answer',draft);
  }),[draft]);
+ if(mode==='cached-404')return <Suspense fallback={null}><StaleChunk/></Suspense>;
+ if(mode==='cached-404-preload')return <Suspense fallback={null}><PreloadedChunk/></Suspense>;
  const fail=()=>{const error=new Error('Unable to preload CSS for /assets/GongsinmoongoWorkspace-old.css');const event=new Event('vite:preloadError',{cancelable:true});event.payload=error;window.dispatchEvent(event);if(mode!=='background')setFailed(true);};
  if(failed)throw new Error('Unable to preload CSS for /assets/GongsinmoongoWorkspace-old.css');
  if((current.endsWith('/new.js')||document.querySelector('link[href="/fixture-new.css"]'))&&mode!=='repeat')return <><p>새 버전 화면</p><p>{sessionStorage.getItem('fixture-scoped-answer')}</p></>;
@@ -193,9 +254,46 @@ const js = bundle.outputFiles.find((file) => file.path.endsWith(".js")).text;
 const css =
   bundle.outputFiles.find((file) => file.path.endsWith(".css"))?.text || "";
 const counts = new Map();
+// failFirst answers with the kind of 404 Vercel let browsers cache for a day.
+const staleFiles = new Map([
+  [
+    "/assets/stale-chunk-Ab12Cd34.js",
+    { failFirst: true, body: 'export default () => "복구된 청크";' },
+  ],
+  [
+    "/assets/preload-chunk-Ij90Kl12.js",
+    {
+      failFirst: false,
+      body: 'import "./preload-dep-Mn34Op56.js";\nexport default () => "복구된 청크";',
+    },
+  ],
+  ["/assets/preload-dep-Mn34Op56.js", { failFirst: true, body: "export {};" }],
+]);
+const staleRequests = new Map();
 const unavailableModes = new Set(["network", "manual"]);
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://fixture.invalid");
+  const stale = staleFiles.get(url.pathname);
+  if (stale) {
+    const seen = (staleRequests.get(url.pathname) || 0) + 1;
+    staleRequests.set(url.pathname, seen);
+    const cacheControl = "public, max-age=86400, immutable";
+    if (stale.failFirst && seen === 1)
+      response
+        .writeHead(404, {
+          "Cache-Control": cacheControl,
+          "Content-Type": "text/plain",
+        })
+        .end("Not Found");
+    else
+      response
+        .writeHead(200, {
+          "Cache-Control": cacheControl,
+          "Content-Type": "text/javascript; charset=utf-8",
+        })
+        .end(stale.body);
+    return;
+  }
   if (url.pathname.endsWith(".js")) {
     response.setHeader("Content-Type", "text/javascript");
     response.end(js);
@@ -227,7 +325,12 @@ const server = http.createServer(async (request, response) => {
   if (!documentRequest)
     await new Promise((resolve) => setTimeout(resolve, 180));
   const latest =
-    !["unchanged", "route-style"].includes(mode) &&
+    ![
+      "unchanged",
+      "route-style",
+      "cached-404",
+      "cached-404-preload",
+    ].includes(mode) &&
     (!documentRequest || state.documents > 1);
   const entry =
     mode === "css-update"
@@ -281,16 +384,21 @@ try {
     "repeat",
     "cancelled",
     "manual",
+    "cached-404",
+    "cached-404-preload",
   ]) {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
     });
     const page = await context.newPage();
-    await page.route("**/*", (route) =>
-      route.request().url().startsWith(origin)
-        ? route.continue()
-        : route.abort(),
-    );
+    const cachedFailure = mode.startsWith("cached-404");
+    // Request interception turns off the HTTP cache these scenarios depend on.
+    if (!cachedFailure)
+      await page.route("**/*", (route) =>
+        route.request().url().startsWith(origin)
+          ? route.continue()
+          : route.abort(),
+      );
     if (["offline", "online"].includes(mode))
       await page.addInitScript(() => {
         window.fixtureOnline = false;
@@ -330,8 +438,26 @@ try {
             document.head.append(style);
           }),
       );
-    await page.getByRole("button", { name: "파일 오류 발생" }).click();
-    if (
+    if (!cachedFailure)
+      await page.getByRole("button", { name: "파일 오류 발생" }).click();
+    if (cachedFailure) {
+      // Same build: recovery refetches the cached 404 past the cache, and the
+      // reload then reuses that fresh entry instead of the stale failure.
+      // The preload case learns the file only from the <link> error event.
+      await page.getByText("복구된 청크").waitFor();
+      assert.equal(new URL(page.url()).hash, "#/teacher/gongsinmoongo");
+      assert.deepEqual(counts.get(mode), { documents: 2, checks: 1 });
+      assert.deepEqual(
+        mode === "cached-404"
+          ? [staleRequests.get("/assets/stale-chunk-Ab12Cd34.js")]
+          : [
+              staleRequests.get("/assets/preload-chunk-Ij90Kl12.js"),
+              staleRequests.get("/assets/preload-dep-Mn34Op56.js"),
+            ],
+        mode === "cached-404" ? [2] : [1, 2],
+        `${mode}: one 404, one refetch, then the reload reuses the cache`,
+      );
+    } else if (
       [
         "updated",
         "css-update",
