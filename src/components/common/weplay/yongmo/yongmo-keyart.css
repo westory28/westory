@@ -1,4 +1,4 @@
-/* The lobby's key picture: only the wanted notice moves (YongmoArt.tsx). */
+/* The lobby's key picture: a loop of it with the wanted notice laid over (YongmoArt.tsx). */
 .yongmo-keyart {
   position: absolute;
   inset: 0;
@@ -22,6 +22,39 @@
 }
 .yongmo-keyart-panel {
   background: 0 0 / 100% 100% no-repeat;
+}
+/* The loop is the still stretched to 16:9: filling the stage puts it back. */
+.yongmo-keyart-loop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  opacity: 0;
+  transition: opacity 700ms ease;
+}
+.yongmo-keyart-loop.is-on {
+  opacity: 1;
+}
+/* A piece of the still over the loop, fading out at its edges. */
+.yongmo-keyart-stage .yongmo-keyart-patch {
+  background-repeat: no-repeat;
+  --ym-feather: 0.5cqw;
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 var(--ym-feather),
+      #000 calc(100% - var(--ym-feather)),
+      transparent
+    ),
+    linear-gradient(
+      transparent,
+      #000 var(--ym-feather),
+      #000 calc(100% - var(--ym-feather)),
+      transparent
+    );
+  mask-composite: intersect;
 }
 /*
  * Each moving layer lies over the whole stage and bends about a point on its

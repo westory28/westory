@@ -168,10 +168,14 @@ export function YongmoTitle() {
 }
 
 /*
- * In the lobby only the wanted notice on the boards moves: it hangs from its
- * two top nails and a light breeze lifts the rest of the sheet off the wall,
- * the free bottom corners a little more. The portrait is part of the paper and
- * never moves by itself; nothing else in the picture moves.
+ * In the lobby the picture lives: a short silent loop of it (cover.mp4, the
+ * camera never moves) plays the torch flame, the constable's hat tassel and
+ * robe, and the hair of the bandit hiding behind the wall. The wanted notice
+ * on the boards is laid over that loop as pictures of its own: it hangs from
+ * its two top nails and a light breeze lifts the rest of the sheet off the
+ * wall, the free bottom corners a little more. The portrait is part of the
+ * paper and never moves by itself, so the loop's own notice, whose portrait
+ * stirs, is always covered.
  *
  * cover-notice/ holds, one picture each over the notice's box, the wall behind
  * the notice, the notice cut into five bands across it, its two bottom corners
@@ -186,6 +190,12 @@ const px = (value: number) => `${(value / 16).toFixed(4)}cqw`;
 /** The notice's box in the picture, which each of its pictures covers. */
 const NOTICE_BOX = { x: 1271, y: 140, width: 281, height: 442 };
 const PANEL = { wall: 0, band: 1, corner: 6, shadow: 8 };
+/**
+ * Just outside the notice's lower left, where the loop's own sheet strays a
+ * few pixels past the box; the still picture covers it there (the loop is the
+ * still stretched to 16:9, so they match once it fills the stage).
+ */
+const LOOP_PATCH = { x: 1254, y: 534, width: 80, height: 66 };
 const NOTICE_ART = Array.from(
   { length: 9 },
   (_, index) => `${ART}cover-notice/${index}.webp`,
@@ -318,6 +328,7 @@ function useDecoded(sources: string[]) {
 
 function MovingKeyArt() {
   const ready = useDecoded(NOTICE_ART);
+  const [playing, setPlaying] = useState(false);
   return (
     <div className="yongmo-keyart" aria-hidden="true">
       <div
@@ -333,8 +344,33 @@ function MovingKeyArt() {
           decoding="async"
           draggable={false}
         />
+        {/* Shown only once the notice covers its own, still portrait. */}
+        <video
+          className={`yongmo-keyart-loop${ready && playing ? " is-on" : ""}`}
+          src={`${ART}cover.mp4`}
+          muted
+          loop
+          autoPlay
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          tabIndex={-1}
+          onPlaying={() => setPlaying(true)}
+        />
         {ready && (
           <>
+            <i
+              className="yongmo-keyart-patch"
+              style={{
+                left: px(LOOP_PATCH.x),
+                top: px(LOOP_PATCH.y),
+                width: px(LOOP_PATCH.width),
+                height: px(LOOP_PATCH.height),
+                backgroundImage: `url("${yongmoArt("cover")}")`,
+                backgroundSize: `${px(1600)} ${px(905)}`,
+                backgroundPosition: `${px(-LOOP_PATCH.x)} ${px(-LOOP_PATCH.y)}`,
+              }}
+            />
             <NoticePanel index={PANEL.wall} />
             <i
               className="yongmo-keyart-shadow"
@@ -352,7 +388,7 @@ function MovingKeyArt() {
 
 /**
  * The key picture behind the lobby and on the catalogue card. In the lobby
- * the notice on it moves, unless the device saves data.
+ * it moves, unless the device saves data.
  */
 export function YongmoKeyArt({ moving = false }: { moving?: boolean }) {
   const [move] = useState(
