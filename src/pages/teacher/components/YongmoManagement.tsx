@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -27,15 +25,14 @@ import RefreshButton from "../../../components/common/RefreshButton";
 import { useAppToast } from "../../../components/common/AppToastProvider";
 import { InlineLoading } from "../../../components/common/LoadingState";
 import { withWeplayRequestTimeout } from "../../../components/common/weplay/requestTimeout";
+import { prepareWeplayIntroAudio } from "../../../components/common/weplay/weplayIntroAudio";
+import YongmoOpening from "../../../components/common/weplay/yongmo/YongmoOpening";
 import useYongmoPublication from "../../../components/common/weplay/yongmo/useYongmoPublication";
 import { YongmoCover } from "../../../components/common/weplay/yongmo/YongmoArt";
 import "../../../components/common/weplay/yongmo/yongmo.css";
 import "./YutManagement.css";
 import "./points/WeplayPolicyPanel.css";
 
-const YongmoPlay = lazy(
-  () => import("../../../components/common/weplay/yongmo/YongmoPlay"),
-);
 const PHASE: Record<string, string> = {
   draw: "투전",
   night: "밤",
@@ -202,13 +199,11 @@ export default function YongmoManagement() {
         </div>
       </header>
       {preview ? (
-        <Suspense fallback={<InlineLoading />}>
-          <YongmoPlay
-            key={publication.scope}
-            portal="teacher"
-            onDenied={nothing}
-          />
-        </Suspense>
+        <YongmoOpening
+          key={publication.scope}
+          portal="teacher"
+          onDenied={nothing}
+        />
       ) : (
         <>
           {!canWrite && (
@@ -289,9 +284,11 @@ export default function YongmoManagement() {
                   className="yut-management-button is-primary"
                   type="button"
                   disabled={saving}
-                  onClick={() =>
-                    setParams({ game: YONGMO_GAME_ID, view: "preview" })
-                  }
+                  onClick={() => {
+                    // The intro's sound is unlocked by this very click.
+                    prepareWeplayIntroAudio();
+                    setParams({ game: YONGMO_GAME_ID, view: "preview" });
+                  }}
                 >
                   체험하기
                 </button>

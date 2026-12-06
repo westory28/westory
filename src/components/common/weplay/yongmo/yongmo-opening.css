@@ -1,0 +1,24 @@
+/* The Weplay intro before 용모파기. It takes the outer size of the lobby that
+   follows it (yongmo.css), so nothing jumps when the game appears and a phone
+   on its side keeps the whole intro, with its skip button, on screen. */
+.yongmo-opening {
+  position: relative;
+  min-width: 0;
+}
+.yongmo-opening > .weplay-music-button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+.yongmo-opening .weplay-studio-intro {
+  --intro-stage-height: clamp(520px, calc(100svh - 168px), 760px);
+  margin-bottom: 24px;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .yongmo-opening .weplay-studio-intro {
+    --intro-stage-height: calc(100svh - 32px);
+    margin-bottom: 16px;
+    padding-block: 12px 64px;
+  }
+}

@@ -29,6 +29,7 @@ const harness = `
 import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import Game from ${modulePath("src/components/common/weplay/yongmo/YongmoGame.tsx")};
 import {YongmoCover} from ${modulePath("src/components/common/weplay/yongmo/YongmoArt.tsx")};
+import Opening from ${modulePath("src/components/common/weplay/yongmo/YongmoOpening.tsx")};
 import ${modulePath("src/assets/index.css")};import ${modulePath("assets/css/style.css")};
 import ${modulePath("src/components/common/portalPage.css")};
 import ${modulePath("src/components/common/weplay/weplay-catalog.css")};
@@ -47,7 +48,8 @@ function Multi(){
   return <Game playerName='나' multi={api}/>;
 }
 createRoot(document.getElementById('root')).render(
-  query.has('cover')?<div style={{display:'flex',gap:16,alignItems:'flex-start',padding:8}}><section className='yut-management-preview' style={{width:420,flex:'none'}}><div className='teacher-weplay-preview-cover' data-preview=''><YongmoCover/></div></section>{[158,200,260].map(width=><section className='weplay-catalog' style={{width,flex:'none'}} key={width}><div className='weplay-game-card' data-poster={width}><YongmoCover/><div className='weplay-game-card-body'><h3>용모파기</h3><span className='weplay-game-card-kind'>추리 · 역할 · 1~10인</span></div></div></section>)}</div>
+  query.has('opening')?<main className='ws-page weplay-game-page' tabIndex={-1}><header className='weplay-heading'><h1 tabIndex={-1}>용모파기</h1></header><Opening portal='student' onDenied={()=>{}}/></main>
+  :query.has('cover')?<div style={{display:'flex',gap:16,alignItems:'flex-start',padding:8}}><section className='yut-management-preview' style={{width:420,flex:'none'}}><div className='teacher-weplay-preview-cover' data-preview=''><YongmoCover/></div></section>{[158,200,260].map(width=><section className='weplay-catalog' style={{width,flex:'none'}} key={width}><div className='weplay-game-card' data-poster={width}><YongmoCover/><div className='weplay-game-card-body'><h3>용모파기</h3><span className='weplay-game-card-kind'>추리 · 역할 · 1~10인</span></div></div></section>)}</div>
   :<main className='ws-page'>{query.has('multi')?<Multi/>:<Game playerName={query.get('name')||'나'} multi={null}/>}</main>);
 `;
 const bundled = await build({
@@ -77,6 +79,18 @@ const bundled = await build({
         plugin.onResolve({ filter: /^\/assets\// }, (args) => ({
           path: args.path,
           external: true,
+        }));
+        // The opening is checked with a stand-in for the signed-in game: it
+        // has the lobby's frame and records the moment it is mounted.
+        plugin.onResolve({ filter: /^\.\/YongmoPlay$/ }, () => ({
+          path: "yongmo-play",
+          namespace: "qa-stub",
+        }));
+        plugin.onLoad({ filter: /.*/, namespace: "qa-stub" }, () => ({
+          contents:
+            "import React from 'react';export default function Play(){React.useLayoutEffect(()=>{window.yongmoQA.calls.push('play')},[]);return <div className='yongmo-shell'><div className='yongmo-lobby' data-qa-play=''>게임</div></div>}",
+          loader: "tsx",
+          resolveDir: root,
         }));
       },
     },
@@ -513,8 +527,98 @@ const covers = async () => {
   await shot(page, "cover");
   await page.close();
 };
+// The Weplay intro comes first on every screen: nothing of the game is mounted
+// behind it, it keeps the lobby's outer size, and skipping it or letting it run
+// out both lead to the game with the heading focused.
+const opening = async () => {
+  for (const [width, height] of [
+    [1280, 900],
+    [390, 844],
+    [320, 640],
+    [844, 390],
+    [568, 320],
+  ]) {
+    const page = await open(width, height, "?opening");
+    const intro = page.locator(".yongmo-opening .weplay-studio-intro");
+    await intro.waitFor();
+    const skip = intro.getByRole("button", { name: /건너뛰기/ });
+    await page.waitForTimeout(1500);
+    const before = await page.evaluate(() => {
+      const box = (selector) => {
+        const rect = document.querySelector(selector).getBoundingClientRect();
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };
+      };
+      return {
+        intro: box(".weplay-studio-intro"),
+        skip: box(".weplay-studio-intro__skip"),
+        sound: box(".yongmo-opening > .weplay-music-button"),
+        art: box(".weplay-studio-intro__art"),
+        words: box(".weplay-studio-intro__wordmarks"),
+        played: document.querySelectorAll("[data-qa-play]").length,
+        calls: window.yongmoQA.calls.slice(),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollY: window.scrollY,
+      };
+    });
+    const label = `opening ${width}x${height}`;
+    assert.equal(before.played, 0, `${label}: the game is not mounted behind the intro`);
+    assert.deepEqual(before.calls, [], `${label}: nothing of the game has started`);
+    assert.ok(before.scrollWidth <= before.innerWidth, `${label}: no sideways scroll`);
+    const inside = (inner, outer) =>
+      inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 &&
+      inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+    for (const part of ["skip", "sound", "art", "words"])
+      assert.ok(inside(before[part], before.intro), `${label}: ${part} stays inside the intro`);
+    assert.ok(before.art.width >= 72, `${label}: the emblem is drawn (${before.art.width}px)`);
+    assert.ok(before.words.bottom <= before.skip.top || before.words.right <= before.skip.left,
+      `${label}: the skip button does not cover the wordmark`);
+    assert.ok(before.sound.bottom <= before.skip.top, `${label}: sound and skip buttons are apart`);
+    assert.ok(before.skip.height >= 44 && before.sound.height >= 40, `${label}: touch-sized buttons`);
+    // A phone on its side shows the whole intro without scrolling.
+    if (height <= 560)
+      assert.ok(before.intro.bottom <= before.innerHeight + 0.5 || before.intro.height <= before.innerHeight,
+        `${label}: the intro is no taller than the screen`);
+    await shot(page, `opening-${width}x${height}`);
+    await skip.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("[data-qa-play]").waitFor();
+    const after = await page.evaluate(() => {
+      const rect = document.querySelector("[data-qa-play]").getBoundingClientRect();
+      return {
+        width: rect.width,
+        height: rect.height,
+        intro: document.querySelectorAll(".weplay-studio-intro").length,
+        calls: window.yongmoQA.calls.slice(),
+      };
+    });
+    await page.waitForFunction(() => document.activeElement?.tagName === "H1");
+    assert.equal(after.intro, 0, `${label}: the intro is gone after skipping`);
+    assert.deepEqual(after.calls, ["play"], `${label}: the game is mounted once`);
+    assert.ok(Math.abs(after.width - before.intro.width) < 1, `${label}: the game keeps the intro's width`);
+    assert.ok(Math.abs(after.height - before.intro.height) < 1,
+      `${label}: the game keeps the intro's height (${before.intro.height} → ${after.height})`);
+    await page.close();
+  }
+  // Left alone, the intro ends by itself.
+  const page = await open(390, 844, "?opening");
+  await page.locator(".weplay-studio-intro").waitFor();
+  await page.locator("[data-qa-play]").waitFor({ timeout: 8000 });
+  assert.deepEqual(await page.evaluate(() => window.yongmoQA.calls), ["play"]);
+  // Escape skips it as well.
+  const keyed = await open(1280, 900, "?opening");
+  await keyed.locator(".weplay-studio-intro__skip").focus();
+  await keyed.keyboard.press("Escape");
+  await keyed.locator("[data-qa-play]").waitFor({ timeout: 1500 });
+  await page.close();
+  await keyed.close();
+  checks.push(
+    "opening: Weplay intro first at 1280x900/390x844/320x640/844x390/568x320, game not mounted behind it, same outer size, skip·Escape·time-out lead to the game with the heading focused",
+  );
+};
 // YONGMO_ONLY=320x640,568x320 plays just those screens, for a quick look;
-// YONGMO_ONLY=cover checks only the covers.
+// YONGMO_ONLY=cover checks only the covers, YONGMO_ONLY=opening only the intro.
 const only = (process.env.YONGMO_ONLY || "").split(",").filter(Boolean);
 try {
   const phases = new Set();
@@ -545,6 +649,7 @@ try {
   }
   if (only.length) {
     if (only.includes("cover")) await covers();
+    if (only.includes("opening")) await opening();
     console.log(checks.join("\n"));
     console.log("일부 화면만 검사했습니다 (YONGMO_ONLY).");
     await browser.close();
@@ -693,6 +798,7 @@ try {
     await page.close();
   }
   await covers();
+  await opening();
   assert.deepEqual(requests, [], "The solo game makes no request");
   assert.deepEqual(errors, [], "No page or console error");
   await fs.writeFile(

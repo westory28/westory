@@ -1,17 +1,16 @@
-import { lazy, Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { InlineLoading } from "../../LoadingState";
+import YongmoOpening, { loadYongmoPlay } from "./YongmoOpening";
 import useYongmoPublication from "./useYongmoPublication";
 import "../weplay.css";
 import "../weplay-catalog.css";
 import "../weplay-game-frame.css";
 
-const loadYongmoPlay = () => import("./YongmoPlay");
-const YongmoPlay = lazy(loadYongmoPlay);
-
 /**
  * The student's way into 용모파기. Nothing of the game is shown, alone or with
- * others, until the server says a teacher has opened it.
+ * others, until the server says a teacher has opened it. Once it has, the
+ * Weplay intro plays first and the game follows.
  */
 export default function YongmoGameEntry({
   groupTitle = "위플레이",
@@ -53,14 +52,12 @@ export default function YongmoGameEntry({
         </p>
       )}
       {access.status === "open" && (
-        <Suspense fallback={<InlineLoading />}>
-          <YongmoPlay
-            key={access.scope}
-            portal="student"
-            onDenied={access.recheck}
-            onSoloStart={access.recheck}
-          />
-        </Suspense>
+        <YongmoOpening
+          key={access.scope}
+          portal="student"
+          onDenied={access.recheck}
+          onSoloStart={access.recheck}
+        />
       )}
     </main>
   );
