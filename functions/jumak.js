@@ -1,5 +1,5 @@
 // 빵주모의 주막: publication, rounds and weekly rankings. The browser plays the
-// 60-second round locally and sends only its taps; the score comes from the
+// three-minute round locally and sends only its taps; the score comes from the
 // trusted replay in ./jumakCore, generated from the game's own rules.
 const { createHash, randomBytes } = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
@@ -181,7 +181,7 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
       if (!run || run.sessionId !== sessionId || run.uid !== actor.uid || run.classId !== actor.classId || run.enrollmentId !== actor.enrollmentId)
         fail('failed-precondition', '현재 장사 기록을 확인하지 못했습니다. 다시 시작해 주세요.');
       if (run.status === 'finished') return run.result;
-      // The round lasts 60 seconds after the start response; an early or very late record is refused.
+      // The round lasts JUMAK_ROUND_MS after the start response; an early or very late record is refused.
       if (receivedAtMs < run.startedAtMs + JUMAK_ROUND_MS || receivedAtMs > run.expiresAtMs) fail('failed-precondition', '장사 시간을 확인하지 못했습니다. 다시 시작해 주세요.');
       if (run.rulesVersion !== JUMAK_RULES_VERSION) fail('failed-precondition', '새 메뉴가 반영되어 이 기록은 저장할 수 없습니다.');
       const summary = replayJumakRound({ mode: run.mode, ...(run.mode === 'single' ? { dishId: run.dishId } : {}), seed: run.seed }, events);

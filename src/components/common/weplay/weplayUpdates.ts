@@ -34,7 +34,7 @@ export const WEPLAY_UPDATES: readonly WeplayUpdate[] = [
     kind: "new",
     headline: "빵주모의 주막 개업",
     summary:
-      "손님 주문표대로 그릇과 재료를 골라 1분 동안 전통 음식을 차려 내요.",
+      "손님 주문표대로 그릇과 재료를 골라 3분 동안 전통 음식을 차려 내요.",
   },
   {
     gameId: "gungdeok-rock",

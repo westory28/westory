@@ -66,9 +66,20 @@ const SOBAN_SCALE = 0.44;
 export const SOBAN_DISH = { x: SOBAN.x, y: 444 };
 const SHELF_SCALE = 0.45;
 const COUNTER_SCALE = 0.55;
-const VESSEL_SCALE = 0.24;
-const VESSEL_X = [1068, 1126, 1184, 1242];
-const VESSEL_Y = 652;
+/** The serving dishes are kept together on one tray on the right table:
+ * two at the back, two in front. Bottom centres. */
+const TRAY = { x: 1150, y: 710, scale: 0.356 };
+const VESSEL_SCALE = 0.3;
+const VESSEL_SPOTS: Record<JumakVesselId, { x: number; y: number; back: boolean }> = {
+  ttukbaegi: { x: 1105, y: 645, back: true },
+  "porcelain-bowl": { x: 1196, y: 645, back: true },
+  "brass-bowl": { x: 1105, y: 690, back: false },
+  plate: { x: 1196, y: 690, back: false },
+};
+/** Back row first, so the front dishes are drawn over it. */
+const TRAY_VESSELS = [...JUMAK_VESSELS].sort(
+  (a, b) => VESSEL_SPOTS[a.id].y - VESSEL_SPOTS[b.id].y,
+);
 const HAND_SCALE = 0.3;
 /** Pointer travel over the bowl that counts as one stir with the spoon. */
 const STROKE = 90;
@@ -126,6 +137,9 @@ const ZONE_POINT: Record<JumakZone, Point> = {
   guest: SOBAN_DISH,
 };
 
+/** Where the ladle's bowl hangs while it pours into the dish on the mat. */
+const POUR_AT = { x: PREP.x - 4, y: PREP.y - 128 };
+
 const zoneAt = (p: Point): JumakZone | null =>
   ZONE_ORDER.find((zone) => {
     const [x0, y0, x1, y1] = ZONES[zone];
@@ -159,8 +173,8 @@ export interface KitchenView {
   /** The dish on the serving mat, if any. */
   serving: JumakVesselId | null;
   servingItems: JumakIngredientId[];
-  /** 번철 or 뚝배기 on the small hole. */
-  smallPot: "beoncheol" | "ttukbaegi" | null;
+  /** 번철 (always, unless a 뚝배기 dish is cooking there) or 뚝배기 on the small hole. */
+  smallPot: "beoncheol" | "ttukbaegi";
   /** What has gone into the pot on the stove and is not served out yet. */
   potItems: JumakIngredientId[];
   cooking: JumakCookAction | null;
@@ -185,7 +199,7 @@ export function kitchenView(
 ): KitchenView {
   const cookTotal = dish.steps.filter((step) => step.kind === "cook").length;
   let serving: JumakVesselId | null = null;
-  let smallPot: KitchenView["smallPot"] = null;
+  let smallPot: KitchenView["smallPot"] = "beoncheol";
   let potItems: JumakIngredientId[] = [];
   const servingItems: JumakIngredientId[] = [];
   let cooked = 0;
@@ -201,7 +215,7 @@ export function kitchenView(
       potItems = [];
       if (smallPot === "ttukbaegi" && !serving) {
         serving = "ttukbaegi";
-        smallPot = null;
+        smallPot = "beoncheol";
       }
     }
   }
@@ -261,7 +275,6 @@ export function jumakHint(view: KitchenView) {
 export type JumakSource =
   | { kind: "ingredient"; id: JumakIngredientId }
   | { kind: "vessel"; id: JumakVesselId }
-  | { kind: "beoncheol" }
   | { kind: "wood" }
   | { kind: "spatula" }
   | { kind: "spoon" }
@@ -278,8 +291,6 @@ const sourceName = (source: JumakSource, view: KitchenView) => {
       return INGREDIENT_NAMES[source.id];
     case "vessel":
       return VESSEL_NAMES[source.id];
-    case "beoncheol":
-      return "번철";
     case "wood":
       return "장작";
     case "spatula":
@@ -307,9 +318,6 @@ function moveFor(source: JumakSource, zone: JumakZone, view: KitchenView): Move 
       if (zone === "prep") return { k: "vessel", id: source.id };
       if (zone === "small" && source.id === "ttukbaegi") return { k: "pot", id: "ttukbaegi" };
       return atPot ? "misplaced" : null;
-    case "beoncheol":
-      if (zone === "small") return { k: "pot", id: "beoncheol" };
-      return zone === "big" ? "misplaced" : null;
     case "wood": {
       if (zone !== "bigMouth" && zone !== "smallMouth") return null;
       const mouth = potZone === "big" ? "bigMouth" : "smallMouth";
@@ -334,9 +342,8 @@ function acceptsAny(source: JumakSource, zone: JumakZone) {
       return zone === "big" || zone === "small" || zone === "prep";
     case "vessel":
       return zone === "prep" || (zone === "small" && source.id === "ttukbaegi");
-    case "beoncheol":
     case "spatula":
-      return zone === "small" || (source.kind === "spatula" && zone === "big");
+      return zone === "small" || zone === "big";
     case "wood":
       return zone === "bigMouth" || zone === "smallMouth";
     case "spoon":
@@ -415,16 +422,19 @@ const Cauldron = memo(function Cauldron({
   items,
   cooking,
   wrong,
+  ladled,
 }: {
   items: readonly JumakIngredientId[];
   cooking: boolean;
   wrong: string;
+  /** The soup is in the ladle: only a little is left in the pot. */
+  ladled: boolean;
 }) {
   const colors = items.map((id) => SOUP_COLOR[id]).filter(Boolean);
   const soup = colors.includes("broth") ? "broth" : colors[0];
   return (
     <div
-      className={`jumak-cauldron${cooking ? " is-cooking" : ""}${wrong}`}
+      className={`jumak-cauldron${cooking ? " is-cooking" : ""}${ladled ? " is-ladled" : ""}${wrong}`}
       style={{
         left: BIG.x - GAMASOT.w / 2,
         top: BIG.y - GAMASOT.clip,
@@ -529,17 +539,20 @@ function SmallPot({
   wrong: string;
   flips: number;
 }) {
-  if (!view.smallPot || hidden) return null;
-  if (view.smallPot === "beoncheol")
+  if (hidden) return null;
+  if (view.smallPot === "beoncheol") {
+    // Always on the stove; it holds food only for a dish fried on it.
+    const mine = view.dish.cookware === "beoncheol";
     return (
       <Griddle
-        items={view.potItems}
-        cooking={view.cooking}
-        flipped={view.flipped}
-        flips={flips}
+        items={mine ? view.potItems : []}
+        cooking={mine ? view.cooking : null}
+        flipped={mine && view.flipped}
+        flips={mine ? flips : 0}
         wrong={wrong}
       />
     );
+  }
   const scale = 0.36;
   const box = size("vessel-ttukbaegi", scale);
   return (
@@ -669,8 +682,6 @@ function Carried({ source, view }: { source: JumakSource; view: KitchenView }) {
       return <JumakIngredient id={source.id} scale={0.5} />;
     case "vessel":
       return <JumakVessel vessel={source.id} scale={0.3} />;
-    case "beoncheol":
-      return <Sprite name="pot-beoncheol" scale={0.26} />;
     case "wood":
       return <Sprite name="tool-firewood" scale={0.36} />;
     case "spatula":
@@ -691,11 +702,7 @@ function Carried({ source, view }: { source: JumakSource; view: KitchenView }) {
             steaming
           />
         );
-      return (
-        <span
-          className={`jumak-scoop is-${view.dish.cookware === "gamasot" ? "soup" : view.potItems.includes("batter") ? "pancake" : "stirfry"}`}
-        />
-      );
+      return <Scoop view={view} />;
     default:
       return view.serving ? (
         <JumakPot
@@ -711,6 +718,33 @@ function Carried({ source, view }: { source: JumakSource; view: KitchenView }) {
         />
       ) : null;
   }
+}
+
+/** The colour of a ladleful, matching the soup in the cauldron. */
+function soupTone(items: readonly JumakIngredientId[]) {
+  const colors = items.map((id) => SOUP_COLOR[id]);
+  if (colors.includes("broth")) return colors.includes("soy") ? "seasoned" : "broth";
+  return colors.includes("soy") ? "soy" : "broth";
+}
+
+/** Soup in the ladle's bowl, or the food on the spatula's blade. */
+function Scoop({ view, tone }: { view: KitchenView; tone?: string }) {
+  if (view.dish.cookware !== "gamasot")
+    return (
+      <span className={`jumak-scoop is-${view.potItems.includes("batter") ? "pancake" : "stirfry"}`} />
+    );
+  const bits = view.potItems
+    .filter((id) => !SOUP_COLOR[id] && id !== "sesame-oil" && id !== "batter")
+    .slice(-2);
+  return (
+    <span className={`jumak-scoop is-soup is-${tone ?? soupTone(view.potItems)}`}>
+      {bits.map((id, index) => (
+        <JumakIngredient key={id} id={id} scale={0.13} className={`jumak-scoop-bit is-${index + 1}`} />
+      ))}
+      <i className="jumak-scoop-steam" />
+      <i className="jumak-scoop-steam is-2" />
+    </span>
+  );
 }
 
 /** Tools are part of the hand picture; food on a ladle or spatula sits on its
@@ -735,7 +769,7 @@ interface Held {
 }
 interface Fx {
   id: number;
-  kind: "fly" | "back" | "splash" | "note";
+  kind: "fly" | "back" | "splash" | "note" | "pour";
   source?: JumakSource;
   from: Point;
   to: Point;
@@ -752,6 +786,42 @@ export interface JumakKitchenProps {
   onEvent: (k: JumakEventKind, id?: string) => JumakMoveResult;
   /** Guests and served dishes, drawn between the back wall and the tray table. */
   doorway?: ReactNode;
+  /** 길잡이: what to pick up next (a thing, or a place to press) and where it goes. */
+  guide?: JumakGuideTarget;
+}
+
+export interface JumakGuideTarget {
+  from: JumakSource | JumakZone | null;
+  to: JumakZone | null;
+}
+
+/** 길잡이: the thing to move for the current step, and the place it goes. */
+export function jumakGuideTarget(view: KitchenView, stage: string): JumakGuideTarget {
+  const step = view.step;
+  const potZone = potZoneOf(view) ?? "small";
+  if (!step) return view.ready ? { from: "prep", to: "guest" } : { from: null, to: null };
+  switch (step.kind) {
+    case "vessel":
+      return { from: { kind: "vessel", id: step.vessel }, to: "prep" };
+    case "pot":
+      return { from: { kind: "vessel", id: "ttukbaegi" }, to: "small" };
+    case "add":
+      return { from: { kind: "ingredient", id: step.ingredient }, to: potZone };
+    case "top":
+      return { from: { kind: "ingredient", id: step.ingredient }, to: "prep" };
+    case "mix":
+      return { from: { kind: "spoon" }, to: "prep" };
+    default:
+      if (!view.cooking)
+        return step.action === "flip"
+          ? { from: { kind: "spatula" }, to: potZone }
+          : { from: { kind: "wood" }, to: potZone === "big" ? "bigMouth" : "smallMouth" };
+      if (stage === "" || stage === "warm" || stage === "simmer" || stage === "near")
+        return { from: null, to: null };
+      return view.cooking === "pan-fry"
+        ? { from: { kind: "spatula" }, to: potZone }
+        : { from: potZone, to: "prep" };
+  }
 }
 
 export default function JumakKitchen({
@@ -762,6 +832,7 @@ export default function JumakKitchen({
   toStage,
   onEvent,
   doorway,
+  guide,
 }: JumakKitchenProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const handRef = useRef<HTMLDivElement>(null);
@@ -776,6 +847,9 @@ export default function JumakKitchen({
   const [wrong, setWrong] = useState<{ zone: JumakZone | null; n: number }>({ zone: null, n: 0 });
   const [embers, setEmbers] = useState<{ mouth: "big" | "small"; n: number } | null>(null);
   const [flips, setFlips] = useState(0);
+  /** The ladle just dipped into the cauldron / is pouring into the dish. */
+  const [scooping, setScooping] = useState(0);
+  const [pouring, setPouring] = useState(0);
   const [announce, setAnnounce] = useState("");
   const fxId = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -843,11 +917,9 @@ export default function JumakKitchen({
         return { x: spot[1], y: spot[2] - size(`ing-${source.id}`, scale).height / 2 };
       }
       case "vessel": {
-        const index = JUMAK_VESSELS.findIndex((item) => item.id === source.id);
-        return { x: VESSEL_X[index], y: VESSEL_Y - 26 };
+        const spot = VESSEL_SPOTS[source.id];
+        return { x: spot.x, y: spot.y - size(`vessel-${source.id}`, VESSEL_SCALE).height / 2 };
       }
-      case "beoncheol":
-        return { x: 590, y: 236 };
       case "wood":
         return { x: WOOD.x, y: WOOD.y - 40 };
       case "spatula":
@@ -865,7 +937,6 @@ export default function JumakKitchen({
     const current = viewRef.current;
     if (source.kind === "food") return !!current.cooking;
     if (source.kind === "bowl") return !!current.serving;
-    if (source.kind === "beoncheol") return current.smallPot !== "beoncheol";
     if (source.kind === "vessel")
       return current.serving !== source.id && !(source.id === "ttukbaegi" && current.smallPot === "ttukbaegi");
     return true;
@@ -898,7 +969,14 @@ export default function JumakKitchen({
     });
     if (!keepsPlace(source)) setAway((keys) => [...keys, sourceKey(source)]);
     placeHand(p);
-    playJumakSound("pick");
+    if (source.kind === "food" && viewRef.current.dish.cookware === "gamasot") {
+      // The ladle dips into the pot and comes up full.
+      const n = Date.now();
+      setScooping(n);
+      later(() => setScooping((current) => (current === n ? 0 : current)), 460);
+      addFx({ kind: "splash", from: ZONE_POINT.big, to: ZONE_POINT.big }, 420);
+      playJumakSound("pour");
+    } else playJumakSound("pick");
     setAnnounce(`${sourceName(source, viewRef.current)} 들기`);
     return true;
   };
@@ -975,7 +1053,18 @@ export default function JumakKitchen({
       if (move.k !== "fire") later(() => addFx({ kind: "splash", from: to, to }, 420), 240);
     }
     if (move.k === "flip") setFlips((value) => value + 1);
-    if (move.k === "plate") addFx({ kind: "splash", from: to, to }, 420);
+    if (move.k === "plate" && current.dish.cookware === "gamasot") {
+      // The ladle tips over the dish and the soup runs into it.
+      const n = Date.now();
+      setPouring(n);
+      later(() => setPouring((value) => (value === n ? 0 : value)), 520);
+      addFx(
+        { kind: "pour", from: POUR_AT, to, text: soupTone(current.potItems) },
+        560,
+      );
+      later(() => addFx({ kind: "splash", from: to, to }, 420), 300);
+      playJumakSound("pour");
+    } else if (move.k === "plate") addFx({ kind: "splash", from: to, to }, 420);
     setAnnounce(`${sourceName(h.source, current)} → ${ZONE_NAMES[zone!]}`);
     release(h, null);
   };
@@ -1128,7 +1217,7 @@ export default function JumakKitchen({
     <button
       key={sourceKey(source)}
       type="button"
-      className={`jumak-thing ${className}${isAway(source) ? " is-away" : ""}`}
+      className={`jumak-thing ${className}${isAway(source) ? " is-away" : ""}${!held && guide?.from && typeof guide.from !== "string" && sourceKey(guide.from) === sourceKey(source) ? " is-guided" : ""}`}
       style={style}
       aria-label={label}
       aria-pressed={held ? sourceKey(held.source) === sourceKey(source) : false}
@@ -1156,8 +1245,22 @@ export default function JumakKitchen({
   const hand = handFor(held?.source ?? null, view);
   const handSpec = HANDS[hand];
   const handBox = size(handSpec.name, HAND_SCALE);
-  const showHand = !!held || (mouse && active);
+  const ladleBox = size("hand-ladle", HAND_SCALE);
+  /** The thing the guide wants carried: food from the pot, the dish from its place. */
+  const guideKey =
+    guide?.from == null
+      ? null
+      : typeof guide.from === "string"
+        ? guide.from === "prep"
+          ? "bowl"
+          : "food"
+        : sourceKey(guide.from);
+  // The pouring ladle stands in for the hand until something else is picked up.
+  const showHand = (!!held || (mouse && active)) && !(pouring && !held);
   const servingAway = isAway({ kind: "bowl" });
+  /** A dish taken off the tray leaves its empty spot. */
+  const vesselInUse = (id: JumakVesselId) =>
+    view.serving === id || (id === "ttukbaegi" && view.smallPot === "ttukbaegi");
   const foodAway = isAway({ kind: "food" });
   const stoveBox = size("buttumak", 0.5);
   const gaugeAt = potZone === "big" ? { x: BIG.x, y: 352 } : { x: SMALL.x, y: 360 };
@@ -1215,6 +1318,7 @@ export default function JumakKitchen({
           items={potZone === "big" ? view.potItems : []}
           cooking={cookingAt === "big"}
           wrong={wrongClass("big")}
+          ladled={potZone === "big" && foodAway}
         />
         <SmallPot
           view={view}
@@ -1240,23 +1344,39 @@ export default function JumakKitchen({
         <Sprite name="counter" scale={0.8} />
       </div>
       <span className={`jumak-mat${hover === "prep" ? " is-hover" : ""}`} aria-hidden="true" />
+      <Sprite
+        name="tray"
+        scale={TRAY.scale}
+        className="jumak-tray"
+        style={{
+          left: TRAY.x - size("tray", TRAY.scale).width / 2,
+          top: TRAY.y - size("tray", TRAY.scale).height,
+        }}
+      />
+      {TRAY_VESSELS.map((item) => (
+        <span
+          key={item.id}
+          className={`jumak-tray-slot${vesselInUse(item.id) ? " is-empty" : ""}`}
+          style={{ left: VESSEL_SPOTS[item.id].x, top: VESSEL_SPOTS[item.id].y }}
+          aria-hidden="true"
+        />
+      ))}
 
       {/* ------------------------------------------- things to take */}
       <div className="jumak-things" role="group" aria-label="부엌">
         {SHELF.map(([id, x, y]) => ingredient(id, x, y, SHELF_SCALE, "shelf"))}
         {COUNTER.map(([id, x, y]) => ingredient(id, x, y, COUNTER_SCALE, "counter"))}
-        {JUMAK_VESSELS.map((item, index) => {
+        {TRAY_VESSELS.map((item) => {
           const box = size(`vessel-${item.id}`, VESSEL_SCALE);
-          const used =
-            view.serving === item.id || (item.id === "ttukbaegi" && view.smallPot === "ttukbaegi");
-          if (used) return null;
+          const spot = VESSEL_SPOTS[item.id];
+          if (vesselInUse(item.id)) return null;
           return thing(
             { kind: "vessel", id: item.id },
             item.name,
-            "jumak-vessel-spot",
+            `jumak-vessel-spot ${spot.back ? "is-back" : "is-front"}`,
             {
-              left: VESSEL_X[index] - box.width / 2,
-              top: VESSEL_Y - box.height,
+              left: spot.x - box.width / 2,
+              top: spot.y - box.height,
               width: box.width,
               height: box.height,
             },
@@ -1264,14 +1384,12 @@ export default function JumakKitchen({
             item.name,
           );
         })}
-        {view.smallPot !== "beoncheol" &&
-          thing(
-            { kind: "beoncheol" },
-            "번철",
-            "jumak-hung-pan",
-            { left: 530, top: 196 },
-            <Sprite name="pot-beoncheol" scale={0.27} />,
-          )}
+        {/* The 번철 hangs on the wall while a 뚝배기 cooks on the small hole. */}
+        {view.smallPot === "ttukbaegi" && (
+          <span className="jumak-hung-pan" style={{ left: 530, top: 196 }} aria-hidden="true">
+            <Sprite name="pot-beoncheol" scale={0.27} />
+          </span>
+        )}
         {thing(
           { kind: "spatula" },
           "뒤집개",
@@ -1327,11 +1445,15 @@ export default function JumakKitchen({
         {ZONE_ORDER.map((zone) => {
           const [x0, y0, x1, y1] = ZONES[zone];
           const lit = held && acceptsAny(held.source, zone);
+          // While carrying, only the guide's own thing lights its place.
+          const guided = held
+            ? guide?.to === zone && lit && guideKey === sourceKey(held.source)
+            : guide?.from === zone;
           return (
             <button
               key={zone}
               type="button"
-              className={`jumak-zone is-${zone}${lit ? " is-open" : ""}${hover === zone ? " is-hover" : ""}`}
+              className={`jumak-zone is-${zone}${lit ? " is-open" : ""}${hover === zone ? " is-hover" : ""}${guided ? " is-guided" : ""}`}
               style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }}
               aria-label={ZONE_NAMES[zone]}
               onPointerDown={(event) => grabZone(event, zone)}
@@ -1357,6 +1479,26 @@ export default function JumakKitchen({
             </p>
           );
         if (item.kind === "splash") return <span key={item.id} className="jumak-splash" style={style} />;
+        if (item.kind === "pour")
+          return (
+            <div key={item.id} className={`jumak-pour is-${item.text}`} style={style} aria-hidden="true">
+              <span className="jumak-pour-stream" />
+              <span className="jumak-pour-hand">
+                <Sprite
+                  name="hand-ladle"
+                  scale={HAND_SCALE}
+                  className="jumak-hand-picture"
+                  style={{
+                    left: -ladleBox.width * HANDS.ladle.hot[0],
+                    top: -ladleBox.height * HANDS.ladle.hot[1],
+                  }}
+                />
+                <span className="jumak-hand-item is-on-tool">
+                  <Scoop view={view} tone={item.text} />
+                </span>
+              </span>
+            </div>
+          );
         return (
           <div key={item.id} className={`jumak-fly is-${item.kind}`} style={style} aria-hidden="true">
             <div className="jumak-fly-arc">
@@ -1369,23 +1511,29 @@ export default function JumakKitchen({
       {/* ---------------------------------------------- the hand */}
       <div
         ref={handRef}
-        className={`jumak-hand${showHand ? "" : " is-hidden"}${held?.mode === "held" ? " is-resting" : ""}`}
+        className={`jumak-hand${showHand ? "" : " is-hidden"}${held?.mode === "held" ? " is-resting" : ""}${scooping ? " is-scooping" : ""}`}
         style={{ translate: `${pos.current.x}px ${pos.current.y}px` }}
         aria-hidden="true"
       >
-        {held && (held.source.kind !== "spatula" && held.source.kind !== "spoon") && (
-          <span
-            className={`jumak-hand-item is-${held.source.kind}${inHandPicture(held.source, view) ? " is-on-tool" : ""}`}
-          >
-            <Carried source={held.source} view={view} />
-          </span>
-        )}
-        <Sprite
-          name={handSpec.name}
-          scale={HAND_SCALE}
-          className={`jumak-hand-picture is-${hand}`}
-          style={{ left: -handBox.width * handSpec.hot[0], top: -handBox.height * handSpec.hot[1] }}
-        />
+        <span className="jumak-hand-body">
+          {held && !inHandPicture(held.source, view) && (
+            <span className={`jumak-hand-item is-${held.source.kind}`}>
+              <Carried source={held.source} view={view} />
+            </span>
+          )}
+          <Sprite
+            name={handSpec.name}
+            scale={HAND_SCALE}
+            className={`jumak-hand-picture is-${hand}`}
+            style={{ left: -handBox.width * handSpec.hot[0], top: -handBox.height * handSpec.hot[1] }}
+          />
+          {/* Food on a ladle or a spatula lies on top of the tool. */}
+          {held?.source.kind === "food" && inHandPicture(held.source, view) && (
+            <span className={`jumak-hand-item is-${held.source.kind} is-on-tool`}>
+              <Carried source={held.source} view={view} />
+            </span>
+          )}
+        </span>
       </div>
       <p className="jumak-sr" aria-live="polite">
         {announce}

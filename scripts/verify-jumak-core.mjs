@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const core = require('../functions/jumakCore/jumakCore.js');
 const { JUMAK_DISHES, JUMAK_INGREDIENTS } = require('../functions/jumakCore/jumakRecipes.js');
-const { JUMAK_ROUND_MS, createJumakState, applyJumakEvent, finishJumak, replayJumakRound, jumakOrders,
+const { JUMAK_ROUND_MS, JUMAK_MAX_EVENTS, createJumakState, applyJumakEvent, finishJumak, replayJumakRound, jumakOrders,
   jumakCurrentStep, jumakCurrentDish, validJumakRound, jumakCategory, validJumakCategory } = core;
 
 // The move that completes a step (everything but cooking, which needs the fire).
@@ -123,7 +123,8 @@ assert.ok(early.served[0].points < perfect.served[0].points && !early.served[0].
 {
   const state = createJumakState({ mode: 'single', dishId: 'haemul-pajeon', seed: 2 });
   let t = 0;
-  for (const event of [{ k: 'vessel', id: 'plate' }, { k: 'pot', id: 'beoncheol' }, { k: 'add', id: 'sesame-oil' },
+  // The 번철 is on the small hole from the start: no step puts it there.
+  for (const event of [{ k: 'vessel', id: 'plate' }, { k: 'add', id: 'sesame-oil' },
     { k: 'add', id: 'batter' }, { k: 'add', id: 'seafood' }, { k: 'add', id: 'green-onion' }]) {
     t += 500; assert.equal(applyJumakEvent(state, { t, ...event })[0].type, 'step', event.id);
   }
@@ -184,7 +185,7 @@ assert.ok(early.served[0].points < perfect.served[0].points && !early.served[0].
 }
 // Malformed or impossible records are refused.
 const valid = { mode: 'single', dishId: 'bibimbap', seed: 1 };
-assert.equal(replayJumakRound(valid, [{ t: 60000, k: 'serve' }]), null);
+assert.equal(replayJumakRound(valid, [{ t: JUMAK_ROUND_MS, k: 'serve' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'mix' }, { t: 5, k: 'mix' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'add', id: 'pizza' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'top', id: 'pizza' }]), null);
@@ -194,7 +195,7 @@ assert.equal(replayJumakRound(valid, [{ t: 10, k: 'stir' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'mix', id: 'rice' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10.5, k: 'mix' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'mix', score: 999 }]), null);
-assert.equal(replayJumakRound(valid, Array.from({ length: 1501 }, () => ({ t: 1, k: 'mix' }))), null);
+assert.equal(replayJumakRound(valid, Array.from({ length: JUMAK_MAX_EVENTS + 1 }, () => ({ t: 1, k: 'mix' }))), null);
 assert.equal(replayJumakRound({ ...valid, dishId: 'x' }, []), null);
 assert.deepEqual(replayJumakRound(valid, []), { score: 0, dishes: 0, accuracy: 0, wrong: 0, perfectDishes: 0, maxCombo: 0, averageMs: 0, served: [] });
 console.log('PASS: 빵주모의 주막 rules, balance, replay and record validation.');
