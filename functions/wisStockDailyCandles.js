@@ -166,9 +166,10 @@ function createWisStockDailyCandles({ db, now = Date.now }) {
     });
   }
 
-  async function archiveWisStockDailyCandles(event = {}) {
-    const scheduled = event.scheduleTime ? Date.parse(event.scheduleTime) : NaN;
-    const atMs = Math.max(Number.isSafeInteger(scheduled) ? scheduled : 0, now());
+  async function archiveWisStockDailyCandles() {
+    // The wall clock, not the event's scheduleTime: a manual "run now" carries
+    // the next scheduled time, which would close today's unfinished day.
+    const atMs = now();
     const config = (await db.doc('site_settings/config').get()).data();
     if (!config) return { changed: false };
     const scope = scopeFor({ year: String(config.year), semester: String(config.semester) });

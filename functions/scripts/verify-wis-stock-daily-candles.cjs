@@ -142,7 +142,9 @@ test('scheduled archive backfills once, advances its state and never duplicates 
   let clock = at('2026-12-03T00:13:00');
   const { archiveWisStockDailyCandles } = createWisStockDailyCandles({ db, now: () => clock });
 
-  const first = await archiveWisStockDailyCandles({});
+  // A manual "run now" carries the next scheduled time (12-04 00:13 KST); the
+  // wall clock still decides that 12-03 is unfinished.
+  const first = await archiveWisStockDailyCandles({ scheduleTime: '2026-12-03T15:13:00.000Z' });
   assert.equal(first.changed, true);
   const domestic = db.docs.get(`${root}/wis_stock_candles/domestic_${stockId}`);
   assert.equal(domestic.schemaVersion, 1);
