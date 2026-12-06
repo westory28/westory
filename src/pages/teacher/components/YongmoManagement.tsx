@@ -333,7 +333,7 @@ export default function YongmoManagement() {
                     label="진행 속도 안내"
                     sections={[
                       {
-                        text: "단계마다 주는 시간입니다. 낮에는 모두 고르면 바로 넘어가고, 밤은 이 시간을 다 채웁니다. 새로 시작하는 판부터 적용됩니다.",
+                        text: "단계마다 주는 시간입니다. 낮에는 모두 고르거나 살아 있는 사람 절반 넘게 넘어가자고 하면 바로 넘어가고, 밤은 이 시간을 다 채웁니다. 새로 시작하는 판부터 적용됩니다.",
                         rows: PACE_ORDER.map((id) => ({
                           label: PACE_LABEL[id],
                           content: (

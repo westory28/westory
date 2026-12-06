@@ -377,6 +377,77 @@ async function main() {
   await command('teacher', 'leave', { roomId: (await command('teacher', 'create', { size: 5 })).room.id });
   await command('admin', 'leave', { roomId: staffRoom.id });
 
+  // --- by day, more than half of the living people may move on together; never by night
+  const hurryPeople = ['a', 'b', 'c', 'e'];
+  const rushRoom = (await command('a', 'create', { size: 5 })).room, rushId = rushRoom.id;
+  for (const label of hurryPeople.slice(1)) await command(label, 'join', { roomId: rushId });
+  const rushStarted = (await command('a', 'start', { roomId: rushId })).room;
+  const rushSeat = (label) => rushStarted.seatOf[uid(label)];
+  const hurry = (label, phase, day) => command(label, 'hurry', { roomId: rushId, phase, day });
+  assert.equal((await hurry('a', 'draw', 0)).room.revision, rushStarted.revision, 'the draw is not cut short');
+  await db.doc(roomPath(rushId)).update({ deadlineMs: Date.now() - 1 });
+  assert.equal((await command('a', 'advance', { roomId: rushId, phase: 'draw', day: 0 })).room.game.phase, 'night');
+  for (const label of hurryPeople) await command(label, 'act', { roomId: rushId, target: -1 });
+  for (const label of hurryPeople) await hurry(label, 'night', 1);
+  assert.deepEqual([(await vault(rushId)).game.phase, (await vault(rushId)).hurry], ['night', undefined], 'the night is never cut short, whoever asks');
+  await db.doc(roomPath(rushId)).update({ deadlineMs: Date.now() - 1 });
+  assert.equal((await command('a', 'advance', { roomId: rushId, phase: 'night', day: 1 })).room.game.phase, 'talk');
+  assert.equal((await hurry('a', 'talk', 1)).hurried, undefined, 'a refused ask is not confirmed');
+  assert.equal((await vault(rushId)).hurry, undefined, 'a person who has not spoken cannot ask to move on');
+  const spokeFirst = (await command('a', 'speak', { roomId: rushId, speech: { kind: 'pass' } })).room;
+  const seatBefore = JSON.stringify(await seatDoc(rushId, 'a'));
+  const firstAsk = await hurry('a', 'talk', 1);
+  assert.deepEqual([firstAsk.hurried, firstAsk.room.revision], [true, spokeFirst.revision], 'asking to move on writes nothing anyone listens to');
+  assert.equal(JSON.stringify(await seatDoc(rushId, 'a')), seatBefore);
+  assert.deepEqual((await vault(rushId)).hurry, { stage: 'talk/1', seats: [rushSeat('a')] });
+  assert.equal((await hurry('a', 'talk', 1)).hurried, true, 'an ask already counted is confirmed again');
+  assert.equal((await hurry('b', 'vote', 1)).hurried, undefined);
+  assert.deepEqual((await vault(rushId)).hurry.seats, [rushSeat('a')], 'a repeated or late ask counts once, or not at all');
+  await command('b', 'speak', { roomId: rushId, speech: { kind: 'pass' } });
+  assert.equal((await hurry('b', 'talk', 1)).room.game.phase, 'talk', 'half is not more than half');
+  await command('c', 'speak', { roomId: rushId, speech: { kind: 'pass' } });
+  const voteOpened = (await hurry('c', 'talk', 1)).room;
+  assert.equal(voteOpened.game.phase, 'vote', 'three of four asking ends the talk at once');
+  assert.equal(!!(await vault(rushId)).game.spoke[rushSeat('e')], false, 'the one who had not spoken is left silent, as at the deadline');
+  assert.equal((await vault(rushId)).hurry, undefined, 'the asks end with their step');
+  for (const label of ['a', 'b']) {
+    await command(label, 'vote', { roomId: rushId, target: -1 });
+    await hurry(label, 'vote', 1);
+  }
+  assert.equal((await vault(rushId)).game.phase, 'vote');
+  // One person fewer: the two who asked are now the most of three.
+  await command('e', 'leave', { roomId: rushId });
+  const afterVote = (await vault(rushId)).game;
+  assert.notEqual(afterVote.phase, 'vote', 'a leaver can tip the count');
+  // A night reached by a cut-short day still runs its whole clock.
+  const nightClock = async () => {
+    const current = (await db.doc(roomPath(rushId)).get()).data();
+    if (current.game.phase === 'night') assert.equal(current.deadlineMs - current.phaseAtMs, 30_000, 'the night keeps its full time');
+  };
+  await nightClock();
+  if (afterVote.phase === 'plea') {
+    const stayers = ['a', 'b', 'c'], accused = stayers.find((label) => rushSeat(label) === afterVote.accused);
+    if (accused) {
+      await hurry(accused, 'plea', 1);
+      assert.equal((await vault(rushId)).hurry, undefined, 'the accused cannot cut their own plea short');
+    }
+    const others = stayers.filter((label) => label !== accused);
+    for (const label of others.slice(0, 2)) await hurry(label, 'plea', 1);
+    assert.equal((await vault(rushId)).game.phase, 'judge', 'the others may cut a plea short');
+    if (accused) {
+      // The accused has no say in their judgment, nor in cutting it short:
+      // of the two others, one judging and asking is not enough.
+      assert.equal((await hurry(accused, 'judge', 1)).hurried, undefined, 'the accused cannot cut their judgment short');
+      await command(others[0], 'judge', { roomId: rushId, jail: false });
+      await hurry(others[0], 'judge', 1);
+      assert.equal((await vault(rushId)).game.phase, 'judge', 'one of two is not more than half');
+      await command(others[1], 'judge', { roomId: rushId, jail: false });
+      assert.notEqual((await vault(rushId)).game.phase, 'judge');
+      await nightClock();
+    }
+  }
+  for (const label of ['a', 'b', 'c']) await command(label, 'leave', { roomId: rushId });
+
   // --- rooms past their time are removed when the next one is made
   await db.doc(roomPath('stale-room')).set({ id: 'stale-room', status: 'closed', expiresAtMs: Date.now() - 60_000, participantUids: [], members: [] });
   await db.doc(`${roomPath('stale-room')}/vault/game`).set({ game: {} });

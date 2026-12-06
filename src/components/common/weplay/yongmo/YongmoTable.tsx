@@ -1063,6 +1063,20 @@ export default function YongmoTable({
     else if (nextButton)
       rows = <div className="yongmo-buttons">{nextButton}</div>;
   }
+  // In a room by day, a seat that has chosen may ask the others to move on.
+  if (!rows && session.hurry)
+    rows = (
+      <div className="yongmo-buttons">
+        <button
+          type="button"
+          aria-pressed={session.hurry.sent}
+          disabled={session.busy || session.hurry.sent}
+          onClick={session.hurry.send}
+        >
+          {session.hurry.sent ? "넘어가자 했소" : "넘어가자"}
+        </button>
+      </div>
+    );
   const nudge = session.nudge && !session.away && (
     <p className="yongmo-nudge" role="alert">
       곧 봇이 대신 두오. 화면을 누르면 이어서 두오.

@@ -51,7 +51,7 @@ const shuffled = (list, random) => {
 const expired = (room, atMs) => !room || !(room.expiresAtMs > atMs);
 const open = (room, atMs) => !!room && ['waiting', 'playing', 'finished'].includes(room.status) && !expired(room, atMs);
 // Choices a retry or a late tap repeats: the state already says what happened.
-const SETTLED = ['phase', 'picked', 'spoke', 'voted'];
+const SETTLED = ['phase', 'picked', 'spoke', 'voted', 'hurried'];
 const settled = (code) => { throw Object.assign(new Error(code), { code }); };
 // What a person still owes the table in this phase. The same test for every
 // role, so knowing who still owes says nothing of anyone's card.
@@ -66,6 +66,20 @@ const owes = (G, state, seat) => {
     case 'judge': return G.alive[seat] && seat !== G.accused && G.judges[seat] === undefined;
     default: return false;
   }
+};
+// Phases a room may cut short together. The night always runs its full time.
+const DAY_PHASES = ['talk', 'vote', 'plea', 'judge'];
+const stageOf = (G) => `${G.phase}/${G.day}`;
+// Who has a say in cutting this stage short: the living people, but not the
+// accused at their own judgment.
+const hurries = (G, seat) => G.alive[seat] && !G.seats[seat].bot && !(G.phase === 'judge' && seat === G.accused);
+// `state.hurry` lists the seats that asked to move on from this stage. More
+// than half of those with a say asking ends the stage, as its deadline would.
+const rushed = (G, state) => {
+  if (!DAY_PHASES.includes(G.phase) || state.hurry?.stage !== stageOf(G)) return false;
+  const people = range(G.size).filter((seat) => hurries(G, seat));
+  const asked = state.hurry.seats.filter((seat) => people.includes(seat)).length;
+  return people.length > 0 && asked * 2 > people.length;
 };
 // `state.watch[seat]` follows each person: `idle` is the time gone without
 // movement while owing something, counted up to `since`; `base` is what it was
@@ -230,7 +244,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (after.seats[uid] !== before.seats[uid]) transaction.set(seatRef(scope, room.id, uid), JSON.parse(after.seats[uid]));
     }
     transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G), rested: state.rested,
-      ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}) });
+      ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}),
+      ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}) });
     if (!Object.keys(update).length) return room;
     Object.assign(update, { revision: room.revision + 1, updatedAtMs: atMs });
     transaction.update(roomRef(scope, room.id), update);
@@ -404,7 +419,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const before = snapshot(core, room, state), seat = room.seatOf[actor.uid];
       state.game.seats[seat].bot = true;
       if (watching(state, seat)) delete state.watch[seat];
-      progress(core, state, false);
+      // With one person fewer, those who asked to move on may now be the most.
+      progress(core, state, rushed(state.game, state));
       const remaining = { ...room, ...base };
       delete before.seats[actor.uid];
       transaction.update(roomRef(scope, room.id), base);
@@ -475,6 +491,14 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       G.order = G.order.filter((other) => other !== seat);
       state.watch[seat] = { idle: 0, since: now(), base: 0 };
     },
+    // A person who has made today's choice asks to move on without waiting out the clock.
+    hurry(core, G, seat, data, state) {
+      if (!DAY_PHASES.includes(G.phase) || !hurries(G, seat) || owes(G, state, seat)) settled('phase');
+      if (state.hurry?.stage !== stageOf(G)) state.hurry = { stage: stageOf(G), seats: [] };
+      // Already counted: the answer says so, and nothing is written.
+      if (state.hurry.seats.includes(seat)) settled('hurried');
+      state.hurry.seats.push(seat);
+    },
     advance: () => {},
   };
   // People leave a room whose seats a bot now keeps for good, and are kept out
@@ -498,7 +522,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     if (!room.participantUids.includes(actor.uid)) fail('permission-denied', '이 방의 참가자가 아닙니다.');
     if (room.status !== 'playing') return result(room);
     // A late or repeated call for a phase that has moved on: the public record says so.
-    if (data.action === 'advance' && (data.phase !== room.game?.phase || data.day !== room.game?.day)) return result(room);
+    if ((data.action === 'advance' || data.action === 'hurry') && (data.phase !== room.game?.phase || data.day !== room.game?.day)) return result(room);
     const state = (await transaction.get(vaultRef(scope, room.id))).data();
     if (!state?.game || state.round !== room.round) fail('failed-precondition', '판을 다시 확인해 주세요.');
     const seat = room.seatOf[actor.uid], G = state.game, before = snapshot(core, room, state), atMs = now();
@@ -515,7 +539,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         if (error instanceof HttpsError) throw error;
         if (!SETTLED.includes(error?.code)) fail(error?.code === 'taken' ? 'aborted' : 'invalid-argument',
           error?.code === 'taken' ? '다른 사람이 먼저 뽑았습니다. 다른 투전을 골라 주세요.' : '지금은 할 수 없는 선택입니다.');
-        return result(room);
+        return result(room, error.code === 'hurried' ? { hurried: true } : {});
       }
       const entry = watching(state, seat);
       if (entry) Object.assign(entry, { idle: 0, since: atMs });
@@ -523,7 +547,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     const taken = takeOver(core, G, state);
     // An early `advance` that found everyone present changes nothing.
     if (data.action === 'advance' && !force && !taken.length) return result(room);
-    progress(core, state, force);
+    progress(core, state, force || rushed(G, state));
     const membership = dismiss(transaction, scope, room, taken.filter((other) => G.seats[other].gone), atMs);
     // The caller may be the one dismissed: its own idle screen asked for the check.
     const left = G.seats[seat].gone ? { dismissed: true, ...(actor.manager || room.members.find((entry) => entry.uid === actor.uid)?.staff ? {} : { keptOutUntilMs: atMs + KEPT_OUT_MS }) } : {};
@@ -533,7 +557,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       return result(null, left);
     }
     const next = commit(transaction, scope, core, { ...room, ...membership }, state, before, membership);
-    return result(left.dismissed ? null : next, left);
+    // `hurried`: the ask was counted. A refused one (not yet chosen) answers without it.
+    return result(left.dismissed ? null : next, { ...left, ...(data.action === 'hurry' ? { hurried: true } : {}) });
   };
 
   const commandYongmoRoom = async (request) => {

@@ -70,14 +70,17 @@ function Stub(){
       yongmoSpeak(G,1,{kind:'claim',role:'commoner'});yongmoSpeak(G,6,{kind:'claim',role:'physician'});
       G.facts[0]=[{kind:'probe',day:1,target:1,bandit:false},{kind:'probe',day:1,target:6,bandit:true}];
     }
-    else if(day){resolveYongmoNight(G,rng);yongmoSpeak(G,1,{kind:'suspect',target:2});}
+    else if(day){resolveYongmoNight(G,rng);yongmoSpeak(G,1,{kind:'suspect',target:2});if(query.has('hurry'))yongmoSpeak(G,0,{kind:'pass'});}
     G.seats[3].away=1;G.seats[3].gone=false;G.seats[4].away=3;G.seats[4].gone=true;
     if(query.has('away')){G.seats[0].bot=true;G.seats[0].away=Number(query.get('away'));}
     return JSON.parse(JSON.stringify({pub:yongmoPublicView(G),me:yongmoPrivateView(G,0)}));
   },[]);
   const [away,setAway]=useState(Number(query.get('away')||0));
+  // hurry: this seat has had its say by day and may ask the others to move on.
+  const [hurried,setHurried]=useState(false);
   const session={...view,rested:false,phaseAtMs:now-elapsed,deadlineMs:now-elapsed+total,
     away:away?{strikes:away,back(){qa.calls.push('back');setAway(0)}}:null,nudge:query.has('nudge'),busy:false,error:'',seed:7,
+    hurry:day&&query.has('hurry')?{sent:hurried,send(){qa.calls.push('hurry');setHurried(true)}}:null,
     pick(){},act(target){qa.calls.push('act:'+target)},speak(speech){qa.calls.push('speak:'+speech.kind+':'+(speech.target??''))},
     vote(target){qa.calls.push('vote:'+target)},plead(){},judge(jail){qa.calls.push('judge:'+jail)},nextLabel:'',next(){},hold(){},leave(){qa.calls.push('leave')}};
   return <Table session={session} solo={false}/>;
@@ -920,7 +923,7 @@ const roomTable = async () => {
       assert.deepEqual(later, { 20: "paper", 150: "paper", 300: "ink" }, `${screen}: the black part shrinks clockwise`);
       assert.deepEqual((await botTags(page)).sort(), ["봇", "봇", "봇", "봇", "봇", "봇", "비움"], `${screen}: a seat kept for an absent player says 비움`);
       // A room's night runs its whole clock: nothing offers to cut it short.
-      assert.equal(await dock(page).getByRole("button", { name: /넘긴다|결과 바로 보기/ }).count(), 0, `${screen}: no skipping the night in a room`);
+      assert.equal(await dock(page).getByRole("button", { name: /넘긴다|결과 바로 보기|넘어가자/ }).count(), 0, `${screen}: no skipping the night in a room`);
       await shot(page, `table-${screen}-night`);
       await fits(page, `room ${screen} night`);
       await page.close();
@@ -944,6 +947,21 @@ const roomTable = async () => {
         assert.equal(said.length, 1, `${screen}: one answer is sent`);
         assert.match(said[0], /^speak:suspect:\d+$/, `${screen}: ${title} is sent as a suspicion`);
       }
+      await page.close();
+    }
+    // Day, having had my say: one button asks the others to move on, once.
+    {
+      const page = await open(width, height, `?table=day&hurry&${clock}`);
+      const ask = dockButton(page, "넘어가자");
+      await ask.waitFor();
+      assert.equal(await dock(page).locator(".yongmo-dock-act button").count(), 1, `${screen}: the only choice left is to move on`);
+      await fits(page, `room ${screen} hurry`);
+      await ask.click();
+      const sent = dockButton(page, "넘어가자 했소");
+      await sent.waitFor();
+      assert.deepEqual([await sent.isDisabled(), await sent.getAttribute("aria-pressed")], [true, "true"], `${screen}: asked once`);
+      assert.deepEqual(await calls(page), ["hurry"], `${screen}: 넘어가자 is sent`);
+      if (width === 390 || width === 1280) await shot(page, `table-${screen}-hurry`);
       await page.close();
     }
     // Ten seats with two lines of tags under the tallest dock (a shaman
@@ -1019,7 +1037,7 @@ const roomTable = async () => {
     await page.close();
   }
   checks.push(
-    "room table at 1280x900/390x844/844x390/700x900/320x640: night disc black and day disc ochre on hanji, shrinking clockwise from twelve, seconds spoken; no night skip; 비움 on kept seats; nudge line; away notice with 돌아온다 → back(); day question sent as a suspicion; ten seats with two lines of tags under the shaman's claim stay in the yard as 44px targets; stepped disc under reduced motion",
+    "room table at 1280x900/390x844/844x390/700x900/320x640: night disc black and day disc ochre on hanji, shrinking clockwise from twelve, seconds spoken; no night skip; 비움 on kept seats; nudge line; away notice with 돌아온다 → back(); day question sent as a suspicion; after speaking one 넘어가자 that turns into a disabled 넘어가자 했소 and calls hurry(); ten seats with two lines of tags under the shaman's claim stay in the yard as 44px targets; stepped disc under reduced motion",
   );
 };
 // YONGMO_ONLY=320x640,568x320 plays just those screens, for a quick look;

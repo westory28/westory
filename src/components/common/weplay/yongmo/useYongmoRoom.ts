@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
 import {
   YONGMO_AWAY_MS,
+  type YongmoPhase,
   type YongmoPrivate,
   type YongmoPublic,
 } from "../../../../../functions/yongmoCore.mjs";
@@ -62,6 +63,8 @@ const HERE_LEAD_MS = 12000,
   // A refused "here" is tried again on movement, but not sooner than this.
   HERE_RETRY_MS = 5000;
 const DISMISSED = "자리를 세 번 비워 이번 판에서 빠졌습니다.";
+// Steps the people of a room may cut short together. Never the night.
+const DAY_PHASES: readonly YongmoPhase[] = ["talk", "vote", "plea", "judge"];
 const nothing = () => {};
 
 /** Whether this seat still owes the table a choice in the current phase. */
@@ -126,7 +129,7 @@ export default function useYongmoRoom(
       ? held
       : next;
 
-  /** Resolves true once the server has accepted the command. */
+  /** Resolves to the server's answer once it has accepted the command, else false. */
   const send = useCallback(
     async (data: YongmoCommand, quiet = false) => {
       if (!enabled || !config || !uid) return false;
@@ -172,7 +175,7 @@ export default function useYongmoRoom(
               (data.action === "lobby" ? 0 : value.keptOutUntilMs),
           };
         });
-        return true;
+        return answer;
       } catch (error) {
         // A leave that did not go through leaves this account in the room.
         if (data.action === "leave" && leaving.current === data.roomId)
@@ -445,14 +448,28 @@ export default function useYongmoRoom(
     return () => window.clearTimeout(timer);
   }, [keptOutUntilMs, update]);
 
+  // The day step this seat has asked to move on from, until the room moves.
+  const [hurried, setHurried] = useState("");
   const busy = pending > 0;
   const session = useMemo<YongmoSession | null>(() => {
     if (!view) return null;
     const { id, hostUid, status, round, deadlineMs, phaseAtMs } = view.room;
     const move = (data: YongmoCommand) => void send(data);
-    const mine = view.room.game!.seats[view.seat.seat];
+    const game = view.room.game!;
+    const mine = game.seats[view.seat.seat];
     // Once the game is over there is no seat to come back to.
-    const still = status === "playing" && view.room.game!.phase !== "end";
+    const still = status === "playing" && game.phase !== "end";
+    const step = `${id}/${round}/${game.phase}/${game.day}`;
+    // The seat's own view may still be the night's for a moment after dawn;
+    // the public record says who has spoken today. The server checks again.
+    const canHurry =
+      status === "playing" &&
+      DAY_PHASES.includes(game.phase) &&
+      !!game.alive[view.seat.seat] &&
+      !mine?.bot &&
+      !owes &&
+      (game.phase !== "talk" || game.spoke.includes(view.seat.seat)) &&
+      !(game.phase === "judge" && game.accused === view.seat.seat);
     return {
       pub: view.room.game!,
       me: view.seat.me,
@@ -467,6 +484,24 @@ export default function useYongmoRoom(
             }
           : null,
       nudge: nudge && owes,
+      hurry: canHurry
+        ? {
+            sent: hurried === step,
+            send() {
+              setHurried(step);
+              void send({
+                action: "hurry",
+                roomId: id,
+                phase: game.phase,
+                day: game.day,
+              }).then((answer) => {
+                // Only a counted ask stays marked; a refused one can be tried again.
+                if (!answer || !answer.hurried)
+                  setHurried((value) => (value === step ? "" : value));
+              });
+            },
+          }
+        : null,
       busy,
       error: state.error,
       seed: yongmoSeed(`${id}/${round}`),
@@ -486,7 +521,17 @@ export default function useYongmoRoom(
           : undefined,
       leave: () => move({ action: "leave", roomId: id }),
     };
-  }, [view?.room, view?.seat, busy, state.error, uid, send, nudge, owes]);
+  }, [
+    view?.room,
+    view?.seat,
+    busy,
+    state.error,
+    uid,
+    send,
+    nudge,
+    owes,
+    hurried,
+  ]);
 
   return {
     status: state.status,

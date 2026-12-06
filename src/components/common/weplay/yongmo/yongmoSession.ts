@@ -25,6 +25,11 @@ export interface YongmoSession {
   away: { strikes: number; back(): void } | null;
   /** The seat is about to be handed to a bot for want of any movement. */
   nudge: boolean;
+  /**
+   * Rooms only, by day once this seat has made its choice: asks to move on.
+   * More than half of the living people asking ends the step at once.
+   */
+  hurry?: { sent: boolean; send(): void } | null;
   busy: boolean;
   error: string;
   /** The seed every player of this game draws the same faces from. */

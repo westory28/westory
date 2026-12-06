@@ -72,7 +72,12 @@ export type YongmoCommand =
   | { action: "act" | "vote"; roomId: string; target: number }
   | { action: "speak" | "plead"; roomId: string; speech: YongmoSpeechInput }
   | { action: "judge"; roomId: string; jail: boolean }
-  | { action: "advance"; roomId: string; phase: YongmoPhase; day: number };
+  | {
+      action: "advance" | "hurry";
+      roomId: string;
+      phase: YongmoPhase;
+      day: number;
+    };
 export interface YongmoAnswer<Room = YongmoRoom> {
   room: YongmoRoom | null;
   serverNowMs: number;
@@ -82,6 +87,8 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   keptOutUntilMs?: number;
   /** A bot now keeps this account's seat for good; it is out of the room. */
   dismissed?: boolean;
+  /** A "move on" ask was counted (or had been already). */
+  hurried?: boolean;
   pace?: YongmoPace;
 }
 
