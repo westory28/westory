@@ -202,6 +202,8 @@ const leave = async (page, finished = false) => {
   });
   assert.ok(rows < 2, "the two answers share one row");
   const view = page.viewportSize();
+  // The notice fades in over 240ms; the picture should show the settled question.
+  await page.waitForTimeout(320);
   await shot(page, `leave-confirm-${view.width}x${view.height}`);
   await asked.getByRole("button", { name: "머문다" }).click();
   assert.equal(await asked.count(), 0);
