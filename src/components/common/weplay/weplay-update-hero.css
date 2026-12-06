@@ -1,0 +1,434 @@
+/* Update banner above the WePlay game list. A colour panel holds the text and
+   the game's cover picture fades into it from the right. */
+.weplay-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0 0 24px;
+  border-radius: var(--radius-lg, 12px);
+  background: #0f2740;
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.weplay-hero-placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 340px;
+  margin: 0 0 24px;
+  border-radius: var(--radius-lg, 12px);
+  background: var(--ws-surface-muted, #e9edf2);
+}
+.weplay-hero-viewport {
+  overflow: hidden;
+  touch-action: pan-y;
+}
+/* The slide is the requested function, so it also moves for reduced motion
+   (school PCs report it); only the picture drift below stops. */
+.weplay-hero-track {
+  display: flex;
+  transition: transform 520ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.weplay-hero-slide {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  flex: 0 0 100%;
+  min-width: 0;
+  min-height: 340px;
+  overflow: hidden;
+  background: var(--hero-panel, #0f2740);
+}
+.weplay-hero-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 36%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 34%);
+  mask-image: linear-gradient(to right, transparent 0, #000 34%);
+}
+.weplay-hero-art > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.weplay-hero-slide[data-game="history-rain"] .weplay-hero-art > img {
+  object-position: 50% 30%;
+}
+.weplay-hero-slide[data-game="joseon-yut"] .weplay-hero-art > img {
+  object-position: 50% 22%;
+}
+.weplay-hero-slide[data-game="bbang-jumak"] .weplay-hero-art > img {
+  object-position: 50% 32%;
+}
+.weplay-hero-rhythm {
+  position: absolute;
+  inset: 0;
+  background: #f5e8bc var(--hero-rhythm-bg) center 80% / cover;
+}
+.weplay-hero-rhythm > img {
+  position: absolute;
+  display: block;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.weplay-hero-rhythm > .weplay-hero-rhythm-mascot {
+  right: 8%;
+  bottom: -3%;
+  width: auto;
+  height: 96%;
+  transform: rotate(8deg);
+  transform-origin: 50% 100%;
+}
+.weplay-hero-rhythm-note {
+  width: clamp(48px, 9%, 96px);
+}
+.weplay-hero-rhythm-note--one {
+  left: 30%;
+  bottom: 16%;
+}
+.weplay-hero-rhythm-note--two {
+  left: 44%;
+  top: 16%;
+  width: clamp(40px, 7%, 76px);
+}
+.weplay-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(42%, 540px);
+  padding: 32px 0 80px 40px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.weplay-hero-badge,
+.weplay-hero-cta {
+  text-shadow: none;
+}
+/* A single update needs no tab row below its text. */
+.weplay-hero[data-count="1"] .weplay-hero-copy {
+  padding-bottom: 32px;
+}
+.weplay-hero .weplay-hero-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.9);
+}
+.weplay-hero-game {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weplay-hero-meta time {
+  flex: none;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+.weplay-hero-badge {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background: var(--ws-accent, #f59e0b);
+  color: #1f1300;
+  font-size: 12px;
+  font-weight: 800;
+}
+.weplay-hero .weplay-hero-headline {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(24px, 2.4vw, 34px);
+  font-weight: 800;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.weplay-hero .weplay-hero-summary {
+  margin: 0;
+  max-width: 34em;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.weplay-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: var(--ws-primary, #2563eb);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+/* The whole banner opens the game. */
+.weplay-hero-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.weplay-hero-cta:hover {
+  background: var(--ws-primary-hover, #1d4ed8);
+}
+.weplay-hero-cta:focus-visible,
+.weplay-hero .weplay-hero-tab:focus-visible,
+.weplay-hero .weplay-hero-pause:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.weplay-hero-cta:focus-visible {
+  outline-offset: 3px;
+}
+.weplay-hero-tabs {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--hero-count, 4), minmax(0, 1fr));
+  background: rgba(8, 12, 20, 0.42);
+}
+.weplay-hero .weplay-hero-tab {
+  position: relative;
+  border-radius: 0;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.weplay-hero .weplay-hero-tab:hover {
+  color: #fff;
+}
+.weplay-hero .weplay-hero-tab[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-weight: 700;
+}
+.weplay-hero-tab-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weplay-hero-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  overflow: hidden;
+  visibility: hidden;
+}
+.weplay-hero .weplay-hero-tab[aria-selected="true"] .weplay-hero-progress {
+  visibility: visible;
+}
+.weplay-hero-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ws-accent, #f59e0b);
+  transform-origin: left center;
+}
+.weplay-hero-progress[data-running="true"]::after {
+  animation: weplay-hero-progress var(--hero-autoplay, 6000ms) linear both;
+}
+.weplay-hero .weplay-hero-pause {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: rgba(8, 12, 20, 0.5);
+  color: #fff;
+  cursor: pointer;
+}
+.weplay-hero .weplay-hero-pause:hover {
+  background: rgba(8, 12, 20, 0.72);
+}
+@keyframes weplay-hero-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes weplay-hero-drift {
+  from {
+    transform: scale(1.07);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes weplay-hero-bob {
+  0%,
+  100% {
+    transform: rotate(8deg) translateY(0);
+  }
+  50% {
+    transform: rotate(4deg) translateY(-3%);
+  }
+}
+@keyframes weplay-hero-note {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-10%) scale(1.06);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .weplay-hero-slide[data-active="true"] .weplay-hero-art > img {
+    animation: weplay-hero-drift 7s ease-out both;
+  }
+  .weplay-hero-slide[data-active="true"] .weplay-hero-rhythm-mascot {
+    animation: weplay-hero-bob 1.4s ease-in-out infinite;
+  }
+  .weplay-hero-slide[data-active="true"] .weplay-hero-rhythm-note {
+    animation: weplay-hero-note 1.4s ease-in-out infinite;
+  }
+  .weplay-hero-slide[data-active="true"] .weplay-hero-rhythm-note--two {
+    animation-delay: -0.7s;
+  }
+}
+@media (max-width: 1023px) {
+  .weplay-hero-slide,
+  .weplay-hero-placeholder {
+    min-height: 300px;
+  }
+  .weplay-hero-art {
+    left: 46%;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 40%);
+    mask-image: linear-gradient(to right, transparent 0, #000 40%);
+  }
+  .weplay-hero-copy {
+    width: 50%;
+    padding: 24px 0 72px 24px;
+  }
+  .weplay-hero .weplay-hero-headline {
+    font-size: 24px;
+  }
+  .weplay-hero .weplay-hero-summary {
+    font-size: 14px;
+  }
+}
+/* Phones: picture on top, text below, thin bars instead of named tabs. */
+@media (max-width: 767px) {
+  .weplay-hero,
+  .weplay-hero-placeholder {
+    margin-bottom: 16px;
+  }
+  .weplay-hero-placeholder {
+    min-height: calc((100vw - 32px) * 9 / 16 + 200px);
+  }
+  .weplay-hero-slide {
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+  }
+  .weplay-hero-art {
+    position: relative;
+    inset: auto;
+    aspect-ratio: 16 / 9;
+    -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  }
+  .weplay-hero-rhythm > .weplay-hero-rhythm-mascot {
+    right: 6%;
+  }
+  .weplay-hero-rhythm-note--one {
+    left: 12%;
+  }
+  .weplay-hero-rhythm-note--two {
+    left: 34%;
+  }
+  .weplay-hero-copy {
+    width: auto;
+    gap: 8px;
+    margin-top: -16px;
+    padding: 0 16px 56px;
+  }
+  .weplay-hero[data-count="1"] .weplay-hero-copy {
+    padding-bottom: 16px;
+  }
+  .weplay-hero .weplay-hero-headline {
+    font-size: 22px;
+  }
+  .weplay-hero .weplay-hero-summary {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .weplay-hero-cta {
+    margin-top: 4px;
+  }
+  .weplay-hero-tabs {
+    gap: 8px;
+    padding: 0 16px;
+    background: none;
+  }
+  .weplay-hero .weplay-hero-tab,
+  .weplay-hero .weplay-hero-tab[aria-selected="true"] {
+    min-height: 44px;
+    padding: 0;
+    background: none;
+  }
+  .weplay-hero-tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .weplay-hero-progress {
+    top: 50%;
+    bottom: auto;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.28);
+    visibility: visible;
+  }
+  .weplay-hero-progress::after {
+    transform: scaleX(0);
+  }
+  .weplay-hero .weplay-hero-tab[aria-selected="true"] .weplay-hero-progress::after {
+    transform: scaleX(1);
+  }
+  .weplay-hero .weplay-hero-pause {
+    top: 8px;
+    right: 8px;
+  }
+}

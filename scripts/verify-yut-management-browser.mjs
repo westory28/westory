@@ -494,30 +494,33 @@ try {
     checks.push("Semester change rejects old publication response.");
     await goto("portal=student&case=closed&catalog=1");
     await page.getByText("지금은 이용할 수 없음", { exact: true }).waitFor();
-    assert.equal(await page.locator('a[href*="joseon-yut"]').count(), 0);
-    assert.equal(await page.locator('a[href*="history-rain"]').count(), 1);
+    assert.equal(await page.locator('a.weplay-game-card[data-game="joseon-yut"]').count(), 0);
+    assert.equal(await page.locator('a.weplay-game-card[data-game="history-rain"]').count(), 1);
     for (const width of [390, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await goto("portal=student&case=open&catalog=1");
-      const card = page.locator('a[href*="joseon-yut"]');
+      const card = page.locator('a.weplay-game-card[data-game="joseon-yut"]');
       await card.waitFor();
       await page.emulateMedia({ reducedMotion: "reduce" });
       await card.focus();
       await page.waitForTimeout(220);
+      // 2026-12-06 poster cards: the picture fills the card, the name is 16px and
+      // an available game shows no separate action button.
       const style = await card.evaluate(node => {
-        const action = getComputedStyle(node.querySelector(".weplay-game-card-action"));
-        return { transform: getComputedStyle(node).transform, shadow: getComputedStyle(node).boxShadow, font: action.fontSize, background: action.backgroundColor, color: action.color, overflow: document.documentElement.scrollWidth > innerWidth };
+        const title = getComputedStyle(node.querySelector(".weplay-game-card-body h3"));
+        const picture = node.firstElementChild.getBoundingClientRect();
+        return { transform: getComputedStyle(node).transform, shadow: getComputedStyle(node).boxShadow, font: title.fontSize, action: !!node.querySelector(".weplay-game-card-action"), pictureShare: picture.height / node.getBoundingClientRect().height, overflow: document.documentElement.scrollWidth > innerWidth };
       });
-      assert.equal(style.font, "18px");
-      assert.equal(style.color, "rgb(255, 255, 255)");
-      assert.notEqual(style.background, "rgba(0, 0, 0, 0)");
+      assert.equal(style.font, "16px");
+      assert.equal(style.action, false);
+      assert.ok(style.pictureShare > 0.7, `picture share ${style.pictureShare}`);
       assert.notEqual(style.transform, "none");
       assert.notEqual(style.shadow, "none");
       assert.equal(style.overflow, false);
       await page.screenshot({ path: path.join(evidence, `student-catalog-${width}.png`) });
     }
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    checks.push("Student catalog has a blue 18px action and raised card focus at 390/768/1280px, including the requested reduced-motion override.");
+    checks.push("Student catalog poster cards keep the picture dominant, a 16px name and raised card focus at 390/768/1280px, including the requested reduced-motion override.");
     await goto("portal=student&case=open");
     await page.getByRole("button", { name: /건너뛰기/ }).click();
     await page.getByTestId("game-mounted").waitFor();
@@ -606,7 +609,7 @@ try {
   }
   if (!process.env.YUT_STUDENT_CATALOG_ONLY) {
   await goto("portal=teacher&catalog=1");
-  await page.getByRole("link", { name: /마우저구 윷놀이.*게임 관리/ }).click();
+  await page.locator('a.weplay-game-card[data-game="joseon-yut"]').click();
   await page.getByRole("checkbox", { name: "학생에게 공개" }).waitFor();
   assert.equal(await page.locator(".yut-management-preview-actions").getByRole("button", { name: "플레이 모니터링", exact: true }).count(), 1);
   assert.equal(await page.locator(".yut-management-rooms").count(), 0);
