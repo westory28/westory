@@ -435,3 +435,153 @@
     right: 8px;
   }
 }
+/* Administrator's wording button (teacher list only), beside the pause button. */
+.weplay-hero .weplay-hero-edit {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 9999px;
+  background: rgba(8, 12, 20, 0.5);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.weplay-hero:not([data-count="1"]) .weplay-hero-edit {
+  right: 64px;
+}
+.weplay-hero .weplay-hero-edit:hover {
+  background: rgba(8, 12, 20, 0.72);
+}
+.weplay-hero .weplay-hero-edit:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.weplay-news-editor {
+  box-sizing: border-box;
+  width: min(calc(100% - 32px), 480px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: var(--radius-lg, 12px);
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text, #1f2937);
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+}
+.weplay-news-editor::backdrop {
+  background: rgba(2, 6, 23, 0.45);
+}
+/* Element-qualified so the teacher page's later `.teacher-weplay-content h2`
+   and `p` rules, which also reach this dialog, do not win. */
+dialog.weplay-news-editor h2 {
+  margin: 0 0 16px;
+  color: var(--ws-text-strong, #111827);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.weplay-news-editor-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 8px;
+  margin-bottom: 16px;
+}
+.weplay-news-editor-field label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.weplay-news-editor-field > span {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.weplay-news-editor-field :is(input, textarea) {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: var(--radius-md, 8px);
+  background: var(--ws-surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.weplay-news-editor-field :is(input, textarea):focus-visible {
+  border-color: var(--ws-primary, #2563eb);
+  outline: 2px solid var(--ws-ring, #3b82f6);
+  outline-offset: 1px;
+}
+.weplay-news-editor .weplay-news-editor-error {
+  margin: 0 0 16px;
+  line-height: 1.5;
+  padding: 12px 16px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--ws-danger-soft, #fef2f2);
+  color: var(--ws-danger-text, #b91c1c);
+  font-size: 14px;
+}
+.weplay-news-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.weplay-news-editor-actions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: var(--radius-md, 8px);
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text, #1f2937);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.weplay-news-editor-actions .weplay-news-editor-reset {
+  margin-right: auto;
+}
+.weplay-news-editor-actions .weplay-news-editor-save {
+  border-color: var(--ws-primary, #2563eb);
+  background: var(--ws-primary, #2563eb);
+  color: #fff;
+}
+.weplay-news-editor-actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.weplay-news-editor-actions button:focus-visible {
+  outline: 2px solid var(--ws-ring, #3b82f6);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .weplay-hero .weplay-hero-edit {
+    top: 8px;
+    right: 8px;
+  }
+  .weplay-hero:not([data-count="1"]) .weplay-hero-edit {
+    right: 60px;
+  }
+  .weplay-news-editor {
+    padding: 20px 16px 16px;
+  }
+  .weplay-news-editor-actions button {
+    padding: 0 12px;
+  }
+}
