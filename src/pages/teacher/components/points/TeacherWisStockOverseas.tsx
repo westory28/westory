@@ -646,6 +646,7 @@ export default function TeacherWisStockOverseas({
                   asOfMs={market.updatedAtMs}
                   unit="어스"
                   indexName={INDEX_NAME}
+                  venue="OVERSEAS"
                 />
                 {story(selectedRow.entry, false)}
               </>
@@ -679,6 +680,7 @@ export default function TeacherWisStockOverseas({
                 asOfMs={market.updatedAtMs}
                 unit="어스"
                 indexName={INDEX_NAME}
+                venue="OVERSEAS"
               />
             )}
           </aside>

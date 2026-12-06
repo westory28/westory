@@ -8317,6 +8317,12 @@ exports.archiveWisStockReportPrices = onSchedule({
   region: 'us-central1', memory: '256MiB', maxInstances: 1, timeoutSeconds: 120,
   schedule: '3 0,12 * * *', timeZone: 'Asia/Seoul', retryCount: 3, minBackoffSeconds: 30, maxBackoffSeconds: 300,
 }, weeklyStockExport.archiveWisStockReportPrices);
+// Daily candles per stock and index, after the midnight half-day archive. The
+// charts read one series document instead of the 120-point intraday history.
+exports.archiveWisStockDailyCandles = onSchedule({
+  region: 'us-central1', memory: '256MiB', maxInstances: 1, timeoutSeconds: 120,
+  schedule: '13 0 * * *', timeZone: 'Asia/Seoul', retryCount: 3, minBackoffSeconds: 30, maxBackoffSeconds: 300,
+}, require('./wisStockDailyCandles').createWisStockDailyCandles({ db }).archiveWisStockDailyCandles);
 exports.manageWisStockWeeklyReport = onCall(
   { region: 'us-central1', memory: '256MiB', maxInstances: 4, concurrency: 4 },
   require('./wisStockWeeklyReport').createWisStockWeeklyReport({ db }),

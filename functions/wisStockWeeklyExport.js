@@ -364,4 +364,4 @@ function createWisStockWeeklyExport({ db, assertSession, now = Date.now, batchSi
   return { exportWisStockWeeklyReportData, archiveWisStockReportPrices };
 }
 
-module.exports = { createWisStockWeeklyExport };
+module.exports = { createWisStockWeeklyExport, priceInterval, indexInterval };

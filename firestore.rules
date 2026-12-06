@@ -1439,6 +1439,22 @@ service cloud.firestore {
           && safeStockPublication();
         allow list, create, update, delete: if false;
       }
+      // Server-written daily candles of already published prices, one series
+      // (stock or index) per document. Students read them only while their
+      // venue is open to students; teachers also while it is closed.
+      match /wis_stock_candles/{documentId} {
+        function candleVenueOpen() {
+          return (documentId.matches('^domestic_.*')
+              && get(/databases/$(database)/documents/years/$(year)/semesters/$(semester)/wis_stock_public/current).data.studentOpen == true)
+            || (documentId.matches('^overseas_.*')
+              && get(/databases/$(database)/documents/years/$(year)/semesters/$(semester)/wis_stock_public/overseas_current).data.studentOpen == true);
+        }
+        allow get: if documentId.matches('^(domestic|overseas)_(index|stock_[a-f0-9]{24})$')
+          && (resource == null || (resource.data.schemaVersion == 1 && resource.data.semesterId == year + '-' + semester))
+          && stockReadFence(true)
+          && (hasWisStockInvestmentReaderRole() || (stockActiveStudent() && stockMenuVisible() && candleVenueOpen()));
+        allow list, create, update, delete: if false;
+      }
       match /wis_stock_accounts/{accountId} {
         function ownActiveStockAccount() {
           let wallet = get(/databases/$(database)/documents/semester_wis_accounts/$(accountId)).data;

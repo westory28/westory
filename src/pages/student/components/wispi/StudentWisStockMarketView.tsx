@@ -590,6 +590,7 @@ export default function StudentWisStockMarketView({
                     days={days}
                     variant="candlestick"
                     priceUnit={unit}
+                    archive={{ venue: venue.id, seriesId: selected.id }}
                   />
                 </div>
                 <div

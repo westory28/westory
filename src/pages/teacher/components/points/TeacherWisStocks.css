@@ -183,9 +183,13 @@
 .wis-stocks__overseas .is-down { color: var(--ws-primary, #2563eb); }
 .wis-stocks__overseas .is-flat { color: var(--ws-text-muted, #6b7280); }
 .wis-stocks__header-slot { display: contents; }
-/* Exchange display: the last item of the tab row, pushed to its right end. */
-.ws-page-tabs > button.wis-stocks__display-button { margin-left: auto; align-self: center; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 8px; background: var(--ws-primary-text, #1e3a8a); color: #fff; font-size: 14px; font-weight: 700; }
-.ws-page-tabs > button.wis-stocks__display-button:hover { background: var(--ws-primary, #2563eb); color: #fff; }
+/* Exchange display: the last title-row action, so phones reach it without scrolling the tab row (2026-12-06). */
+.wis-stocks .teacher-sub-navigation-actions button.wis-stocks__display-button { flex-shrink: 0; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--ws-primary-text, #1e3a8a); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.wis-stocks .teacher-sub-navigation-actions button.wis-stocks__display-button:hover { background: var(--ws-primary, #2563eb); color: #fff; }
+/* 2026-12-06 휴대폰(360~375px)에서도 상태·시장 닫기·전광판 보기가 한 줄에 들어가도록 좌우 여백만 줄인다. */
+@container wis-stocks (max-width: 420px) {
+  .wis-stocks .teacher-sub-navigation-actions button:is(.wis-stocks__display-button, .wis-stock-emergency__button) { padding-inline: 12px; font-size: 14px; }
+}
 /* 2026-12-02 종목 관리·차트 관리의 국내/해외 선택과 환전소. 기존 토큰·간격·44px 조작 영역. */
 .wis-stocks > .wis-market-switch { margin-top: 16px; margin-bottom: 8px; }
 .wis-stocks__overseas-chart { margin-top: 8px; }

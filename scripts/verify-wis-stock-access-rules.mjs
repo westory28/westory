@@ -318,7 +318,56 @@ try {
   await assertFails(getDoc(doc(student, statusPath))); await assertFails(getDoc(doc(student, accountPath)));
   await db.doc(ownSessionPath).set(session('student'));
   checks.push('Authorized students and unchanged teacher roles can observe only their own current active session with the existing field allowlist; other/old/expired/unapproved/disabled/deleted sessions, enumeration and all writes are denied. Closing the observed session immediately rejects its listener.');
+  // Daily candle archive: one server-written series per document.
+  const candleId = `stock_${'c'.repeat(24)}`;
+  const candlePath = id => `${prefix}/wis_stock_candles/${id}`;
+  const candleDoc = (venue, seriesId) => ({ schemaVersion: 1, semesterId: '2026-2', venue, seriesId, interval: 'day', updatedAtMs: 1,
+    candles: [{ dayKey: '2026-11-25', startAtMs: 1, firstAtMs: 2, lastAtMs: 3, open: 100, high: 110, low: 90, close: 105, observations: 4 }] });
+  const statusBefore = (await db.doc(statusPath).get()).data();
+  const candleOverseasStatusPath = publicStockPath(scope, 'overseas_current');
+  await db.doc(statusPath).set({ ...statusBefore, studentOpen: true, halted: false });
+  await db.doc(candlePath(`domestic_${candleId}`)).set(candleDoc('DOMESTIC', candleId));
+  await db.doc(candlePath('domestic_index')).set(candleDoc('DOMESTIC', 'index'));
+  await db.doc(candlePath(`overseas_${candleId}`)).set(candleDoc('OVERSEAS', candleId));
+  await db.doc(candlePath('domestic_forged')).set(candleDoc('DOMESTIC', 'forged'));
+  await db.doc(candlePath(`domestic_stock_${'d'.repeat(24)}`)).set({ ...candleDoc('DOMESTIC', 'x'), semesterId: '2025-2' });
+  for (const uid of ['teacher', 'reader', 'student']) {
+    assert.equal((await assertSucceeds(getDoc(doc(client(uid), candlePath(`domestic_${candleId}`))))).data().candles.length, 1);
+    await assertSucceeds(getDoc(doc(client(uid), candlePath('domestic_index'))));
+    assert.equal((await assertSucceeds(getDoc(doc(client(uid), candlePath(`domestic_stock_${'e'.repeat(24)}`))))).exists(), false);
+    await assertFails(getDoc(doc(client(uid), candlePath('domestic_forged'))));
+    await assertFails(getDoc(doc(client(uid), candlePath(`domestic_stock_${'d'.repeat(24)}`))));
+    await assertFails(getDocs(collection(client(uid), `${prefix}/wis_stock_candles`)));
+    await assertFails(setDoc(doc(client(uid), candlePath(`domestic_${candleId}`)), candleDoc('DOMESTIC', candleId)));
+    await assertFails(updateDoc(doc(client(uid), candlePath(`domestic_${candleId}`)), { updatedAtMs: 2 }));
+    await assertFails(deleteDoc(doc(client(uid), candlePath(`domestic_${candleId}`))));
+    await assertFails(getDoc(doc(client(uid), `${prefix}/wis_stock_candle_state/domestic`)));
+  }
+  for (const uid of ['pending', 'disabled', 'deleted'])
+    await assertFails(getDoc(doc(client(uid), candlePath(`domestic_${candleId}`))));
+  // The 유스 venue opens separately: closed (or never published) blocks students only.
+  const overseasBefore = (await db.doc(candleOverseasStatusPath).get()).data();
+  await db.doc(candleOverseasStatusPath).delete();
+  await assertFails(getDoc(doc(student, candlePath(`overseas_${candleId}`))));
+  await db.doc(candleOverseasStatusPath).set({ ...statusBefore, studentOpen: false, halted: true });
+  await assertFails(getDoc(doc(student, candlePath(`overseas_${candleId}`))));
+  await assertSucceeds(getDoc(doc(client('teacher'), candlePath(`overseas_${candleId}`))));
+  await db.doc(candleOverseasStatusPath).set({ ...statusBefore, studentOpen: true, halted: false });
+  await assertSucceeds(getDoc(doc(student, candlePath(`overseas_${candleId}`))));
+  await db.doc(statusPath).set({ ...statusBefore, studentOpen: false, halted: true });
+  await assertFails(getDoc(doc(student, candlePath(`domestic_${candleId}`))));
+  await assertSucceeds(getDoc(doc(client('teacher'), candlePath(`domestic_${candleId}`))));
+  await assertSucceeds(getDoc(doc(client('reader'), candlePath(`domestic_${candleId}`))));
+  await db.doc('site_settings/config').update({ 'studentMenuVisibility.wispi': false });
+  await db.doc(statusPath).set({ ...statusBefore, studentOpen: true, halted: false });
+  await assertFails(getDoc(doc(student, candlePath(`domestic_${candleId}`))));
+  await db.doc('site_settings/config').update({ 'studentMenuVisibility.wispi': true });
+  await assertSucceeds(getDoc(doc(student, candlePath(`domestic_${candleId}`))));
+  checks.push('Daily candles: teachers and delegated point readers read any valid series; students read only while their venue is open and the menu is visible; malformed IDs, other-semester documents, enumeration, the server state document and all client writes are denied; a missing series reads as empty.');
   await db.doc('site_settings/semester_active').update({ semesterId: '2027-1' });
+  await assertFails(getDoc(doc(student, candlePath(`domestic_${candleId}`))));
+  if (statusBefore) await db.doc(statusPath).set(statusBefore); else await db.doc(statusPath).delete();
+  if (overseasBefore) await db.doc(candleOverseasStatusPath).set(overseasBefore);
   await assertFails(getDoc(doc(student, statusPath))); await assertFails(getDoc(doc(student, accountPath)));
   checks.push('Bonus schema 2 accounts retain general-wallet schema 1, active identity/enrollment/slot/class, unexpired active session, maintenance and active-semester boundaries; each invalidation denies reads.');
   assert.deepEqual((await db.doc('semester_wis_accounts/protected-general').get()).data(), { balance: 10000, earnedTotal: 10000, rankEarnedTotal: 300, revision: 1 });

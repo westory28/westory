@@ -216,6 +216,7 @@ export default function WisStockOverseasChart({
                   days={period.days}
                   variant="candlestick"
                   priceUnit="어스"
+                  archive={{ venue: "OVERSEAS", seriesId: stock.id }}
                 />
               </div>
               <div

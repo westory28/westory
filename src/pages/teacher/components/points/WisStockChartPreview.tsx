@@ -167,7 +167,12 @@ export default function WisStockChartPreview({
         </p>
       </div>
       <div className={`wis-stock-preview__chart is-${direction}`}>
-        <StockChart stock={selected} days={period.days} variant="candlestick" />
+        <StockChart
+          stock={selected}
+          days={period.days}
+          variant="candlestick"
+          archive={{ venue: "DOMESTIC", seriesId: selected.id }}
+        />
       </div>
       <div className="wis-stock-preview__periods" aria-label="차트 기간">
         {periods.map((item) => (

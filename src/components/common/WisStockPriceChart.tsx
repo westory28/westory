@@ -3,9 +3,15 @@ import { animate, createScope } from "animejs";
 import InfoHelp from "./InfoHelp";
 import {
   buildWisStockCandles,
+  mergeWisStockDailyCandles,
+  weeklyWisStockCandles,
   WIS_STOCK_CANDLE_INTERVALS,
   type WisStockCandleInterval,
 } from "../../lib/wisStockCandles";
+import {
+  useWisStockCandleArchive,
+  type WisStockCandleArchiveRef,
+} from "../../lib/wisStockCandleArchive";
 export interface WisStockPriceSeries {
   id: string;
   settings: { name: string };
@@ -15,6 +21,17 @@ export interface WisStockPriceSeries {
 }
 import "./wisStockPriceChart.css";
 const DAY = 86_400_000;
+// Few daily/weekly candles still sit at a readable width, newest on the right.
+const MIN_SLOTS: Record<WisStockCandleInterval, number> = {
+  hour: 0,
+  day: 20,
+  week: 12,
+};
+const MIN_SLOT_WIDTH = 7;
+// Date labels are about 40px wide; keep their centers this far apart and
+// pin a label to the plot edge when its center is this close to it.
+const MIN_TICK_GAP = 64;
+const TICK_EDGE = 24;
 const money = (value: number) => value.toLocaleString("ko-KR");
 // Keep observed times and prices. Invalid or repeated observations must never
 // create NaN coordinates, fabricated prices, or an equal-spacing time axis.
@@ -93,6 +110,7 @@ export default function WisStockPriceChart({
   kind = "price",
   variant = "line",
   priceUnit = "위스",
+  archive,
 }: {
   stock: WisStockPriceSeries;
   days: number;
@@ -100,9 +118,12 @@ export default function WisStockPriceChart({
   variant?: "line" | "candlestick";
   /** Currency of a price series: 위스 at home, 어스 abroad. */
   priceUnit?: "위스" | "어스";
+  /** Server-archived daily candles of this series, older than the live history. */
+  archive?: WisStockCandleArchiveRef;
 }) {
   const candlestick = variant === "candlestick";
   const [interval, setInterval] = useState<WisStockCandleInterval>("day");
+  const archived = useWisStockCandleArchive(candlestick ? archive : undefined);
   const label = kind === "index" ? "지수" : "가격";
   const unit = kind === "index" ? "pt" : priceUnit;
   const formatValue = (value: number) =>
@@ -125,26 +146,18 @@ export default function WisStockPriceChart({
     const end = observations.at(-1)?.atMs || 0;
     return observations.filter((point) => point.atMs >= end - days * DAY);
   }, [observations, days]);
-  const candles = useMemo(
-    () => (candlestick ? buildWisStockCandles(visible, interval) : []),
-    [visible, candlestick, interval],
-  );
-  const key = JSON.stringify([stock.id, days, variant, interval, visible]);
-  const prices = visible.map((point) => point.price);
-  const low = prices.length
-    ? Math.min(...prices)
-    : Number.isSafeInteger(stock.price) && stock.price >= 0
-      ? stock.price
-      : 0;
-  const high = prices.length ? Math.max(...prices) : low;
-  const domain = priceAxis(low, high, kind === "index" ? 0.01 : 1);
-  const start = candlestick
-      ? candles[0]?.startAtMs || 0
-      : visible[0]?.atMs || 0,
-    end = candlestick
-      ? candles.at(-1)?.endAtMs || start
-      : visible.at(-1)?.atMs || start;
-  const span = end - start;
+  const candles = useMemo(() => {
+    if (!candlestick) return [];
+    if (interval === "hour") return buildWisStockCandles(visible, "hour");
+    // Archived complete days within the selected period, then today's (and
+    // any not yet archived) days from the live history.
+    const from = (observations.at(-1)?.atMs || 0) - days * DAY;
+    const daily = mergeWisStockDailyCandles(
+      (archived || []).filter((candle) => candle.endAtMs > from),
+      buildWisStockCandles(visible, "day"),
+    );
+    return interval === "week" ? weeklyWisStockCandles(daily) : daily;
+  }, [visible, observations, days, archived, candlestick, interval]);
   const height = 304,
     left = 76,
     right = Math.max(left + 1, width - 16),
@@ -152,58 +165,83 @@ export default function WisStockPriceChart({
     bottom = 238;
   const plotWidth = right - left,
     plotHeight = bottom - top;
+  // Candles sit side by side in trading order: nights, weekends and empty
+  // weeks are skipped, and the newest that fit the width are shown.
+  const maxSlots = Math.max(8, Math.floor(plotWidth / MIN_SLOT_WIDTH));
+  const shown = candles.slice(-maxSlots);
+  const slotCount = Math.max(
+    shown.length,
+    Math.min(maxSlots, MIN_SLOTS[interval]),
+  );
+  const slotOffset = slotCount - shown.length;
+  const key = JSON.stringify([
+    stock.id,
+    days,
+    variant,
+    interval,
+    visible,
+    shown.length,
+    shown[0]?.startAtMs,
+  ]);
+  const prices = candlestick
+    ? shown.flatMap((candle) => [candle.low, candle.high])
+    : visible.map((point) => point.price);
+  const low = prices.length
+    ? Math.min(...prices)
+    : Number.isSafeInteger(stock.price) && stock.price >= 0
+      ? stock.price
+      : 0;
+  const high = prices.length ? Math.max(...prices) : low;
+  const domain = priceAxis(low, high, kind === "index" ? 0.01 : 1);
+  const start = visible[0]?.atMs || 0,
+    end = visible.at(-1)?.atMs || start;
+  const span = end - start;
   const x = (atMs: number) =>
     left + (span > 0 ? (atMs - start) / span : 0.5) * plotWidth;
   const y = (price: number) =>
     bottom -
     ((price - domain.start) / (domain.end - domain.start)) * plotHeight;
   const displayPoints = candlestick
-    ? candles.map((candle) => ({
+    ? shown.map((candle) => ({
         atMs: candle.startAtMs + (candle.endAtMs - candle.startAtMs) / 2,
         price: candle.close,
         candle,
       }))
     : visible.map((point) => ({ ...point, candle: undefined }));
-  // Hourly candles exist only while the market trades. Placed by clock time,
-  // nights and weekends become empty gaps, so they sit side by side instead
-  // and each axis label shows its own candle's time.
-  const sequential = candlestick && interval === "hour" && candles.length > 0;
+  // Each axis label shows its own candle's start (time only for hourly).
+  const sequential = candlestick && shown.length > 0;
+  const withTime = !candlestick || interval === "hour";
   const slotX = (index: number) =>
-    left + ((index + 0.5) / Math.max(1, candles.length)) * plotWidth;
+    left + ((slotOffset + index + 0.5) / Math.max(1, slotCount)) * plotWidth;
   const points = displayPoints.map((point, index) => ({
     ...point,
-    x: sequential ? slotX(index) : x(point.atMs),
+    x: candlestick ? slotX(index) : x(point.atMs),
     y: y(point.price),
   }));
-  const candleWidth = sequential
-    ? Math.max(
-        1,
-        Math.min(20, (plotWidth / Math.max(1, candles.length)) * 0.65),
-      )
-    : Math.max(
-        1,
-        Math.min(
-          20,
-          ((WIS_STOCK_CANDLE_INTERVALS.find((item) => item.key === interval)!
-            .duration *
-            plotWidth) /
-            Math.max(1, span)) *
-            0.65,
-        ),
-      );
+  const candleWidth = Math.max(
+    1,
+    Math.min(20, (plotWidth / Math.max(1, slotCount)) * 0.65),
+  );
   const tickCount = width < 500 ? 3 : 5;
-  const candleTicks = Math.min(tickCount, candles.length);
-  const timeTicks: { atMs: number; x: number }[] = !visible.length
-    ? []
-    : sequential
-      ? candleTicks === 1
-        ? [{ atMs: candles[0].startAtMs, x: slotX(0) }]
-        : Array.from({ length: candleTicks }, (_, i) => {
-            const index = Math.round(
-              (i * (candles.length - 1)) / (candleTicks - 1),
-            );
-            return { atMs: candles[index].startAtMs, x: slotX(index) };
-          })
+  // Label the newest candle, then step back far enough that labels of
+  // neighbouring candles never overlap.
+  const stride = Math.max(
+    1,
+    Math.ceil(MIN_TICK_GAP / (plotWidth / Math.max(1, slotCount))),
+    Math.ceil((shown.length - 1) / (tickCount - 1)),
+  );
+  const timeTicks: { atMs: number; x: number }[] = candlestick
+    ? !sequential
+      ? []
+      : Array.from(
+          { length: Math.floor((shown.length - 1) / stride) + 1 },
+          (_, i) => {
+            const index = shown.length - 1 - i * stride;
+            return { atMs: shown[index].startAtMs, x: slotX(index) };
+          },
+        ).reverse()
+    : !visible.length
+      ? []
       : span === 0
         ? [{ atMs: start, x: x(start) }]
         : Array.from({ length: tickCount }, (_, i) => {
@@ -289,8 +327,8 @@ export default function WisStockPriceChart({
               한국 시각 기준으로 기록된 관측값을 묶습니다. 각 봉의 시가·종가는
               첫·마지막 관측값이며 고가·저가는 해당 구간의 최고·최저
               관측값입니다. 선택한 조회 기간 안의 기록만 사용하며 기록이 없는
-              구간은 표시하지 않습니다. 시간봉은 장이 닫힌 시간을 건너뛰고 이어
-              붙입니다. 주봉은 월요일에 시작합니다.
+              구간은 건너뛰고 이어 붙입니다. 일봉·주봉은 매일 밤 보관한 날짜별
+              기록과 최근 기록을 합칩니다. 주봉은 월요일에 시작합니다.
             </p>
           </InfoHelp>
         </div>
@@ -304,7 +342,7 @@ export default function WisStockPriceChart({
         <div
           ref={canvas}
           className="wispi-price-chart__canvas"
-          tabIndex={visible.length ? 0 : -1}
+          tabIndex={points.length ? 0 : -1}
           role="group"
           aria-label={`${stock.settings.name} ${label} ${candlestick ? "봉차트" : "차트"}`}
           aria-describedby={`${id}-help${active ? ` ${id}-value` : ""}`}
@@ -369,7 +407,7 @@ export default function WisStockPriceChart({
             width={width}
             height={height}
             role="img"
-            aria-label={`${stock.settings.name} ${label} 변동, 기록 ${visible.length}건${candlestick ? `, ${candles.length}개 봉` : ""}${visible.length ? `, 최고 ${formatValue(high)} ${unit}, 최저 ${formatValue(low)} ${unit}` : ""}`}
+            aria-label={`${stock.settings.name} ${label} 변동, 기록 ${visible.length}건${candlestick ? `, ${shown.length}개 봉` : ""}${visible.length ? `, 최고 ${formatValue(high)} ${unit}, 최저 ${formatValue(low)} ${unit}` : ""}`}
           >
             <defs>
               <pattern
@@ -445,19 +483,27 @@ export default function WisStockPriceChart({
                     x={tickX}
                     y={bottom + 20}
                     textAnchor={
-                      timeTicks.length === 1
-                        ? "middle"
-                        : index === 0
+                      candlestick
+                        ? tickX - left < TICK_EDGE
                           ? "start"
-                          : index === timeTicks.length - 1
+                          : right - tickX < TICK_EDGE
                             ? "end"
                             : "middle"
+                        : timeTicks.length === 1
+                          ? "middle"
+                          : index === 0
+                            ? "start"
+                            : index === timeTicks.length - 1
+                              ? "end"
+                              : "middle"
                     }
                   >
                     <tspan x={tickX}>{shortDate.format(atMs)}</tspan>
-                    <tspan x={tickX} dy="14">
-                      {shortTime.format(atMs)}
-                    </tspan>
+                    {withTime && (
+                      <tspan x={tickX} dy="14">
+                        {shortTime.format(atMs)}
+                      </tspan>
+                    )}
                   </text>
                 </g>
               ))}
@@ -467,7 +513,7 @@ export default function WisStockPriceChart({
                 textAnchor="end"
                 className="wispi-price-chart__caption"
               >
-                날짜·시간 (한국)
+                {withTime ? "날짜·시간 (한국)" : "날짜 (한국)"}
               </text>
             </g>
             <g className="wis-stock-chart__plot" clipPath={`url(#${id}-clip)`}>
@@ -536,7 +582,7 @@ export default function WisStockPriceChart({
               </g>
             )}
           </svg>
-          {!visible.length && (
+          {!points.length && (
             <p className="wispi-price-chart__empty">
               아직 {label} 기록이 없습니다.
             </p>

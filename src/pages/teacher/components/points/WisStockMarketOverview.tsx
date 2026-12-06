@@ -25,6 +25,7 @@ export default function WisStockMarketOverview({
   actions,
   unit = "위스",
   indexName = "전체 위스피",
+  venue = "DOMESTIC",
 }: {
   index?: WisStockMarketIndex;
   stock?: WisStock;
@@ -33,6 +34,7 @@ export default function WisStockMarketOverview({
   /** Price unit of the venue (the overseas market quotes in 어스). */
   unit?: "위스" | "어스";
   indexName?: string;
+  venue?: "DOMESTIC" | "OVERSEAS";
 }) {
   const series = useMemo(
     () => ({
@@ -113,6 +115,7 @@ export default function WisStockMarketOverview({
           days={Infinity}
           variant="candlestick"
           priceUnit={unit}
+          archive={{ venue, seriesId: stock.id }}
         />
       ) : index?.history.length ? (
         <WisStockPriceChart
@@ -120,6 +123,7 @@ export default function WisStockMarketOverview({
           days={Infinity}
           kind="index"
           variant="candlestick"
+          archive={{ venue, seriesId: "index" }}
         />
       ) : (
         <p className="wis-stocks__empty">아직 지수 기록이 없습니다.</p>

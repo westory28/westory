@@ -625,39 +625,58 @@ export default function TeacherWisStocks({
         }
         variant="tabs"
         actions={
-          overseasView ? (
-            <div ref={setOverseasActions} className="wis-stocks__header-slot" />
-          ) : (
-            <>
-              <span className="wis-stocks__closed" role="status">
-                {marketOpen ? "거래 중" : "거래 중지"}
-              </span>
-              <InfoHelp label="주식 운영 기준">
-                <p>
-                  시장을 열면 학생이 거래할 수 있습니다. 닫으면 거래만 중지하며,
-                  학생 메뉴 숨김은 설정의 인터페이스에서 변경합니다. 종목은
-                  학기당 {market?.maxStocks || 100}
-                  개까지, 가격 기록은 종목별 최근 {market?.historyLimit || 120}
-                  건까지 보관합니다. 설명과 가격 기록을 포함한 저장 용량을
-                  넘으면 등록을 중단합니다.
-                </p>
-              </InfoHelp>
-              <div className="wis-stock-emergency" aria-label="시장 거래 제어">
-                <button
-                  type="button"
-                  className={`wis-stock-emergency__button${marketOpen ? "" : " wis-stock-emergency__button--open"}`}
-                  disabled={!canManage || halting || !market}
-                  onClick={() => void changeHalted(marketOpen)}
+          <>
+            {overseasView ? (
+              <div
+                ref={setOverseasActions}
+                className="wis-stocks__header-slot"
+              />
+            ) : (
+              <>
+                <span className="wis-stocks__closed" role="status">
+                  {marketOpen ? "거래 중" : "거래 중지"}
+                </span>
+                <InfoHelp label="주식 운영 기준">
+                  <p>
+                    시장을 열면 학생이 거래할 수 있습니다. 닫으면 거래만
+                    중지하며, 학생 메뉴 숨김은 설정의 인터페이스에서 변경합니다.
+                    종목은 학기당 {market?.maxStocks || 100}
+                    개까지, 가격 기록은 종목별 최근{" "}
+                    {market?.historyLimit || 120}
+                    건까지 보관합니다. 설명과 가격 기록을 포함한 저장 용량을
+                    넘으면 등록을 중단합니다.
+                  </p>
+                </InfoHelp>
+                <div
+                  className="wis-stock-emergency"
+                  aria-label="시장 거래 제어"
                 >
-                  {halting
-                    ? "처리 중…"
-                    : marketOpen
-                      ? "주식 시장 닫기"
-                      : "주식 시장 열기"}
-                </button>
-              </div>
-            </>
-          )
+                  <button
+                    type="button"
+                    className={`wis-stock-emergency__button${marketOpen ? "" : " wis-stock-emergency__button--open"}`}
+                    disabled={!canManage || halting || !market}
+                    onClick={() => void changeHalted(marketOpen)}
+                  >
+                    {halting
+                      ? "처리 중…"
+                      : marketOpen
+                        ? "주식 시장 닫기"
+                        : "주식 시장 열기"}
+                  </button>
+                </div>
+              </>
+            )}
+            {/* The tab row scrolls on phones; keep the display in the title row. */}
+            {market && canDisplay && (
+              <button
+                type="button"
+                className="wis-stocks__display-button"
+                onClick={() => setDisplayOpen(true)}
+              >
+                전광판 보기
+              </button>
+            )}
+          </>
         }
       >
         {TEACHER_WISPI_TABS.filter(
@@ -676,15 +695,6 @@ export default function TeacherWisStocks({
             {item.label}
           </button>
         ))}
-        {market && canDisplay && (
-          <button
-            type="button"
-            className="wis-stocks__display-button"
-            onClick={() => setDisplayOpen(true)}
-          >
-            전광판 보기
-          </button>
-        )}
       </PortalSubNavigation>
       {venueTab && (
         <WisStockMarketSwitch
