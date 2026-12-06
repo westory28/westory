@@ -1,0 +1,107 @@
+export type YongmoRole = 'bandit' | 'mole' | 'constable' | 'physician' | 'shaman' | 'commoner';
+export type YongmoTeam = 'bandits' | 'village';
+export type YongmoPhase = 'draw' | 'night' | 'talk' | 'vote' | 'plea' | 'judge' | 'end';
+export type YongmoActionKind = 'raid' | 'spy' | 'probe' | 'guard' | 'divine';
+export type YongmoRoleSet = Record<YongmoRole, number>;
+
+export const YONGMO_GAME_ID: 'yongmo-pagi';
+export const YONGMO_MIN_PLAYERS: number;
+export const YONGMO_MAX_PLAYERS: number;
+export const YONGMO_ROLES: YongmoRole[];
+export const YONGMO_UNIQUE_ROLES: YongmoRole[];
+export const YONGMO_ROLE_SETS: Record<number, YongmoRoleSet>;
+export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean };
+export const YONGMO_BOT: { earlyClaim: number; lateClaim: number; judgeBar: number; pleaTrust: number; pleaBluff: number };
+export const YONGMO_BOT_NAMES: string[];
+
+export interface YongmoSeat { name: string; bot: boolean }
+export interface YongmoOut { seat: number; day: number; by: 'night' | 'vote' }
+/** What a seat said. `target` is -1 and `role`/`verdict` are '' when unused. */
+export interface YongmoSpeech {
+  day: number; seat: number; kind: 'suspect' | 'trust' | 'claim';
+  target: number; role: YongmoRole | ''; verdict: YongmoRole | 'clear' | '';
+  /** Said as the accused's last word rather than in the day's talk. */
+  plea?: boolean;
+}
+export type YongmoSpeechInput =
+  | { kind: 'pass' }
+  | { kind: 'suspect' | 'trust'; target: number }
+  | { kind: 'claim'; role: YongmoRole; target?: number; verdict?: YongmoRole | 'clear' };
+export interface YongmoDay {
+  day: number; victim: number; saved: boolean;
+  /** null until the day's vote is counted. A ballot of -1 abstained. */
+  ballots: Record<string, number> | null;
+  /** Whom the vote accused, or -1 (a tie, or nobody named). */
+  accused: number;
+  /** null until judged. true sent the accused to jail, false let them go. */
+  judges: Record<string, boolean> | null;
+  /** The seat jailed that day, or -1 (nobody accused, or released). */
+  voted: number;
+}
+export type YongmoFact =
+  | { kind: 'probe' | 'spy'; day: number; target: number; bandit: boolean }
+  | { kind: 'guard'; day: number; target: number; saved: boolean }
+  | { kind: 'divine'; day: number; target: number; role: YongmoRole };
+
+/** The full game. Held only by a solo browser or by the server. */
+export interface YongmoGame {
+  v: number; size: number; seats: YongmoSeat[]; deck: YongmoRole[]; picks: number[]; slots: number[];
+  roles: YongmoRole[]; alive: boolean[]; out: YongmoOut[]; phase: YongmoPhase; day: number;
+  acts: Record<string, number>; facts: Record<string, YongmoFact[]>; contact: number; lastGuard: number;
+  speeches: YongmoSpeech[]; spoke: Record<string, number>; order: number[]; votes: Record<string, number>;
+  accused: number; pleaded: boolean; judges: Record<string, boolean>;
+  history: YongmoDay[]; winner: YongmoTeam | '';
+}
+export interface YongmoPublic {
+  v: number; size: number; seats: YongmoSeat[]; alive: boolean[]; phase: YongmoPhase; day: number;
+  /** Strip `n` was drawn by seat `slots[n]`, or -1. */
+  slots: number[]; counts: Partial<Record<YongmoRole, number>>; out: YongmoOut[]; speeches: YongmoSpeech[];
+  spoke: number[];
+  /** The seat answering for itself during 'plea' and 'judge', else -1. */
+  accused: number; pleaded: boolean;
+  history: YongmoDay[]; winner: YongmoTeam | ''; roles: YongmoRole[];
+}
+export interface YongmoPrivate {
+  seat: number; role: YongmoRole | ''; pick: number; mates: { seat: number; role: YongmoRole }[];
+  contact: number; facts: YongmoFact[]; action: { kind: YongmoActionKind; targets: number[] } | null;
+  /** -1 until chosen. */
+  act: number; mateActs: Record<string, number>;
+  /** -2 until cast, -1 abstained. */
+  vote: number;
+  /** -1 until decided, 1 jail, 0 release. */
+  judge: number; spoke: boolean;
+}
+export type YongmoRandom = () => number;
+
+export function yongmoTeam(role: YongmoRole | ''): YongmoTeam;
+export function yongmoRoleList(size: number): YongmoRole[];
+export function createYongmoGame(options: { seats: { name: string; bot?: boolean }[]; rng: YongmoRandom; roles?: YongmoRole[] }): YongmoGame;
+export function pickYongmoCard(game: YongmoGame, seat: number, slot: number): YongmoGame;
+export function yongmoBotDraw(game: YongmoGame, rng: YongmoRandom): number;
+export function yongmoDrawReady(game: YongmoGame): boolean;
+export function finishYongmoDraw(game: YongmoGame, rng: YongmoRandom): YongmoGame;
+export function yongmoNightAction(game: YongmoGame, seat: number): { kind: YongmoActionKind; targets: number[] } | null;
+export function yongmoAct(game: YongmoGame, seat: number, target: number): YongmoGame;
+export function yongmoNightReady(game: YongmoGame): boolean;
+export function resolveYongmoNight(game: YongmoGame, rng: YongmoRandom): YongmoGame;
+export function yongmoSpeak(game: YongmoGame, seat: number, speech: YongmoSpeechInput): YongmoGame;
+export function yongmoBotSpeak(game: YongmoGame, rng: YongmoRandom): number;
+export function yongmoTalkReady(game: YongmoGame): boolean;
+export function endYongmoTalk(game: YongmoGame, rng: YongmoRandom): YongmoGame;
+export function yongmoVote(game: YongmoGame, seat: number, target: number): YongmoGame;
+export function yongmoVoteReady(game: YongmoGame): boolean;
+export function resolveYongmoVote(game: YongmoGame, rng: YongmoRandom): YongmoGame;
+export function yongmoPlead(game: YongmoGame, seat: number, speech: YongmoSpeechInput): YongmoGame;
+export function yongmoBotPlea(game: YongmoGame, rng: YongmoRandom): number;
+export function yongmoPleaReady(game: YongmoGame): boolean;
+export function endYongmoPlea(game: YongmoGame, rng: YongmoRandom): YongmoGame;
+export function yongmoJudge(game: YongmoGame, seat: number, jail: boolean): YongmoGame;
+export function yongmoJudgeReady(game: YongmoGame): boolean;
+export function resolveYongmoJudge(game: YongmoGame, rng: YongmoRandom): YongmoGame;
+export function yongmoPublicView(game: YongmoGame): YongmoPublic;
+export function yongmoPrivateView(game: YongmoGame, seat: number): YongmoPrivate;
+export function yongmoRead(view: YongmoPublic, me: YongmoPrivate | null): {
+  score: number[]; sure: string[]; liar: boolean[]; claim: Record<string, YongmoRole>;
+  claimants: (role: YongmoRole) => number[]; deadRole: Record<string, { role: YongmoRole; weight: number }>;
+};
+export function playYongmoToEnd(game: YongmoGame, rng: YongmoRandom, limit?: number): YongmoGame;

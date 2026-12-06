@@ -14,7 +14,17 @@ import { InlineLoading } from "../LoadingState";
 import useRhythmPublication from "./rhythm/useRhythmPublication";
 import { RhythmCover } from "./rhythm/RhythmArt";
 import "./rhythm/rhythm.css";
+import useYongmoPublication from "./yongmo/useYongmoPublication";
+import { YONGMO_GAME_ID } from "../../../lib/yongmoPublication";
+import { YongmoCover } from "./yongmo/YongmoArt";
+import "./yongmo/yongmo.css";
 import "./weplay-catalog.css";
+
+// 용모파기 keeps its own rooms and publication, apart from the 위플레이 backend.
+const CATALOG = [
+  ...WEPLAY_GAMES,
+  { id: YONGMO_GAME_ID, name: "용모파기" },
+] as const;
 
 export default function WeplayGameCatalog({
   gameTitle,
@@ -29,6 +39,7 @@ export default function WeplayGameCatalog({
 }) {
   const publication = useYutPublication(portal);
   const rhythmPublication = useRhythmPublication(portal, portal === "student");
+  const yongmoPublication = useYongmoPublication(portal, portal === "student");
   const { currentUser, config, menuConfig, configReady, menuConfigReady } =
     useAuth();
   const navalAllowed =
@@ -69,7 +80,7 @@ export default function WeplayGameCatalog({
     };
   }, [portal, scope, revision, readNavalLobby]);
   const navalStatus = naval.scope === scope ? naval.status : "checking";
-  const games = WEPLAY_GAMES.filter(
+  const games = CATALOG.filter(
     (game) =>
       portal === "teacher" ||
       (configReady &&
@@ -83,7 +94,9 @@ export default function WeplayGameCatalog({
           ? publication.status === "open"
           : game.id === "gungdeok-rock"
             ? rhythmPublication.status === "open"
-            : navalStatus === "open")),
+            : game.id === "yongmo-pagi"
+              ? yongmoPublication.status === "open"
+              : navalStatus === "open")),
   );
   return (
     <section
@@ -100,11 +113,13 @@ export default function WeplayGameCatalog({
       {portal === "student" &&
         ((navalAllowed && navalStatus === "checking") ||
           publication.status === "checking" ||
-          rhythmPublication.status === "checking") && <InlineLoading />}
+          rhythmPublication.status === "checking" ||
+          yongmoPublication.status === "checking") && <InlineLoading />}
       {portal === "student" &&
         ((navalAllowed && navalStatus === "error") ||
           publication.status === "error" ||
-          rhythmPublication.status === "error") && (
+          rhythmPublication.status === "error" ||
+          yongmoPublication.status === "error") && (
           <div role="alert">
             게임을 확인하지 못했습니다.{" "}
             <button
@@ -115,6 +130,8 @@ export default function WeplayGameCatalog({
                 publication.retry();
                 if (rhythmPublication.status === "error")
                   rhythmPublication.retry();
+                if (yongmoPublication.status === "error")
+                  yongmoPublication.retry();
               }}
             >
               다시 확인
@@ -129,6 +146,8 @@ export default function WeplayGameCatalog({
             <>
               {game.id === "gungdeok-rock" ? (
                 <RhythmCover />
+              ) : game.id === "yongmo-pagi" ? (
+                <YongmoCover />
               ) : game.id === "joseon-yut" ? (
                 <div className="weplay-yut-cover" aria-hidden="true">
                   <img
@@ -153,7 +172,9 @@ export default function WeplayGameCatalog({
                     ? "전통 · 전략 · 1~4인"
                     : game.id === "gungdeok-rock"
                       ? "국악 · 터치 리듬 · 1인"
-                      : "역사 · 타자 · 1인"}
+                      : game.id === "yongmo-pagi"
+                        ? "추리 · 역할 · 1~10인"
+                        : "역사 · 타자 · 1인"}
                 </span>
                 <span className="weplay-game-card-action">
                   {available

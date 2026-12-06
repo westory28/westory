@@ -227,6 +227,7 @@ const getHttpsCallable = async <RequestData = unknown, ResponseData = unknown>(
     [
       "getWisRankingPreview",
       "commandYutRoomFast",
+      "commandYongmoRoom",
       "getWisEconomyStateFast",
       "executeWisCommandFast",
       "getWisCommandStatusFast",

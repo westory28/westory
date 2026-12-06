@@ -12,6 +12,7 @@ export interface SystemConfig {
       | "naval"
       | "yut"
       | "rhythm"
+      | "yongmo"
       | "mypage"
       | "avatar"
       | "avatar_shop"
