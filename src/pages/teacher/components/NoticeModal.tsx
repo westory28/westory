@@ -55,6 +55,32 @@ const toLocalDateTimeInputValue = (value?: unknown) => {
 
 const getDefaultPublishAt = () => toLocalDateTimeInputValue(new Date());
 
+const DEVELOPER_LOG_LINK_LIMIT = 80;
+
+// Developer-log posts may show a notice banner by its Storage URL. Delete the
+// old file only when every post was loaded and none of them refers to it.
+const isNoticeImageInUse = (
+  storagePath: string,
+  posts: DeveloperLogPost[],
+  postsComplete: boolean,
+) => {
+  if (!postsComplete) return true;
+  const needles = [storagePath, encodeURIComponent(storagePath)].map((value) =>
+    value.toLowerCase(),
+  );
+  const refersTo = (value: string) => {
+    const text = value.toLowerCase();
+    return needles.some((needle) => text.includes(needle));
+  };
+  return posts.some(
+    (post) =>
+      refersTo(post.bodyHtml) ||
+      post.images.some(
+        (image) => refersTo(image.imageStoragePath) || refersTo(image.imageUrl),
+      ),
+  );
+};
+
 const NoticeModal: React.FC<NoticeModalProps> = ({
   isOpen,
   onClose,
@@ -81,6 +107,7 @@ const NoticeModal: React.FC<NoticeModalProps> = ({
     DeveloperLogPost[]
   >([]);
   const [developerLogLoading, setDeveloperLogLoading] = useState(false);
+  const [developerLogComplete, setDeveloperLogComplete] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -141,6 +168,7 @@ const NoticeModal: React.FC<NoticeModalProps> = ({
 
     let active = true;
     setDeveloperLogLoading(true);
+    setDeveloperLogComplete(false);
 
     void getDocs(
       query(
@@ -151,7 +179,7 @@ const NoticeModal: React.FC<NoticeModalProps> = ({
           DEVELOPER_LOG_ITEMS_COLLECTION,
         ),
         orderBy("publishedAt", "desc"),
-        limit(80),
+        limit(DEVELOPER_LOG_LINK_LIMIT),
       ),
     )
       .then((snapshot) => {
@@ -161,10 +189,14 @@ const NoticeModal: React.FC<NoticeModalProps> = ({
             normalizeDeveloperLogPost(item.id, item.data()),
           ),
         );
+        setDeveloperLogComplete(snapshot.size < DEVELOPER_LOG_LINK_LIMIT);
       })
       .catch((error) => {
         console.error("Failed to load developer logs for notice link:", error);
-        if (active) setDeveloperLogPosts([]);
+        if (active) {
+          setDeveloperLogPosts([]);
+          setDeveloperLogComplete(false);
+        }
       })
       .finally(() => {
         if (active) setDeveloperLogLoading(false);
@@ -183,6 +215,17 @@ const NoticeModal: React.FC<NoticeModalProps> = ({
   }, [imageFile]);
 
   if (!isOpen) return null;
+
+  const releaseNoticeImage = (storagePath?: string | null) => {
+    const path = String(storagePath || "").trim();
+    if (
+      !path ||
+      isNoticeImageInUse(path, developerLogPosts, developerLogComplete)
+    ) {
+      return;
+    }
+    void tryDeleteNoticeImage(path);
+  };
 
   const handleSave = async () => {
     if (!config || inFlight.current) return;
@@ -266,8 +309,8 @@ const NoticeModal: React.FC<NoticeModalProps> = ({
       }
 
       await setDoc(docRef, data, { merge: true });
-      if (imageFile && noticeData?.imageStoragePath) {
-        void tryDeleteNoticeImage(noticeData.imageStoragePath);
+      if (imageFile) {
+        releaseNoticeImage(noticeData?.imageStoragePath);
       }
       dirty.current = false;
       callbacks.current.onDirtyChange?.(false);
@@ -311,7 +354,7 @@ const NoticeModal: React.FC<NoticeModalProps> = ({
     try {
       const path = `years/${config.year}/semesters/${config.semester}/notices`;
       await deleteDoc(doc(db, path, noticeData.id));
-      void tryDeleteNoticeImage(noticeData.imageStoragePath);
+      releaseNoticeImage(noticeData.imageStoragePath);
       dirty.current = false;
       callbacks.current.onDirtyChange?.(false);
       onSave();
