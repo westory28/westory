@@ -57,3 +57,6 @@
 - `verify-weplay-teacher-layout.mjs`는 이 PC에 Tailwind 런타임 캐시(`westory-qa-tailwind.js`)가 없어 실행하지 못했다. 이번 변경은 교사 위플레이 화면 배치를 바꾸지 않는다.
 
 ## 운영 반영
+
+- 함수 9개(서울 8, us `getWeplayRankingFast`)를 운영 판별 baseline으로 준비해 배포했고 모두 `verify` 일치, 익명 호출 401. 설정을 읽는 함수를 먼저, 저장 함수를 마지막에 배포했다. 자세한 리비전은 `docs/runbooks/production-release.md`.
+- Vercel `dpl_BujjmDio3UtsrNvWV6H5hQskDbLW`(커밋 `453d06f0`)를 함수 배포 뒤 승격. 운영 번들에서 새 곡·분류 배지·고운바탕·곡 수 전송을 확인했다. 로그인한 운영 게임 화면은 확인하지 못했다.

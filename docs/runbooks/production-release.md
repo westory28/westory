@@ -49,6 +49,15 @@
 - 1차 커밋 `3b244780`(Vercel `dpl_9c9oCFNmxL1B7mUCW5i1zvaeWWxS`, Staged → 승격)의 운영 번들에서 환전 창구 미리 계산 문구에 `유스`가 남은 것을 확인해 같은 변환을 붙인 후속 커밋으로 다시 배포했다.
 - 검증: `npm run build`, `npm run verify:wispi-client`, 변경 파일 Prettier, 샘플 환율(7·10일, 340px·넓은 화면)로 그래프 렌더링·마우스 말풍선 확인. 로그인한 운영 화면은 확인하지 못했다.
 
+## 덩기덕 쿵더Rock 민요·캐럴 7곡 추가 (2026-12-06)
+
+- 기록: [곡 추가 기록](../reviews/rhythm-songs-20261206.md). 커밋 `56911062`·`453d06f0`.
+- 함수 9개 배포(모두 `verify` 일치, 익명 호출 401): 서울 `startRhythmRankingGame`(00007-peg)·`finishRhythmRankingGame`(00008-zed)·`getRhythmChallengeState`(00004-yip)·`getWeplayRanking`(00006-hiy)·`getWeplayWeeklyRewards`(00003-yim)·`settleWeplayWeeklyRewards`·`saveWeplayWeeklyRewards`(00003-vob)·`saveRhythmChallengeSettings`(00003-dez), us `getWeplayRankingFast`(00002-jay).
+- 함수마다 운영 `rhythmSongs.js` 판이 달랐다(start/finish 12/2 판, 도전 상태·랭킹·설정 저장 11/24 판, 주간 보상 3개 11/16 판). 운영 파일과 같은 커밋을 baseline으로 준비했다: start/finish `e2b8465e`(+`weplayRanking.js`의 곡 수 확인), 11/24 판 `b6c5bc79`, 11/16 판 `59ccdf30`. 새 `rhythmSongs.js`는 `rhythmCore`에서 `COUNT_IN_SECONDS`만 쓰므로 옛 `rhythmCore`와 함께 로드된다. 준비·배포 스크립트는 `output/rhythm-songs-release-20261206/deploy-one.ps1`(준비본은 `...20261206b`), 패키지 로드 검사는 같은 폴더 `load-test.cjs`.
+- 배포 순서: `readSettings`가 곡 ID를 검사하므로 설정을 읽는 함수를 먼저, `saveRhythmChallengeSettings`·`saveWeplayWeeklyRewards`를 마지막에 배포했다. 새 화면은 시작 때 `songCount`를 보내므로 함수 배포 뒤에 Vercel을 승격했다.
+- start는 같은 날 15:06 다른 세션이 펫 상쇄 변경으로 배포한 판(00006-tud) 위에 곡 수 확인만 얹었다.
+- Vercel `dpl_BujjmDio3UtsrNvWV6H5hQskDbLW` 승격, 운영 메인 번들 `main-AiTF8X98.js`. 리듬 청크에서 새 곡 ID·`songCount`·분류 배지, CSS에서 고운바탕·`rhythm-song--wide` 확인. 운영 첫 화면 콘솔 오류 없음. 로그인한 게임 화면은 확인하지 못했다.
+
 ## 덩기덕 쿵더Rock 곡·채보 개편 (2026-12-02)
 
 - 기록: [개편 기록](../reviews/rhythm-overhaul-20261202.md). 커밋 `a905fc5b`.
