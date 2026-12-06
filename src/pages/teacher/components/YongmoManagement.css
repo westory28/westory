@@ -1,0 +1,52 @@
+/* 용모파기 진행 속도: label and three short choices on one row, PC and phone alike. */
+.yongmo-management-pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ws-border, #e5e7eb);
+}
+.yongmo-management-pace-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.yongmo-management-pace-options {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.yongmo-management-pace-options button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 999px;
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text, #1f2937);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.yongmo-management-pace-options button[aria-pressed="true"] {
+  border-color: var(--ws-primary, #2563eb);
+  background: var(--ws-primary-soft, #eff6ff);
+  color: var(--ws-primary-text, #1d4ed8);
+}
+.yongmo-management-pace-options button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.yongmo-management-pace-options button:focus-visible {
+  outline: 2px solid var(--ws-ring, #2563eb);
+  outline-offset: 2px;
+}
+@media (max-width: 380px) {
+  .yongmo-management-pace-options button {
+    padding-inline: 10px;
+  }
+}

@@ -16,6 +16,15 @@ export interface YongmoSession {
   rested: boolean;
   /** 0 when the phase has no time limit. */
   deadlineMs: number;
+  /** When the timed phase began, on this device's clock; 0 when untimed. */
+  phaseAtMs: number;
+  /**
+   * Set while a bot plays this seat because its player was away (rooms only).
+   * `strikes` counts the times this game; the third keeps the bot for good.
+   */
+  away: { strikes: number; back(): void } | null;
+  /** The seat is about to be handed to a bot for want of any movement. */
+  nudge: boolean;
   busy: boolean;
   error: string;
   /** The seed every player of this game draws the same faces from. */

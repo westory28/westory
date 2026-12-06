@@ -20,7 +20,12 @@ import {
   yongmoErrorMessage,
   type YongmoManagedRoom,
 } from "../../../lib/yongmoRoom";
+import {
+  YONGMO_PACES,
+  type YongmoPace,
+} from "../../../../functions/yongmoCore.mjs";
 import PortalWorkspace from "../../../components/common/PortalWorkspace";
+import { InfoHelp } from "../../../components/common/InfoHelp";
 import RefreshButton from "../../../components/common/RefreshButton";
 import { useAppToast } from "../../../components/common/AppToastProvider";
 import { InlineLoading } from "../../../components/common/LoadingState";
@@ -31,6 +36,7 @@ import useYongmoPublication from "../../../components/common/weplay/yongmo/useYo
 import { YongmoCover } from "../../../components/common/weplay/yongmo/YongmoArt";
 import "../../../components/common/weplay/yongmo/yongmo.css";
 import "./YutManagement.css";
+import "./YongmoManagement.css";
 import "./points/WeplayPolicyPanel.css";
 
 const PHASE: Record<string, string> = {
@@ -42,6 +48,12 @@ const PHASE: Record<string, string> = {
   judge: "판결",
   end: "끝",
 };
+const PACE_LABEL: Record<YongmoPace, string> = {
+  fast: "빠르게",
+  normal: "보통",
+  slow: "느긋하게",
+};
+const PACE_ORDER: YongmoPace[] = ["fast", "normal", "slow"];
 const nothing = () => {};
 
 export default function YongmoManagement() {
@@ -64,7 +76,38 @@ export default function YongmoManagement() {
     canWriteLessonManagement(userData, currentUser?.email);
   const ready =
     publication.status === "open" || publication.status === "closed";
-  const dirty = ready && draft !== publication.enabled;
+  const publicationDirty = ready && draft !== publication.enabled;
+
+  // The semester's pace, read once when this screen opens.
+  const [pace, setPace] = useState<{
+    scope: string;
+    value: YongmoPace | null;
+    error: string;
+  }>({ scope: "", value: null, error: "" });
+  const [draftPace, setDraftPace] = useState<YongmoPace | null>(null);
+  const storedPace = pace.scope === publication.scope ? pace : null;
+  const paceDirty =
+    !!storedPace?.value && !!draftPace && draftPace !== storedPace.value;
+  const dirty = publicationDirty || paceDirty;
+  const loadPace = useCallback(async () => {
+    if (!config) return;
+    const scope = scopeRef.current;
+    setPace({ scope, value: null, error: "" });
+    try {
+      const answer = await withWeplayRequestTimeout(
+        commandYongmoRoom(config, { action: "settings" }),
+      );
+      if (scopeRef.current !== scope) return;
+      setPace({ scope, value: answer.pace || "normal", error: "" });
+      setDraftPace(answer.pace || "normal");
+    } catch (failure) {
+      if (scopeRef.current === scope)
+        setPace({ scope, value: null, error: yongmoErrorMessage(failure) });
+    }
+  }, [config?.year, config?.semester]);
+  useEffect(() => {
+    if (canRead && !preview) void loadPace();
+  }, [canRead, preview, publication.scope, loadPace]);
 
   useEffect(() => {
     setDraft(publication.enabled);
@@ -75,30 +118,55 @@ export default function YongmoManagement() {
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canWrite || !config || !ready || !dirty || savingRef.current) return;
+    if (!canWrite || !config || !dirty || savingRef.current) return;
     const scope = publication.scope;
     const desired = draft;
+    const desiredPace = draftPace;
     savingRef.current = true;
     setSaving(true);
     setError("");
     try {
-      const result = await saveYongmoPublication(
-        config,
-        desired,
-        publication.revision,
-      );
-      if (scopeRef.current !== scope) return;
-      publication.acceptSaved(result);
-      showToast({
-        title: desired ? "학생에게 공개했습니다." : "학생 공개를 닫았습니다.",
-        tone: "success",
-      });
-    } catch {
-      if (scopeRef.current === scope) {
-        setError(
-          "공개 설정을 저장하지 못했습니다. 현재 상태를 다시 확인한 뒤 시도해 주세요.",
-        );
-        publication.invalidate();
+      if (publicationDirty) {
+        try {
+          const result = await saveYongmoPublication(
+            config,
+            desired,
+            publication.revision,
+          );
+          if (scopeRef.current !== scope) return;
+          publication.acceptSaved(result);
+          showToast({
+            title: desired
+              ? "학생에게 공개했습니다."
+              : "학생 공개를 닫았습니다.",
+            tone: "success",
+          });
+        } catch {
+          if (scopeRef.current === scope) {
+            setError(
+              "공개 설정을 저장하지 못했습니다. 현재 상태를 다시 확인한 뒤 시도해 주세요.",
+            );
+            publication.invalidate();
+          }
+          return;
+        }
+      }
+      if (paceDirty && desiredPace) {
+        try {
+          const answer = await withWeplayRequestTimeout(
+            commandYongmoRoom(config, { action: "pace", pace: desiredPace }),
+          );
+          if (scopeRef.current !== scope) return;
+          setPace({ scope, value: answer.pace || desiredPace, error: "" });
+          showToast({ title: "진행 속도를 저장했습니다.", tone: "success" });
+        } catch (failure) {
+          if (scopeRef.current === scope)
+            showToast({
+              tone: "error",
+              title: "진행 속도 저장 실패",
+              message: yongmoErrorMessage(failure),
+            });
+        }
       }
     } finally {
       if (scopeRef.current === scope) {
@@ -220,7 +288,7 @@ export default function YongmoManagement() {
               <div className="yut-management-row yut-management-section-heading">
                 <h2 id="yongmo-management-title">게임 운영</h2>
                 <div className="yut-management-actions">
-                  {ready && (
+                  {(ready || !!storedPace?.value) && (
                     <span className="yut-management-muted" role="status">
                       {dirty ? "저장하지 않은 변경 사항" : "저장된 설정과 동일"}
                     </span>
@@ -254,6 +322,71 @@ export default function YongmoManagement() {
                 ) : publication.status === "checking" ? (
                   <InlineLoading />
                 ) : null}
+              </div>
+              <div className="yongmo-management-pace">
+                <span
+                  className="yongmo-management-pace-label"
+                  id="yongmo-pace-label"
+                >
+                  진행 속도
+                  <InfoHelp
+                    label="진행 속도 안내"
+                    sections={[
+                      {
+                        text: "단계마다 주는 시간입니다. 낮에는 모두 고르면 바로 넘어가고, 밤은 이 시간을 다 채웁니다. 새로 시작하는 판부터 적용됩니다.",
+                        rows: PACE_ORDER.map((id) => ({
+                          label: PACE_LABEL[id],
+                          content: (
+                            [
+                              "draw",
+                              "night",
+                              "talk",
+                              "vote",
+                              "plea",
+                              "judge",
+                            ] as const
+                          )
+                            .map(
+                              (phase) =>
+                                `${PHASE[phase]} ${YONGMO_PACES[id][phase] / 1000}초`,
+                            )
+                            .join(" · "),
+                        })),
+                      },
+                    ]}
+                  />
+                </span>
+                <div
+                  className="yongmo-management-pace-options"
+                  role="group"
+                  aria-labelledby="yongmo-pace-label"
+                >
+                  {PACE_ORDER.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={(draftPace || storedPace?.value) === id}
+                      disabled={!canWrite || saving || !storedPace?.value}
+                      onClick={() => setDraftPace(id)}
+                    >
+                      {PACE_LABEL[id]}
+                    </button>
+                  ))}
+                </div>
+                {storedPace?.error ? (
+                  <span className="yut-management-error" role="alert">
+                    {storedPace.error}{" "}
+                    <button
+                      className="yut-management-button"
+                      type="button"
+                      onClick={() => void loadPace()}
+                    >
+                      다시 확인
+                    </button>
+                  </span>
+                ) : (
+                  !storedPace?.value && <InlineLoading />
+                )}
               </div>
               {publication.status === "error" && (
                 <p className="yut-management-error" role="alert">

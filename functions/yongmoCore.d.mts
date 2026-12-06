@@ -13,8 +13,17 @@ export const YONGMO_ROLE_SETS: Record<number, YongmoRoleSet>;
 export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean };
 export const YONGMO_BOT: { earlyClaim: number; lateClaim: number; judgeBar: number; pleaTrust: number; pleaBluff: number };
 export const YONGMO_BOT_NAMES: string[];
+export type YongmoPace = 'fast' | 'normal' | 'slow';
+export type YongmoTimedPhase = Exclude<YongmoPhase, 'end'>;
+export const YONGMO_PACES: Record<YongmoPace, Record<YongmoTimedPhase, number>>;
+export const YONGMO_DEFAULT_PACE: YongmoPace;
+export const YONGMO_AWAY_MS: number;
 
-export interface YongmoSeat { name: string; bot: boolean }
+/**
+ * A seat at the table. In a room, `away` counts the times a bot took over
+ * because its player was away; `gone` means the bot keeps it for good.
+ */
+export interface YongmoSeat { name: string; bot: boolean; away?: number; gone?: boolean }
 export interface YongmoOut { seat: number; day: number; by: 'night' | 'vote' }
 /** What a seat said. `target` is -1 and `role`/`verdict` are '' when unused. */
 export interface YongmoSpeech {

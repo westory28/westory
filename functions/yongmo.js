@@ -3,6 +3,12 @@
 // model is called. A room's full game lives in a server-only vault document:
 // players are given the public record and their own seat's view, nothing more.
 //
+// Nothing runs on a timer here. The players' screens ask for a phase to end at
+// its deadline, and for a seat to be handed to a bot at the moments the room
+// lists when its phase opens (`awayChecks`); every other command checks too.
+// A player at the screen who has not chosen yet says so once, shortly before
+// their minute is up (`here`), so presence costs no steady traffic.
+//
 // There is no chat. A later chat would be its own server command writing to a
 // per-room message collection (see docs/reviews/yongmo-pagi-20261206.md); the
 // statements here are fixed forms, so no free text is stored or shown.
@@ -14,12 +20,19 @@ const { assertStudentMenuVisible } = require('./studentMenuVisibility');
 const ADMIN_EMAIL = 'westoria28@gmail.com';
 const GAME_ID = 'yongmo-pagi';
 const WAITING_MS = 10 * 60_000, PLAYING_MS = 15 * 60_000, FINISHED_MS = 10 * 60_000;
-// Each phase's clock includes the few seconds its opening notice is on screen.
-const PHASE_MS = { draw: 30_000, night: 50_000, talk: 90_000, vote: 45_000, plea: 30_000, judge: 30_000 };
+// A teacher picks the semester's pace (yongmoCore YONGMO_PACES); a game keeps
+// the pace it began with. Rooms begun before paces existed keep the slow clock.
+const paceOf = (core, settings) => (settings?.schemaVersion === 1 && Object.hasOwn(core.YONGMO_PACES, settings.pace)
+  ? settings.pace : core.YONGMO_DEFAULT_PACE);
 // A bot's plea is already written when its turn opens; this is the time to read it.
 const BOT_PLEA_MS = 10_000;
-const phaseMs = (G) => (G.phase === 'plea' && G.seats[G.accused]?.bot ? BOT_PLEA_MS : PHASE_MS[G.phase]);
+const phaseMs = (core, G, state) => (G.phase === 'plea' && G.seats[G.accused]?.bot ? BOT_PLEA_MS
+  : (core.YONGMO_PACES[state.pace] || core.YONGMO_PACES.slow)[G.phase]);
 const MIN_HUMANS = 2;
+// A seat that goes a minute (YONGMO_AWAY_MS) with something to do and no sign
+// of its player is played by a bot. Its player may take it back; the third
+// time it is the bot's for good, and the account is kept out of rooms a while.
+const AWAY_STRIKES = 3, KEPT_OUT_MS = 30 * 60_000, CHECK_MARGIN_MS = 3_000;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const text = (value, max) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const fail = (code, message) => { throw new HttpsError(code, message); };
@@ -39,6 +52,50 @@ const expired = (room, atMs) => !room || !(room.expiresAtMs > atMs);
 const open = (room, atMs) => !!room && ['waiting', 'playing', 'finished'].includes(room.status) && !expired(room, atMs);
 // Choices a retry or a late tap repeats: the state already says what happened.
 const SETTLED = ['phase', 'picked', 'spoke', 'voted'];
+const settled = (code) => { throw Object.assign(new Error(code), { code }); };
+// What a person still owes the table in this phase. The same test for every
+// role, so knowing who still owes says nothing of anyone's card.
+const owes = (G, state, seat) => {
+  if (G.seats[seat].bot) return false;
+  switch (G.phase) {
+    case 'draw': return G.picks[seat] === -1;
+    case 'night': return G.alive[seat] && G.acts[seat] === undefined && !state.rested[seat];
+    case 'talk': return G.alive[seat] && !G.spoke[seat];
+    case 'vote': return G.alive[seat] && G.votes[seat] === undefined;
+    case 'plea': return seat === G.accused && !G.pleaded;
+    case 'judge': return G.alive[seat] && seat !== G.accused && G.judges[seat] === undefined;
+    default: return false;
+  }
+};
+// `state.watch[seat]` follows each person: `idle` is the time gone without
+// movement while owing something, counted up to `since`; `base` is what it was
+// when the phase opened, which is all the seat itself is told.
+const watching = (state, seat) => state.watch?.[seat];
+/** Counts the time each owing seat has gone without movement, up to `atMs`. */
+const tick = (G, state, atMs) => {
+  for (const seat of range(G.size)) {
+    const entry = watching(state, seat);
+    if (!entry || !owes(G, state, seat) || atMs <= entry.since) continue;
+    entry.idle += atMs - entry.since;
+    entry.since = atMs;
+  }
+};
+/** A phase opens: the owing seats start counting from now. Returns the times a seat may fall due before the deadline. */
+const opened = (core, G, state, atMs, deadlineMs) => {
+  const due = new Set();
+  for (const seat of range(G.size)) {
+    const entry = watching(state, seat);
+    if (!entry) continue;
+    const owing = G.phase !== 'end' && owes(G, state, seat);
+    entry.base = owing ? entry.idle : 0;
+    if (!owing) continue;
+    entry.since = atMs;
+    // A seat falling due in the last seconds is handled by the deadline itself.
+    const at = atMs + core.YONGMO_AWAY_MS - entry.idle;
+    if (at < deadlineMs - CHECK_MARGIN_MS) due.add(at);
+  }
+  return [...due].sort((a, b) => a - b);
+};
 
 function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, now = Date.now, random = Math.random }) {
   let coreModule;
@@ -52,6 +109,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const vaultRef = (scope, roomId) => roomRef(scope, roomId).collection('vault').doc('game');
   const seatRef = (scope, roomId, uid) => roomRef(scope, roomId).collection('seats').doc(uid);
   const playerRef = (scope, uid) => collection(scope, 'yongmo_players').doc(uid);
+  // Server-only: no rule opens it. Read once when a game begins, and by the management screen.
+  const settingsRef = (scope) => collection(scope, 'yongmo_settings').doc(GAME_ID);
 
   // The same account, semester, menu and enrollment gates as the other games,
   // plus this game's own publication. Teachers and permitted staff pass the
@@ -91,8 +150,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const summary = (room) => ({ id: room.id, host: text(room.members.find((member) => member.uid === room.hostUid)?.name, 12), count: room.members.length, size: room.size });
   const seatsOf = (room) => room.participantUids.filter((uid) => Number.isInteger(room.seatOf?.[uid]));
   const seatView = (core, room, state, uid) => {
-    const seat = room.seatOf[uid];
-    return { seat, round: room.round, rested: !!state.rested[seat], me: plain(core.yongmoPrivateView(state.game, seat)) };
+    const seat = room.seatOf[uid], idle = watching(state, seat)?.base || 0;
+    // `idle`: how long this seat had already gone without movement when the phase opened.
+    return { seat, round: room.round, rested: !!state.rested[seat], me: plain(core.yongmoPrivateView(state.game, seat)), ...(idle ? { idle } : {}) };
   };
   const snapshot = (core, room, state) => ({
     pub: JSON.stringify(core.yongmoPublicView(state.game)),
@@ -107,8 +167,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         if (!force && !core.yongmoDrawReady(G)) break;
         core.finishYongmoDraw(G, random);
       } else if (G.phase === 'night') {
-        const ready = range(G.size).every((seat) => G.seats[seat].bot || !G.alive[seat] || G.acts[seat] !== undefined || state.rested[seat]);
-        if (!force && !ready) break;
+        // The night always runs its full time: an early dawn would tell the
+        // table that whoever had something to do has done it.
+        if (!force) break;
         core.resolveYongmoNight(G, random);
         state.rested = {};
         // Bots have their say as the day opens, so people can answer them.
@@ -132,19 +193,44 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       force = false;
     }
   };
-  // Writes only what changed: the public record, each seat's own view, the vault.
-  const commit = (transaction, scope, core, room, state, before) => {
-    const G = state.game, atMs = now(), after = snapshot(core, room, state), update = {};
-    if (after.pub !== before.pub) update.game = JSON.parse(after.pub);
-    if (after.stage !== before.stage) {
-      update.status = G.phase === 'end' ? 'finished' : 'playing';
-      update.deadlineMs = G.phase === 'end' ? 0 : atMs + phaseMs(G);
-      update.expiresAtMs = atMs + (G.phase === 'end' ? FINISHED_MS : PLAYING_MS);
+  // Seats that went a minute owing something with no movement: a bot plays them from now on.
+  const takeOver = (core, G, state) => {
+    const taken = [];
+    for (const seat of range(G.size)) {
+      const entry = watching(state, seat);
+      if (!entry || entry.idle < core.YONGMO_AWAY_MS || !owes(G, state, seat)) continue;
+      const away = (G.seats[seat].away || 0) + 1;
+      Object.assign(G.seats[seat], { bot: true, away }, away >= AWAY_STRIKES ? { gone: true } : {});
+      delete state.watch[seat];
+      // The bot answers what the person owed: today's word, or the accused's last word.
+      if (G.phase === 'talk') {
+        if (!G.order.includes(seat)) G.order.push(seat);
+        while (core.yongmoBotSpeak(G, random) !== -1);
+      }
+      if (G.phase === 'plea') core.yongmoBotPlea(G, random);
+      taken.push(seat);
     }
+    return taken;
+  };
+  // Writes only what changed: the public record, each seat's own view, the vault.
+  // `extra` carries changes to the room's membership made in the same step.
+  const commit = (transaction, scope, core, room, state, before, extra = {}) => {
+    const G = state.game, atMs = now(), update = { ...extra };
+    if (`${G.phase}/${G.day}` !== before.stage) {
+      const deadlineMs = G.phase === 'end' ? 0 : atMs + phaseMs(core, G, state);
+      update.status = G.phase === 'end' ? 'finished' : 'playing';
+      update.deadlineMs = deadlineMs;
+      update.phaseAtMs = G.phase === 'end' ? 0 : atMs;
+      update.expiresAtMs = atMs + (G.phase === 'end' ? FINISHED_MS : PLAYING_MS);
+      if (state.watch) update.awayChecks = opened(core, G, state, atMs, deadlineMs);
+    }
+    const after = snapshot(core, room, state);
+    if (after.pub !== before.pub) update.game = JSON.parse(after.pub);
     for (const uid of seatsOf(room)) {
       if (after.seats[uid] !== before.seats[uid]) transaction.set(seatRef(scope, room.id, uid), JSON.parse(after.seats[uid]));
     }
-    transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G), rested: state.rested });
+    transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G), rested: state.rested,
+      ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}) });
     if (!Object.keys(update).length) return room;
     Object.assign(update, { revision: room.revision + 1, updatedAtMs: atMs });
     transaction.update(roomRef(scope, room.id), update);
@@ -157,13 +243,20 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     if (!open(room, now())) fail('not-found', '방을 찾을 수 없거나 이용 시간이 지났습니다.');
     return { ...room, id: roomId };
   };
-  // The open room this account is still in, if any.
-  const currentRoom = async (transaction, scope, uid) => {
-    const pointer = (await transaction.get(playerRef(scope, uid))).data();
-    if (!identifier(pointer?.roomId)) return null;
+  // The open room this account is still in, if any, and until when it is kept
+  // out of rooms (0 when it is not). Both live in the same small document.
+  // Teachers and staff are never kept out, whatever an older room recorded.
+  const standing = async (transaction, scope, actor) => {
+    const { uid } = actor;
+    const pointer = (await transaction.get(playerRef(scope, uid))).data() || {};
+    const keptOutUntilMs = !actor.manager && pointer.bannedUntilMs > now() ? pointer.bannedUntilMs : 0;
+    if (!identifier(pointer.roomId)) return { room: null, keptOutUntilMs };
     const room = (await transaction.get(roomRef(scope, pointer.roomId))).data();
-    return open(room, now()) && room.participantUids.includes(uid) ? { ...room, id: pointer.roomId } : null;
+    return { room: open(room, now()) && room.participantUids.includes(uid) ? { ...room, id: pointer.roomId } : null, keptOutUntilMs };
   };
+  const keptOut = (untilMs) => fail('failed-precondition',
+    `자리를 세 번 비워 ${Math.max(1, Math.ceil((untilMs - now()) / 60_000))}분 뒤에 다시 여럿이 하기에 들어올 수 있습니다.`);
+  const member = (actor) => ({ uid: actor.uid, name: actor.name, ...(actor.manager ? { staff: true } : {}) });
   const waitingRooms = async (transaction, scope) => {
     const atMs = now();
     const found = await transaction.get(collection(scope, 'yongmo_rooms').where('status', '==', 'waiting').limit(30));
@@ -192,17 +285,19 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   };
 
   const commands = {
-    lobby: (transaction, scope, actor) => Promise.all([currentRoom(transaction, scope, actor.uid), waitingRooms(transaction, scope)])
-      .then(([room, rooms]) => result(room, { rooms: room ? [] : rooms, name: actor.name })),
+    lobby: (transaction, scope, actor) => Promise.all([standing(transaction, scope, actor), waitingRooms(transaction, scope)])
+      .then(([{ room, keptOutUntilMs }, rooms]) => result(room, { rooms: room ? [] : rooms, name: actor.name,
+        ...(keptOutUntilMs ? { keptOutUntilMs } : {}) })),
 
     async create(transaction, scope, actor, data) {
       const { YONGMO_MIN_PLAYERS, YONGMO_MAX_PLAYERS } = await loadCore();
       if (!Number.isInteger(data.size) || data.size < YONGMO_MIN_PLAYERS || data.size > YONGMO_MAX_PLAYERS) fail('invalid-argument', '인원을 다시 골라 주세요.');
-      const existing = await currentRoom(transaction, scope, actor.uid);
+      const { room: existing, keptOutUntilMs } = await standing(transaction, scope, actor);
       if (existing) return result(existing);
+      if (keptOutUntilMs) keptOut(keptOutUntilMs);
       const reference = collection(scope, 'yongmo_rooms').doc(), atMs = now();
       const room = { id: reference.id, v: 1, status: 'waiting', hostUid: actor.uid, size: data.size, round: 0,
-        participantUids: [actor.uid], members: [{ uid: actor.uid, name: actor.name }], seatOf: {}, game: null,
+        participantUids: [actor.uid], members: [member(actor)], seatOf: {}, game: null,
         deadlineMs: 0, revision: 1, createdAtMs: atMs, updatedAtMs: atMs, expiresAtMs: atMs + WAITING_MS };
       transaction.set(reference, room);
       transaction.set(playerRef(scope, actor.uid), { roomId: reference.id, updatedAtMs: atMs });
@@ -210,7 +305,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     },
 
     async join(transaction, scope, actor, data) {
-      const [room, existing] = await Promise.all([readRoom(transaction, scope, data.roomId), currentRoom(transaction, scope, actor.uid)]);
+      const [room, { room: existing, keptOutUntilMs }] = await Promise.all([readRoom(transaction, scope, data.roomId), standing(transaction, scope, actor)]);
       if (existing?.id === room.id) return result(existing);
       if (room.participantUids.includes(actor.uid)) {
         // Already seated here with a lost pointer: put it back rather than seat the account twice.
@@ -218,10 +313,11 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         return result(room);
       }
       if (existing) fail('failed-precondition', '이미 다른 방에 있습니다. 그 방에서 나온 뒤 들어가 주세요.');
+      if (keptOutUntilMs) keptOut(keptOutUntilMs);
       if (room.status !== 'waiting') fail('failed-precondition', '이미 판이 시작된 방입니다.');
       if (room.members.length >= room.size) fail('failed-precondition', '자리가 모두 찼습니다.');
       const atMs = now();
-      const update = { participantUids: [...room.participantUids, actor.uid], members: [...room.members, { uid: actor.uid, name: actor.name }],
+      const update = { participantUids: [...room.participantUids, actor.uid], members: [...room.members, member(actor)],
         revision: room.revision + 1, updatedAtMs: atMs, expiresAtMs: atMs + WAITING_MS };
       transaction.update(roomRef(scope, room.id), update);
       transaction.set(playerRef(scope, actor.uid), { roomId: room.id, updatedAtMs: atMs });
@@ -246,19 +342,24 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (room.status === 'playing') return result(room);
       if (room.hostUid !== actor.uid || room.status !== 'waiting') fail('permission-denied', '방을 만든 사람만 판을 시작할 수 있습니다.');
       if (room.members.length < MIN_HUMANS) fail('failed-precondition', '두 사람 이상 모여야 시작할 수 있습니다.');
+      const pace = paceOf(core, (await transaction.get(settingsRef(scope))).data());
       const taken = room.members.map((member) => member.name);
       const bots = shuffled(core.YONGMO_BOT_NAMES.filter((name) => !taken.includes(name)), random)
         .slice(0, room.size - room.members.length).map((name) => ({ name, bot: true }));
       // Seats are shuffled so the order people joined in says nothing.
       const seats = shuffled([...room.members.map((member) => ({ name: member.name, bot: false, uid: member.uid })), ...bots], random);
-      const state = { game: core.createYongmoGame({ seats, rng: random }), rested: {} };
-      const atMs = now(), started = { ...room, status: 'playing', round: room.round + 1,
+      const atMs = now();
+      const state = { game: core.createYongmoGame({ seats, rng: random }), rested: {}, pace,
+        watch: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[index, { idle: 0, since: atMs, base: 0 }]] : []))) };
+      const started = { ...room, status: 'playing', round: room.round + 1,
         seatOf: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[seat.uid, index]] : []))) };
+      const deadlineMs = atMs + phaseMs(core, state.game, state);
       const update = { status: 'playing', round: started.round, seatOf: started.seatOf, game: plain(core.yongmoPublicView(state.game)),
-        deadlineMs: atMs + PHASE_MS.draw, revision: room.revision + 1, updatedAtMs: atMs, expiresAtMs: atMs + PLAYING_MS };
+        deadlineMs, phaseAtMs: atMs, awayChecks: opened(core, state.game, state, atMs, deadlineMs),
+        revision: room.revision + 1, updatedAtMs: atMs, expiresAtMs: atMs + PLAYING_MS };
       transaction.update(roomRef(scope, room.id), update);
       for (const uid of seatsOf(started)) transaction.set(seatRef(scope, room.id, uid), seatView(core, started, state, uid));
-      transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), rested: {} });
+      transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), rested: {}, pace, watch: state.watch });
       return result({ ...started, ...update });
     },
 
@@ -302,6 +403,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       // A seat left mid-game is played on by a bot, so the others can finish.
       const before = snapshot(core, room, state), seat = room.seatOf[actor.uid];
       state.game.seats[seat].bot = true;
+      if (watching(state, seat)) delete state.watch[seat];
       progress(core, state, false);
       const remaining = { ...room, ...base };
       delete before.seats[actor.uid];
@@ -328,6 +430,23 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       transaction.update(roomRef(scope, data.roomId), { status: 'closed', deadlineMs: 0, expiresAtMs: now(), revision: room.revision + 1, updatedAtMs: now() });
       return result(null);
     },
+
+    // The semester's pace: how long each phase may take. Games already begun keep theirs.
+    async settings(transaction, scope, actor) {
+      const core = await loadCore();
+      if (!actor.manager) fail('permission-denied', '게임 관리 권한이 필요합니다.');
+      return result(null, { pace: paceOf(core, (await transaction.get(settingsRef(scope))).data()) });
+    },
+    async pace(transaction, scope, actor, data) {
+      const core = await loadCore();
+      if (!actor.canWrite) fail('permission-denied', '진행 속도를 바꿀 권한이 없습니다.');
+      if (typeof data.pace !== 'string' || !Object.hasOwn(core.YONGMO_PACES, data.pace)) fail('invalid-argument', '진행 속도를 다시 골라 주세요.');
+      const stored = (await transaction.get(settingsRef(scope))).data();
+      // Saving the pace already stored writes nothing.
+      if (stored?.schemaVersion === 1 && stored.pace === data.pace) return result(null, { pace: data.pace });
+      transaction.set(settingsRef(scope), { schemaVersion: 1, pace: data.pace, updatedAtMs: now(), updatedBy: actor.uid });
+      return result(null, { pace: data.pace });
+    },
   };
 
   // The moves of a game in progress share one shape: load, apply, move on, commit.
@@ -345,22 +464,51 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     vote: (core, G, seat, data) => core.yongmoVote(G, seat, data.target),
     plead: (core, G, seat, data) => core.yongmoPlead(G, seat, data.speech),
     judge: (core, G, seat, data) => core.yongmoJudge(G, seat, data.jail),
+    // The player is at the screen, though they have not chosen yet.
+    here: () => {},
+    // The player takes back the seat a bot was keeping for them.
+    back(core, G, seat, data, state) {
+      const entry = G.seats[seat];
+      if (!entry.bot || !entry.away || entry.gone || !state.watch) settled('phase');
+      entry.bot = false;
+      // The bot no longer speaks for this seat at the day's end.
+      G.order = G.order.filter((other) => other !== seat);
+      state.watch[seat] = { idle: 0, since: now(), base: 0 };
+    },
     advance: () => {},
+  };
+  // People leave a room whose seats a bot now keeps for good, and are kept out
+  // of rooms for a while (teachers and staff only leave). Returns the room's new
+  // membership, or null when nobody is left in it.
+  const dismiss = (transaction, scope, room, seats, atMs) => {
+    const uids = room.participantUids.filter((uid) => seats.includes(room.seatOf[uid]));
+    if (!uids.length) return {};
+    for (const uid of uids) {
+      if (room.members.find((entry) => entry.uid === uid)?.staff) transaction.delete(playerRef(scope, uid));
+      else transaction.set(playerRef(scope, uid), { bannedUntilMs: atMs + KEPT_OUT_MS, updatedAtMs: atMs });
+    }
+    const members = room.members.filter((entry) => !uids.includes(entry.uid));
+    const participantUids = room.participantUids.filter((uid) => !uids.includes(uid));
+    if (!members.length) return null;
+    return { members, participantUids, ...(uids.includes(room.hostUid) ? { hostUid: members[0].uid } : {}) };
   };
   const play = async (transaction, scope, actor, data) => {
     const core = await loadCore();
     const room = await readRoom(transaction, scope, data.roomId);
     if (!room.participantUids.includes(actor.uid)) fail('permission-denied', '이 방의 참가자가 아닙니다.');
     if (room.status !== 'playing') return result(room);
+    // A late or repeated call for a phase that has moved on: the public record says so.
+    if (data.action === 'advance' && (data.phase !== room.game?.phase || data.day !== room.game?.day)) return result(room);
     const state = (await transaction.get(vaultRef(scope, room.id))).data();
     if (!state?.game || state.round !== room.round) fail('failed-precondition', '판을 다시 확인해 주세요.');
-    const seat = room.seatOf[actor.uid], G = state.game, before = snapshot(core, room, state);
-    let force = false;
-    if (data.action === 'advance') {
-      // Only the phase the caller saw, and only once its time is really up.
-      if (data.phase !== G.phase || data.day !== G.day || now() < room.deadlineMs) return result(room);
-      force = true;
-    } else {
+    const seat = room.seatOf[actor.uid], G = state.game, before = snapshot(core, room, state), atMs = now();
+    // Before the deadline, `advance` only hands seats whose minute is up to bots.
+    const force = data.action === 'advance' && data.phase === G.phase && data.day === G.day && atMs >= room.deadlineMs;
+    // A late call adds no time of its own: the phase was over at its deadline.
+    tick(G, state, force ? Math.min(atMs, room.deadlineMs) : atMs);
+    if (data.action !== 'advance') {
+      // A seat a bot is keeping answers only to being taken back.
+      if (G.seats[seat].bot && data.action !== 'back') return result(room);
       try {
         moves[data.action](core, G, seat, data, state);
       } catch (error) {
@@ -369,9 +517,23 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
           error?.code === 'taken' ? '다른 사람이 먼저 뽑았습니다. 다른 투전을 골라 주세요.' : '지금은 할 수 없는 선택입니다.');
         return result(room);
       }
+      const entry = watching(state, seat);
+      if (entry) Object.assign(entry, { idle: 0, since: atMs });
     }
+    const taken = takeOver(core, G, state);
+    // An early `advance` that found everyone present changes nothing.
+    if (data.action === 'advance' && !force && !taken.length) return result(room);
     progress(core, state, force);
-    return result(commit(transaction, scope, core, room, state, before));
+    const membership = dismiss(transaction, scope, room, taken.filter((other) => G.seats[other].gone), atMs);
+    // The caller may be the one dismissed: its own idle screen asked for the check.
+    const left = G.seats[seat].gone ? { dismissed: true, ...(actor.manager || room.members.find((entry) => entry.uid === actor.uid)?.staff ? {} : { keptOutUntilMs: atMs + KEPT_OUT_MS }) } : {};
+    if (!membership) {
+      transaction.update(roomRef(scope, room.id), { members: [], participantUids: [], status: 'closed', deadlineMs: 0,
+        expiresAtMs: atMs, revision: room.revision + 1, updatedAtMs: atMs });
+      return result(null, left);
+    }
+    const next = commit(transaction, scope, core, { ...room, ...membership }, state, before, membership);
+    return result(left.dismissed ? null : next, left);
   };
 
   const commandYongmoRoom = async (request) => {
@@ -379,7 +541,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     const scope = scopeFrom(request.data), data = request.data || {}, action = data.action;
     const command = Object.hasOwn(commands, action) ? commands[action] : Object.hasOwn(moves, action) ? play : null;
     if (!command) fail('invalid-argument', '알 수 없는 요청입니다.');
-    const readOnly = action === 'lobby' || action === 'rooms';
+    const readOnly = action === 'lobby' || action === 'rooms' || action === 'settings';
     const response = await db.runTransaction(async (transaction) => {
       const actor = await authority(transaction, request, scope);
       return command(transaction, scope, actor, data);

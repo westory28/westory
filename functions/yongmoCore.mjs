@@ -48,6 +48,19 @@ export const YONGMO_RULES = {
 export const YONGMO_BOT_NAMES = ['돌쇠', '막동', '개똥', '삼월', '언년', '끝순', '칠복', '만득', '덕배',
   '판돌', '분이', '옥분', '간난', '업동', '바우', '차돌', '순돌', '오월'];
 
+// How long each phase of a room may take, in milliseconds, by the pace a
+// teacher chose. Each includes the few seconds the phase's notice is on screen.
+// "slow" is the clock rooms had before paces could be chosen.
+export const YONGMO_PACES = {
+  fast: { draw: 20_000, night: 30_000, talk: 45_000, vote: 30_000, plea: 20_000, judge: 20_000 },
+  normal: { draw: 25_000, night: 40_000, talk: 60_000, vote: 35_000, plea: 25_000, judge: 25_000 },
+  slow: { draw: 30_000, night: 50_000, talk: 90_000, vote: 45_000, plea: 30_000, judge: 30_000 },
+};
+export const YONGMO_DEFAULT_PACE = 'normal';
+// A person in a room who goes this long owing a choice, with no sign of being
+// at the screen, has a bot play their seat.
+export const YONGMO_AWAY_MS = 60_000;
+
 // How the bots weigh things. Exported so the simulation can vary them.
 export const YONGMO_BOT = {
   // Chance that a constable with only a "not a bandit" finding speaks up on day one.

@@ -1,6 +1,12 @@
 import {
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -8,8 +14,10 @@ import {
 import "@fontsource/noto-serif-kr/400.css";
 import "@fontsource/noto-serif-kr/700.css";
 import type {
+  YongmoActionKind,
   YongmoFact,
   YongmoRole,
+  YongmoSpeech,
   YongmoSpeechInput,
 } from "../../../../../functions/yongmoCore.mjs";
 import {
@@ -29,6 +37,7 @@ import {
   YongmoTitle,
   yongmoFaces,
 } from "./YongmoArt";
+import { YongmoGuideButton } from "./YongmoGuide";
 import {
   YongmoFullscreenButton,
   YongmoSoundButton,
@@ -52,20 +61,329 @@ const CLAIMABLE: YongmoRole[] = [
   "shaman",
   "commoner",
 ];
-type Compose = "" | "suspect" | "trust" | "claim";
+type Compose = "" | "claim";
+/** What a tap on a seat can lead to. */
+type Kind = "suspect" | "trust" | "vote" | "act" | "jail" | "free" | "report";
+/** An action chosen in the dock that waits for a seat. */
+type Armed = "" | "suspect" | "trust" | "vote" | "act";
 // How long a notice stays up in a timed room before the table shows again.
 const NOTICE_MS = { role: 9000, dawn: 7000, tally: 4500, verdict: 6500 };
 
-/** Seconds left until a server deadline, ticking only while one is set. */
-function useCountdown(deadlineMs: number) {
-  const [now, setNow] = useState(() => Date.now());
+/** The night's work, asked and answered in the table's own voice. */
+const NIGHT: Record<
+  YongmoActionKind,
+  { ask: string; sure: (who: string) => string; go: string; done: string }
+> = {
+  raid: {
+    ask: "누구를 습격하겠소?",
+    sure: (who) => `${josa(who, "을", "를")} 습격하겠소?`,
+    go: "습격한다",
+    done: "습격하기로 했소",
+  },
+  spy: {
+    ask: "누구를 염탐하겠소?",
+    sure: (who) => `${josa(who, "을", "를")} 염탐하겠소?`,
+    go: "염탐한다",
+    done: "염탐하기로 했소",
+  },
+  probe: {
+    ask: "누구를 기찰하겠소?",
+    sure: (who) => `${josa(who, "을", "를")} 기찰하겠소?`,
+    go: "기찰한다",
+    done: "기찰하기로 했소",
+  },
+  guard: {
+    ask: "누구를 지키겠소?",
+    sure: (who) => `${josa(who, "을", "를")} 지키겠소?`,
+    go: "지킨다",
+    done: "지키기로 했소",
+  },
+  divine: {
+    ask: "누구의 정체를 점치겠소?",
+    sure: (who) => `${who}의 정체를 점치겠소?`,
+    go: "점친다",
+    done: "점치기로 했소",
+  },
+};
+/** Named the same in the dock and in the choice a seat's popup offers. */
+const KIND_LABEL: Record<Kind, string> = {
+  suspect: "도적 지목",
+  trust: "무죄 지지",
+  vote: "도적 지목",
+  act: "",
+  jail: "하옥",
+  free: "석방",
+  report: "",
+};
+const KIND_GO: Record<Kind, string> = {
+  suspect: "지목한다",
+  trust: "지지한다",
+  vote: "지목한다",
+  act: "",
+  jail: "하옥한다",
+  free: "석방한다",
+  report: "말한다",
+};
+
+/** A short form of a statement, for a bubble over a small portrait. */
+function shortSpeech(speech: YongmoSpeech, name: (seat: number) => string) {
+  const target = speech.target >= 0 ? name(speech.target) : "";
+  if (speech.kind === "suspect") return `${target} 수상하오`;
+  if (speech.kind === "trust") return `${target} 믿소`;
+  return `${YONGMO_ROLE_TEXT[speech.role || "commoner"].name}이오`;
+}
+
+/** Keeps Tab inside an open dialog. */
+function keepFocus(event: ReactKeyboardEvent, root: HTMLElement | null) {
+  if (event.key !== "Tab" || !root) return;
+  const items = Array.from(
+    root.querySelectorAll<HTMLElement>("button:not(:disabled)"),
+  );
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  } else if (!root.contains(document.activeElement)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+/**
+ * Portraits as large as the yard allows. Every column count is tried and the
+ * one that gives the biggest sheet wins, leaving room under each sheet for its
+ * name and tags (measured, so a second line of tags is allowed for). Runs
+ * again when the yard changes size or the seats change, never per frame.
+ */
+function useSeatFit(
+  yard: RefObject<HTMLDivElement>,
+  list: RefObject<HTMLUListElement>,
+  active: boolean,
+) {
+  const fit = useCallback(() => {
+    const box = yard.current;
+    const seats = list.current;
+    if (!box || !seats) return;
+    const frame = getComputedStyle(box);
+    const width =
+      box.clientWidth -
+      parseFloat(frame.paddingLeft) -
+      parseFloat(frame.paddingRight);
+    const height =
+      box.clientHeight -
+      parseFloat(frame.paddingTop) -
+      parseFloat(frame.paddingBottom);
+    const items = Array.from(seats.children) as HTMLElement[];
+    const count = items.length;
+    if (!count || width <= 0 || height <= 0) return;
+    const style = getComputedStyle(seats);
+    const gapX = parseFloat(style.columnGap) || 0;
+    const gapY = parseFloat(style.rowGap) || 0;
+    const most = parseFloat(style.getPropertyValue("--ym-card-max")) || 240;
+    for (let round = 0; round < 3; round += 1) {
+      const card = parseFloat(seats.style.getPropertyValue("--card")) || 0;
+      const label = card
+        ? Math.max(...items.map((item) => item.offsetHeight)) - card
+        : 52;
+      let best = { cols: count, size: -Infinity, wide: false };
+      for (let cols = 1; cols <= count; cols += 1) {
+        const rows = Math.ceil(count / cols);
+        // Fewer columns would give the same rows: keep the rows even.
+        if (Math.ceil(count / rows) !== cols) continue;
+        const across = (width - (cols - 1) * gapX) / cols;
+        const size = Math.min(
+          most,
+          across,
+          (height - (rows - 1) * gapY) / rows - label,
+        );
+        // On a very short yard the rows never leave the screen sideways.
+        const wide = across >= 44;
+        if (
+          (wide && !best.wide) ||
+          (wide === best.wide && size > best.size + 0.5)
+        )
+          best = { cols, size, wide };
+      }
+      // A seat stays a 44px target; on the tightest yard (a narrow, short
+      // phone with ten seats and two lines of tags) only its portrait shrinks.
+      const next = Math.max(28, Math.floor(best.size));
+      seats.style.setProperty("--cols", String(best.cols));
+      seats.toggleAttribute("data-small", next < 96);
+      if (Math.abs(next - card) < 1) break;
+      seats.style.setProperty("--card", `${next}px`);
+    }
+  }, [yard, list]);
+  useLayoutEffect(() => {
+    const box = yard.current;
+    if (!active || !box) return;
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [active, fit, yard]);
+  // A tag added under a portrait may need a second line.
+  useLayoutEffect(() => {
+    if (active) fit();
+  });
+}
+
+/**
+ * The time left in a timed phase: a disc beside the day's name whose
+ * remaining part is eaten away clockwise from twelve o'clock, black at night
+ * and ochre by day. CSS runs it from where the hand stood when the phase came
+ * into view; only the spoken count is updated, once a second.
+ */
+function YongmoClock({
+  startMs,
+  endMs,
+  night,
+}: {
+  startMs: number;
+  endMs: number;
+  night: boolean;
+}) {
+  const left = useCallback(
+    () => Math.max(0, Math.ceil((endMs - Date.now()) / 1000)),
+    [endMs],
+  );
+  const [seconds, setSeconds] = useState(left);
   useEffect(() => {
-    if (!deadlineMs) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 500);
+    setSeconds(left());
+    const timer = setInterval(() => setSeconds(left()), 1000);
     return () => clearInterval(timer);
-  }, [deadlineMs]);
-  return deadlineMs ? Math.max(0, Math.ceil((deadlineMs - now) / 1000)) : -1;
+  }, [left]);
+  const [hand] = useState(() => {
+    const total = Math.max(1000, endMs - startMs);
+    return {
+      total,
+      elapsed: Math.min(total, Math.max(0, Date.now() - startMs)),
+    };
+  });
+  const late = seconds <= 5;
+  // Without the phase's start the share left is unknown: the count is shown.
+  if (!startMs)
+    return (
+      <b className={`yongmo-seconds${late ? " is-late" : ""}`} role="timer">
+        {seconds}초
+      </b>
+    );
+  return (
+    <span
+      className={`yongmo-clock${night ? " is-night" : ""}${late ? " is-late" : ""}`}
+      role="timer"
+      aria-label={`${seconds}초 남음`}
+    >
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <circle className="yongmo-clock-face" cx="16" cy="16" r="15" />
+        <circle
+          className="yongmo-clock-left"
+          cx="16"
+          cy="16"
+          r="7.5"
+          style={
+            {
+              animationDuration: `${hand.total}ms`,
+              animationDelay: `${-hand.elapsed}ms`,
+              "--steps": Math.max(1, Math.round(hand.total / 1000)),
+            } as CSSProperties
+          }
+        />
+        <circle className="yongmo-clock-rim" cx="16" cy="16" r="15" />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * The question a tap on a seat leads to, in a whole sentence. It stays inside
+ * the game's frame (which may be the fullscreen element), takes the focus,
+ * keeps Tab inside, and closes with Escape or 취소.
+ */
+function YongmoAsk({
+  face,
+  title,
+  choices,
+  go,
+  tone,
+  busy,
+  onGo,
+  onCancel,
+}: {
+  face: number;
+  title: string;
+  choices: ReactNode;
+  go: string;
+  tone: "is-main" | "is-free";
+  busy: boolean;
+  onGo: () => void;
+  onCancel: () => void;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const cancel = useRef(onCancel);
+  cancel.current = onCancel;
+  useEffect(() => {
+    if (!card.current?.contains(document.activeElement)) card.current?.focus();
+    // Escape pressed while the focus is somewhere else still closes it.
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      cancel.current();
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, []);
+  return (
+    <div
+      className="yongmo-ask"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <div
+        ref={card}
+        className="yongmo-ask-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            // Handled here, so a fullscreen frame does not close with it.
+            event.preventDefault();
+            onCancel();
+            return;
+          }
+          keepFocus(event, card.current);
+        }}
+      >
+        <span className="yongmo-sheet">
+          <YongmoFace face={face} />
+        </span>
+        <h2 id={id}>{title}</h2>
+        {choices}
+        <div className="yongmo-buttons">
+          <button
+            type="button"
+            className={tone}
+            autoFocus
+            disabled={busy}
+            onClick={onGo}
+          >
+            {go}
+          </button>
+          <button type="button" onClick={onCancel}>
+            취소
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function YongmoTable({
@@ -148,18 +466,23 @@ export default function YongmoTable({
     return () => document.removeEventListener("keydown", close);
   }, [menu, parting]);
 
-  const [choice, setChoice] = useState(-1);
+  const [armed, setArmed] = useState<Armed>("");
   const [compose, setCompose] = useState<Compose>("");
+  const [ask, setAsk] = useState<{
+    seat: number;
+    kinds: Kind[];
+    pick: Kind;
+  } | null>(null);
   const [claimRole, setClaimRole] = useState<YongmoRole>("commoner");
   const [claimVerdict, setClaimVerdict] = useState<YongmoRole | "clear">(
     "bandit",
   );
   const stage = `${pub.phase}/${pub.day}`;
   useEffect(() => {
-    setChoice(-1);
+    setArmed("");
     setCompose("");
+    setAsk(null);
   }, [stage]);
-  const seconds = useCountdown(pub.phase === "end" ? 0 : session.deadlineMs);
 
   const alive = pub.alive[me.seat];
   const night = pub.phase === "night" || pub.phase === "draw";
@@ -191,22 +514,48 @@ export default function YongmoTable({
   const reporting =
     compose === "claim" &&
     (claimRole === "constable" || claimRole === "shaman");
-  const targets: number[] = notice
-    ? []
-    : acting
-      ? me.action!.targets
-      : voting || (speaking && (compose === "suspect" || compose === "trust"))
-        ? pub.alive
-            .map((living, seat) => (living && seat !== me.seat ? seat : -1))
-            .filter((seat) => seat >= 0)
-        : speaking && reporting
-          ? claimRole === "shaman"
-            ? fallen
-            : pub.seats
-                .map((_, seat) => seat)
-                .filter((seat) => seat !== me.seat)
-          : [];
-  const chosen = targets.includes(choice) ? choice : -1;
+  const living = pub.alive
+    .map((up, seat) => (up && seat !== me.seat ? seat : -1))
+    .filter((seat) => seat >= 0);
+  // Who each choice may fall on now. Nothing while a notice or a bot covers
+  // the table.
+  const blocked = !!notice || !!session.away;
+  const reach: Partial<Record<Kind, number[]>> = blocked
+    ? {}
+    : compose === "claim"
+      ? reporting
+        ? {
+            report:
+              claimRole === "shaman"
+                ? fallen
+                : pub.seats
+                    .map((_, seat) => seat)
+                    .filter((seat) => seat !== me.seat),
+          }
+        : {}
+      : speaking
+        ? { suspect: living, trust: living }
+        : voting
+          ? { vote: living }
+          : acting
+            ? { act: me.action!.targets }
+            : judging
+              ? { jail: [pub.accused], free: [pub.accused] }
+              : {};
+  const offered = (seat: number) =>
+    ((armed ? [armed] : Object.keys(reach)) as Kind[]).filter((kind) =>
+      reach[kind]?.includes(seat),
+    );
+  // A popup whose choice no longer stands (the phase moved on) is not shown.
+  const asking =
+    ask && reach[ask.pick]?.includes(ask.seat) ? ask : (null as typeof ask);
+  useEffect(() => {
+    if (ask && !asking) setAsk(null);
+  }, [ask, asking]);
+  // The seats a choice can fall on stand out; with none, none are dimmed.
+  const marking =
+    (armed !== "" || reporting) &&
+    pub.seats.some((_, seat) => offered(seat).length > 0);
 
   // What only this seat knows about the others, shown on their sheets.
   const known = useMemo(() => {
@@ -240,10 +589,13 @@ export default function YongmoTable({
     return result;
   }, [pub.speeches]);
   const said = useMemo(() => {
-    const result: Record<number, string> = {};
+    const result: Record<number, { long: string; short: string }> = {};
     for (const speech of pub.speeches)
       if (speech.day === pub.day)
-        result[speech.seat] = yongmoSpeechText(speech, name);
+        result[speech.seat] = {
+          long: yongmoSpeechText(speech, name),
+          short: shortSpeech(speech, name),
+        };
     return result;
   }, [pub.speeches, pub.day]);
 
@@ -251,6 +603,10 @@ export default function YongmoTable({
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [pub.speeches.length, pub.history.length, counted?.day, judged?.day]);
+  const yard = useRef<HTMLDivElement>(null);
+  const seatList = useRef<HTMLUListElement>(null);
+  useSeatFit(yard, seatList, pub.phase !== "draw");
+  const dock = useRef<HTMLElement>(null);
 
   // The music follows what is on screen, a notice before the phase behind it.
   const cue: YongmoCue =
@@ -308,7 +664,7 @@ export default function YongmoTable({
     if (pleading) session.plead(speech);
     else session.speak(speech);
     setCompose("");
-    setChoice(-1);
+    setArmed("");
   };
   const rules = [
     {
@@ -352,17 +708,367 @@ export default function YongmoTable({
       : `염탐: ${josa(who, "은", "는")} ${fact.bandit ? "도적이오. 이제 한패요" : "도적이 아니오"}`;
   };
   const roleText = me.role ? YONGMO_ROLE_TEXT[me.role] : null;
-  // Reporting on someone this seat really looked into starts from the truth.
-  const choose = (seat: number) => {
-    setChoice(seat);
-    if (compose !== "claim" || claimRole !== me.role) return;
-    for (const fact of me.facts) {
-      if (fact.target !== seat) continue;
-      if (fact.kind === "probe")
-        setClaimVerdict(fact.bandit ? "bandit" : "clear");
-      if (fact.kind === "divine") setClaimVerdict(fact.role);
-    }
+
+  // ------------------------------------------------ choosing and asking
+  const opener = useRef<HTMLElement | null>(null);
+  const arm = (kind: Armed) => {
+    setCompose("");
+    setArmed((current) => (current === kind ? "" : kind));
   };
+  const pickClaimRole = (role: YongmoRole) => {
+    setClaimRole(role);
+    setClaimVerdict(role === "shaman" ? "commoner" : "bandit");
+  };
+  const openClaim = () => {
+    pickClaimRole(
+      claimable.includes(me.role as YongmoRole)
+        ? (me.role as YongmoRole)
+        : "commoner",
+    );
+    setArmed("");
+    setCompose("claim");
+  };
+  const openAsk = (seat: number, kinds: Kind[], from: HTMLElement) => {
+    if (!kinds.length) return;
+    opener.current = from;
+    // Reporting on someone this seat really looked into starts from the truth.
+    if (kinds.includes("report") && claimRole === me.role)
+      for (const fact of me.facts) {
+        if (fact.target !== seat) continue;
+        if (fact.kind === "probe")
+          setClaimVerdict(fact.bandit ? "bandit" : "clear");
+        if (fact.kind === "divine") setClaimVerdict(fact.role);
+      }
+    setAsk({ seat, kinds, pick: kinds[0] });
+  };
+  // Back to the seat or button that opened the question, or to the dock when
+  // the answer changed what can be pressed. A notice that took the focus
+  // keeps it.
+  const closeAsk = (answered: boolean) => {
+    const from = opener.current;
+    opener.current = null;
+    setAsk(null);
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      if (from?.isConnected && from.matches("button:not(:disabled)"))
+        from.focus();
+      else if (answered) dock.current?.focus();
+    });
+  };
+  const sentence = (kind: Kind, seat: number) => {
+    const who = name(seat);
+    if (kind === "trust")
+      return `${josa(who, "을", "를")} 평민으로 지지하겠소?`;
+    if (kind === "act" && me.action) return NIGHT[me.action.kind].sure(who);
+    if (kind === "jail") return `${josa(who, "을", "를")} 하옥하겠소?`;
+    if (kind === "free") return `${josa(who, "을", "를")} 석방하겠소?`;
+    if (kind === "report") {
+      const what =
+        claimRole === "constable"
+          ? claimVerdict === "bandit"
+            ? "도적이라고"
+            : "도적이 아니라고"
+          : josa(
+              YONGMO_ROLE_TEXT[claimVerdict as YongmoRole]?.name ?? "평민",
+              "이었다고",
+              "였다고",
+            );
+      return `${josa(who, "이", "가")} ${what} 밝히겠소?`;
+    }
+    return `${josa(who, "을", "를")} 도적으로 지목하겠소?`;
+  };
+  const commit = (kind: Kind, seat: number) => {
+    if (kind === "suspect" || kind === "trust") say({ kind, target: seat });
+    else if (kind === "vote") session.vote(seat);
+    else if (kind === "act") session.act(seat);
+    else if (kind === "jail" || kind === "free") session.judge(kind === "jail");
+    else
+      say({
+        kind: "claim",
+        role: claimRole,
+        target: seat,
+        verdict: claimVerdict,
+      });
+    setArmed("");
+    closeAsk(true);
+  };
+  const verdicts =
+    claimRole === "constable"
+      ? (["bandit", "clear"] as const)
+      : ROLE_ORDER.filter((role) => pub.counts[role] && role !== "shaman");
+
+  // ------------------------------------------------------------ the dock
+  const nextButton = session.nextLabel ? (
+    <button
+      type="button"
+      className="is-main"
+      disabled={session.busy}
+      onClick={session.next}
+    >
+      {session.nextLabel}
+    </button>
+  ) : null;
+  let heading: ReactNode = null;
+  let headingBad = false;
+  let lines: ReactNode = null;
+  let rows: ReactNode = null;
+  if (pub.phase === "end") {
+    heading =
+      pub.winner === "village"
+        ? "마을이 도적을 모두 잡았소"
+        : "도적이 마을을 차지했소";
+    headingBad = pub.winner === "bandits";
+    lines = (
+      <p>
+        {(me.role === "bandit" || me.role === "mole") ===
+        (pub.winner === "bandits")
+          ? "이겼소!"
+          : "졌소."}
+      </p>
+    );
+    rows = (
+      <div className="yongmo-buttons">
+        {session.again && (
+          <button
+            type="button"
+            className="is-main"
+            disabled={session.busy}
+            onClick={session.again}
+          >
+            한 판 더
+          </button>
+        )}
+        <button type="button" onClick={session.leave}>
+          나가기
+        </button>
+      </div>
+    );
+  } else if (speaking && compose === "claim") {
+    heading = "무엇이라 밝히겠소?";
+    rows = (
+      <>
+        <div
+          className="yongmo-buttons is-choice"
+          role="group"
+          aria-label="밝힐 신분"
+        >
+          {claimable.map((role) => (
+            <button
+              key={role}
+              type="button"
+              aria-pressed={claimRole === role}
+              onClick={() => pickClaimRole(role)}
+            >
+              {YONGMO_ROLE_TEXT[role].name}
+            </button>
+          ))}
+        </div>
+        <div className="yongmo-buttons">
+          <button
+            type="button"
+            className="is-main"
+            disabled={session.busy}
+            onClick={() => say({ kind: "claim", role: claimRole })}
+          >
+            말한다
+          </button>
+          <button type="button" onClick={() => setCompose("")}>
+            돌아간다
+          </button>
+        </div>
+      </>
+    );
+  } else if (speaking) {
+    heading =
+      armed === "suspect"
+        ? "누구를 도적으로 지목하겠소?"
+        : armed === "trust"
+          ? "누구를 평민으로 지지하겠소?"
+          : pleading
+            ? "최후의 변론을 하시오"
+            : "한마디 하시오";
+    rows = (
+      <div className="yongmo-buttons yongmo-acts">
+        <button
+          type="button"
+          className="is-main"
+          aria-pressed={armed === "suspect"}
+          onClick={() => arm("suspect")}
+        >
+          도적 지목
+        </button>
+        <button
+          type="button"
+          className="is-free"
+          aria-pressed={armed === "trust"}
+          onClick={() => arm("trust")}
+        >
+          무죄 지지
+        </button>
+        <button type="button" onClick={openClaim}>
+          신분 밝히기
+        </button>
+        <button
+          type="button"
+          disabled={session.busy}
+          onClick={() => say({ kind: "pass" })}
+        >
+          넘긴다
+        </button>
+      </div>
+    );
+  } else if (!alive) {
+    heading = "남은 사람들을 지켜보는 중이오";
+    if (nextButton || session.finish)
+      rows = (
+        <div className="yongmo-buttons">
+          {nextButton}
+          {session.finish && (
+            <button type="button" onClick={session.finish}>
+              결과 바로 보기
+            </button>
+          )}
+        </div>
+      );
+  } else if (pub.phase === "night") {
+    if (acting) {
+      const kind = me.action!.kind;
+      heading = NIGHT[kind].ask;
+      lines = Object.entries(me.mateActs).map(([mate, target]) => (
+        <p key={mate}>
+          {`한패 ${josa(name(Number(mate)), "은", "는")} ${josa(name(target), "을", "를")} 골랐소.`}
+        </p>
+      ));
+      rows = (
+        <div className="yongmo-buttons yongmo-acts">
+          <button
+            type="button"
+            className="is-main"
+            aria-pressed={armed === "act"}
+            onClick={() => arm("act")}
+          >
+            {YONGMO_ACTION_TEXT[kind].verb}
+          </button>
+          <button
+            type="button"
+            disabled={session.busy}
+            onClick={() => session.act(-1)}
+          >
+            밤을 보낸다
+          </button>
+        </div>
+      );
+    } else if (me.act >= 0 || session.rested) {
+      // In a room the night runs its whole clock, whoever has chosen: the
+      // seat waits for the dawn, shown by the disc beside the day's name.
+      const chose = me.act >= 0 && me.action;
+      heading = chose
+        ? `${josa(name(me.act), "을", "를")} ${NIGHT[me.action!.kind].done}`
+        : "날이 밝기를 기다리오";
+      if (chose)
+        lines = <p className="yongmo-dock-quiet">날이 밝기를 기다리오</p>;
+    } else {
+      heading =
+        pub.day === 1 && me.mates.length
+          ? `한패: ${me.mates.map((mate) => name(mate.seat)).join(", ")}`
+          : "오늘 밤은 할 일이 없소";
+      rows = (
+        <div className="yongmo-buttons">
+          <button
+            type="button"
+            className="is-main"
+            disabled={session.busy}
+            onClick={() => session.act(-1)}
+          >
+            밤을 보낸다
+          </button>
+        </div>
+      );
+    }
+  } else if (pub.phase === "talk") {
+    heading = "공론이 이어지고 있소";
+    if (nextButton) rows = <div className="yongmo-buttons">{nextButton}</div>;
+  } else if (pub.phase === "vote") {
+    if (voting) {
+      heading = armed
+        ? "누구를 도적으로 지목하겠소?"
+        : "도적이라 여기는 이를 지목하시오";
+      rows = (
+        <div className="yongmo-buttons yongmo-acts">
+          <button
+            type="button"
+            className="is-main"
+            aria-pressed={armed === "vote"}
+            onClick={() => arm("vote")}
+          >
+            도적 지목
+          </button>
+          <button
+            type="button"
+            disabled={session.busy}
+            onClick={() => session.vote(-1)}
+          >
+            기권
+          </button>
+        </div>
+      );
+    } else
+      heading =
+        me.vote >= 0
+          ? `${josa(name(me.vote), "을", "를")} 지목했소`
+          : "기권했소";
+  } else {
+    heading =
+      pub.phase === "plea"
+        ? `${name(pub.accused)}의 최후의 변론`
+        : judging
+          ? `${josa(name(pub.accused), "을", "를")} 어찌하겠소?`
+          : me.seat === pub.accused
+            ? "처분을 기다리오"
+            : me.judge === 1
+              ? "하옥에 표를 던졌소"
+              : "석방에 표를 던졌소";
+    if (plea || pub.pleaded)
+      lines = (
+        <p className="yongmo-plea">
+          {plea ? yongmoSpeechText(plea, name) : "끝내 아무 말도 하지 않았소."}
+        </p>
+      );
+    if (judging)
+      rows = (
+        <div className="yongmo-buttons yongmo-acts">
+          <button
+            type="button"
+            className="is-main"
+            disabled={session.busy}
+            onClick={(event) =>
+              openAsk(pub.accused, ["jail"], event.currentTarget)
+            }
+          >
+            하옥
+          </button>
+          <button
+            type="button"
+            className="is-free"
+            disabled={session.busy}
+            onClick={(event) =>
+              openAsk(pub.accused, ["free"], event.currentTarget)
+            }
+          >
+            석방
+          </button>
+        </div>
+      );
+    else if (nextButton)
+      rows = <div className="yongmo-buttons">{nextButton}</div>;
+  }
+  const nudge = session.nudge && !session.away && (
+    <p className="yongmo-nudge" role="alert">
+      곧 봇이 대신 두오. 화면을 누르면 이어서 두오.
+    </p>
+  );
+  const showDock = pub.phase !== "draw" && !notice;
 
   return (
     <div
@@ -381,15 +1087,22 @@ export default function YongmoTable({
             sections={rules}
           />
         </div>
-        <p className="yongmo-phase" role="status">
-          <span className="yongmo-phase-long">{phaseLabel}</span>
-          <span className="yongmo-phase-short" aria-hidden="true">
-            {phaseShort}
-          </span>
-          {seconds >= 0 && (
-            <b className={seconds <= 5 ? "is-late" : ""}>{seconds}초</b>
+        <div className="yongmo-phase">
+          <p role="status">
+            <span className="yongmo-phase-long">{phaseLabel}</span>
+            <span className="yongmo-phase-short" aria-hidden="true">
+              {phaseShort}
+            </span>
+          </p>
+          {pub.phase !== "end" && session.deadlineMs > 0 && (
+            <YongmoClock
+              key={`${session.phaseAtMs}/${session.deadlineMs}`}
+              startMs={session.phaseAtMs}
+              endMs={session.deadlineMs}
+              night={night}
+            />
           )}
-        </p>
+        </div>
         <div className="yongmo-top-actions">
           {roleText && (
             <InfoHelp
@@ -415,6 +1128,7 @@ export default function YongmoTable({
               ]}
             />
           )}
+          <YongmoGuideButton />
           <YongmoSoundButton />
           <button type="button" className="yongmo-leave" onClick={askLeave}>
             나가기
@@ -468,79 +1182,107 @@ export default function YongmoTable({
         </div>
       ) : (
         <div className="yongmo-board">
-          <ul className="yongmo-seats" data-size={pub.size}>
-            {pub.seats.map((seat, index) => {
-              const out = pub.out.find((entry) => entry.seat === index);
-              const role = pub.roles[index];
-              const pickable = targets.includes(index);
-              const tag = known[index];
-              const body = (
-                <>
-                  <span className="yongmo-sheet">
-                    <YongmoFace face={faces[index]} />
-                    {out && (
-                      <i className="yongmo-stamp">
-                        {out.by === "night" ? "피습" : "하옥"}
-                      </i>
-                    )}
-                    {chosen === index && (
-                      <i className="yongmo-pick" aria-hidden="true" />
-                    )}
-                  </span>
-                  <span className="yongmo-name">
-                    {seat.name}
-                    {index === me.seat && <em>나</em>}
-                    {!solo && seat.bot && <em className="is-bot">봇</em>}
-                  </span>
-                  <span className="yongmo-tags">
-                    {role ? (
-                      <b
-                        className={
-                          role === "bandit" || role === "mole" ? "is-bad" : ""
+          <div className="yongmo-yard" ref={yard}>
+            <ul
+              className="yongmo-seats"
+              ref={seatList}
+              data-size={pub.size}
+              data-marking={marking || undefined}
+            >
+              {pub.seats.map((seat, index) => {
+                const out = pub.out.find((entry) => entry.seat === index);
+                const role = pub.roles[index];
+                const kinds = offered(index);
+                const tag = known[index];
+                const speech = pub.phase !== "end" ? said[index] : undefined;
+                const body = (
+                  <>
+                    <span className="yongmo-sheet">
+                      <YongmoFace face={faces[index]} />
+                      {out && (
+                        <i className="yongmo-stamp">
+                          {out.by === "night" ? "피습" : "하옥"}
+                        </i>
+                      )}
+                      {asking?.seat === index && (
+                        <i className="yongmo-pick" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="yongmo-name">
+                      {seat.name}
+                      {index === me.seat && <em>나</em>}
+                      {!solo && seat.bot && (
+                        <em className="is-bot">
+                          {seat.away && !seat.gone ? "비움" : "봇"}
+                        </em>
+                      )}
+                    </span>
+                    <span className="yongmo-tags">
+                      {role ? (
+                        <b
+                          className={
+                            role === "bandit" || role === "mole" ? "is-bad" : ""
+                          }
+                        >
+                          {YONGMO_ROLE_TEXT[role].name}
+                        </b>
+                      ) : (
+                        <>
+                          {claims[index] && (
+                            <b className="is-claim">
+                              {YONGMO_ROLE_TEXT[claims[index]].name} 자처
+                            </b>
+                          )}
+                          {tag && (
+                            <b className={tag.bad ? "is-bad" : "is-good"}>
+                              {tag.text}
+                            </b>
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </>
+                );
+                return (
+                  <li
+                    key={index}
+                    className={[
+                      out && "is-out",
+                      index === me.seat && "is-me",
+                      asking?.seat === index && "is-chosen",
+                      answering && pub.accused === index && "is-accused",
+                      kinds.length > 0 && "is-target",
+                      speech && "is-saying",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  >
+                    {kinds.length ? (
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={(event) =>
+                          openAsk(index, kinds, event.currentTarget)
                         }
                       >
-                        {YONGMO_ROLE_TEXT[role].name}
-                      </b>
+                        {body}
+                      </button>
                     ) : (
-                      <>
-                        {claims[index] && (
-                          <b className="is-claim">
-                            {YONGMO_ROLE_TEXT[claims[index]].name} 자처
-                          </b>
-                        )}
-                        {tag && (
-                          <b className={tag.bad ? "is-bad" : "is-good"}>
-                            {tag.text}
-                          </b>
-                        )}
-                      </>
+                      <div>{body}</div>
                     )}
-                  </span>
-                  {pub.phase !== "end" && said[index] && (
-                    <q key={said[index]}>{said[index]}</q>
-                  )}
-                </>
-              );
-              return (
-                <li
-                  key={index}
-                  className={`${out ? "is-out" : ""}${index === me.seat ? " is-me" : ""}${chosen === index ? " is-chosen" : ""}${answering && pub.accused === index ? " is-accused" : ""}`}
-                >
-                  {pickable ? (
-                    <button
-                      type="button"
-                      aria-pressed={chosen === index}
-                      onClick={() => choose(index)}
-                    >
-                      {body}
-                    </button>
-                  ) : (
-                    <div>{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                    {/* Beside the seat, not in it: a seat that turns
+                        choosable keeps what it said without saying it again. */}
+                    {speech && (
+                      <q key={speech.long} aria-hidden="true">
+                        <span className="is-long">{speech.long}</span>
+                        <span className="is-short">{speech.short}</span>
+                      </q>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
           <aside className="yongmo-log" aria-label="공론 기록">
             <h2>공론 기록</h2>
@@ -591,338 +1333,89 @@ export default function YongmoTable({
         </div>
       )}
 
-      {pub.phase !== "draw" && !notice && (
-        <div className="yongmo-panel" aria-live="polite">
-          {session.error && <p role="alert">{session.error}</p>}
-          {pub.phase === "end" ? (
-            <>
-              <h2 className={pub.winner === "bandits" ? "is-bad" : ""}>
-                {pub.winner === "village"
-                  ? "마을이 도적을 모두 잡았소"
-                  : "도적이 마을을 차지했소"}
-              </h2>
-              <p>
-                {(me.role === "bandit" || me.role === "mole") ===
-                (pub.winner === "bandits")
-                  ? "이겼소!"
-                  : "졌소."}
-              </p>
-              <div className="yongmo-buttons">
-                {session.again && (
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={session.busy}
-                    onClick={session.again}
-                  >
-                    한 판 더
-                  </button>
-                )}
-                <button type="button" onClick={session.leave}>
-                  나가기
-                </button>
-              </div>
-            </>
-          ) : speaking ? (
-            compose === "" ? (
-              <>
-                <h2>{pleading ? "최후의 변론을 하시오" : "한마디 하시오"}</h2>
-                <div className="yongmo-buttons is-choice">
-                  <button type="button" onClick={() => setCompose("suspect")}>
-                    수상하오
-                  </button>
-                  <button type="button" onClick={() => setCompose("trust")}>
-                    믿소
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const mine = claimable.includes(me.role as YongmoRole)
-                        ? (me.role as YongmoRole)
-                        : "commoner";
-                      setClaimRole(mine);
-                      setClaimVerdict(
-                        mine === "shaman" ? "commoner" : "bandit",
-                      );
-                      setCompose("claim");
-                    }}
-                  >
-                    밝히오
-                  </button>
-                  <button
-                    type="button"
-                    disabled={session.busy}
-                    onClick={() => say({ kind: "pass" })}
-                  >
-                    {pleading ? "침묵" : "넘기오"}
-                  </button>
-                </div>
-              </>
-            ) : compose === "claim" ? (
-              <>
-                <h2>무엇이라 밝히겠소?</h2>
-                <div className="yongmo-buttons is-choice">
-                  {claimable.map((role) => (
-                    <button
-                      key={role}
-                      type="button"
-                      aria-pressed={claimRole === role}
-                      onClick={() => {
-                        setClaimRole(role);
-                        setChoice(-1);
-                        setClaimVerdict(
-                          role === "shaman" ? "commoner" : "bandit",
-                        );
-                      }}
-                    >
-                      {YONGMO_ROLE_TEXT[role].name}
-                    </button>
-                  ))}
-                </div>
-                {reporting && chosen >= 0 && (
-                  <div className="yongmo-buttons is-choice">
-                    {(claimRole === "constable"
-                      ? (["bandit", "clear"] as const)
-                      : ROLE_ORDER.filter(
-                          (role) => pub.counts[role] && role !== "shaman",
-                        )
-                    ).map((verdict) => (
-                      <button
-                        key={verdict}
-                        type="button"
-                        aria-pressed={claimVerdict === verdict}
-                        onClick={() => setClaimVerdict(verdict)}
-                      >
-                        {verdict === "clear"
-                          ? "도적이 아니오"
-                          : verdict === "bandit" && claimRole === "constable"
-                            ? "도적이오"
-                            : YONGMO_ROLE_TEXT[verdict as YongmoRole].name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="yongmo-buttons">
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={session.busy}
-                    onClick={() =>
-                      say(
-                        reporting && chosen >= 0
-                          ? {
-                              kind: "claim",
-                              role: claimRole,
-                              target: chosen,
-                              verdict: claimVerdict,
-                            }
-                          : { kind: "claim", role: claimRole },
-                      )
-                    }
-                  >
-                    말한다
-                  </button>
-                  <button type="button" onClick={() => setCompose("")}>
-                    돌아간다
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h2>
-                  {compose === "suspect" ? "누가 수상하오?" : "누구를 믿소?"}
-                </h2>
-                <div className="yongmo-buttons">
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={chosen < 0 || session.busy}
-                    onClick={() => say({ kind: compose, target: chosen })}
-                  >
-                    {chosen < 0 ? "자리를 고르시오" : `${name(chosen)}, 말한다`}
-                  </button>
-                  <button type="button" onClick={() => setCompose("")}>
-                    돌아간다
-                  </button>
-                </div>
-              </>
-            )
-          ) : !alive ? (
-            <>
-              <h2>남은 사람들을 지켜보는 중이오</h2>
-              <div className="yongmo-buttons">
-                {session.nextLabel && (
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={session.busy}
-                    onClick={session.next}
-                  >
-                    {session.nextLabel}
-                  </button>
-                )}
-                {session.finish && (
-                  <button type="button" onClick={session.finish}>
-                    결과 바로 보기
-                  </button>
-                )}
-              </div>
-            </>
-          ) : pub.phase === "night" ? (
-            acting ? (
-              <>
-                <h2>{YONGMO_ACTION_TEXT[me.action!.kind].ask}</h2>
-                {Object.entries(me.mateActs).map(([mate, target]) => (
-                  <p key={mate}>
-                    {`한패 ${josa(name(Number(mate)), "은", "는")} ${josa(name(target), "을", "를")} 골랐소.`}
-                  </p>
-                ))}
-                <div className="yongmo-buttons">
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={chosen < 0 || session.busy}
-                    onClick={() => session.act(chosen)}
-                  >
-                    {chosen < 0
-                      ? "자리를 고르시오"
-                      : `${name(chosen)} ${YONGMO_ACTION_TEXT[me.action!.kind].verb}`}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={session.busy}
-                    onClick={() => session.act(-1)}
-                  >
-                    그냥 보낸다
-                  </button>
-                </div>
-              </>
-            ) : me.act >= 0 || session.rested ? (
-              <h2>
-                {me.act >= 0 && me.action
-                  ? `${josa(name(me.act), "을", "를")} ${YONGMO_ACTION_TEXT[me.action.kind].done}`
-                  : "날이 밝기를 기다리오"}
-              </h2>
-            ) : (
-              <>
-                <h2>
-                  {pub.day === 1 && me.mates.length
-                    ? `한패: ${me.mates.map((mate) => name(mate.seat)).join(", ")}`
-                    : "오늘 밤은 할 일이 없소"}
-                </h2>
-                <div className="yongmo-buttons">
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={session.busy}
-                    onClick={() => session.act(-1)}
-                  >
-                    밤을 보낸다
-                  </button>
-                </div>
-              </>
-            )
-          ) : pub.phase === "talk" ? (
-            <>
-              <h2>공론이 이어지고 있소</h2>
-              {session.nextLabel && (
-                <div className="yongmo-buttons">
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={session.busy}
-                    onClick={session.next}
-                  >
-                    {session.nextLabel}
-                  </button>
-                </div>
-              )}
-            </>
-          ) : pub.phase === "vote" ? (
-            voting ? (
-              <>
-                <h2>도적이라 여기는 이를 지목하시오</h2>
-                <div className="yongmo-buttons">
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={chosen < 0 || session.busy}
-                    onClick={() => session.vote(chosen)}
-                  >
-                    {chosen < 0 ? "자리를 고르시오" : `${name(chosen)} 지목`}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={session.busy}
-                    onClick={() => session.vote(-1)}
-                  >
-                    기권
-                  </button>
-                </div>
-              </>
-            ) : (
-              <h2>
-                {me.vote >= 0
-                  ? `${josa(name(me.vote), "을", "를")} 지목했소`
-                  : "기권했소"}
-              </h2>
-            )
-          ) : (
-            <>
-              <h2>
-                {pub.phase === "plea"
-                  ? `${name(pub.accused)}의 최후의 변론`
-                  : judging
-                    ? `${josa(name(pub.accused), "을", "를")} 어찌하겠소?`
-                    : me.seat === pub.accused
-                      ? "처분을 기다리오"
-                      : me.judge === 1
-                        ? "하옥에 표를 던졌소"
-                        : "석방에 표를 던졌소"}
-              </h2>
-              {(plea || pub.pleaded) && (
-                <p className="yongmo-plea">
-                  {plea
-                    ? yongmoSpeechText(plea, name)
-                    : "끝내 아무 말도 하지 않았소."}
-                </p>
-              )}
-              {judging ? (
-                <div className="yongmo-buttons">
-                  <button
-                    type="button"
-                    className="is-main"
-                    disabled={session.busy}
-                    onClick={() => session.judge(true)}
-                  >
-                    하옥
-                  </button>
-                  <button
-                    type="button"
-                    className="is-free"
-                    disabled={session.busy}
-                    onClick={() => session.judge(false)}
-                  >
-                    석방
-                  </button>
-                </div>
-              ) : (
-                session.nextLabel && (
-                  <div className="yongmo-buttons">
-                    <button
-                      type="button"
-                      className="is-main"
-                      disabled={session.busy}
-                      onClick={session.next}
-                    >
-                      {session.nextLabel}
-                    </button>
-                  </div>
-                )
-              )}
-            </>
+      {showDock && (
+        <section
+          className="yongmo-dock"
+          ref={dock}
+          tabIndex={-1}
+          aria-label="할 일"
+        >
+          {nudge}
+          {session.error && (
+            <p className="yongmo-dock-error" role="alert">
+              {session.error}
+            </p>
           )}
-        </div>
+          <div className="yongmo-dock-main">
+            <div className="yongmo-dock-say" aria-live="polite">
+              <h2 className={headingBad ? "is-bad" : undefined}>{heading}</h2>
+              {lines}
+            </div>
+            {rows && <div className="yongmo-dock-act">{rows}</div>}
+          </div>
+        </section>
+      )}
+      {!showDock && nudge && <div className="yongmo-nudge-float">{nudge}</div>}
+
+      {asking && (
+        <YongmoAsk
+          face={faces[asking.seat]}
+          title={sentence(asking.pick, asking.seat)}
+          choices={
+            asking.kinds.length > 1 ? (
+              <div
+                className="yongmo-buttons is-choice"
+                role="group"
+                aria-label="할 일"
+              >
+                {asking.kinds.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={asking.pick === kind}
+                    onClick={() => setAsk({ ...asking, pick: kind })}
+                  >
+                    {KIND_LABEL[kind]}
+                  </button>
+                ))}
+              </div>
+            ) : asking.pick === "report" ? (
+              <div
+                className="yongmo-buttons is-choice"
+                role="group"
+                aria-label="밝힐 내용"
+              >
+                {verdicts.map((verdict) => (
+                  <button
+                    key={verdict}
+                    type="button"
+                    aria-pressed={claimVerdict === verdict}
+                    onClick={() => setClaimVerdict(verdict)}
+                  >
+                    {verdict === "clear"
+                      ? "도적이 아니오"
+                      : verdict === "bandit" && claimRole === "constable"
+                        ? "도적이오"
+                        : YONGMO_ROLE_TEXT[verdict as YongmoRole].name}
+                  </button>
+                ))}
+              </div>
+            ) : null
+          }
+          go={
+            asking.pick === "act" && me.action
+              ? NIGHT[me.action.kind].go
+              : KIND_GO[asking.pick]
+          }
+          tone={
+            asking.pick === "trust" || asking.pick === "free"
+              ? "is-free"
+              : "is-main"
+          }
+          busy={session.busy}
+          onGo={() => commit(asking.pick, asking.seat)}
+          onCancel={() => closeAsk(false)}
+        />
       )}
 
       {notice && (
@@ -1135,6 +1628,51 @@ export default function YongmoTable({
           </div>
         </div>
       )}
+      {session.away && <YongmoAway away={session.away} busy={session.busy} />}
+    </div>
+  );
+}
+
+/**
+ * Shown while a bot keeps this seat because its player was away. Coming back
+ * is one press; the third time away ends the game for this player.
+ */
+function YongmoAway({
+  away,
+  busy,
+}: {
+  away: NonNullable<YongmoSession["away"]>;
+  busy: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  return (
+    <div
+      ref={box}
+      className="yongmo-notice yongmo-away"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={id}
+      onKeyDown={(event) => keepFocus(event, box.current)}
+    >
+      <div className="yongmo-news">
+        <h2 id={id}>자리를 비웠소</h2>
+        <p>봇이 대신 두고 있소.</p>
+        <p className="yongmo-warn">
+          {`세 번째로 비우면 이 판에서 빠지고 30분 동안 여럿이 하기를 할 수 없소. (지금 ${away.strikes}번째)`}
+        </p>
+        <div className="yongmo-buttons">
+          <button
+            type="button"
+            className="is-main"
+            autoFocus
+            disabled={busy}
+            onClick={() => away.back()}
+          >
+            돌아온다
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

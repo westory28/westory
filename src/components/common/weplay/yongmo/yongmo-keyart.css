@@ -1,0 +1,201 @@
+/* The lobby's key picture: only the wanted notice moves (YongmoArt.tsx). */
+.yongmo-keyart {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+/* The picture's own box, filling the frame as object-fit: cover does. */
+.yongmo-keyart-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100cqw, 100cqh * 1600 / 905);
+  aspect-ratio: 1600 / 905;
+  translate: -50% -50%;
+  container-type: inline-size;
+}
+.yongmo-keyart-stage i {
+  position: absolute;
+  display: block;
+}
+.yongmo-keyart-panel {
+  background: 0 0 / 100% 100% no-repeat;
+}
+/*
+ * Each moving layer lies over the whole stage and bends about a point on its
+ * line (transform-origin). The bend is worked out along that line
+ * (--ym-turn): the far side slides along it (skewX) and lifts toward the
+ * viewer (scaleY), while the line itself stays put.
+ */
+.yongmo-keyart-band,
+.yongmo-keyart-flap,
+.yongmo-keyart-shadow {
+  --ym-gain: 1;
+  --ym-time: 8s;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.yongmo-keyart-band {
+  animation: yongmo-notice-sway var(--ym-time) ease-in-out infinite both;
+}
+.yongmo-keyart-flap {
+  animation: yongmo-notice-flap var(--ym-time) ease-in-out infinite both;
+}
+.yongmo-keyart-shadow {
+  animation: yongmo-notice-shadow var(--ym-time) ease-in-out 0.24s infinite both;
+}
+/* A light breeze in gusts: each band against the one above it. */
+@keyframes yongmo-notice-sway {
+  0%,
+  100% {
+    transform: rotate(var(--ym-turn)) skewX(0deg) scaleY(1)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  10% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * 0.1deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.0048))
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  17% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * -0.04deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.0021))
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  29% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * 0.2deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.0072))
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  41% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * -0.08deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.0012))
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  52% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * 0.12deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.0051))
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  60% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * 0.02deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.003)) rotate(calc(var(--ym-turn) * -1));
+  }
+  73% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * 0.16deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.0063))
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  86% {
+    transform: rotate(var(--ym-turn)) skewX(calc(var(--ym-gain) * -0.06deg))
+      scaleY(calc(1 + var(--ym-gain) * 0.0009))
+      rotate(calc(var(--ym-turn) * -1));
+  }
+}
+/* A loose corner lifts off the wall and drops on its own beat. */
+@keyframes yongmo-notice-flap {
+  0%,
+  42%,
+  100% {
+    transform: rotate(var(--ym-turn)) skewX(0deg) scaleY(1)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  9% {
+    transform: rotate(var(--ym-turn)) skewX(3deg) scaleY(0.928)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  15% {
+    transform: rotate(var(--ym-turn)) skewX(0.75deg) scaleY(0.982)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  25% {
+    transform: rotate(var(--ym-turn)) skewX(4.5deg) scaleY(0.892)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  34% {
+    transform: rotate(var(--ym-turn)) skewX(1deg) scaleY(0.976)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  54% {
+    transform: rotate(var(--ym-turn)) skewX(2.5deg) scaleY(0.94)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  61% {
+    transform: rotate(var(--ym-turn)) skewX(0.5deg) scaleY(0.988)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  72% {
+    transform: rotate(var(--ym-turn)) skewX(3.75deg) scaleY(0.91)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  81% {
+    transform: rotate(var(--ym-turn)) skewX(1deg) scaleY(0.976)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  89% {
+    transform: rotate(var(--ym-turn)) skewX(1.75deg) scaleY(0.958)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+}
+/* The torch is to the left: the lifted sheet's shadow falls down and right,
+   further the higher the sheet stands off the wall, and is gone when it lies flat. */
+@keyframes yongmo-notice-shadow {
+  0%,
+  100% {
+    opacity: 0;
+    transform: rotate(var(--ym-turn)) skewX(0deg) scaleY(1)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  10% {
+    opacity: 1;
+    transform: rotate(var(--ym-turn)) skewX(2.08deg) scaleY(1.071)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  17% {
+    opacity: 0.89;
+    transform: rotate(var(--ym-turn)) skewX(0.95deg) scaleY(1.0311)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  29% {
+    opacity: 1;
+    transform: rotate(var(--ym-turn)) skewX(3.01deg) scaleY(1.1062)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  41% {
+    opacity: 0.51;
+    transform: rotate(var(--ym-turn)) skewX(0.55deg) scaleY(1.0178)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  52% {
+    opacity: 1;
+    transform: rotate(var(--ym-turn)) skewX(2.2deg) scaleY(1.0754)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(var(--ym-turn)) skewX(1.33deg) scaleY(1.0445)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  73% {
+    opacity: 1;
+    transform: rotate(var(--ym-turn)) skewX(2.67deg) scaleY(1.093)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+  86% {
+    opacity: 0.38;
+    transform: rotate(var(--ym-turn)) skewX(0.41deg) scaleY(1.0134)
+      rotate(calc(var(--ym-turn) * -1));
+  }
+}
+/* Less motion asked: the same breeze, slower. The picture still lives. */
+@media (prefers-reduced-motion: reduce) {
+  .yongmo-keyart-band,
+  .yongmo-keyart-flap,
+  .yongmo-keyart-shadow {
+    animation-duration: calc(var(--ym-time) * 1.75);
+  }
+}

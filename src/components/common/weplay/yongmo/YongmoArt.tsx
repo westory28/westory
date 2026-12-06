@@ -1,6 +1,7 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { YongmoRole } from "../../../../../functions/yongmoCore.mjs";
 import { YONGMO_HANJA, YONGMO_TITLE } from "../../../../lib/yongmoText";
+import "./yongmo-keyart.css";
 
 /**
  * The pictures of 용모파기. The illustrations are original works kept in
@@ -166,47 +167,212 @@ export function YongmoTitle() {
   );
 }
 
+/*
+ * In the lobby only the wanted notice on the boards moves: it hangs from its
+ * two top nails and a light breeze lifts the rest of the sheet off the wall,
+ * the free bottom corners a little more. The portrait is part of the paper and
+ * never moves by itself; nothing else in the picture moves.
+ *
+ * cover-notice/ holds, one picture each over the notice's box, the wall behind
+ * the notice, the notice cut into five bands across it, its two bottom corners
+ * and its shadow (VISUALS.md; the band tops and fold lines here are the ones
+ * it was cut along). Each band bends at its top edge and carries the bands
+ * below it; the bend leaves that edge where it is (yongmo-keyart.css). Lengths
+ * are picture pixels of cover.webp (1600 x 905); the stage is the picture's
+ * own box, so 1600 picture pixels are 100cqw.
+ */
+type Point = { x: number; y: number };
+const px = (value: number) => `${(value / 16).toFixed(4)}cqw`;
+/** The notice's box in the picture, which each of its pictures covers. */
+const NOTICE_BOX = { x: 1271, y: 140, width: 281, height: 442 };
+const PANEL = { wall: 0, band: 1, corner: 6, shadow: 8 };
+const NOTICE_ART = Array.from(
+  { length: 9 },
+  (_, index) => `${ART}cover-notice/${index}.webp`,
+);
 /**
- * The key picture behind the lobby and on the catalogue card. In the lobby it
- * moves: a short silent loop of the same picture (the camera never moves)
- * fades in over the still once it can play, unless the device saves data.
+ * A line just under the two top nails: the sheet bends below it. Points on
+ * the sheet are given from its middle, along it (x) and down the sheet (y).
+ */
+const HINGE = { x: 1407.37, y: 205.75, tilt: -15.51 };
+const ALONG = {
+  x: Math.cos((HINGE.tilt * Math.PI) / 180),
+  y: Math.sin((HINGE.tilt * Math.PI) / 180),
+};
+/** Where a point of the sheet is in the picture. */
+const onSheet = ({ x, y }: Point): Point => ({
+  x: HINGE.x + x * ALONG.x - y * ALONG.y,
+  y: HINGE.y + x * ALONG.y + y * ALONG.x,
+});
+/** Where each band starts down the sheet, top to bottom. */
+const BAND_TOPS = [0, 45, 105, 175, 255];
+/** The two bottom corners (right, left) fold along a line across each. */
+const FOLDS = [
+  {
+    from: { x: 50, y: 294.4 },
+    to: { x: -35.2, y: 341.2 },
+    corner: { x: 36.2, y: 350.7 },
+    time: 6.4,
+    delay: 0,
+  },
+  {
+    from: { x: -201.8, y: 267 },
+    to: { x: -154.6, y: 325.2 },
+    corner: { x: -216, y: 317 },
+    time: 7.6,
+    delay: 1.3,
+  },
+].map(({ from, to, corner, ...timing }) => {
+  const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  let normal = { x: (from.y - to.y) / length, y: (to.x - from.x) / length };
+  const side =
+    (corner.x - middle.x) * normal.x + (corner.y - middle.y) * normal.y;
+  if (side < 0) normal = { x: -normal.x, y: -normal.y };
+  // The fold's own frame in the picture: x along the fold, y toward the corner.
+  const turn = HINGE.tilt + (Math.atan2(-normal.x, normal.y) * 180) / Math.PI;
+  return { middle, turn, ...timing };
+});
+
+/** One of the notice's pictures, laid over its box. */
+function NoticePanel({ index }: { index: number }) {
+  return (
+    <i
+      className="yongmo-keyart-panel"
+      style={{
+        left: px(NOTICE_BOX.x),
+        top: px(NOTICE_BOX.y),
+        width: px(NOTICE_BOX.width),
+        height: px(NOTICE_BOX.height),
+        backgroundImage: `url("${NOTICE_ART[index]}")`,
+      }}
+    />
+  );
+}
+
+/** A point to bend about, for a layer laid over the whole stage. */
+const pivot = ({ x, y }: Point) => `${px(x)} ${px(y)}`;
+
+function NoticeCorner({ index }: { index: number }) {
+  const fold = FOLDS[index];
+  return (
+    <div
+      className="yongmo-keyart-flap"
+      style={
+        {
+          transformOrigin: pivot(onSheet(fold.middle)),
+          "--ym-turn": `${fold.turn}deg`,
+          "--ym-time": `${fold.time}s`,
+          animationDelay: `${fold.delay}s`,
+        } as CSSProperties
+      }
+    >
+      <NoticePanel index={PANEL.corner + index} />
+    </div>
+  );
+}
+
+function NoticeBand({ index }: { index: number }) {
+  return (
+    <div
+      className="yongmo-keyart-band"
+      style={
+        {
+          transformOrigin: pivot(onSheet({ x: 0, y: BAND_TOPS[index] })),
+          // The bands nearer the free edge give a little more.
+          "--ym-gain": index > 2 ? "1.35" : "1",
+          animationDelay: `${index * 0.12}s`,
+        } as CSSProperties
+      }
+    >
+      <NoticePanel index={PANEL.band + index} />
+      {index < BAND_TOPS.length - 1 ? (
+        <NoticeBand index={index + 1} />
+      ) : (
+        FOLDS.map((_, corner) => <NoticeCorner key={corner} index={corner} />)
+      )}
+    </div>
+  );
+}
+
+/** The notice moves only once all its pictures are ready; until then it is the still. */
+function useDecoded(sources: string[]) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const decoding = sources.map((src) => {
+      const image = new Image();
+      image.src = src;
+      return image.decode();
+    });
+    Promise.all(decoding).then(
+      () => live && setReady(true),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [sources]);
+  return ready;
+}
+
+function MovingKeyArt() {
+  const ready = useDecoded(NOTICE_ART);
+  return (
+    <div className="yongmo-keyart" aria-hidden="true">
+      <div
+        className="yongmo-keyart-stage"
+        style={{ "--ym-turn": `${HINGE.tilt}deg` } as CSSProperties}
+      >
+        <img
+          className="yongmo-key-art"
+          src={yongmoArt("cover")}
+          alt=""
+          width={1600}
+          height={905}
+          decoding="async"
+          draggable={false}
+        />
+        {ready && (
+          <>
+            <NoticePanel index={PANEL.wall} />
+            <i
+              className="yongmo-keyart-shadow"
+              style={{ transformOrigin: pivot(HINGE) }}
+            >
+              <NoticePanel index={PANEL.shadow} />
+            </i>
+            <NoticeBand index={0} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The key picture behind the lobby and on the catalogue card. In the lobby
+ * the notice on it moves, unless the device saves data.
  */
 export function YongmoKeyArt({ moving = false }: { moving?: boolean }) {
-  const [play] = useState(
+  const [move] = useState(
     () =>
       moving &&
       typeof window !== "undefined" &&
       !(navigator as Navigator & { connection?: { saveData?: boolean } })
         .connection?.saveData,
   );
-  const [ready, setReady] = useState(false);
+  if (move) return <MovingKeyArt />;
   return (
-    <>
-      <img
-        className="yongmo-key-art"
-        src={yongmoArt("cover")}
-        alt=""
-        width={1600}
-        height={905}
-        decoding="async"
-        draggable={false}
-      />
-      {play && (
-        <video
-          className={`yongmo-key-art is-moving${ready ? " is-on" : ""}`}
-          src={`${ART}cover.mp4`}
-          muted
-          loop
-          autoPlay
-          playsInline
-          preload="auto"
-          disablePictureInPicture
-          tabIndex={-1}
-          aria-hidden="true"
-          onPlaying={() => setReady(true)}
-        />
-      )}
-    </>
+    <img
+      className="yongmo-key-art"
+      src={yongmoArt("cover")}
+      alt=""
+      width={1600}
+      height={905}
+      decoding="async"
+      draggable={false}
+    />
   );
 }
 

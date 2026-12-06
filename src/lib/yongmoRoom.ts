@@ -4,6 +4,7 @@ import { getHistoryDictionaryCallable } from "./historyDictionarySession";
 import { getSemesterDocPath, getYearSemester } from "./semesterScope";
 import type { WeplayConfig } from "./weplay";
 import type {
+  YongmoPace,
   YongmoPhase,
   YongmoPrivate,
   YongmoPublic,
@@ -23,7 +24,15 @@ export interface YongmoRoom {
   game: YongmoPublic | null;
   /** Server time at which the current phase ends; 0 when nothing is timed. */
   deadlineMs: number;
+  /** Server time at which the current phase opened; 0 when nothing is timed. */
+  phaseAtMs?: number;
+  /**
+   * Server times before the deadline at which a seat may have gone a minute
+   * without movement. Each screen asks the server to look once at each.
+   */
+  awayChecks?: number[];
   revision: number;
+  updatedAtMs?: number;
 }
 /** What one seat alone is told. */
 export interface YongmoSeat {
@@ -31,6 +40,8 @@ export interface YongmoSeat {
   round: number;
   rested: boolean;
   me: YongmoPrivate;
+  /** Milliseconds this seat had already gone without movement when the phase opened. */
+  idle?: number;
 }
 export interface YongmoOpenRoom {
   id: string;
@@ -49,9 +60,13 @@ export interface YongmoManagedRoom {
   updatedAtMs: number;
 }
 export type YongmoCommand =
-  | { action: "lobby" | "rooms" }
+  | { action: "lobby" | "rooms" | "settings" }
+  | { action: "pace"; pace: YongmoPace }
   | { action: "create"; size: number }
-  | { action: "join" | "start" | "again" | "leave" | "close"; roomId: string }
+  | {
+      action: "join" | "start" | "again" | "leave" | "close" | "here" | "back";
+      roomId: string;
+    }
   | { action: "size"; roomId: string; size: number }
   | { action: "pick"; roomId: string; slot: number }
   | { action: "act" | "vote"; roomId: string; target: number }
@@ -63,6 +78,11 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   serverNowMs: number;
   rooms?: Room[];
   name?: string;
+  /** Server time until which this account may not enter rooms. */
+  keptOutUntilMs?: number;
+  /** A bot now keeps this account's seat for good; it is out of the room. */
+  dismissed?: boolean;
+  pace?: YongmoPace;
 }
 
 /** Every room request goes through the one command beside the database. */

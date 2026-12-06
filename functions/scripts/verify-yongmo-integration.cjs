@@ -12,7 +12,7 @@ process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
 process.env.WESTORY_SESSION_IDLE_MODE = 'ENFORCE';
 process.env.WESTORY_APP_CHECK_MODE = 'DISABLED';
 const deployed = require('../index');
-const { getFirestore, Timestamp } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const db = getFirestore(), base = 'years/2026/semesters/2';
 const authTime = Math.floor(Date.now() / 1000) - 10;
 const proof = { authorityGeneration: 'w1r2-2026-08-09', protocolVersion: 2, revision: 'a'.repeat(64) };
@@ -71,7 +71,8 @@ async function playOut(room, people) {
         await db.doc(roomPath(room.id)).update({ deadlineMs: Date.now() - 1 });
         await command(witness, 'advance', { roomId: room.id, phase: 'plea', day: G.day });
       }
-    } else for (const label of playing) {
+    // The accused is tried first: once the others have judged, the judgment is already over.
+    } else for (const label of [...playing.filter((label) => seatOf(label) === G.accused), ...playing.filter((label) => seatOf(label) !== G.accused)]) {
       const seat = seatOf(label);
       if (G.phase === 'draw') {
         const free = G.slots.findIndex((owner) => owner === -1);
@@ -95,6 +96,13 @@ async function playOut(room, people) {
         const mine = await seatDoc(room.id, label);
         if (mine.me.judge !== -1) assert.equal(mine.me.judge, step % 3 !== 0 ? 1 : 0, 'a seat is shown its own verdict only');
       }
+    }
+    if (G.phase === 'night' && playing.length) {
+      // Everyone has chosen, yet the night runs its full time; only the deadline brings morning.
+      assert.equal((await vault(room.id)).game.phase, 'night', 'a night never ends early');
+      assert.equal((await command(playing[0], 'advance', { roomId: room.id, phase: 'night', day: G.day })).room.game.phase, 'night');
+      await db.doc(roomPath(room.id)).update({ deadlineMs: Date.now() - 1 });
+      await command(playing[0], 'advance', { roomId: room.id, phase: 'night', day: G.day });
     }
     const after = (await vault(room.id)).game;
     assert.notEqual(`${after.phase}/${after.day}`, `${G.phase}/${G.day}`, `the ${G.phase} of day ${G.day} ends once every person has answered`);
@@ -266,17 +274,108 @@ async function main() {
   await denied(command('a', 'pick', { roomId: created.id, slot: 0 }), ['not-found']);
   assert.equal((await command('a', 'lobby')).room, null);
 
+  // --- the pace: teachers choose it for the semester; it is kept by the server alone
+  assert.equal((await command('staff', 'settings')).pace, 'normal', 'the pace is "normal" until a teacher picks one');
+  await denied(command('a', 'settings'));
+  await denied(command('a', 'pace', { pace: 'fast' }));
+  await denied(command('staff', 'pace', { pace: 'fast' }));
+  await denied(command('teacher', 'pace', { pace: 'warp' }), ['invalid-argument']);
+  assert.equal((await command('teacher', 'pace', { pace: 'fast' })).pace, 'fast');
+  assert.equal((await command('admin', 'settings')).pace, 'fast');
+  assert.equal((await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).data().updatedBy, uid('teacher'));
+  assert.equal(await rest('teacher', `${base}/yongmo_settings/yongmo-pagi`), 403, 'the setting is read through the command only');
+
   // --- teachers play too, also while the game is closed to students
   await publish(false, 5);
   const preview = (await command('teacher', 'create', { size: 5 })).room;
   await command('admin', 'join', { roomId: preview.id });
   const previewStarted = (await command('teacher', 'start', { roomId: preview.id })).room;
+  assert.equal(previewStarted.deadlineMs - previewStarted.phaseAtMs, 20_000, 'a game begins at the pace chosen');
+  assert.equal((await vault(preview.id)).pace, 'fast');
   assert.equal(await rest('teacher', roomPath(preview.id)), 200);
   assert.equal(await rest('admin', `${roomPath(preview.id)}/seats/${uid('admin')}`), 200);
-  await db.doc(roomPath(preview.id)).update({ deadlineMs: Date.now() - 1 });
+  // A game begun before paces and presence existed plays on with the old clock.
+  await db.doc(`${roomPath(preview.id)}/vault/game`).update({ pace: FieldValue.delete(), watch: FieldValue.delete() });
+  await db.doc(roomPath(preview.id)).update({ deadlineMs: Date.now() - 1, awayChecks: FieldValue.delete() });
   const previewNight = (await command('admin', 'advance', { roomId: preview.id, phase: 'draw', day: 0 })).room;
+  assert.equal(previewNight.deadlineMs - previewNight.phaseAtMs, 50_000);
+  assert.equal(previewNight.awayChecks, undefined);
   assert.equal((await playOut({ ...previewStarted, ...previewNight }, ['teacher', 'admin'])).status, 'finished');
   await publish(true, 6);
+
+  // --- absence: a person who goes a minute owing a choice is played by a bot
+  const idleFor = async (id, label, idle, sinceAgoMs = 0) => {
+    const room = (await db.doc(roomPath(id)).get()).data();
+    await db.doc(`${roomPath(id)}/vault/game`).update({ [`watch.${room.seatOf[uid(label)]}`]: { idle, since: Date.now() - sinceAgoMs, base: 0 } });
+  };
+  const absent = (await command('c', 'create', { size: 5 })).room;
+  await command('d', 'join', { roomId: absent.id });
+  const absentStarted = (await command('c', 'start', { roomId: absent.id })).room;
+  const dSeat = absentStarted.seatOf[uid('d')];
+  assert.deepEqual(absentStarted.awayChecks, [], 'nobody can fall due before a short phase ends');
+  assert.equal(JSON.stringify(absentStarted).includes('idle'), false, 'presence stays in the vault');
+  assert.equal((await command('d', 'here', { roomId: absent.id })).room.revision, absentStarted.revision, 'saying "here" changes nothing anyone sees');
+  assert.equal((await vault(absent.id)).watch[dSeat].idle, 0);
+  await idleFor(absent.id, 'd', 55_000);
+  assert.equal((await command('c', 'advance', { roomId: absent.id, phase: 'draw', day: 0 })).room.revision, absentStarted.revision, 'a check before the minute is up changes nothing');
+  await idleFor(absent.id, 'd', 61_000);
+  const firstAway = (await command('c', 'advance', { roomId: absent.id, phase: 'draw', day: 0 })).room;
+  assert.deepEqual([firstAway.game.seats[dSeat].bot, firstAway.game.seats[dSeat].away, firstAway.game.phase], [true, 1, 'draw']);
+  assert.equal(firstAway.participantUids.includes(uid('d')), true, 'the player keeps their place to come back to');
+  const freeSlot = (await vault(absent.id)).game.slots.findIndex((owner) => owner === -1);
+  assert.equal((await command('d', 'pick', { roomId: absent.id, slot: freeSlot })).room.game.slots[freeSlot], -1, 'a kept seat waits to be taken back');
+  const returned = (await command('d', 'back', { roomId: absent.id })).room;
+  assert.deepEqual([returned.game.seats[dSeat].bot, returned.game.seats[dSeat].away], [false, 1]);
+  assert.equal((await command('d', 'back', { roomId: absent.id })).room.revision, returned.revision, 'taking a seat back twice changes nothing');
+  // Any command looks: the other person's pick hands the seat over and ends the draw.
+  await idleFor(absent.id, 'd', 61_000);
+  const secondAway = (await command('c', 'pick', { roomId: absent.id, slot: freeSlot })).room;
+  assert.deepEqual([secondAway.game.seats[dSeat].away, secondAway.game.phase], [2, 'night']);
+  await command('d', 'back', { roomId: absent.id });
+  // Time without movement carries into the next phase, counted to the deadline only:
+  // d has owed the night for 30s, but its clock ran out 15s ago, so 15s are added.
+  assert.equal((await command('c', 'act', { roomId: absent.id, target: -1 })).room.game.phase, 'night', 'resting does not bring the morning');
+  await idleFor(absent.id, 'd', 20_000, 30_000);
+  await db.doc(roomPath(absent.id)).update({ deadlineMs: Date.now() - 15_000 });
+  const talk = (await command('c', 'advance', { roomId: absent.id, phase: 'night', day: 1 })).room;
+  assert.equal(talk.game.phase, 'talk');
+  assert.equal(talk.awayChecks.length, 1, 'only a seat that owed the night unanswered can fall due early');
+  assert.equal(Math.abs(talk.awayChecks[0] - (talk.phaseAtMs + 25_000)) < 1_000, true, 'the check falls when the carried time reaches a minute');
+  assert.equal(Math.abs((await seatDoc(absent.id, 'd')).idle - 35_000) < 1_000, true, 'a seat is told its own carried time, counted to the deadline');
+  assert.equal((await seatDoc(absent.id, 'c')).idle, undefined);
+  // The third time the bot keeps the seat: the player is out of the room and kept out a while.
+  await idleFor(absent.id, 'd', 61_000);
+  const third = await command('d', 'advance', { roomId: absent.id, phase: 'talk', day: 1 });
+  assert.deepEqual([third.room, third.dismissed, third.keptOutUntilMs > Date.now() + 29 * 60_000], [null, true, true]);
+  const afterThird = (await db.doc(roomPath(absent.id)).get()).data();
+  assert.deepEqual([afterThird.game.seats[dSeat].gone, afterThird.participantUids.includes(uid('d')), afterThird.hostUid], [true, false, uid('c')]);
+  assert.equal(afterThird.game.spoke.includes(dSeat), true, 'the bot says the day\'s word at once');
+  assert.equal(await rest('d', roomPath(absent.id)), 403);
+  await denied(command('d', 'back', { roomId: absent.id }));
+  assert.equal((await command('d', 'lobby')).keptOutUntilMs > Date.now(), true);
+  await denied(command('d', 'create', { size: 5 }), ['failed-precondition']);
+  const elsewhere = (await command('e', 'create', { size: 5 })).room;
+  await denied(command('d', 'join', { roomId: elsewhere.id }), ['failed-precondition']);
+  await command('e', 'leave', { roomId: elsewhere.id });
+  await command('c', 'leave', { roomId: absent.id });
+  // Teachers and staff leave the room the same way but are not kept out.
+  for (const label of ['teacher', 'admin']) await command(label, 'leave', { roomId: preview.id });
+  const staffRoom = (await command('teacher', 'create', { size: 5 })).room;
+  await command('admin', 'join', { roomId: staffRoom.id });
+  const staffStarted = (await command('teacher', 'start', { roomId: staffRoom.id })).room;
+  const kept = await vault(staffRoom.id), teacherSeat = staffStarted.seatOf[uid('teacher')];
+  kept.game.seats[teacherSeat].away = 2;
+  kept.watch[teacherSeat] = { idle: 61_000, since: Date.now(), base: 0 };
+  await db.doc(`${roomPath(staffRoom.id)}/vault/game`).set(kept);
+  const staffLeft = (await command('admin', 'advance', { roomId: staffRoom.id, phase: 'draw', day: 0 })).room;
+  assert.deepEqual([staffLeft.participantUids, staffLeft.hostUid], [[uid('admin')], uid('admin')]);
+  assert.equal((await db.doc(`${base}/yongmo_players/${uid('teacher')}`).get()).exists, false);
+  assert.equal((await command('teacher', 'lobby')).keptOutUntilMs, undefined);
+  // A bar written by a room from before staff were marked does not hold a teacher either.
+  await db.doc(`${base}/yongmo_players/${uid('teacher')}`).set({ bannedUntilMs: Date.now() + 30 * 60_000, updatedAtMs: Date.now() });
+  assert.equal((await command('teacher', 'lobby')).keptOutUntilMs, undefined, 'a teacher is never kept out');
+  await command('teacher', 'leave', { roomId: (await command('teacher', 'create', { size: 5 })).room.id });
+  await command('admin', 'leave', { roomId: staffRoom.id });
 
   // --- rooms past their time are removed when the next one is made
   await db.doc(roomPath('stale-room')).set({ id: 'stale-room', status: 'closed', expiresAtMs: Date.now() - 60_000, participantUids: [], members: [] });

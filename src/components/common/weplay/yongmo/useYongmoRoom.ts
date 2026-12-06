@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
 import {
+  YONGMO_AWAY_MS,
+  type YongmoPrivate,
+  type YongmoPublic,
+} from "../../../../../functions/yongmoCore.mjs";
+import {
   commandYongmoRoom,
   subscribeYongmoRoom,
   subscribeYongmoSeat,
@@ -22,6 +27,8 @@ interface State {
   room: YongmoRoom | null;
   seat: YongmoSeat | null;
   error: string;
+  /** This device's time until which the account may not enter rooms; 0 when free. */
+  keptOutUntilMs: number;
 }
 const idle = (scope: string): State => ({
   scope,
@@ -30,6 +37,7 @@ const idle = (scope: string): State => ({
   room: null,
   seat: null,
   error: "",
+  keptOutUntilMs: 0,
 });
 // After a deadline each seat waits its turn to ask the server to move on, so
 // one request usually does it; the others see the new phase and stay quiet.
@@ -40,7 +48,43 @@ const ADVANCE_FIRST_MS = 400,
   ADVANCE_RETRY_MS = 6000,
   ADVANCE_TRIES = 4,
   ADVANCE_SLOW_MS = 15000;
+// At each time the room lists, the first two screens ask in turn whether a
+// seat should go to a bot; a check that finds nobody writes nothing, so every
+// other screen asking would only add reads. If neither can ask, the phase's
+// deadline does the same. A room changed after that time has already been
+// looked at.
+const CHECK_FIRST_MS = 500,
+  CHECK_STEP_MS = 1500,
+  CHECKERS = 2;
+// Shortly before its minute is up, a seat still owing a choice says it is at
+// the screen, once, if there was any movement; otherwise the player is asked.
+const HERE_LEAD_MS = 12000,
+  // A refused "here" is tried again on movement, but not sooner than this.
+  HERE_RETRY_MS = 5000;
+const DISMISSED = "자리를 세 번 비워 이번 판에서 빠졌습니다.";
 const nothing = () => {};
+
+/** Whether this seat still owes the table a choice in the current phase. */
+function owing(pub: YongmoPublic, me: YongmoPrivate, rested: boolean) {
+  if (pub.seats[me.seat]?.bot) return false;
+  const alive = pub.alive[me.seat];
+  switch (pub.phase) {
+    case "draw":
+      return me.pick === -1;
+    case "night":
+      return alive && me.act === -1 && !rested;
+    case "talk":
+      return alive && !me.spoke;
+    case "vote":
+      return alive && me.vote === -2;
+    case "plea":
+      return pub.accused === me.seat && !pub.pleaded;
+    case "judge":
+      return alive && pub.accused !== me.seat && me.judge === -1;
+    default:
+      return false;
+  }
+}
 
 /**
  * Rooms on the server. Nothing is requested until the player opens "여럿이";
@@ -82,9 +126,10 @@ export default function useYongmoRoom(
       ? held
       : next;
 
+  /** Resolves true once the server has accepted the command. */
   const send = useCallback(
     async (data: YongmoCommand, quiet = false) => {
-      if (!enabled || !config || !uid) return;
+      if (!enabled || !config || !uid) return false;
       const asked = scopeRef.current;
       if (!quiet) setPending((value) => value + 1);
       if (data.action === "leave") leaving.current = data.roomId;
@@ -95,34 +140,52 @@ export default function useYongmoRoom(
         const answer = await withWeplayRequestTimeout(
           commandYongmoRoom(config, data),
         );
-        if (scopeRef.current !== asked) return;
+        if (scopeRef.current !== asked) return false;
         offset.current = answer.serverNowMs - (sentAtMs + Date.now()) / 2;
+        const keptOutUntilMs = answer.keptOutUntilMs
+          ? answer.keptOutUntilMs - offset.current
+          : 0;
         update(asked, (value) => {
           const room =
-            data.action === "leave" || answer.room?.status === "closed"
+            data.action === "leave" ||
+            answer.dismissed ||
+            answer.room?.status === "closed"
               ? null
               : newer(value.room, answer.room);
           return {
             ...value,
             status: "ready",
-            error: quiet ? value.error : "",
+            // Being kept out is shown in the lobby on its own.
+            error: keptOutUntilMs
+              ? ""
+              : answer.dismissed
+                ? DISMISSED
+                : quiet
+                  ? value.error
+                  : "",
             room,
             seat: room && value.room?.id === room.id ? value.seat : null,
             rooms: answer.rooms ?? (room ? [] : value.rooms),
+            // The lobby always says; other answers only when it has just begun.
+            keptOutUntilMs:
+              keptOutUntilMs ||
+              (data.action === "lobby" ? 0 : value.keptOutUntilMs),
           };
         });
+        return true;
       } catch (error) {
         // A leave that did not go through leaves this account in the room.
         if (data.action === "leave" && leaving.current === data.roomId)
           leaving.current = "";
-        if (scopeRef.current !== asked) return;
+        if (scopeRef.current !== asked) return false;
         if (yongmoDenied(error)) denied.current();
-        if (quiet) return;
+        if (quiet) return false;
         update(asked, (value) => ({
           ...value,
           status: data.action === "lobby" ? "error" : value.status,
           error: yongmoErrorMessage(error),
         }));
+        return false;
       } finally {
         if (!quiet) setPending((value) => value - 1);
       }
@@ -259,16 +322,151 @@ export default function useYongmoRoom(
     };
   }, [stage, uid]);
 
+  // At the times the room listed when the phase opened, ask once whether a
+  // seat should go to a bot. Any command after such a time has already looked,
+  // so a room changed since then needs no asking. A hidden screen leaves it to
+  // the others.
+  const checks = view?.room.awayChecks?.join(",") || "";
+  const changedAtMs = view?.room.updatedAtMs || 0;
+  useEffect(() => {
+    if (!view || !checks || view.room.status !== "playing") return;
+    const { id, participantUids } = view.room;
+    const { phase, day } = view.room.game!;
+    const rank = Math.max(0, [...participantUids].sort().indexOf(uid));
+    if (rank >= CHECKERS) return;
+    const timers = checks
+      .split(",")
+      .map(Number)
+      .filter((atMs) => atMs > changedAtMs)
+      .map((atMs) =>
+        window.setTimeout(
+          () => {
+            if (!document.hidden)
+              void sendRef.current(
+                { action: "advance", roomId: id, phase, day },
+                true,
+              );
+          },
+          Math.max(0, atMs - offset.current - Date.now()) +
+            CHECK_FIRST_MS +
+            rank * CHECK_STEP_MS,
+        ),
+      );
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [stage, checks, changedAtMs, uid]);
+
+  // Presence costs nothing while the player keeps choosing. Only a seat that
+  // still owes a choice near the end of its minute says it is here, once, and
+  // only if the screen saw movement in that minute; otherwise it asks.
+  const lastInput = useRef(Date.now());
+  const [nudge, setNudge] = useState(false);
+  const nudged = useRef(false);
+  nudged.current = nudge;
+  const [proof, setProof] = useState({ stage: "", atMs: 0 });
+  const owes = !!view && owing(view.room.game!, view.seat.me, view.seat.rested);
+  const phaseAtMs = view?.room.phaseAtMs || 0;
+  const idleMs = view?.seat.idle || 0;
+  const hereRetryAtMs = useRef(0);
+  const sayHere = useCallback((roomId: string, at: string) => {
+    const atMs = Date.now();
+    nudged.current = false;
+    setNudge(false);
+    void sendRef.current({ action: "here", roomId }, true).then((sent) => {
+      if (sent) return setProof({ stage: at, atMs });
+      hereRetryAtMs.current = Date.now() + HERE_RETRY_MS;
+      setNudge(true);
+    });
+  }, []);
+  const sayHereRef = useRef(sayHere);
+  const presence = useRef({ roomId: "", stage: "" });
+  presence.current = { roomId: view?.room.id || "", stage };
+  useEffect(() => {
+    if (!owes || !phaseAtMs || view?.room.status !== "playing") {
+      setNudge(false);
+      return;
+    }
+    const roomId = view.room.id;
+    const dueMs = Math.max(
+      phaseAtMs - offset.current + YONGMO_AWAY_MS - idleMs,
+      proof.stage === stage ? proof.atMs + YONGMO_AWAY_MS : 0,
+    );
+    const timer = window.setTimeout(
+      () => {
+        if (!document.hidden && lastInput.current >= dueMs - YONGMO_AWAY_MS)
+          sayHereRef.current(roomId, stage);
+        else setNudge(true);
+      },
+      Math.max(0, dueMs - HERE_LEAD_MS - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [owes, stage, phaseAtMs, idleMs, proof]);
+  const watched = !!view;
+  useEffect(() => {
+    if (!watched) return;
+    const moved = () => {
+      if (document.hidden) return;
+      lastInput.current = Date.now();
+      const { roomId, stage: at } = presence.current;
+      if (nudged.current && roomId && Date.now() >= hereRetryAtMs.current)
+        sayHereRef.current(roomId, at);
+    };
+    const events = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "wheel",
+      "touchstart",
+      "scroll",
+    ] as const;
+    for (const name of events)
+      window.addEventListener(name, moved, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", moved);
+    return () => {
+      for (const name of events)
+        window.removeEventListener(name, moved, { capture: true });
+      document.removeEventListener("visibilitychange", moved);
+    };
+  }, [watched]);
+
+  // The lobby lets the account in again once its time out is over.
+  const keptOutUntilMs = state.keptOutUntilMs;
+  useEffect(() => {
+    if (!keptOutUntilMs) return;
+    const asked = scopeRef.current;
+    const timer = window.setTimeout(
+      () =>
+        update(asked, (value) =>
+          value.keptOutUntilMs === keptOutUntilMs
+            ? { ...value, keptOutUntilMs: 0 }
+            : value,
+        ),
+      Math.max(0, keptOutUntilMs - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [keptOutUntilMs, update]);
+
   const busy = pending > 0;
   const session = useMemo<YongmoSession | null>(() => {
     if (!view) return null;
-    const { id, hostUid, status, round, deadlineMs } = view.room;
+    const { id, hostUid, status, round, deadlineMs, phaseAtMs } = view.room;
     const move = (data: YongmoCommand) => void send(data);
+    const mine = view.room.game!.seats[view.seat.seat];
+    // Once the game is over there is no seat to come back to.
+    const still = status === "playing" && view.room.game!.phase !== "end";
     return {
       pub: view.room.game!,
       me: view.seat.me,
       rested: view.seat.rested,
       deadlineMs: deadlineMs ? deadlineMs - offset.current : 0,
+      phaseAtMs: phaseAtMs && deadlineMs ? phaseAtMs - offset.current : 0,
+      away:
+        still && mine?.bot && mine.away && !mine.gone
+          ? {
+              strikes: mine.away,
+              back: () => move({ action: "back", roomId: id }),
+            }
+          : null,
+      nudge: nudge && owes,
       busy,
       error: state.error,
       seed: yongmoSeed(`${id}/${round}`),
@@ -288,12 +486,13 @@ export default function useYongmoRoom(
           : undefined,
       leave: () => move({ action: "leave", roomId: id }),
     };
-  }, [view?.room, view?.seat, busy, state.error, uid, send]);
+  }, [view?.room, view?.seat, busy, state.error, uid, send, nudge, owes]);
 
   return {
     status: state.status,
     error: state.error,
     busy,
+    keptOutUntilMs,
     rooms: state.rooms,
     waiting:
       room && room.status === "waiting"

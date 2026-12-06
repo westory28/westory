@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   YONGMO_MAX_PLAYERS,
   YONGMO_MIN_PLAYERS,
@@ -13,6 +13,7 @@ import {
   YongmoShellContext,
   YongmoSoundButton,
 } from "./YongmoShell";
+import { YongmoGuideButton } from "./YongmoGuide";
 import YongmoTable from "./YongmoTable";
 import useYongmoMusic, { type YongmoCue } from "./useYongmoMusic";
 import useYongmoSolo from "./useYongmoSolo";
@@ -40,6 +41,8 @@ export interface YongmoRoomApi {
   status: "idle" | "loading" | "ready" | "error";
   error: string;
   busy: boolean;
+  /** This device's time until which the account may not enter rooms; 0 or absent when free. */
+  keptOutUntilMs?: number;
   rooms: YongmoRoomSummary[];
   waiting: YongmoWaitingRoom | null;
   /** Set while this account's room is being played or has just ended. */
@@ -50,6 +53,20 @@ export interface YongmoRoomApi {
   resize(size: number): void;
   start(): void;
   leave(): void;
+}
+
+/** Whole minutes left until `untilMs` on this device's clock, kept current; 0 once past. */
+function useKeptOutMinutes(untilMs: number) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    setNowMs(Date.now());
+    if (untilMs <= Date.now()) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, [untilMs]);
+  return untilMs > nowMs
+    ? Math.max(1, Math.ceil((untilMs - nowMs) / 60000))
+    : 0;
 }
 
 const SIZES = Array.from(
@@ -220,8 +237,12 @@ function Lobby({
   onSize: (size: number) => void;
   onSolo: () => void;
 }) {
-  const [mode, setMode] = useState<"solo" | "multi">("solo");
+  // Back from a game with others, the lobby opens where it was left.
+  const [mode, setMode] = useState<"solo" | "multi">(() =>
+    multi?.status === "ready" ? "multi" : "solo",
+  );
   const waiting = multi?.waiting;
+  const keptOut = useKeptOutMinutes(multi?.keptOutUntilMs || 0);
   return (
     <div className="yongmo-lobby">
       <div className="yongmo-hero" aria-hidden="true">
@@ -229,6 +250,7 @@ function Lobby({
       </div>
       <div className="yongmo-lobby-tools">
         <YongmoFullscreenButton />
+        <YongmoGuideButton />
         <YongmoSoundButton />
       </div>
       <p className="yongmo-lobby-title">
@@ -295,8 +317,13 @@ function Lobby({
               </button>
             </div>
           )}
-          {mode === "multi" && multi?.error && (
-            <p role="alert">{multi.error}</p>
+          {mode === "multi" && keptOut > 0 ? (
+            <p role="status">
+              자리를 세 번 비워 {keptOut}분 뒤에 다시 들어올 수 있소.
+            </p>
+          ) : (
+            mode === "multi" &&
+            multi?.error && <p role="alert">{multi.error}</p>
           )}
           {mode === "multi" && multi && multi.status !== "ready" ? (
             multi.status === "error" ? (
@@ -314,13 +341,13 @@ function Lobby({
               <div className="yongmo-buttons">
                 {mode === "solo" || !multi ? (
                   <button type="button" className="is-main" onClick={onSolo}>
-                    봇과 판을 벌인다
+                    시작하기
                   </button>
                 ) : (
                   <button
                     type="button"
                     className="is-main"
-                    disabled={multi.busy}
+                    disabled={multi.busy || keptOut > 0}
                     onClick={() => multi.create(size)}
                   >
                     방을 만든다
@@ -338,7 +365,7 @@ function Lobby({
                         <span className="yongmo-buttons">
                           <button
                             type="button"
-                            disabled={multi.busy}
+                            disabled={multi.busy || keptOut > 0}
                             onClick={() => multi.join(room.id)}
                           >
                             들어간다

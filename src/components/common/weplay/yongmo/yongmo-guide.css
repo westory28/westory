@@ -1,0 +1,579 @@
+/* 용모파기 길잡이: one picture and a few lines to a page, on the game's hanji.
+   Tokens: DESIGN.md (용모파기). The dialog is modal, so it is laid out against
+   the viewport even inside the fullscreen game frame. */
+.yongmo-tool.is-guide {
+  width: auto;
+  min-width: 44px;
+  padding: 0 10px;
+  font:
+    700 15px/1 "Noto Serif KR",
+    serif;
+  white-space: nowrap;
+}
+
+.yongmo-guide {
+  --gd-ink: var(--ym-ink, #1d1b18);
+  --gd-paper: var(--ym-paper, #efe6d2);
+  --gd-red: var(--ym-red, #b3392b);
+  --gd-green: var(--ym-green, #2f5a48);
+  --gd-gold: var(--ym-gold, #c9a45c);
+  --gd-teal: var(--ym-teal, #5f8f8b);
+  --gd-edge: 12px;
+  box-sizing: border-box;
+  width: min(720px, calc(100vw - 2 * var(--gd-edge)));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--gd-edge));
+  margin: auto;
+  padding: 14px 16px 16px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* A sideways swipe turns the page; the browser keeps up-down and zoom. */
+  touch-action: pan-y pinch-zoom;
+  border: 3px solid var(--gd-ink);
+  border-radius: 4px;
+  background: var(--ym-sheet, var(--gd-paper));
+  color: var(--gd-ink);
+  box-shadow:
+    0 6px 0 #000a,
+    0 24px 64px #000c;
+  font:
+    400 16px/1.5 "Noto Serif KR",
+    serif;
+  font-synthesis: none;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.yongmo-guide *,
+.yongmo-guide *::before,
+.yongmo-guide *::after {
+  box-sizing: border-box;
+}
+.yongmo-guide[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: yongmo-guide-in 200ms ease both;
+}
+.yongmo-guide::backdrop {
+  background: #0c171cdb;
+}
+@keyframes yongmo-guide-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.yongmo-guide :is(button):focus-visible {
+  outline: 3px solid var(--gd-gold);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ title row */
+.yongmo-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+.yongmo-guide-head h2 {
+  margin: 0;
+  min-width: 0;
+  font:
+    400 38px/1.1 "Yongmo Brush",
+    "Noto Serif KR",
+    serif;
+}
+.yongmo-guide-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--gd-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  color: var(--gd-ink);
+  cursor: pointer;
+}
+.yongmo-guide-close svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* --------------------------------------------------------------- a page
+   All pages share one cell; only the one on show is visible. */
+.yongmo-guide-pages {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.yongmo-guide-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.yongmo-guide-page:not(.is-on) {
+  visibility: hidden;
+}
+.yongmo-guide-page.is-on {
+  animation: yongmo-guide-turn 220ms ease both;
+}
+@keyframes yongmo-guide-turn {
+  from {
+    opacity: 0.2;
+  }
+}
+/* The picture gives way first when the screen is short. */
+.yongmo-guide-art {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 112px;
+  aspect-ratio: 4 / 3;
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid var(--gd-ink);
+  border-radius: 2px;
+  background: var(--gd-teal);
+}
+.yongmo-guide-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yongmo-guide-text {
+  display: grid;
+  gap: 8px;
+  flex: none;
+}
+.yongmo-guide-lines,
+.yongmo-guide-items {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yongmo-guide-lines li {
+  position: relative;
+  padding-left: 18px;
+}
+.yongmo-guide-lines li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0.62em;
+  width: 7px;
+  height: 7px;
+  background: var(--gd-red);
+  rotate: 45deg;
+}
+
+/* The two sides, each with its faces. */
+.yongmo-guide-items.is-sides {
+  gap: 6px;
+}
+.yongmo-guide-items.is-sides li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 6px 10px;
+  border-left: 5px solid var(--gd-green);
+  background: #fbf6eacc;
+}
+.yongmo-guide-items.is-sides li.is-bandits {
+  border-left-color: var(--gd-red);
+}
+.yongmo-guide-faces {
+  display: flex;
+  grid-row: 1 / 3;
+}
+.yongmo-guide-faces .yongmo-emblem {
+  width: 36px;
+  height: 36px;
+}
+.yongmo-guide-faces .yongmo-emblem + .yongmo-emblem {
+  margin-left: -10px;
+}
+.yongmo-guide-items.is-sides b {
+  color: var(--gd-green);
+  line-height: 1.3;
+}
+.yongmo-guide-items.is-sides .is-bandits b {
+  color: var(--gd-red);
+}
+.yongmo-guide-items.is-sides span:last-child {
+  line-height: 1.4;
+}
+
+/* What can be said in the day: the button's word, then what it does. */
+.yongmo-guide-items.is-says {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.yongmo-guide-items.is-says li {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.35;
+}
+.yongmo-guide-items.is-says b {
+  padding: 2px 10px;
+  border: 2px solid var(--gd-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.yongmo-guide-items.is-says span {
+  font-size: 15px;
+}
+
+/* The six roles. */
+.yongmo-guide-art.is-roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px;
+  flex: none;
+  min-height: 0;
+  aspect-ratio: auto;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  list-style: none;
+}
+.yongmo-guide-art.is-roles li {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  overflow: hidden;
+  border: 2px solid var(--gd-ink);
+  border-radius: 2px;
+  background: #fbf6ea;
+  box-shadow: 0 0 0 2px var(--gd-green) inset;
+}
+.yongmo-guide-art.is-roles li.is-bad {
+  box-shadow: 0 0 0 2px var(--gd-red) inset;
+}
+.yongmo-guide-face {
+  position: relative;
+  display: block;
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+  border-bottom: 2px solid var(--gd-ink);
+  background: var(--gd-teal);
+}
+.yongmo-guide-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 14%;
+}
+.yongmo-guide-face b {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 18px 8px 2px;
+  background: linear-gradient(#0c171c00, #0c171cd9 70%);
+  color: var(--gd-paper);
+  font:
+    400 30px/1 "Yongmo Brush",
+    "Noto Serif KR",
+    serif;
+  text-shadow: 0 2px 0 #000;
+  white-space: nowrap;
+}
+.yongmo-guide-side {
+  position: absolute;
+  margin: 6px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--gd-green);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.is-bad > .yongmo-guide-side {
+  background: var(--gd-red);
+}
+.yongmo-guide-art.is-roles li {
+  position: relative;
+}
+.yongmo-guide-art.is-roles p {
+  margin: 0;
+  padding: 5px 8px 6px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* Jail or release: two pictures, each stamped like the verdict at the table. */
+.yongmo-guide-art.is-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  aspect-ratio: 8 / 3;
+  border: 0;
+  background: none;
+}
+.yongmo-guide-art.is-pair figure {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid var(--gd-ink);
+  border-radius: 2px;
+  background: var(--gd-teal);
+}
+.yongmo-guide-stamp {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  translate: -50% 0;
+  rotate: -8deg;
+  padding: 0 10px;
+  border: 3px solid var(--gd-red);
+  border-radius: 4px;
+  background: #f6ecd6e6;
+  color: var(--gd-red);
+  font:
+    400 32px/1.1 "Yongmo Brush",
+    "Noto Serif KR",
+    serif;
+  white-space: nowrap;
+}
+.yongmo-guide-stamp.is-free {
+  border-color: var(--gd-green);
+  color: var(--gd-green);
+}
+
+/* Read aloud when the page turns; not shown. */
+.yongmo-guide-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------- 이전 · dots · 다음 */
+.yongmo-buttons.yongmo-guide-nav {
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+}
+.yongmo-guide-nav button {
+  flex: none;
+  min-width: 72px;
+}
+.yongmo-guide-nav button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+  translate: none;
+  box-shadow: 0 3px 0 var(--gd-ink);
+}
+.yongmo-guide-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(3px, 1.2vw, 7px);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.yongmo-guide-dots i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--gd-ink);
+  border-radius: 5px;
+  background: #fbf6ea;
+  transition: width 200ms ease;
+}
+.yongmo-guide-dots i.is-on {
+  width: 22px;
+  background: var(--gd-red);
+}
+
+/* ------------------------------------------------------------ narrow */
+@media (max-width: 640px) {
+  .yongmo-guide {
+    --gd-edge: 8px;
+    padding: 10px 12px 12px;
+    font-size: 15px;
+  }
+  .yongmo-guide[open],
+  .yongmo-guide-page {
+    gap: 10px;
+  }
+  .yongmo-guide-head h2 {
+    font-size: 34px;
+  }
+  .yongmo-guide-face b {
+    padding: 12px 6px 2px;
+    font-size: 24px;
+  }
+  .yongmo-guide-side {
+    margin: 4px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  .yongmo-guide-art.is-roles {
+    gap: 6px;
+  }
+  .yongmo-guide-art.is-roles p {
+    padding: 4px 6px 5px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .yongmo-guide-items.is-says {
+    gap: 6px 8px;
+  }
+  .yongmo-guide-items.is-says b,
+  .yongmo-guide-items.is-says span {
+    font-size: 14px;
+  }
+  .yongmo-guide-stamp {
+    bottom: 6px;
+    padding: 0 6px;
+    border-width: 2px;
+    font-size: 22px;
+  }
+  .yongmo-guide-nav button {
+    min-width: 60px;
+  }
+}
+@media (max-width: 350px) {
+  .yongmo-guide-art.is-roles p {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .yongmo-guide-face b {
+    font-size: 21px;
+  }
+  .yongmo-guide-nav button {
+    min-width: 52px;
+    padding-inline: 10px;
+  }
+}
+
+/* ------------------------------------------------- a phone on its side
+   The picture takes the left; the title, the words and the buttons share the
+   right, so nothing scrolls but the words when they must. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .yongmo-guide {
+    --gd-edge: 8px;
+    width: min(920px, calc(100vw - 2 * var(--gd-edge)));
+    height: calc(100dvh - 2 * var(--gd-edge));
+    padding: 8px 10px;
+    overflow: hidden;
+    font-size: 14px;
+  }
+  .yongmo-guide[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px 14px;
+  }
+  .yongmo-guide-head {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .yongmo-guide-head h2 {
+    font-size: 30px;
+  }
+  .yongmo-guide-pages,
+  .yongmo-guide-page.is-on {
+    display: contents;
+  }
+  .yongmo-guide-page {
+    display: none;
+  }
+  .yongmo-guide-art {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    align-self: stretch;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  .yongmo-guide-text {
+    grid-column: 2;
+    grid-row: 2;
+    align-content: start;
+    gap: 6px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    line-height: 1.45;
+  }
+  .yongmo-guide-nav {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .yongmo-guide-items.is-sides li {
+    padding: 4px 8px;
+  }
+  .yongmo-guide-faces .yongmo-emblem {
+    width: 30px;
+    height: 30px;
+  }
+  .yongmo-guide-items.is-says b,
+  .yongmo-guide-items.is-says span {
+    font-size: 13px;
+  }
+  .yongmo-guide-art.is-pair {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    aspect-ratio: auto;
+  }
+  .yongmo-guide-stamp {
+    bottom: 6px;
+    padding: 0 6px;
+    border-width: 2px;
+    font-size: 22px;
+  }
+  /* The six roles fill the left column in three rows of two. */
+  .yongmo-guide-art.is-roles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .yongmo-guide-art.is-roles li {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .yongmo-guide-face {
+    aspect-ratio: auto;
+    border-right: 2px solid var(--gd-ink);
+    border-bottom: 0;
+  }
+  .yongmo-guide-face b {
+    padding: 10px 4px 1px;
+    font-size: 20px;
+  }
+  .yongmo-guide-side {
+    margin: 3px;
+    padding: 0 3px;
+    font-size: 10px;
+  }
+  .yongmo-guide-art.is-roles p {
+    align-self: center;
+    padding: 2px 6px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}
