@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { WeplayCatalogGameId } from "../../../lib/weplay";
 import { latestWeplayUpdates } from "./weplayUpdates";
+import type { WeplayNewsEntries } from "./weplayNews";
 import { rhythmAsset } from "./rhythm/RhythmArt";
 import { jumakArt } from "./jumak/JumakArt";
 import { yongmoArt } from "./yongmo/YongmoArt";
@@ -95,17 +96,27 @@ function HeroArt({ gameId }: { gameId: WeplayCatalogGameId }) {
 export default function WeplayUpdateHero({
   portal,
   games,
+  edits,
+  onEdit,
+  paused = false,
 }: {
   portal: "student" | "teacher";
   games: readonly WeplayHeroGame[];
+  /** Wording the administrator edited (weplayNews.ts). */
+  edits?: WeplayNewsEntries;
+  /** Given only to the administrator on the teacher list. */
+  onEdit?: (gameId: WeplayCatalogGameId) => void;
+  /** Holds the current slide, e.g. while its wording is being edited. */
+  paused?: boolean;
 }) {
   const baseId = useId();
-  const slides = latestWeplayUpdates(games.map((game) => game.id)).flatMap(
-    (update) => {
-      const game = games.find((item) => item.id === update.gameId);
-      return game ? [{ update, game }] : [];
-    },
-  );
+  const slides = latestWeplayUpdates(
+    games.map((game) => game.id),
+    edits,
+  ).flatMap((update) => {
+    const game = games.find((item) => item.id === update.gameId);
+    return game ? [{ update, game }] : [];
+  });
   const count = slides.length;
   const [index, setIndex] = useState(0);
   const [cycle, setCycle] = useState(0);
@@ -122,7 +133,12 @@ export default function WeplayUpdateHero({
   const rootRef = useRef<HTMLElement>(null);
   const active = count ? index % count : 0;
   const running =
-    count > 1 && !userPaused && !hovered && !keyboardFocus && !pageHidden;
+    count > 1 &&
+    !userPaused &&
+    !paused &&
+    !hovered &&
+    !keyboardFocus &&
+    !pageHidden;
 
   useEffect(() => {
     const onVisibility = () => setPageHidden(document.hidden);
@@ -297,6 +313,29 @@ export default function WeplayUpdateHero({
           })}
         </div>
       </div>
+      {onEdit && (
+        <button
+          type="button"
+          className="weplay-hero-edit"
+          aria-label={`${slides[active].game.name} 소식 문구 수정`}
+          onClick={() => onEdit(slides[active].update.gameId)}
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M10.5 2.5l3 3L6 13H3v-3z" />
+          </svg>
+          문구 수정
+        </button>
+      )}
       {count > 1 && (
         <>
           <div

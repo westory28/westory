@@ -17,7 +17,10 @@ import { RhythmCover } from "./rhythm/RhythmArt";
 import useJumakState from "./jumak/useJumakState";
 import { JumakCover } from "./jumak/JumakArt";
 import WeplayUpdateHero from "./WeplayUpdateHero";
-import { newWeplayGameIds } from "./weplayUpdates";
+import { latestWeplayUpdates, newWeplayGameIds } from "./weplayUpdates";
+import { useWeplayNews } from "./weplayNews";
+import WeplayNewsEditor from "./WeplayNewsEditor";
+import { isDeveloperUser } from "../../../lib/permissions";
 import "./rhythm/rhythm.css";
 import useYongmoPublication from "./yongmo/useYongmoPublication";
 import { YongmoCover } from "./yongmo/YongmoArt";
@@ -53,6 +56,13 @@ export default function WeplayGameCatalog({
   const scope = `${currentUser?.uid}/${config?.year}/${config?.semester}/${navalAllowed}`;
   const [naval, setNaval] = useState({ scope: "", status: "checking" });
   const [revision, setRevision] = useState(0);
+  const news = useWeplayNews();
+  // Only the site administrator edits the banner wording (site_settings rules).
+  const canEditNews =
+    portal === "teacher" && isDeveloperUser(currentUser?.email);
+  const [editingNews, setEditingNews] = useState<WeplayCatalogGameId | null>(
+    null,
+  );
   useEffect(() => {
     if (portal === "teacher" || !navalAllowed) return;
     let active = true;
@@ -112,6 +122,15 @@ export default function WeplayGameCatalog({
       rhythmPublication.status === "checking" ||
       jumakAccess.status === "checking" ||
       yongmoPublication.status === "checking");
+  const editingGame = editingNews
+    ? games.find((game) => game.id === editingNews)
+    : undefined;
+  const editingDefaults = editingNews
+    ? latestWeplayUpdates([editingNews])[0]
+    : undefined;
+  const editingCurrent = editingNews
+    ? latestWeplayUpdates([editingNews], news.news.entries)[0]
+    : undefined;
   return (
     <section
       className="weplay-catalog"
@@ -123,7 +142,7 @@ export default function WeplayGameCatalog({
           {groupTitle ?? (portal === "teacher" ? "위플레이 관리" : "위플레이")}
         </h1>
       </div>
-      {checking ? (
+      {checking || news.status === "loading" ? (
         // Holds the banner's place so cards that are already shown do not jump.
         <div className="weplay-hero-placeholder">
           <InlineLoading />
@@ -137,6 +156,26 @@ export default function WeplayGameCatalog({
             available:
               game.id !== "joseon-yut" || publication.status === "open",
           }))}
+          edits={news.news.entries}
+          // Editing starts only from the stored text and its revision, so a
+          // save can never replace an edit this page has not read.
+          onEdit={
+            canEditNews && news.status === "ready" ? setEditingNews : undefined
+          }
+          paused={!!editingNews}
+        />
+      )}
+      {canEditNews && editingGame && editingDefaults && editingCurrent && (
+        <WeplayNewsEditor
+          gameId={editingGame.id}
+          gameName={
+            editingGame.id === "history-rain" ? gameTitle : editingGame.name
+          }
+          defaults={editingDefaults}
+          current={editingCurrent}
+          revision={news.news.revision}
+          onSaved={news.replace}
+          onClose={() => setEditingNews(null)}
         />
       )}
       {portal === "student" &&

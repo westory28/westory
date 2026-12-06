@@ -6,6 +6,8 @@ import type { WeplayCatalogGameId } from "../../../lib/weplay";
  * When a game ships a change students can see, add one entry here. The banner
  * shows only the newest entry of each game, and only for games the viewer can
  * open in the list below (a private game never appears to students).
+ * An administrator's wording edit (weplayNews.ts) is tied to an entry's date:
+ * give a new entry a later date than the game's last one, or the edit stays.
  * Banner art reuses the list's cover pictures so it costs no extra download.
  */
 export type WeplayUpdate = {
@@ -73,9 +75,19 @@ export const newWeplayGameIds = (now = Date.now()) =>
     .sort((left, right) => right.date.localeCompare(left.date))
     .map((update) => update.gameId);
 
-/** Newest entry per game, newest first, limited to the given games. */
+/**
+ * Newest entry per game, newest first, limited to the given games. An edit
+ * made on the teacher list (weplayNews.ts) replaces the wording of the entry
+ * it was written for, never a newer one.
+ */
 export const latestWeplayUpdates = (
   gameIds: readonly WeplayCatalogGameId[],
+  edits: Partial<
+    Record<
+      WeplayCatalogGameId,
+      { baseDate: string; headline: string; summary: string }
+    >
+  > = {},
 ) => {
   const seen = new Set<WeplayCatalogGameId>();
   return [...WEPLAY_UPDATES]
@@ -85,5 +97,16 @@ export const latestWeplayUpdates = (
         return false;
       seen.add(update.gameId);
       return true;
+    })
+    .map((update): WeplayUpdate & { edited: boolean } => {
+      const edit = edits[update.gameId];
+      return edit?.baseDate === update.date
+        ? {
+            ...update,
+            headline: edit.headline,
+            summary: edit.summary,
+            edited: true,
+          }
+        : { ...update, edited: false };
     });
 };
