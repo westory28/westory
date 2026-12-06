@@ -7,6 +7,7 @@
 - 재배포하지 않은 것: `getRhythmChallengeState`(화면이 응답의 `missShield`를 쓰지 않음), 윷 함수(저장 기록의 효과 값만 읽고 상한 윷·모 30, 빽도 20이 새 값 이상).
 - Vercel `dpl_46f7FtdUpoMhj3xgQt7NscyQ76Cn` 승격. 운영 `catalog-C2knUnfF.js`(펫), `AvatarStudio-CunA66jM.js`(옷장 버튼·효과 목록), `engine-lV39gNfy.js`(배경), `WeplayWeeklyRewards-vot4CleE.js`(`shieldVersion`·상쇄 문구)를 확인했고 펫·배경 미리보기 webp와 `manifest.json`이 로컬과 같다. 로그인한 운영 화면은 확인하지 못했다.
 - 운영 데이터: 2026-2 `gongsinmoongo_config/settings`의 `avatarEvent.enabled`를 false로 바꾸고(revision 3→4, `public` 사본 함께) 콘테스트 알림장 `dW0dRFL4cEuYLEYnAdJZ`의 `expiresAt`을 게시 종료 시각으로 정했다(문서·이미지 보존). 이미 접수된 아바타의 보상 지급(`rewardAvatar`)은 행사 종료와 관계없이 된다. 새 공지는 개발자 일지 `avatar-guardian-pets-20261206`(기능 추가)과 같은 ID의 알림장(공지)이며, 이미지는 앱의 압축·워터마크 함수로 처리했다. 스크립트는 `C:\westory-avatar-pets-20261206\output\pet-notice-20261206\`(`ops.mjs`, `publish.mjs --verify`).
+- 공지 글씨 교체(같은 날): 수호신 펫 공지와 릴스 조회수 이벤트 공지(`reels-views-wis-20261206`)의 배너·카드 5장을 단색 채움·남색 테두리 제목(잘난체2)과 본문(Pretendard)으로 다시 만들었다. 글자 그라데이션과 Noto Black 겹테두리는 가독성이 떨어진다는 지적으로 쓰지 않는다. 알림장 이미지 필드와 개발자 일지 `images`(alt·order 유지)를 현재 경로 확인 트랜잭션으로 바꿨고 이전 Storage 파일은 되돌림용으로 남겼다. 스크립트와 이전·새 경로 기록은 같은 폴더의 `replace-images.mjs`·`replace-images-record.json`, 릴스 원고 사본은 `output\reels-retype-20261206\`.
 - 검증: `npm run build`(사전 검사 포함), `npm --prefix functions run check`, `verify-student-avatar.cjs` 35건·가격·윷 배치·리듬 도전(세 시점) 에뮬레이터 검사, 아바타 화면 검사와 합성 화면 1280·390·320px. 변경 전 코드에서도 실패하는 검사: `verify-avatar-routes`, `verify-refresh-avatar-browser`, `verify-avatar-event-browser`(webp 로더 없음), `verify-avatar-catalog-browser`.
 
 ## 익선관 다시 그리기·모자 17종 크기 키우기 (2026-12-03)
