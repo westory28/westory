@@ -32,6 +32,7 @@ import {YongmoCover} from ${modulePath("src/components/common/weplay/yongmo/Yong
 import ${modulePath("src/assets/index.css")};import ${modulePath("assets/css/style.css")};
 import ${modulePath("src/components/common/portalPage.css")};
 import ${modulePath("src/components/common/weplay/weplay-catalog.css")};
+import ${modulePath("src/pages/teacher/components/YutManagement.css")};import ${modulePath("src/pages/teacher/ManageWeplay.css")};
 const query=new URLSearchParams(location.search);
 const qa=window.yongmoQA={calls:[]};
 function Multi(){
@@ -46,7 +47,7 @@ function Multi(){
   return <Game playerName='나' multi={api}/>;
 }
 createRoot(document.getElementById('root')).render(
-  query.has('cover')?<div style={{display:'flex',gap:16,alignItems:'flex-start',padding:8}}><div style={{width:420}}><YongmoCover/></div>{[158,200,260].map(width=><section className='weplay-catalog' style={{width,flex:'none'}} key={width}><div className='weplay-game-card' data-poster={width}><YongmoCover/><div className='weplay-game-card-body'><h3>용모파기</h3><span className='weplay-game-card-kind'>추리 · 역할 · 1~10인</span></div></div></section>)}</div>
+  query.has('cover')?<div style={{display:'flex',gap:16,alignItems:'flex-start',padding:8}}><section className='yut-management-preview' style={{width:420,flex:'none'}}><div className='teacher-weplay-preview-cover' data-preview=''><YongmoCover/></div></section>{[158,200,260].map(width=><section className='weplay-catalog' style={{width,flex:'none'}} key={width}><div className='weplay-game-card' data-poster={width}><YongmoCover/><div className='weplay-game-card-body'><h3>용모파기</h3><span className='weplay-game-card-kind'>추리 · 역할 · 1~10인</span></div></div></section>)}</div>
   :<main className='ws-page'>{query.has('multi')?<Multi/>:<Game playerName={query.get('name')||'나'} multi={null}/>}</main>);
 `;
 const bundled = await build({
@@ -177,12 +178,36 @@ const sounding = async (page) => {
       .map((player) => player.src.split("/").pop().replace(".mp3", "")),
   );
 };
-const leave = async (page) => {
-  const menu = page.locator(".yongmo-tool.is-menu");
-  if (await menu.isVisible()) {
-    await menu.click();
-    await page.locator(".yongmo-menu").getByRole("button", { name: "나가기" }).click();
-  } else await page.locator(".yongmo-leave").click();
+// Leaving a game in progress is asked once more; "머문다" keeps the seat.
+// A finished game is left at once.
+const leave = async (page, finished = false) => {
+  const press = async () => {
+    const menu = page.locator(".yongmo-tool.is-menu");
+    if (await menu.isVisible()) {
+      await menu.click();
+      await page
+        .locator(".yongmo-menu")
+        .getByRole("button", { name: "나가기" })
+        .click();
+    } else await page.locator(".yongmo-leave").click();
+  };
+  await press();
+  if (finished) return;
+  const asked = page.locator(".yongmo-parting");
+  await asked.waitFor();
+  assert.equal(await page.locator(".yongmo-menu").count(), 0);
+  const rows = await asked.locator(".yongmo-buttons").evaluate((row) => {
+    const tops = [...row.children].map((item) => item.getBoundingClientRect().top);
+    return Math.max(...tops) - Math.min(...tops);
+  });
+  assert.ok(rows < 2, "the two answers share one row");
+  const view = page.viewportSize();
+  await shot(page, `leave-confirm-${view.width}x${view.height}`);
+  await asked.getByRole("button", { name: "머문다" }).click();
+  assert.equal(await asked.count(), 0);
+  await page.locator(".yongmo-table").waitFor();
+  await press();
+  await asked.getByRole("button", { name: "나간다" }).click();
 };
 const fits = async (page, label) => {
   const overflow = await page.evaluate(() => {
@@ -421,7 +446,73 @@ async function playSolo(page, size, label, capture) {
   return { role, result, seen: [...seen].join(" ") };
 }
 
-// YONGMO_ONLY=320x640,568x320 plays just those screens, for a quick look.
+// The catalogue card and the teacher preview, inside the cards that host them.
+const covers = async () => {
+  const page = await open(1120, 420, "?cover");
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".yongmo-key-art")].every(
+      (image) => image.complete && image.naturalWidth > 0,
+    ),
+  );
+  const posters = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-poster] .yongmo-cover")].map(
+      (cover) => {
+        const box = cover.getBoundingClientRect();
+        const title = cover
+          .querySelector(".yongmo-title")
+          .getBoundingClientRect();
+        return {
+          ratio: box.width / box.height,
+          inside:
+            title.left >= box.left + 8 &&
+            title.right <= box.right - 8 &&
+            title.bottom <= box.bottom - 8 &&
+            title.top >= box.top + box.height / 2,
+        };
+      },
+    ),
+  );
+  assert.equal(posters.length, 3);
+  for (const poster of posters) {
+    assert.ok(Math.abs(poster.ratio - 0.8) < 0.01, "poster cover is 4:5");
+    assert.ok(poster.inside, "poster title stays inside the lower half");
+  }
+  const covers = await page.evaluate(() =>
+    [...document.querySelectorAll(".yongmo-cover")].map((cover) => {
+      const box = cover.getBoundingClientRect();
+      const art = cover.querySelector("img.yongmo-key-art");
+      const picture = art.getBoundingClientRect();
+      const ink = cover
+        .querySelector(".yongmo-title-ink")
+        .getBoundingClientRect();
+      const style = getComputedStyle(art);
+      return {
+        ratio: box.width / box.height,
+        filled:
+          Math.abs(picture.left - box.left) < 1 &&
+          Math.abs(picture.top - box.top) < 1 &&
+          Math.abs(picture.width - box.width) < 1 &&
+          Math.abs(picture.height - box.height) < 1 &&
+          style.objectFit === "cover",
+        ink: ink.width,
+        inkInside: ink.left >= box.left && ink.right <= box.right,
+      };
+    }),
+  );
+  assert.equal(covers.length, 4);
+  assert.ok(Math.abs(covers[0].ratio - 4 / 3) < 0.01, "preview cover is 4:3");
+  for (const cover of covers) {
+    assert.ok(cover.filled, "the cover picture fills its frame");
+    assert.ok(cover.ink >= 84 && cover.inkInside, "the brushed title shows");
+  }
+  checks.push(
+    "covers: teacher preview 4:3 and catalogue posters 4:5 at 158/200/260px, picture fills, title shows",
+  );
+  await shot(page, "cover");
+  await page.close();
+};
+// YONGMO_ONLY=320x640,568x320 plays just those screens, for a quick look;
+// YONGMO_ONLY=cover checks only the covers.
 const only = (process.env.YONGMO_ONLY || "").split(",").filter(Boolean);
 try {
   const phases = new Set();
@@ -451,6 +542,7 @@ try {
     await page.close();
   }
   if (only.length) {
+    if (only.includes("cover")) await covers();
     console.log(checks.join("\n"));
     console.log("일부 화면만 검사했습니다 (YONGMO_ONLY).");
     await browser.close();
@@ -559,7 +651,7 @@ try {
     await page.locator(".yongmo-top-actions .yongmo-tool.is-sound").click();
     assert.deepEqual(await sounding(page), [], "sound off stops the music");
     assert.equal(await page.evaluate(() => localStorage.getItem("westory.weplay.musicMuted")), "true");
-    await leave(page);
+    await leave(page, true);
     await page.locator(".yongmo-lobby").waitFor();
     assert.deepEqual(await sounding(page), [], "sound stays off in the lobby");
     await page.locator(".yongmo-lobby .yongmo-tool.is-sound").click();
@@ -598,40 +690,7 @@ try {
     ]);
     await page.close();
   }
-  {
-    const page = await open(1120, 420, "?cover");
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll(".yongmo-key-art")].every(
-        (image) => image.complete && image.naturalWidth > 0,
-      ),
-    );
-    const posters = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-poster] .yongmo-cover")].map(
-        (cover) => {
-          const box = cover.getBoundingClientRect();
-          const title = cover
-            .querySelector(".yongmo-title")
-            .getBoundingClientRect();
-          return {
-            ratio: box.width / box.height,
-            inside:
-              title.left >= box.left + 8 &&
-              title.right <= box.right - 8 &&
-              title.bottom <= box.bottom - 8 &&
-              title.top >= box.top + box.height / 2,
-          };
-        },
-      ),
-    );
-    assert.equal(posters.length, 3);
-    for (const poster of posters) {
-      assert.ok(Math.abs(poster.ratio - 0.8) < 0.01, "poster cover is 4:5");
-      assert.ok(poster.inside, "poster title stays inside the lower half");
-    }
-    checks.push("catalogue poster covers: 4:5, title inside at 158/200/260px");
-    await shot(page, "cover");
-    await page.close();
-  }
+  await covers();
   assert.deepEqual(requests, [], "The solo game makes no request");
   assert.deepEqual(errors, [], "No page or console error");
   await fs.writeFile(

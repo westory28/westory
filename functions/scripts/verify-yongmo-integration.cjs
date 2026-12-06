@@ -174,6 +174,18 @@ async function main() {
   assert.equal((await command('a', 'size', { roomId: created.id, size: 5 })).room.size, 5);
   await denied(command('b', 'start', { roomId: created.id }));
   await denied(command('d', 'pick', { roomId: created.id, slot: 0 }));
+  // The lobby names a room's id; that alone must not open the room's record.
+  await denied(command('d', 'again', { roomId: created.id }));
+  await denied(command('d', 'start', { roomId: created.id }));
+  // Leaving a room one is not in changes nothing, so no account holds two seats.
+  await command('b', 'leave', { roomId: 'some-other-room' });
+  assert.equal((await command('b', 'lobby')).room.id, created.id, 'naming another room does not drop this one');
+  assert.equal((await command('b', 'join', { roomId: created.id })).room.members.length, 3, 'nobody is seated twice');
+  // A lost pointer is put back by joining again, still one seat.
+  await db.doc(`${base}/yongmo_players/${uid('b')}`).delete();
+  const rejoined = (await command('b', 'join', { roomId: created.id })).room;
+  assert.deepEqual([rejoined.members.length, new Set(rejoined.participantUids).size], [3, 3]);
+  assert.equal((await command('b', 'lobby')).room.id, created.id);
   const other = (await command('d', 'create', { size: 5 })).room;
   await denied(command('d', 'join', { roomId: created.id }), ['failed-precondition']);
   await command('d', 'leave', { roomId: other.id });
@@ -187,6 +199,8 @@ async function main() {
   assert.equal(started.game.seats.length, 5);
   assert.equal(started.game.seats.filter((seat) => seat.bot).length, 2, 'empty seats are filled by bots');
   assert.equal((await command('a', 'start', { roomId: created.id })).room.round, started.round, 'a repeated start does not deal again');
+  await denied(command('d', 'start', { roomId: created.id }));
+  await denied(command('d', 'again', { roomId: created.id }));
   await denied(command('d', 'join', { roomId: created.id }), ['failed-precondition']);
   for (const label of ['a', 'b', 'c']) assert.equal(await rest(label, roomPath(created.id)), 200);
   assert.equal(await rest('a', `${roomPath(created.id)}/seats/${uid('a')}`), 200);

@@ -26,6 +26,7 @@ import PortalWorkspace from "../../../components/common/PortalWorkspace";
 import RefreshButton from "../../../components/common/RefreshButton";
 import { useAppToast } from "../../../components/common/AppToastProvider";
 import { InlineLoading } from "../../../components/common/LoadingState";
+import { withWeplayRequestTimeout } from "../../../components/common/weplay/requestTimeout";
 import useYongmoPublication from "../../../components/common/weplay/yongmo/useYongmoPublication";
 import { YongmoCover } from "../../../components/common/weplay/yongmo/YongmoArt";
 import "../../../components/common/weplay/yongmo/yongmo.css";
@@ -129,9 +130,9 @@ export default function YongmoManagement() {
     const scope = scopeRef.current;
     loading.current = true;
     try {
-      const answer = await commandYongmoRoom<YongmoManagedRoom>(config, {
-        action: "rooms",
-      });
+      const answer = await withWeplayRequestTimeout(
+        commandYongmoRoom<YongmoManagedRoom>(config, { action: "rooms" }),
+      );
       if (scopeRef.current === scope)
         setRooms({ scope, list: answer.rooms || [], error: "" });
     } catch (failure) {
@@ -154,7 +155,9 @@ export default function YongmoManagement() {
     setPendingClose("");
     setClosing(room.id);
     try {
-      await commandYongmoRoom(config, { action: "close", roomId: room.id });
+      await withWeplayRequestTimeout(
+        commandYongmoRoom(config, { action: "close", roomId: room.id }),
+      );
       if (scopeRef.current !== scope) return;
       setRooms((value) =>
         value.scope === scope && value.list

@@ -26,6 +26,15 @@ const fail = (code, message) => { throw new HttpsError(code, message); };
 const identifier = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 const range = (size) => Array.from({ length: size }, (_, index) => index);
 const plain = (value) => JSON.parse(JSON.stringify(value));
+// An even shuffle: sorting on a random comparison favours some orders.
+const shuffled = (list, random) => {
+  const copy = [...list];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other], copy[index]];
+  }
+  return copy;
+};
 const expired = (room, atMs) => !room || !(room.expiresAtMs > atMs);
 const open = (room, atMs) => !!room && ['waiting', 'playing', 'finished'].includes(room.status) && !expired(room, atMs);
 // Choices a retry or a late tap repeats: the state already says what happened.
@@ -163,6 +172,10 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       .slice(0, 12).map(summary);
   };
   const result = (room, extra = {}) => ({ room: room || null, serverNowMs: now(), ...extra });
+  // A room's record is for the people in it: only the lobby's summary goes to others.
+  const seated = (room, actor) => {
+    if (!room.participantUids.includes(actor.uid)) fail('permission-denied', '이 방의 참가자가 아닙니다.');
+  };
 
   // Rooms nobody can use any more are removed when a new one is made, so no
   // scheduled job is needed. A failure here never fails the player's command.
@@ -199,6 +212,11 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     async join(transaction, scope, actor, data) {
       const [room, existing] = await Promise.all([readRoom(transaction, scope, data.roomId), currentRoom(transaction, scope, actor.uid)]);
       if (existing?.id === room.id) return result(existing);
+      if (room.participantUids.includes(actor.uid)) {
+        // Already seated here with a lost pointer: put it back rather than seat the account twice.
+        transaction.set(playerRef(scope, actor.uid), { roomId: room.id, updatedAtMs: now() });
+        return result(room);
+      }
       if (existing) fail('failed-precondition', '이미 다른 방에 있습니다. 그 방에서 나온 뒤 들어가 주세요.');
       if (room.status !== 'waiting') fail('failed-precondition', '이미 판이 시작된 방입니다.');
       if (room.members.length >= room.size) fail('failed-precondition', '자리가 모두 찼습니다.');
@@ -224,14 +242,15 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     async start(transaction, scope, actor, data) {
       const core = await loadCore();
       const room = await readRoom(transaction, scope, data.roomId);
+      seated(room, actor);
       if (room.status === 'playing') return result(room);
       if (room.hostUid !== actor.uid || room.status !== 'waiting') fail('permission-denied', '방을 만든 사람만 판을 시작할 수 있습니다.');
       if (room.members.length < MIN_HUMANS) fail('failed-precondition', '두 사람 이상 모여야 시작할 수 있습니다.');
       const taken = room.members.map((member) => member.name);
-      const bots = core.YONGMO_BOT_NAMES.filter((name) => !taken.includes(name)).sort(() => random() - 0.5)
+      const bots = shuffled(core.YONGMO_BOT_NAMES.filter((name) => !taken.includes(name)), random)
         .slice(0, room.size - room.members.length).map((name) => ({ name, bot: true }));
       // Seats are shuffled so the order people joined in says nothing.
-      const seats = [...room.members.map((member) => ({ name: member.name, bot: false, uid: member.uid })), ...bots].sort(() => random() - 0.5);
+      const seats = shuffled([...room.members.map((member) => ({ name: member.name, bot: false, uid: member.uid })), ...bots], random);
       const state = { game: core.createYongmoGame({ seats, rng: random }), rested: {} };
       const atMs = now(), started = { ...room, status: 'playing', round: room.round + 1,
         seatOf: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[seat.uid, index]] : []))) };
@@ -245,6 +264,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
 
     async again(transaction, scope, actor, data) {
       const room = await readRoom(transaction, scope, data.roomId);
+      seated(room, actor);
       if (room.status === 'waiting') return result(room);
       if (room.hostUid !== actor.uid || room.status !== 'finished') fail('permission-denied', '방을 만든 사람이 판이 끝난 뒤에 다시 열 수 있습니다.');
       const atMs = now(), update = { status: 'waiting', game: null, seatOf: {}, deadlineMs: 0,
@@ -257,11 +277,14 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     async leave(transaction, scope, actor, data) {
       const core = await loadCore();
       if (!identifier(data.roomId)) fail('invalid-argument', '방을 다시 확인해 주세요.');
-      const stored = (await transaction.get(roomRef(scope, data.roomId))).data();
+      const [storedSnap, pointerSnap] = await Promise.all([transaction.get(roomRef(scope, data.roomId)), transaction.get(playerRef(scope, actor.uid))]);
+      const stored = storedSnap.data();
       const member = open(stored, now()) && stored.participantUids.includes(actor.uid);
       // Every read comes before the first write of the transaction.
       const state = member && stored.status === 'playing' ? (await transaction.get(vaultRef(scope, data.roomId))).data() : null;
-      transaction.delete(playerRef(scope, actor.uid));
+      // Only the pointer to this room is cleared: naming some other room must not
+      // free the account to take a second seat while it still holds its first.
+      if (pointerSnap.data()?.roomId === data.roomId) transaction.delete(playerRef(scope, actor.uid));
       if (!member) return result(null);
       const room = { ...stored, id: data.roomId }, atMs = now();
       const members = room.members.filter((member) => member.uid !== actor.uid);

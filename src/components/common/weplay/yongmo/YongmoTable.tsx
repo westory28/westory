@@ -129,14 +129,24 @@ export default function YongmoTable({
     return () => clearTimeout(timer);
   }, [notice, session.deadlineMs, counted?.day, judged?.day, last?.day]);
   const [menu, setMenu] = useState(false);
+  // Leaving a game in progress cannot be taken back (in a room the seat goes
+  // to a bot), so it is asked once more. A finished game is left at once.
+  const [parting, setParting] = useState(false);
+  const askLeave = () => {
+    if (pub.phase === "end") return session.leave();
+    setMenu(false);
+    setParting(true);
+  };
   useEffect(() => {
-    if (!menu) return;
+    if (!menu && !parting) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(false);
+      if (event.key !== "Escape") return;
+      setMenu(false);
+      setParting(false);
     };
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
-  }, [menu]);
+  }, [menu, parting]);
 
   const [choice, setChoice] = useState(-1);
   const [compose, setCompose] = useState<Compose>("");
@@ -406,11 +416,7 @@ export default function YongmoTable({
             />
           )}
           <YongmoSoundButton />
-          <button
-            type="button"
-            className="yongmo-leave"
-            onClick={session.leave}
-          >
+          <button type="button" className="yongmo-leave" onClick={askLeave}>
             나가기
           </button>
           <button
@@ -1074,7 +1080,7 @@ export default function YongmoTable({
           <div className="yongmo-news">
             <div className="yongmo-buttons">
               <YongmoSoundButton labelled />
-              <button type="button" onClick={session.leave}>
+              <button type="button" onClick={askLeave}>
                 나가기
               </button>
             </div>
@@ -1100,6 +1106,33 @@ export default function YongmoTable({
           >
             닫기
           </button>
+        </div>
+      )}
+      {parting && (
+        <div
+          className="yongmo-notice yongmo-parting"
+          role="alertdialog"
+          aria-modal="false"
+          aria-label="나가기 확인"
+        >
+          <div className="yongmo-news">
+            <h2>판에서 나가겠소?</h2>
+            <div className="yongmo-buttons is-choice">
+              <button type="button" autoFocus onClick={() => setParting(false)}>
+                머문다
+              </button>
+              <button
+                type="button"
+                className="is-main"
+                onClick={() => {
+                  setParting(false);
+                  session.leave();
+                }}
+              >
+                나간다
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

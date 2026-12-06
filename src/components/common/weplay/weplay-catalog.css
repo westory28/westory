@@ -146,11 +146,10 @@
 /* 용모파기: the constable and the wanted sheet fill the poster; the brushed
    title sits at the foot and scales with the card. */
 .weplay-catalog .weplay-game-card .yongmo-cover {
-  container-type: inline-size;
   align-items: flex-end;
   padding: 10px 12px;
 }
-.weplay-catalog .weplay-game-card .yongmo-cover .yongmo-key-art {
+.weplay-catalog .weplay-game-card .yongmo-cover img.yongmo-key-art {
   object-position: 88% 50%;
 }
 .weplay-catalog .weplay-game-card .yongmo-cover::after {

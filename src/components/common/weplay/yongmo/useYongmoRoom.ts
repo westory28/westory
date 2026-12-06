@@ -11,6 +11,7 @@ import {
   type YongmoRoom,
   type YongmoSeat,
 } from "../../../../lib/yongmoRoom";
+import { withWeplayRequestTimeout } from "../requestTimeout";
 import type { YongmoRoomApi } from "./YongmoGame";
 import { yongmoSeed, type YongmoSession } from "./yongmoSession";
 
@@ -32,10 +33,13 @@ const idle = (scope: string): State => ({
 });
 // After a deadline each seat waits its turn to ask the server to move on, so
 // one request usually does it; the others see the new phase and stay quiet.
+// A seat keeps asking, more slowly after a few tries, until the phase moves:
+// a connection lost across the deadline must not leave the table stopped.
 const ADVANCE_FIRST_MS = 400,
   ADVANCE_STEP_MS = 700,
   ADVANCE_RETRY_MS = 6000,
-  ADVANCE_TRIES = 4;
+  ADVANCE_TRIES = 4,
+  ADVANCE_SLOW_MS = 15000;
 const nothing = () => {};
 
 /**
@@ -86,7 +90,11 @@ export default function useYongmoRoom(
       if (data.action === "leave") leaving.current = data.roomId;
       const sentAtMs = Date.now();
       try {
-        const answer = await commandYongmoRoom(config, data);
+        // Stops waiting on a stalled connection so the buttons come back. The
+        // command is not sent again here; every one is safe to repeat by hand.
+        const answer = await withWeplayRequestTimeout(
+          commandYongmoRoom(config, data),
+        );
         if (scopeRef.current !== asked) return;
         offset.current = answer.serverNowMs - (sentAtMs + Date.now()) / 2;
         update(asked, (value) => {
@@ -104,6 +112,9 @@ export default function useYongmoRoom(
           };
         });
       } catch (error) {
+        // A leave that did not go through leaves this account in the room.
+        if (data.action === "leave" && leaving.current === data.roomId)
+          leaving.current = "";
         if (scopeRef.current !== asked) return;
         if (yongmoDenied(error)) denied.current();
         if (quiet) return;
@@ -131,6 +142,8 @@ export default function useYongmoRoom(
     if (!roomId || !config || !uid) return;
     const asked = scopeRef.current;
     let active = true;
+    // Entering a room again forgets an earlier leave of the same room.
+    leaving.current = "";
     const gone = (error?: unknown) => {
       if (!active) return;
       const expected = leaving.current === roomId;
@@ -215,25 +228,35 @@ export default function useYongmoRoom(
     const { phase, day } = view.room.game!;
     const rank = Math.max(0, [...participantUids].sort().indexOf(uid));
     let tries = 0;
+    const ask = () => {
+      if (document.hidden) {
+        timer = window.setTimeout(ask, ADVANCE_STEP_MS);
+        return;
+      }
+      tries += 1;
+      void sendRef.current({ action: "advance", roomId: id, phase, day }, true);
+      timer = window.setTimeout(
+        ask,
+        tries < ADVANCE_TRIES ? ADVANCE_RETRY_MS : ADVANCE_SLOW_MS,
+      );
+    };
     let timer = window.setTimeout(
-      function ask() {
-        if (document.hidden) {
-          timer = window.setTimeout(ask, ADVANCE_STEP_MS);
-          return;
-        }
-        tries += 1;
-        void sendRef.current(
-          { action: "advance", roomId: id, phase, day },
-          true,
-        );
-        if (tries < ADVANCE_TRIES)
-          timer = window.setTimeout(ask, ADVANCE_RETRY_MS);
-      },
+      ask,
       Math.max(0, deadlineMs - offset.current - Date.now()) +
         ADVANCE_FIRST_MS +
         rank * ADVANCE_STEP_MS,
     );
-    return () => window.clearTimeout(timer);
+    // Back online after the deadline: ask in turn now, not at the next slow try.
+    const online = () => {
+      if (!tries) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(ask, ADVANCE_FIRST_MS + rank * ADVANCE_STEP_MS);
+    };
+    window.addEventListener("online", online);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", online);
+    };
   }, [stage, uid]);
 
   const busy = pending > 0;
