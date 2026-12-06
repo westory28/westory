@@ -191,11 +191,18 @@ const px = (value: number) => `${(value / 16).toFixed(4)}cqw`;
 const NOTICE_BOX = { x: 1271, y: 140, width: 281, height: 442 };
 const PANEL = { wall: 0, band: 1, corner: 6, shadow: 8 };
 /**
- * Just outside the notice's lower left, where the loop's own sheet strays a
- * few pixels past the box; the still picture covers it there (the loop is the
- * still stretched to 16:9, so they match once it fills the stage).
+ * Where the still picture is laid over the loop (the loop is the still
+ * stretched to 16:9, so they match once it fills the stage). The loop's own
+ * sheet sways inside the notice's box, and the wall picture there is
+ * see-through toward its edges: the still under it keeps that sheet from
+ * showing beside the notice. Each piece reaches past the box by its feather
+ * (0.5cqw, 8 picture pixels) so the box itself is fully covered. The second
+ * piece is the notice's lower left, where the loop's sheet strays past the box.
  */
-const LOOP_PATCH = { x: 1254, y: 534, width: 80, height: 66 };
+const LOOP_PATCHES = [
+  { x: 1263, y: 132, width: 297, height: 460 },
+  { x: 1254, y: 534, width: 80, height: 66 },
+];
 const NOTICE_ART = Array.from(
   { length: 9 },
   (_, index) => `${ART}cover-notice/${index}.webp`,
@@ -359,18 +366,21 @@ function MovingKeyArt() {
         />
         {ready && (
           <>
-            <i
-              className="yongmo-keyart-patch"
-              style={{
-                left: px(LOOP_PATCH.x),
-                top: px(LOOP_PATCH.y),
-                width: px(LOOP_PATCH.width),
-                height: px(LOOP_PATCH.height),
-                backgroundImage: `url("${yongmoArt("cover")}")`,
-                backgroundSize: `${px(1600)} ${px(905)}`,
-                backgroundPosition: `${px(-LOOP_PATCH.x)} ${px(-LOOP_PATCH.y)}`,
-              }}
-            />
+            {LOOP_PATCHES.map((patch) => (
+              <i
+                key={`${patch.x}/${patch.y}`}
+                className="yongmo-keyart-patch"
+                style={{
+                  left: px(patch.x),
+                  top: px(patch.y),
+                  width: px(patch.width),
+                  height: px(patch.height),
+                  backgroundImage: `url("${yongmoArt("cover")}")`,
+                  backgroundSize: `${px(1600)} ${px(905)}`,
+                  backgroundPosition: `${px(-patch.x)} ${px(-patch.y)}`,
+                }}
+              />
+            ))}
             <NoticePanel index={PANEL.wall} />
             <i
               className="yongmo-keyart-shadow"
