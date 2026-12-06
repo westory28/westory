@@ -34,6 +34,12 @@ export interface YongmoRoom {
   revision: number;
   updatedAtMs?: number;
 }
+/** A line whispered among the bandits' side at night. */
+export interface YongmoWhisper {
+  seat: number;
+  day: number;
+  text: string;
+}
 /** What one seat alone is told. */
 export interface YongmoSeat {
   seat: number;
@@ -42,6 +48,8 @@ export interface YongmoSeat {
   me: YongmoPrivate;
   /** Milliseconds this seat had already gone without movement when the phase opened. */
   idle?: number;
+  /** At night, to the living of the bandits' side only: their whispers this game. */
+  den?: YongmoWhisper[];
 }
 export interface YongmoOpenRoom {
   id: string;
@@ -72,6 +80,7 @@ export type YongmoCommand =
   | { action: "act" | "vote"; roomId: string; target: number }
   | { action: "speak" | "plead"; roomId: string; speech: YongmoSpeechInput }
   | { action: "judge"; roomId: string; jail: boolean }
+  | { action: "whisper"; roomId: string; text: string }
   | {
       action: "advance" | "hurry";
       roomId: string;
@@ -89,6 +98,8 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   dismissed?: boolean;
   /** A "move on" ask was counted (or had been already). */
   hurried?: boolean;
+  /** A whisper was kept for the bandits' side. */
+  whispered?: boolean;
   pace?: YongmoPace;
 }
 

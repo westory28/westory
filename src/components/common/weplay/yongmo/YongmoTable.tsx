@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -43,7 +44,7 @@ import {
   YongmoSoundButton,
   yongmoMenuIcon,
 } from "./YongmoShell";
-import type { YongmoSession } from "./yongmoSession";
+import { YONGMO_LINE_MAX, type YongmoSession } from "./yongmoSession";
 import type { YongmoCue } from "./useYongmoMusic";
 import "./yongmo.css";
 
@@ -478,14 +479,26 @@ export default function YongmoTable({
     "bandit",
   );
   const stage = `${pub.phase}/${pub.day}`;
+  // The line being written at night (rooms only).
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  // Once tonight's line is written, the day's record may be read again.
+  const [reading, setReading] = useState(false);
   useEffect(() => {
     setArmed("");
     setCompose("");
     setAsk(null);
+    setDraft("");
+    setReading(false);
   }, [stage]);
 
   const alive = pub.alive[me.seat];
   const night = pub.phase === "night" || pub.phase === "draw";
+  // In a room every living person writes at night before choosing: the
+  // bandits' side whispers, the rest note a guess only they will see.
+  const talk = pub.phase === "night" && session.night ? session.night : null;
+  const writeFirst = !!talk && !talk.said;
+  const writing = !!talk && !(reading && talk.said);
   const acting =
     pub.phase === "night" &&
     alive &&
@@ -537,7 +550,7 @@ export default function YongmoTable({
         ? { suspect: living, trust: living }
         : voting
           ? { vote: living }
-          : acting
+          : acting && !writeFirst
             ? { act: me.action!.targets }
             : judging
               ? { jail: [pub.accused], free: [pub.accused] }
@@ -602,7 +615,29 @@ export default function YongmoTable({
   const log = useRef<HTMLOListElement>(null);
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [pub.speeches.length, pub.history.length, counted?.day, judged?.day]);
+  }, [
+    pub.speeches.length,
+    pub.history.length,
+    counted?.day,
+    judged?.day,
+    writing,
+  ]);
+  const talkLog = useRef<HTMLOListElement>(null);
+  const talkLines = talk?.lines.length ?? -1;
+  useEffect(() => {
+    talkLog.current?.scrollTo({ top: talkLog.current.scrollHeight });
+  }, [talkLines, writing]);
+  // The field keeps the focus (and a phone its keyboard) while a line goes out.
+  const sendLine = (event: FormEvent) => {
+    event.preventDefault();
+    const text = draft.replace(/\s+/g, " ").trim();
+    if (!talk || !text || sending) return;
+    setSending(true);
+    void talk.send(text).then((kept) => {
+      setSending(false);
+      if (kept) setDraft((current) => (current === draft ? "" : current));
+    });
+  };
   const yard = useRef<HTMLDivElement>(null);
   const seatList = useRef<HTMLUListElement>(null);
   useSeatFit(yard, seatList, pub.phase !== "draw");
@@ -932,9 +967,15 @@ export default function YongmoTable({
         </div>
       );
   } else if (pub.phase === "night") {
+    // The night's choice waits until something is written.
+    const first = writeFirst
+      ? talk!.den
+        ? "한패에게 먼저 귓속말하시오"
+        : "오늘 밤 짐작을 먼저 적으시오"
+      : "";
     if (acting) {
       const kind = me.action!.kind;
-      heading = NIGHT[kind].ask;
+      heading = first || NIGHT[kind].ask;
       lines = Object.entries(me.mateActs).map(([mate, target]) => (
         <p key={mate}>
           {`한패 ${josa(name(Number(mate)), "은", "는")} ${josa(name(target), "을", "를")} 골랐소.`}
@@ -946,13 +987,14 @@ export default function YongmoTable({
             type="button"
             className="is-main"
             aria-pressed={armed === "act"}
+            disabled={!!first}
             onClick={() => arm("act")}
           >
             {YONGMO_ACTION_TEXT[kind].verb}
           </button>
           <button
             type="button"
-            disabled={session.busy}
+            disabled={session.busy || !!first}
             onClick={() => session.act(-1)}
           >
             밤을 보낸다
@@ -970,15 +1012,16 @@ export default function YongmoTable({
         lines = <p className="yongmo-dock-quiet">날이 밝기를 기다리오</p>;
     } else {
       heading =
-        pub.day === 1 && me.mates.length
+        first ||
+        (pub.day === 1 && me.mates.length
           ? `한패: ${me.mates.map((mate) => name(mate.seat)).join(", ")}`
-          : "오늘 밤은 할 일이 없소";
+          : "오늘 밤은 할 일이 없소");
       rows = (
         <div className="yongmo-buttons">
           <button
             type="button"
             className="is-main"
-            disabled={session.busy}
+            disabled={session.busy || !!first}
             onClick={() => session.act(-1)}
           >
             밤을 보낸다
@@ -1195,7 +1238,7 @@ export default function YongmoTable({
           </ol>
         </div>
       ) : (
-        <div className="yongmo-board">
+        <div className={`yongmo-board${writing ? " is-talking" : ""}`}>
           <div className="yongmo-yard" ref={yard}>
             <ul
               className="yongmo-seats"
@@ -1298,52 +1341,126 @@ export default function YongmoTable({
             </ul>
           </div>
 
-          <aside className="yongmo-log" aria-label="공론 기록">
-            <h2>공론 기록</h2>
-            <ol ref={log}>
-              {pub.history.map((day) => (
-                <li key={day.day}>
-                  <h3>{yongmoDayName(day.day)} 날</h3>
-                  <p className="yongmo-event">
-                    {day.victim >= 0
-                      ? `간밤에 ${josa(name(day.victim), "이", "가")} 습격당했소.`
-                      : day.saved
-                        ? "간밤의 습격을 의관이 막아 냈소."
-                        : "조용한 밤이었소."}
-                  </p>
-                  {pub.speeches
-                    .filter((speech) => speech.day === day.day && !speech.plea)
-                    .map((speech, index) => (
-                      <p key={index}>
-                        <b>{name(speech.seat)}</b>
-                        {yongmoSpeechText(speech, name)}
-                      </p>
-                    ))}
-                  {day.ballots && (
+          {talk && writing ? (
+            <aside
+              className="yongmo-log is-talk"
+              aria-label={talk.den ? "한패 귓속말" : "오늘 밤 짐작"}
+            >
+              <h2>
+                {talk.den ? "한패 귓속말" : "오늘 밤 짐작"}
+                <small>{talk.den ? "한패만 보오" : "나만 보오"}</small>
+                {talk.said && (
+                  <button
+                    type="button"
+                    className="yongmo-log-switch"
+                    aria-label="공론 기록"
+                    onClick={() => setReading(true)}
+                  >
+                    기록
+                  </button>
+                )}
+              </h2>
+              <ol ref={talkLog} aria-live="polite">
+                {[...new Set(talk.lines.map((line) => line.day))].map((day) => (
+                  <li key={day}>
+                    <h3>{yongmoDayName(day)} 밤</h3>
+                    {talk.lines
+                      .filter((line) => line.day === day)
+                      .map((line, index) => (
+                        <p
+                          key={index}
+                          className={
+                            line.seat === me.seat ? "is-mine" : undefined
+                          }
+                        >
+                          <b>
+                            {line.seat === me.seat ? "나" : name(line.seat)}
+                          </b>
+                          {line.text}
+                        </p>
+                      ))}
+                  </li>
+                ))}
+              </ol>
+              <form className="yongmo-talk" onSubmit={sendLine}>
+                <input
+                  type="text"
+                  value={draft}
+                  maxLength={YONGMO_LINE_MAX}
+                  enterKeyHint="send"
+                  autoComplete="off"
+                  aria-label={talk.den ? "한패에게 할 말" : "오늘 밤 짐작"}
+                  placeholder={
+                    talk.den ? "한패에게 귓속말" : "당할 사람? 도적?"
+                  }
+                  onChange={(event) => setDraft(event.target.value)}
+                />
+                <button type="submit" disabled={!draft.trim() || sending}>
+                  보내기
+                </button>
+              </form>
+            </aside>
+          ) : (
+            <aside className="yongmo-log" aria-label="공론 기록">
+              <h2>
+                공론 기록
+                {talk && (
+                  <button
+                    type="button"
+                    className="yongmo-log-switch"
+                    onClick={() => setReading(false)}
+                  >
+                    {talk.den ? "귓속말" : "짐작"}
+                  </button>
+                )}
+              </h2>
+              <ol ref={log}>
+                {pub.history.map((day) => (
+                  <li key={day.day}>
+                    <h3>{yongmoDayName(day.day)} 날</h3>
                     <p className="yongmo-event">
-                      {day.accused >= 0
-                        ? `${josa(name(day.accused), "이", "가")} 가장 많이 지목되었소.`
-                        : "지목이 한 사람에게 모이지 않았소."}
+                      {day.victim >= 0
+                        ? `간밤에 ${josa(name(day.victim), "이", "가")} 습격당했소.`
+                        : day.saved
+                          ? "간밤의 습격을 의관이 막아 냈소."
+                          : "조용한 밤이었소."}
                     </p>
-                  )}
-                  {pub.speeches
-                    .filter((speech) => speech.day === day.day && speech.plea)
-                    .map((speech, index) => (
-                      <p key={`plea-${index}`}>
-                        <b>{name(speech.seat)}</b>
-                        <i>변론</i>
-                        {yongmoSpeechText(speech, name)}
+                    {pub.speeches
+                      .filter(
+                        (speech) => speech.day === day.day && !speech.plea,
+                      )
+                      .map((speech, index) => (
+                        <p key={index}>
+                          <b>{name(speech.seat)}</b>
+                          {yongmoSpeechText(speech, name)}
+                        </p>
+                      ))}
+                    {day.ballots && (
+                      <p className="yongmo-event">
+                        {day.accused >= 0
+                          ? `${josa(name(day.accused), "이", "가")} 가장 많이 지목되었소.`
+                          : "지목이 한 사람에게 모이지 않았소."}
                       </p>
-                    ))}
-                  {day.judges && (
-                    <p className="yongmo-event">
-                      {`하옥 ${judgeNames(day, true).length}표, 석방 ${judgeNames(day, false).length}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </aside>
+                    )}
+                    {pub.speeches
+                      .filter((speech) => speech.day === day.day && speech.plea)
+                      .map((speech, index) => (
+                        <p key={`plea-${index}`}>
+                          <b>{name(speech.seat)}</b>
+                          <i>변론</i>
+                          {yongmoSpeechText(speech, name)}
+                        </p>
+                      ))}
+                    {day.judges && (
+                      <p className="yongmo-event">
+                        {`하옥 ${judgeNames(day, true).length}표, 석방 ${judgeNames(day, false).length}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </aside>
+          )}
         </div>
       )}
 

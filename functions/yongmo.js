@@ -9,9 +9,11 @@
 // A player at the screen who has not chosen yet says so once, shortly before
 // their minute is up (`here`), so presence costs no steady traffic.
 //
-// There is no chat. A later chat would be its own server command writing to a
-// per-room message collection (see docs/reviews/yongmo-pagi-20261206.md); the
-// statements here are fixed forms, so no free text is stored or shown.
+// The day's statements are fixed forms. The only free text is the night's
+// whisper among the bandits' side (`whisper`, below): it is kept in the vault
+// and shown in those seats' own views, never in the room's public record.
+// Everyone else writes a guess at night that never leaves their own screen,
+// so typing at night gives nobody away (docs/reviews/yongmo-pagi-20261206.md).
 const { createHash } = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
@@ -81,6 +83,18 @@ const rushed = (G, state) => {
   const asked = state.hurry.seats.filter((seat) => people.includes(seat)).length;
   return people.length > 0 && asked * 2 > people.length;
 };
+// The bandits' side whispers by night: the bandits, and a mole once it has
+// found them, while alive. Each says at most DEN_NIGHT short lines a night;
+// the game keeps the last DEN_KEEP, and a mole joining later reads them too.
+const DEN_TEXT = 40, DEN_NIGHT = 6, DEN_KEEP = 40;
+const inDen = (G, seat) => !!G.alive[seat] && (G.roles[seat] === 'bandit' || (G.roles[seat] === 'mole' && !!G.contact));
+// One line of plain text: no line breaks, invisible, format or direction
+// marks, no blank Hangul fillers, at most two marks stacked on a letter, cut
+// by characters so a pair of halves is never split.
+const words = (value) => Array.from(String(value || '')
+  .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uffa0]/gu, ' ')
+  .replace(/(\p{M}{2})\p{M}+/gu, '$1')
+  .replace(/\s+/g, ' ').trim()).slice(0, DEN_TEXT).join('').trim();
 // `state.watch[seat]` follows each person: `idle` is the time gone without
 // movement while owing something, counted up to `since`; `base` is what it was
 // when the phase opened, which is all the seat itself is told.
@@ -165,8 +179,11 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const seatsOf = (room) => room.participantUids.filter((uid) => Number.isInteger(room.seatOf?.[uid]));
   const seatView = (core, room, state, uid) => {
     const seat = room.seatOf[uid], idle = watching(state, seat)?.base || 0;
+    // `den`: the side's whispers, only at night and only to the side.
+    const den = state.game.phase === 'night' && inDen(state.game, seat) ? state.den || [] : null;
     // `idle`: how long this seat had already gone without movement when the phase opened.
-    return { seat, round: room.round, rested: !!state.rested[seat], me: plain(core.yongmoPrivateView(state.game, seat)), ...(idle ? { idle } : {}) };
+    return { seat, round: room.round, rested: !!state.rested[seat], me: plain(core.yongmoPrivateView(state.game, seat)),
+      ...(idle ? { idle } : {}), ...(den ? { den } : {}) };
   };
   const snapshot = (core, room, state) => ({
     pub: JSON.stringify(core.yongmoPublicView(state.game)),
@@ -245,7 +262,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     }
     transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G), rested: state.rested,
       ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}),
-      ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}) });
+      ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}), ...(state.den?.length ? { den: state.den } : {}) });
     if (!Object.keys(update).length) return room;
     Object.assign(update, { revision: room.revision + 1, updatedAtMs: atMs });
     transaction.update(roomRef(scope, room.id), update);
@@ -499,6 +516,15 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (state.hurry.seats.includes(seat)) settled('hurried');
       state.hurry.seats.push(seat);
     },
+    // A line to the bandits' side, by night. Only their own seats change.
+    whisper(core, G, seat, data, state) {
+      if (G.phase !== 'night' || !inDen(G, seat)) settled('phase');
+      const line = words(data.text);
+      if (!line) fail('invalid-argument', '보낼 말을 적어 주세요.');
+      const den = Array.isArray(state.den) ? state.den : [];
+      if (den.filter((entry) => entry.seat === seat && entry.day === G.day).length >= DEN_NIGHT) fail('resource-exhausted', '오늘 밤에는 더 보낼 수 없소.');
+      state.den = [...den, { seat, day: G.day, text: line }].slice(-DEN_KEEP);
+    },
     advance: () => {},
   };
   // People leave a room whose seats a bot now keeps for good, and are kept out
@@ -558,7 +584,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     }
     const next = commit(transaction, scope, core, { ...room, ...membership }, state, before, membership);
     // `hurried`: the ask was counted. A refused one (not yet chosen) answers without it.
-    return result(left.dismissed ? null : next, { ...left, ...(data.action === 'hurry' ? { hurried: true } : {}) });
+    // `whispered`: the line was kept. One refused (day, not of the side) answers without it.
+    return result(left.dismissed ? null : next, { ...left, ...(data.action === 'hurry' ? { hurried: true } : {}),
+      ...(data.action === 'whisper' ? { whispered: true } : {}) });
   };
 
   const commandYongmoRoom = async (request) => {

@@ -448,6 +448,54 @@ async function main() {
   }
   for (const label of ['a', 'b', 'c']) await command(label, 'leave', { roomId: rushId });
 
+  // --- by night the bandits' side whispers among itself; nobody else's screen changes
+  const denPeople = ['a', 'b', 'c', 'e'];
+  const denId = (await command('a', 'create', { size: 5 })).room.id;
+  for (const label of denPeople.slice(1)) await command(label, 'join', { roomId: denId });
+  const denStarted = (await command('a', 'start', { roomId: denId })).room;
+  const denSeat = (label) => denStarted.seatOf[uid(label)];
+  // The strips are laid so that a draws the bandit, b the mole, c the constable and e the physician.
+  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'constable', 'physician', 'commoner'] });
+  for (const [index, label] of denPeople.entries()) await command(label, 'pick', { roomId: denId, slot: index });
+  const denNight = (await db.doc(roomPath(denId)).get()).data();
+  assert.equal(denNight.game.phase, 'night');
+  const whisper = (label, text) => command(label, 'whisper', { roomId: denId, text });
+  const denSeats = async () => Object.fromEntries(await Promise.all(denPeople.map(async (label) => [label, await seatDoc(denId, label)])));
+  const quiet = await denSeats();
+  assert.deepEqual([quiet.a.den, 'den' in quiet.b, 'den' in quiet.c], [[], false, false], 'only the side is given the whispers, and the mole only once it has found them');
+  const first = await whisper('a', '  포졸부터\n치세  ');
+  assert.deepEqual([first.whispered, first.room.revision, first.room.updatedAtMs], [true, denNight.revision, denNight.updatedAtMs], 'a whisper writes nothing the whole room listens to');
+  const heard = await denSeats();
+  assert.deepEqual(heard.a.den, [{ seat: denSeat('a'), day: 1, text: '포졸부터 치세' }], 'one plain line');
+  for (const label of ['b', 'c', 'e']) assert.equal(JSON.stringify(heard[label]), JSON.stringify(quiet[label]), `${label}'s seat is untouched by the whisper`);
+  for (const label of ['b', 'c']) assert.equal((await whisper(label, '들리오?')).whispered, undefined, `${label} is not of the side and cannot whisper`);
+  assert.equal((await vault(denId)).den.length, 1);
+  await denied(whisper('a', ' \u200b\n '), ['invalid-argument']);
+  await denied(whisper('a', '\u3164\u115f\u00ad\u061c\u2800'), ['invalid-argument']);
+  await whisper('a', '가'.repeat(60));
+  assert.equal((await vault(denId)).den.at(-1).text, '가'.repeat(40), 'a line is cut at forty characters');
+  await whisper('a', 'a\u202eb\u200bc😀😀');
+  assert.equal((await vault(denId)).den.at(-1).text, 'a b c😀😀', 'no hidden or direction marks, and no character cut in half');
+  await whisper('a', `e${'\u0301'.repeat(10)}`);
+  assert.equal((await vault(denId)).den.at(-1).text, 'e\u0301\u0301', 'marks stacked on a letter are kept to two');
+  for (let count = 5; count <= 6; count += 1) await whisper('a', `${count}`);
+  await denied(whisper('a', '한 줄 더'), ['resource-exhausted']);
+  // The mole finds the bandit: from now on it is of the side and reads what was said.
+  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.contact': 1 });
+  assert.equal((await whisper('b', '찾았소')).whispered, true, 'a mole that has found the bandits whispers with them');
+  const joined = await denSeats();
+  assert.deepEqual([joined.b.den.length, joined.b.den[0].text, joined.b.den.at(-1).text], [7, '포졸부터 치세', '찾았소'], 'and reads what was whispered before it came');
+  assert.deepEqual(joined.a.den.at(-1), { seat: denSeat('b'), day: 1, text: '찾았소' });
+  for (const label of ['c', 'e']) assert.equal(JSON.stringify(joined[label]), JSON.stringify(quiet[label]), `${label} never hears the side`);
+  assert.equal(JSON.stringify((await db.doc(roomPath(denId)).get()).data()).includes('찾았소'), false, 'no whisper reaches the room record');
+  await db.doc(roomPath(denId)).update({ deadlineMs: Date.now() - 1 });
+  assert.equal((await command('a', 'advance', { roomId: denId, phase: 'night', day: 1 })).room.game.phase, 'talk');
+  assert.equal((await whisper('a', '낮에도?')).whispered, undefined, 'nobody whispers by day');
+  const daylight = await denSeats();
+  assert.deepEqual(['den' in daylight.a, 'den' in daylight.b], [false, false], 'the whispers are off the screen by day');
+  assert.equal((await vault(denId)).den.length, 7, 'and kept for the next night');
+  for (const label of denPeople) await command(label, 'leave', { roomId: denId });
+
   // --- rooms past their time are removed when the next one is made
   await db.doc(roomPath('stale-room')).set({ id: 'stale-room', status: 'closed', expiresAtMs: Date.now() - 60_000, participantUids: [], members: [] });
   await db.doc(`${roomPath('stale-room')}/vault/game`).set({ game: {} });

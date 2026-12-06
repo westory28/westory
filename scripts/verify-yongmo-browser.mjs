@@ -56,12 +56,21 @@ function Stub(){
   // row) and one fallen: the tallest labels on the smallest portraits.
   const crowd=query.get('table')==='crowd';
   const day=crowd||query.get('table')==='day';
+  // talk=notes|den: a room's night, where every living seat writes before
+  // choosing. notes: this seat (a constable, with a night choice) notes a
+  // guess for itself; den: this seat is a bandit whispering with its mate.
+  const talk=day?'':query.get('talk')||'';
   const [now]=useState(()=>Date.now());
   const total=Number(query.get('total')||10000),elapsed=Number(query.get('elapsed')||1000);
   const view=React.useMemo(()=>{
     const names=['나','돌쇠','막동','개똥','삼월','언년','끝순','칠복',...(crowd?['만득','덕배']:[])];
     const rng=()=>0.3;
-    const G=createYongmoGame({seats:names.map((name,index)=>({name,bot:index>0})),rng,roles:['constable','bandit','bandit','physician','shaman','commoner','commoner','mole',...(crowd?['commoner','commoner']:[])]});
+    // The deck is shuffled with rng 0.3: seat 0 draws the fourth role listed
+    // (den: its mate is 삼월, who draws the sixth).
+    const roles=talk==='den'?['constable','physician','shaman','bandit','commoner','bandit','commoner','mole']
+      :talk==='notes'?['bandit','bandit','physician','constable','shaman','commoner','commoner','mole']
+      :['constable','bandit','bandit','physician','shaman','commoner','commoner','mole',...(crowd?['commoner','commoner']:[])];
+    const G=createYongmoGame({seats:names.map((name,index)=>({name,bot:index>0})),rng,roles});
     names.forEach((_,index)=>pickYongmoCard(G,index,index));
     finishYongmoDraw(G,rng);
     if(crowd){
@@ -78,7 +87,10 @@ function Stub(){
   const [away,setAway]=useState(Number(query.get('away')||0));
   // hurry: this seat has had its say by day and may ask the others to move on.
   const [hurried,setHurried]=useState(false);
-  const session={...view,rested:false,phaseAtMs:now-elapsed,deadlineMs:now-elapsed+total,
+  const [lines,setLines]=useState(()=>talk==='den'?[{seat:view.me.mates[0].seat,day:1,text:'포졸부터 치세'}]:[]);
+  const night=talk?{den:talk==='den',lines,said:lines.some((line)=>line.seat===0&&line.day===1),
+    send(text){qa.calls.push('talk:'+text);setLines((value)=>[...value,{seat:0,day:1,text}]);return Promise.resolve(true)}}:null;
+  const session={...view,rested:false,phaseAtMs:now-elapsed,deadlineMs:now-elapsed+total,night,
     away:away?{strikes:away,back(){qa.calls.push('back');setAway(0)}}:null,nudge:query.has('nudge'),busy:false,error:'',seed:7,
     hurry:day&&query.has('hurry')?{sent:hurried,send(){qa.calls.push('hurry');setHurried(true)}}:null,
     pick(){},act(target){qa.calls.push('act:'+target)},speak(speech){qa.calls.push('speak:'+speech.kind+':'+(speech.target??''))},
@@ -928,6 +940,75 @@ const roomTable = async () => {
       await fits(page, `room ${screen} night`);
       await page.close();
     }
+    // A room's night: everyone writes first, in the record's place, and the
+    // night's choice opens once something is written. The constable notes a
+    // guess for itself; a bandit whispers with its mate.
+    for (const mode of ["notes", "den"]) {
+      const label = `${screen} ${mode}`;
+      const page = await open(width, height, `?table&talk=${mode}&${clock}`);
+      const panel = page.locator(".yongmo-log.is-talk");
+      await panel.waitFor();
+      assert.equal(await page.locator(".yongmo-log").count(), 1, `${label}: the writing takes the record's place`);
+      assert.equal(
+        await panel.locator("h2").textContent(),
+        mode === "den" ? "한패 귓속말한패만 보오" : "오늘 밤 짐작나만 보오",
+        `${label}: who will read it is said`,
+      );
+      assert.equal(
+        await dock(page).locator("h2").textContent(),
+        mode === "den" ? "한패에게 먼저 귓속말하시오" : "오늘 밤 짐작을 먼저 적으시오",
+        `${label}: the dock asks for a line first`,
+      );
+      const open_ = () => dock(page).locator(".yongmo-dock-act button:not(:disabled)").count();
+      assert.equal(await open_(), 0, `${label}: nothing is chosen before writing`);
+      assert.equal(await targets(page).count(), 0, `${label}: no seat can be picked before writing`);
+      if (mode === "den")
+        assert.deepEqual(await panel.locator("p").allTextContents(), ["삼월포졸부터 치세"], `${label}: the mate's whisper is shown under its name`);
+      await fits(page, `room ${label} before writing`);
+      const field = panel.getByRole("textbox");
+      assert.equal(await field.getAttribute("maxlength"), "40");
+      // The prompt in the empty field is read whole.
+      const prompt = await field.evaluate((node) => {
+        const probe = document.createElement("span");
+        const style = getComputedStyle(node);
+        probe.style.font = style.font;
+        probe.style.position = "absolute";
+        probe.style.whiteSpace = "pre";
+        probe.textContent = node.placeholder;
+        document.body.append(probe);
+        const width = probe.getBoundingClientRect().width;
+        probe.remove();
+        return { width, room: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
+      });
+      assert.ok(prompt.width <= prompt.room, `${label}: the field's prompt is not cut (${Math.round(prompt.width)} > ${Math.round(prompt.room)})`);
+      await field.fill("  돌쇠가   수상하오 ");
+      await field.press("Enter");
+      await panel.locator("p.is-mine").waitFor();
+      assert.deepEqual(await calls(page), ["talk:돌쇠가 수상하오"], `${label}: one plain line is sent`);
+      assert.equal(await panel.locator("p.is-mine").textContent(), "나돌쇠가 수상하오");
+      assert.equal(await field.inputValue(), "", `${label}: the field is cleared`);
+      assert.ok(await field.evaluate((node) => node === document.activeElement), `${label}: the field keeps the focus for the next line`);
+      assert.ok((await open_()) > 0, `${label}: the night's choice opens`);
+      // The constable may now pick a seat to look into; the bandit sees its mate.
+      if (mode === "notes") assert.ok((await targets(page).count()) > 0, `${label}: seats can be picked`);
+      else assert.equal(await dock(page).locator("h2").textContent(), "한패: 삼월", `${label}: the mate is named once the line is written`);
+      await shot(page, `table-${screen}-night-${mode}`);
+      await fits(page, `room ${label} written`);
+      // Once written, the day's record may be read again and the writing brought back.
+      const heading = panel.locator("h2");
+      const line = await heading.evaluate((node) => ({ need: node.scrollWidth, room: node.clientWidth }));
+      assert.ok(line.need <= line.room + 1, `${label}: the heading and its switch stay on one line (${line.need} > ${line.room})`);
+      await heading.getByRole("button", { name: "공론 기록" }).click();
+      const record = page.locator('.yongmo-log[aria-label="공론 기록"]');
+      await record.waitFor();
+      assert.equal(await page.locator(".yongmo-log").count(), 1, `${label}: one box at a time`);
+      assert.ok((await open_()) > 0, `${label}: the night's choice stays open while the record is read`);
+      await fits(page, `room ${label} record`);
+      await record.getByRole("button", { name: mode === "den" ? "귓속말" : "짐작" }).click();
+      await panel.waitFor();
+      assert.equal(await panel.locator("p.is-mine").textContent(), "나돌쇠가 수상하오", `${label}: the writing comes back as it was`);
+      await page.close();
+    }
     // Day: ochre on hanji, and a question answered goes to the room.
     {
       const page = await open(width, height, `?table=day&${clock}`);
@@ -1037,7 +1118,7 @@ const roomTable = async () => {
     await page.close();
   }
   checks.push(
-    "room table at 1280x900/390x844/844x390/700x900/320x640: night disc black and day disc ochre on hanji, shrinking clockwise from twelve, seconds spoken; no night skip; 비움 on kept seats; nudge line; away notice with 돌아온다 → back(); day question sent as a suspicion; after speaking one 넘어가자 that turns into a disabled 넘어가자 했소 and calls hurry(); ten seats with two lines of tags under the shaman's claim stay in the yard as 44px targets; stepped disc under reduced motion",
+    "room table at 1280x900/390x844/844x390/700x900/320x640: night disc black and day disc ochre on hanji, shrinking clockwise from twelve, seconds spoken; no night skip; a room's night writing (a guess only I see, or the side's whispers) in the record's place, the night's choice and seats closed until one line is written, the empty field's prompt whole, the line sent trimmed with the field cleared and still focused, then the record and the writing taking turns from a one-line heading; 비움 on kept seats; nudge line; away notice with 돌아온다 → back(); day question sent as a suspicion; after speaking one 넘어가자 that turns into a disabled 넘어가자 했소 and calls hurry(); ten seats with two lines of tags under the shaman's claim stay in the yard as 44px targets; stepped disc under reduced motion",
   );
 };
 // YONGMO_ONLY=320x640,568x320 plays just those screens, for a quick look;

@@ -4,6 +4,30 @@ import type {
   YongmoSpeechInput,
 } from "../../../../../functions/yongmoCore.mjs";
 
+/** The longest line written at night, in characters (the server's DEN_TEXT). */
+export const YONGMO_LINE_MAX = 40;
+/** A line written at night: a whisper of the bandits' side, or this seat's own guess. */
+export interface YongmoNightLine {
+  seat: number;
+  day: number;
+  text: string;
+}
+/**
+ * Rooms only, for the living at night: everyone writes before the night's
+ * choice, so nobody's typing gives them away at a shared table. The bandits'
+ * side (a mole once it has found them) whispers to one another; everyone else
+ * writes down a guess that never leaves this screen.
+ */
+export interface YongmoNightTalk {
+  /** true: whispers the side reads; false: guesses for this screen alone. */
+  den: boolean;
+  lines: YongmoNightLine[];
+  /** Something was written tonight: the night's choice is open. */
+  said: boolean;
+  /** Resolves true once the line is kept. */
+  send(text: string): Promise<boolean>;
+}
+
 /**
  * What the table needs from a game, whether the browser runs it alone with
  * bots or a room on the server runs it. The table never sees more than the
@@ -30,6 +54,8 @@ export interface YongmoSession {
    * More than half of the living people asking ends the step at once.
    */
   hurry?: { sent: boolean; send(): void } | null;
+  /** Rooms only, at night for the living: write first, then choose. */
+  night?: YongmoNightTalk | null;
   busy: boolean;
   error: string;
   /** The seed every player of this game draws the same faces from. */

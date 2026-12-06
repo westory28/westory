@@ -19,7 +19,11 @@ import {
 } from "../../../../lib/yongmoRoom";
 import { withWeplayRequestTimeout } from "../requestTimeout";
 import type { YongmoRoomApi } from "./YongmoGame";
-import { yongmoSeed, type YongmoSession } from "./yongmoSession";
+import {
+  yongmoSeed,
+  type YongmoNightLine,
+  type YongmoSession,
+} from "./yongmoSession";
 
 interface State {
   scope: string;
@@ -65,6 +69,9 @@ const HERE_LEAD_MS = 12000,
 const DISMISSED = "자리를 세 번 비워 이번 판에서 빠졌습니다.";
 // Steps the people of a room may cut short together. Never the night.
 const DAY_PHASES: readonly YongmoPhase[] = ["talk", "vote", "plea", "judge"];
+// Night guesses kept on this screen for the game: as many as the server keeps
+// of the bandits' whispers.
+const NOTES_KEEP = 40;
 const nothing = () => {};
 
 /** Whether this seat still owes the table a choice in the current phase. */
@@ -450,6 +457,13 @@ export default function useYongmoRoom(
 
   // The day step this seat has asked to move on from, until the room moves.
   const [hurried, setHurried] = useState("");
+  // Guesses written at night never leave this screen: no request, no record.
+  const [notes, setNotes] = useState<{
+    game: string;
+    lines: YongmoNightLine[];
+  }>({ game: "", lines: [] });
+  // The night whose whisper the server kept, before this seat's view shows it.
+  const [whispered, setWhispered] = useState("");
   const busy = pending > 0;
   const session = useMemo<YongmoSession | null>(() => {
     if (!view) return null;
@@ -470,6 +484,56 @@ export default function useYongmoRoom(
       !owes &&
       (game.phase !== "talk" || game.spoke.includes(view.seat.seat)) &&
       !(game.phase === "judge" && game.accused === view.seat.seat);
+    // At night every living person writes before choosing, so typing gives
+    // nobody away. The bandits' side whispers once a living person of it can
+    // read it; everyone else, a lone bandit included, notes a guess here.
+    const me = view.seat.me,
+      seatNo = view.seat.seat,
+      gameKey = `${id}/${round}`;
+    const den =
+      (me.role === "bandit" || (me.role === "mole" && me.contact > 0)) &&
+      me.mates.some(
+        (mate) => game.alive[mate.seat] && !game.seats[mate.seat]?.bot,
+      );
+    const noted = notes.game === gameKey ? notes.lines : [];
+    const tonight = (lines: YongmoNightLine[]) =>
+      lines.some((line) => line.seat === seatNo && line.day === game.day);
+    const night =
+      status === "playing" &&
+      game.phase === "night" &&
+      !!game.alive[seatNo] &&
+      !mine?.bot
+        ? {
+            den,
+            lines: den ? (view.seat.den ?? []) : noted,
+            // Either kind counts, should the side change during the night.
+            said:
+              tonight(view.seat.den ?? []) ||
+              tonight(noted) ||
+              whispered === step,
+            async send(text: string) {
+              if (!den) {
+                setNotes((value) => ({
+                  game: gameKey,
+                  lines: [
+                    ...(value.game === gameKey ? value.lines : []),
+                    { seat: seatNo, day: game.day, text },
+                  ].slice(-NOTES_KEEP),
+                }));
+                return true;
+              }
+              const answer = await send({
+                action: "whisper",
+                roomId: id,
+                text,
+              });
+              // Written is written: a refused or lost whisper never keeps the
+              // side from its night's choice. Only a kept line clears the box.
+              setWhispered(step);
+              return !!answer && !!answer.whispered;
+            },
+          }
+        : null;
     return {
       pub: view.room.game!,
       me: view.seat.me,
@@ -502,6 +566,7 @@ export default function useYongmoRoom(
             },
           }
         : null,
+      night,
       busy,
       error: state.error,
       seed: yongmoSeed(`${id}/${round}`),
@@ -531,6 +596,8 @@ export default function useYongmoRoom(
     nudge,
     owes,
     hurried,
+    notes,
+    whispered,
   ]);
 
   return {
