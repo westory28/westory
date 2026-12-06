@@ -4,6 +4,15 @@ import { isWeplayAudioMuted } from "../weplayAudioPreference";
 // shared Weplay sound preference.
 export type JumakSound =
   | "tap"
+  | "pick"
+  | "bump"
+  | "clack"
+  | "plop"
+  | "pour"
+  | "sizzle"
+  | "flip"
+  | "cue"
+  | "hiss"
   | "wrong"
   | "fire"
   | "perfect"
@@ -57,6 +66,43 @@ function tone(
   oscillator.stop(start + duration + 0.02);
 }
 
+let noiseBuffer: AudioBuffer | null = null;
+/** Filtered white noise: pouring, sizzling, the fire catching. */
+function noise(
+  ctx: AudioContext,
+  start: number,
+  duration: number,
+  {
+    volume = 0.08,
+    type = "bandpass",
+    frequency = 1200,
+    q = 0.8,
+    sweep = 0,
+  }: { volume?: number; type?: BiquadFilterType; frequency?: number; q?: number; sweep?: number } = {},
+) {
+  if (!noiseBuffer || noiseBuffer.sampleRate !== ctx.sampleRate) {
+    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = noiseBuffer;
+  source.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.setValueAtTime(frequency, start);
+  if (sweep)
+    filter.frequency.exponentialRampToValueAtTime(Math.max(60, frequency + sweep), start + duration);
+  filter.Q.value = q;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.03, duration / 4));
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  source.connect(filter).connect(gain).connect(ctx.destination);
+  source.start(start, Math.random() * 0.5);
+  source.stop(start + duration + 0.02);
+}
+
 export function playJumakSound(sound: JumakSound) {
   const ctx = audio();
   if (!ctx) return;
@@ -66,11 +112,49 @@ export function playJumakSound(sound: JumakSound) {
       tone(ctx, 880, now, 0.07, { type: "triangle", volume: 0.12 });
       tone(ctx, 1320, now + 0.03, 0.06, { type: "sine", volume: 0.06 });
       break;
+    case "pick":
+      tone(ctx, 420, now, 0.06, { type: "triangle", volume: 0.07, slide: 160 });
+      break;
+    case "bump":
+      tone(ctx, 260, now, 0.09, { type: "triangle", volume: 0.08, slide: -60 });
+      break;
+    case "clack":
+      // Wood or earthenware set down on the counter.
+      tone(ctx, 340, now, 0.05, { type: "square", volume: 0.05 });
+      noise(ctx, now, 0.06, { volume: 0.06, frequency: 2400, q: 2 });
+      break;
+    case "plop":
+      tone(ctx, 300, now, 0.12, { type: "sine", volume: 0.14, slide: 380 });
+      noise(ctx, now + 0.02, 0.12, { volume: 0.03, frequency: 1800 });
+      break;
+    case "pour":
+      noise(ctx, now, 0.42, { volume: 0.07, frequency: 900, q: 1.4, sweep: 700 });
+      tone(ctx, 520, now + 0.05, 0.3, { type: "sine", volume: 0.03, slide: 240 });
+      break;
+    case "sizzle":
+      noise(ctx, now, 0.7, { volume: 0.06, type: "highpass", frequency: 3500, q: 0.6 });
+      break;
+    case "flip":
+      noise(ctx, now, 0.16, { volume: 0.06, frequency: 700, sweep: 1400 });
+      tone(ctx, 240, now + 0.18, 0.08, { type: "triangle", volume: 0.1 });
+      break;
+    case "cue":
+      // A soft wooden knock: the food is just right.
+      tone(ctx, 784, now, 0.12, { type: "sine", volume: 0.1 });
+      tone(ctx, 1176, now + 0.09, 0.14, { type: "sine", volume: 0.08 });
+      break;
+    case "hiss":
+      noise(ctx, now, 0.6, { volume: 0.07, type: "highpass", frequency: 2600, sweep: -1800 });
+      break;
     case "wrong":
       tone(ctx, 220, now, 0.18, { type: "square", volume: 0.07, slide: -80 });
       break;
     case "fire":
-      tone(ctx, 180, now, 0.25, { type: "sawtooth", volume: 0.05, slide: 260 });
+      // The wood catches: a whoosh, then a crackle.
+      noise(ctx, now, 0.45, { volume: 0.08, type: "lowpass", frequency: 300, sweep: 1200 });
+      [0.18, 0.27, 0.41].forEach((delay) =>
+        noise(ctx, now + delay, 0.03, { volume: 0.06, frequency: 3000, q: 3 }),
+      );
       break;
     case "mix":
       tone(ctx, 520 + Math.random() * 80, now, 0.06, { type: "triangle", volume: 0.08 });

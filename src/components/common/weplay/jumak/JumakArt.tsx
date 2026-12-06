@@ -2,7 +2,7 @@
 // public/assets/weplay/jumak/v1/ (see jumakSprites.ts for their sizes); this
 // file places them and adds the moving parts around them.
 import { memo, type CSSProperties } from "react";
-import type { JumakCookAction, JumakIngredientId, JumakVesselId } from "./jumakRecipes";
+import type { JumakIngredientId, JumakVesselId } from "./jumakRecipes";
 import { JUMAK_SPRITES, type JumakSpriteName } from "./jumakSprites";
 
 const ART = `${import.meta.env.BASE_URL}assets/weplay/jumak/v1/`;
@@ -16,7 +16,8 @@ export const JUMAK_GUEST_LOOKS = [
   "nageune",
   "assi",
 ] as const;
-export const JUMO_POSES = ["idle", "toss", "stir", "oops", "cheer", "wow"] as const;
+/** The jumo greets on the menu and cheers at the end; she cooks off screen. */
+export const JUMO_POSES = ["idle", "cheer"] as const;
 export type JumoPose = (typeof JUMO_POSES)[number];
 export type GuestMood = "wait" | "happy" | "sad";
 
@@ -98,7 +99,7 @@ export const JumakBackdrop = memo(function JumakBackdrop() {
   );
 });
 
-/** Counter, clay stove and the guests' platform. */
+/** Counter, clay stove and the guests' platform (menu and result screens). */
 export const JumakForeground = memo(function JumakForeground() {
   return <Sprite name="fg" scale={0.8} className="jumak-fg" />;
 });
@@ -268,32 +269,67 @@ export function JumakDish({
   );
 }
 
+/** Rising bubbles; the hearth's cooking stage sets how many and how fast. */
+export function JumakBubbles({ count = 7 }: { count?: number }) {
+  return (
+    <span className="jumak-bubbles" aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <i key={index} />
+      ))}
+    </span>
+  );
+}
+
+/** Steam over hot food; with smoke, which shows only when it overcooks. */
+export function JumakVapour({ smoke = true }: { smoke?: boolean }) {
+  return (
+    <span className="jumak-vapour" aria-hidden="true">
+      <Sprite name="fx-steam" scale={0.5} className="jumak-steam jumak-steam--1" />
+      <Sprite name="fx-steam" scale={0.42} className="jumak-steam jumak-steam--2" />
+      <Sprite name="fx-steam" scale={0.36} className="jumak-steam jumak-steam--3" />
+      {smoke && (
+        <>
+          <Sprite name="fx-smoke" scale={0.5} className="jumak-smoke jumak-smoke--1" />
+          <Sprite name="fx-smoke" scale={0.42} className="jumak-smoke jumak-smoke--2" />
+        </>
+      )}
+    </span>
+  );
+}
+
 export interface PotProps {
   vessel: JumakVesselId;
   ingredients: readonly JumakIngredientId[];
-  cooked: readonly JumakCookAction[];
-  cooking: JumakCookAction | null;
-  burnt: boolean;
+  /** Stirs done and needed while the bowl is mixed; both 0 otherwise. */
   mixCount: number;
-  mixTaps: number;
+  mixStrokes: number;
   dishId: string;
   ready: boolean;
   scale: number;
+  /** On the fire: bubbles and steam follow the hearth's cooking stage. */
+  boiling?: boolean;
+  /** Hot food in it gives off a little steam. */
+  steaming?: boolean;
+  /** Carried in the hand: no landing bounce. */
+  still?: boolean;
+  /** Left on the fire too long: the food comes out dark. */
+  burnt?: boolean;
 }
 
-/** The vessel on the stove: what has gone in so far, the cooking, and the
- * finished dish once every step is done. */
+/** A dish or 뚝배기 with what has gone into it, or the finished dish once
+ * every step is done. */
 export function JumakPot({
   vessel,
   ingredients,
-  cooked,
-  cooking,
-  burnt,
   mixCount,
-  mixTaps,
+  mixStrokes,
   dishId,
   ready,
   scale,
+  boiling = false,
+  steaming = false,
+  still = false,
+  burnt = false,
 }: PotProps) {
   const { width, height } = vesselBox(vessel, scale);
   const [cx, cy, rx, ry] = MOUTH[vessel];
@@ -327,10 +363,9 @@ export function JumakPot({
     );
   });
   const liquid = pools.has("broth");
-  const frying = cooking === "stir-fry" || cooking === "pan-fry" || cooking === "flip";
   return (
     <div
-      className={`jumak-pot is-${vessel}${cooking ? ` is-cooking is-${cooking}` : ""}${burnt ? " is-burnt" : ""}${ready ? " is-ready" : ""}${liquid ? " has-liquid" : ""}`}
+      className={`jumak-pot is-${vessel}${boiling ? " is-boiling" : ""}${ready ? " is-ready" : ""}${liquid ? " has-liquid" : ""}${still ? " is-still" : ""}${burnt ? " is-burnt" : ""}`}
       style={
         {
           width,
@@ -345,75 +380,25 @@ export function JumakPot({
       <JumakVessel vessel={vessel} scale={scale} className="jumak-pot-vessel" />
       <div className="jumak-pot-food" style={{ clipPath: clip }}>
         <div
-          className={`jumak-pot-mix${mixCount ? ` is-turn-${mixCount % 2}` : ""}${cooking === "flip" ? " is-flipping" : ""}`}
-          style={{ "--mixed": mixTaps ? mixCount / mixTaps : 0 } as CSSProperties}
+          className={`jumak-pot-mix${mixCount ? ` is-turn-${mixCount % 2}` : ""}`}
+          style={{ "--mixed": mixStrokes ? mixCount / mixStrokes : 0 } as CSSProperties}
         >
           {layers}
           {mixCount > 0 && <span className="jumak-pool is-mixed" />}
         </div>
-        {(cooking === "boil" || (liquid && !ready)) && (
-          <span className="jumak-bubbles">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
-        )}
+        {boiling && <JumakBubbles count={5} />}
       </div>
       {ready && (
         <JumakDish dishId={dishId} width={width} className="jumak-pot-dish" />
       )}
-      {cooking && (
-        <span className="jumak-heat" aria-hidden="true">
-          <Sprite name="fx-steam" scale={0.5} className="jumak-steam jumak-steam--1" />
-          <Sprite name="fx-steam" scale={0.4} className="jumak-steam jumak-steam--2" />
-          <Sprite name="fx-smoke" scale={0.5} className="jumak-smoke" />
-          {frying && (
-            <>
-              <Sprite name="tool-paddle" scale={0.42} className="jumak-paddle" />
-              <span className="jumak-sizzle">
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-            </>
-          )}
-        </span>
-      )}
-      {burnt && !cooking && !ready && (
-        <Sprite name="fx-smoke" scale={0.45} className="jumak-smoke is-after" />
-      )}
-      {mixCount > 0 && !ready && (
-        <Sprite key={mixCount} name="tool-ladle" scale={0.42} className="jumak-ladle" />
-      )}
-      {ready && (
+      {(boiling || steaming) && !ready && <JumakVapour smoke={boiling} />}
+      {ready && !still && (
         <span className="jumak-done-sparkles" aria-hidden="true">
           <Sprite name="fx-sparkle" scale={0.36} />
           <Sprite name="fx-sparkle" scale={0.26} />
           <Sprite name="fx-sparkle" scale={0.3} />
         </span>
       )}
-    </div>
-  );
-}
-
-export function JumakFire({ burning }: { burning: boolean }) {
-  return (
-    <div className={`jumak-fire${burning ? " is-burning" : ""}`} aria-hidden="true">
-      <span className="jumak-fire-glow" />
-      <div className="jumak-fire-frames">
-        <Sprite name="fire-1" scale={0.42} />
-        <Sprite name="fire-2" scale={0.42} />
-        <Sprite name="fire-3" scale={0.42} />
-        <Sprite name="fire-4" scale={0.42} />
-      </div>
-      <span className="jumak-sparks">
-        <i />
-        <i />
-        <i />
-      </span>
     </div>
   );
 }

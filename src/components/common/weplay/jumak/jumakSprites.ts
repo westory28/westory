@@ -1,8 +1,10 @@
-// Generated from the art workspace by slice.py and cover.py: sprite name ->
-// [width, height] of public/assets/weplay/jumak/v1/<name>.webp. Sprites are
-// stored at twice their size on the 1280x720 stage.
+// Generated from the art workspace by slice.py, slice2.py and cover.py: sprite
+// name -> [width, height] of public/assets/weplay/jumak/v1/<name>.webp. Sprites
+// are stored at twice their size on the 1280x720 stage.
 export const JUMAK_SPRITES = {
   "bg": [1600, 905],
+  "buttumak": [1040, 429],
+  "counter": [1600, 347],
   "cover": [960, 720],
   "dish-bibimbap": [269, 243],
   "dish-gungjung-tteokbokki": [293, 225],
@@ -39,6 +41,12 @@ export const JUMAK_SPRITES = {
   "guest-seonbi-happy": [393, 582],
   "guest-seonbi-sad": [393, 582],
   "guest-seonbi-wait": [393, 582],
+  "hand-grab": [389, 390],
+  "hand-ladle": [709, 438],
+  "hand-open": [413, 420],
+  "hand-paddle": [730, 439],
+  "hand-spatula": [736, 440],
+  "hand-spoon": [732, 426],
   "hen-1": [154, 120],
   "hen-2": [154, 120],
   "hen-3": [154, 120],
@@ -63,19 +71,19 @@ export const JUMAK_SPRITES = {
   "ing-soy-sauce": [150, 112],
   "jumo-cheer": [587, 580],
   "jumo-idle": [587, 580],
-  "jumo-oops": [587, 580],
-  "jumo-stir": [587, 580],
-  "jumo-toss": [587, 580],
-  "jumo-wow": [587, 580],
+  "kitchen": [1600, 900],
+  "pot-beoncheol": [440, 254],
+  "pot-gamasot": [560, 482],
   "sign": [1100, 471],
-  "tool-chopsticks": [240, 231],
+  "soban": [380, 251],
   "tool-firewood": [240, 196],
-  "tool-ladle": [238, 240],
-  "tool-paddle": [240, 235],
+  "tool-spatula": [220, 139],
+  "tool-spoon": [200, 125],
   "vessel-brass-bowl": [261, 217],
   "vessel-plate": [280, 202],
   "vessel-porcelain-bowl": [254, 212],
   "vessel-ttukbaegi": [246, 238],
+  "woodpile": [230, 151],
 } as const;
 
 export type JumakSpriteName = keyof typeof JUMAK_SPRITES;

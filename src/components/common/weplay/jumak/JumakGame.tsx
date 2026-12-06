@@ -4,9 +4,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
@@ -27,19 +24,16 @@ import {
 import {
   JumakBackdrop,
   JumakDish,
-  JumakFire,
   JumakForeground,
   JumakGuest,
   JumakIngredient,
   JumakJumo,
-  JumakPot,
   JumakSign,
   JumakVessel,
   Sprite,
   preloadJumakArt,
   vesselBox,
   type GuestMood,
-  type JumoPose,
 } from "./JumakArt";
 import {
   JUMAK_BURN_PERMILLE,
@@ -49,8 +43,6 @@ import {
   JUMAK_MIXED_CATEGORY,
   JUMAK_PERFECT_WINDOW,
   JUMAK_ROUND_MS,
-  JUMAK_WRONG_LOCK_MS,
-  advanceJumak,
   applyJumakEvent,
   createJumakState,
   finishJumak,
@@ -68,6 +60,14 @@ import {
   type JumakState,
   type JumakSummary,
 } from "./jumakCore";
+import JumakKitchen, {
+  PREP,
+  PREP_SCALE,
+  SOBAN_DISH,
+  jumakHint,
+  kitchenView,
+  type JumakMoveResult,
+} from "./JumakKitchen";
 import {
   JUMAK_COOK_LABELS,
   JUMAK_DISHES,
@@ -75,7 +75,6 @@ import {
   JUMAK_RULES_VERSION,
   JUMAK_VESSELS,
   jumakDish,
-  type JumakCookAction,
   type JumakIngredientId,
   type JumakStep,
   type JumakVesselId,
@@ -101,35 +100,25 @@ interface Floating {
   x: number;
   y: number;
 }
-interface Flight {
-  id: number;
-  what: { ingredient: JumakIngredientId } | { vessel: JumakVesselId };
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-}
 
 /* ------------------------------------------------ where things stand */
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
-/** Bottom centre of the vessel on the stove. */
-const STOVE = { x: 643, y: 402 };
-const POT_SCALE = 0.55;
-/** Bottom centre of a dish set on the guest's tray table. */
-const SOBAN = { x: 1046, y: 412 };
-const SOBAN_SCALE = 0.36;
-const SHELF_SCALE = 0.34;
-const SHELF_X = [74, 184, 294, 404];
-const SHELF_Y = 438;
-/** Ingredient bins: 9 columns × 2 rows along the bottom. */
-const BIN = { left: 14, top: 508, width: 104, height: 98, gapX: 6, gapY: 6 };
-const binCentre = (index: number) => ({
-  x: BIN.left + (index % 9) * (BIN.width + BIN.gapX) + BIN.width / 2,
-  y: BIN.top + Math.floor(index / 9) * (BIN.height + BIN.gapY) + 40,
-});
 const SCORE_COIN = { x: 1012, y: 31 };
+/** The guest sits on the porch beyond the table, so the picture is drawn small. */
+const GUEST_SCALE = 0.42;
+/** Cooking stages the hearth shows, by per mille of the "just right" time. */
+const COOK_STAGES = [
+  [400, "warm"],
+  [JUMAK_GOOD_WINDOW[0], "simmer"],
+  [JUMAK_PERFECT_WINDOW[0], "near"],
+  [JUMAK_PERFECT_WINDOW[1] + 1, "ready"],
+  [JUMAK_GOOD_WINDOW[1] + 1, "late"],
+  [JUMAK_BURN_PERMILLE + 1, "over"],
+] as const;
+const cookStage = (progress: number) =>
+  COOK_STAGES.find(([limit]) => progress < limit)?.[1] ?? "burnt";
 
 const INGREDIENT_NAMES = Object.fromEntries(
   JUMAK_INGREDIENTS.map((item) => [item.id, item.name]),
@@ -144,20 +133,19 @@ const GRADE_TONE: Record<JumakCookGrade, string> = {
   over: "bad",
   burnt: "burnt",
 };
-const JUMO_LINES = {
-  served: ["맛나게 드시구려!", "또 오시오!", "어서 드시오!"],
-  wrong: ["아이고!", "어이쿠!", "이게 아닌데!"],
-  burnt: ["어머, 탔네!", "불 조심!"],
-};
 
 const stepName = (step: JumakStep) =>
   step.kind === "vessel"
     ? VESSEL_NAMES[step.vessel]
-    : step.kind === "add"
-      ? INGREDIENT_NAMES[step.ingredient]
-      : step.kind === "cook"
-        ? JUMAK_COOK_LABELS[step.action]
-        : `비비기 ${step.taps}번`;
+    : step.kind === "pot"
+      ? step.cookware === "beoncheol"
+        ? "번철"
+        : "뚝배기"
+      : step.kind === "add" || step.kind === "top"
+        ? INGREDIENT_NAMES[step.ingredient]
+        : step.kind === "cook"
+          ? JUMAK_COOK_LABELS[step.action]
+          : `비비기 ${step.strokes}번`;
 
 const requestId = () => {
   try {
@@ -180,18 +168,12 @@ const roundTitle = (round: Pick<JumakRound, "mode" | "dishId">) =>
     ? "여러 가지 요리"
     : jumakDish(round.dishId)?.name || "한 가지 요리";
 
-/** What the vessel on the stove holds after the finished steps. */
-function bowlOf(steps: readonly JumakStep[], done: number) {
-  let vessel: JumakVesselId | undefined;
-  const ingredients: JumakIngredientId[] = [];
-  const cooked: JumakCookAction[] = [];
-  for (const step of steps.slice(0, done)) {
-    if (step.kind === "vessel") vessel = step.vessel;
-    else if (step.kind === "add") ingredients.push(step.ingredient);
-    else if (step.kind === "cook") cooked.push(step.action);
-  }
-  return { vessel, ingredients, cooked };
-}
+/** The dish a finished order is served in. */
+const servedIn = (dishId: string): JumakVesselId => {
+  const steps = jumakDish(dishId)?.steps ?? [];
+  const first = steps.find((step) => step.kind === "vessel");
+  return first?.kind === "vessel" ? first.vessel : "ttukbaegi";
+};
 
 /** A little pop on an element without remounting it. */
 function bump(node: Element | null | undefined, strength = 1.08) {
@@ -214,28 +196,38 @@ function Stars({ count }: { count: number }) {
 }
 
 function StepIcon({ step }: { step: JumakStep }) {
-  if (step.kind === "vessel")
-    return <JumakVessel vessel={step.vessel} scale={0.17} />;
-  if (step.kind === "add")
-    return <JumakIngredient id={step.ingredient} scale={0.3} />;
+  if (step.kind === "vessel") return <JumakVessel vessel={step.vessel} scale={0.15} />;
+  if (step.kind === "pot")
+    return step.cookware === "beoncheol" ? (
+      <Sprite name="pot-beoncheol" scale={0.09} />
+    ) : (
+      <JumakVessel vessel="ttukbaegi" scale={0.15} />
+    );
+  if (step.kind === "add" || step.kind === "top")
+    return <JumakIngredient id={step.ingredient} scale={0.26} />;
   if (step.kind === "cook")
-    return (
+    return step.action === "flip" ? (
+      <Sprite name="tool-spatula" scale={0.17} />
+    ) : (
       <span className={`jumak-step-cook is-${step.action}`}>
-        <Sprite name="fire-2" scale={0.2} />
+        <Sprite name="fire-2" scale={0.18} />
       </span>
     );
-  return <Sprite name="tool-ladle" scale={0.19} />;
+  return <Sprite name="tool-spoon" scale={0.18} />;
 }
 
 function IconButton({
   label,
   className = "",
   onClick,
+  sound = false,
   children,
 }: {
   label: string;
   className?: string;
   onClick: () => void;
+  /** The sound switch: the shared music must not start on its own click. */
+  sound?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -245,6 +237,7 @@ function IconButton({
       aria-label={label}
       title={label}
       onClick={onClick}
+      data-weplay-sound={sound || undefined}
     >
       {children}
     </button>
@@ -263,14 +256,20 @@ export default function JumakGame({
   const { config } = useAuth();
   const shellRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const stage = useJumakStage(shellRef);
   const [fit, setFit] = useState({ scale: 0.5, x: 0, y: 0 });
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  const rotatedRef = useRef(stage.rotated);
+  rotatedRef.current = stage.rotated;
   const [phase, setPhaseState] = useState<Phase>("menu");
   const phaseRef = useRef<Phase>("menu");
   const setPhase = (next: Phase) => {
     phaseRef.current = next;
     setPhaseState(next);
   };
+  const [menuView, setMenuView] = useState<"modes" | "dishes">("modes");
   const [error, setError] = useState("");
   const [count, setCount] = useState(3);
   const [seconds, setSeconds] = useState(60);
@@ -279,21 +278,12 @@ export default function JumakGame({
   const [summary, setSummary] = useState<JumakSummary | null>(null);
   const [save, setSave] = useState<Save>({ status: "local" });
   const [muted, setMuted] = useState(isWeplayAudioMuted);
-  const [jumo, setJumo] = useState<{ pose: JumoPose | null; line: string; n: number }>(
-    { pose: null, line: "", n: 0 },
-  );
   const [floating, setFloating] = useState<Floating[]>([]);
-  const [flights, setFlights] = useState<Flight[]>([]);
   const [coins, setCoins] = useState<number[]>([]);
-  const [shake, setShake] = useState({ key: "", n: 0 });
-  const shakeN = useRef(0);
-  const [grade, setGrade] = useState<{ grade: JumakCookGrade; n: number } | null>(
-    null,
-  );
-  const [locked, setLocked] = useState(false);
+  const [grade, setGrade] = useState<{ grade: JumakCookGrade; n: number } | null>(null);
   const [gap, setGap] = useState<{
     dishId: string;
-    vessel: JumakVesselId;
+    burnt: boolean;
     guest: number;
     mood: GuestMood;
     n: number;
@@ -301,8 +291,9 @@ export default function JumakGame({
   const [patience, setPatience] = useState(0);
   const [quitArmed, setQuitArmed] = useState(false);
   const gapRef = useRef(false);
+  /** A cooking step of the current order burnt; its dish goes out dark. */
+  const scorched = useRef(false);
   const patienceRef = useRef(0);
-  const jumoN = useRef(0);
   const pendingStart = useRef<object | null>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
 
@@ -315,9 +306,8 @@ export default function JumakGame({
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const timerFill = useRef<HTMLDivElement>(null);
   const cookMarker = useRef<HTMLDivElement>(null);
-  const potSlot = useRef<HTMLDivElement>(null);
+  const hearth = useRef<HTMLDivElement>(null);
   const scoreRef = useRef<HTMLDivElement>(null);
-  const jumoSlot = useRef<HTMLDivElement>(null);
   const shownSeconds = useRef(60);
   const lastStart = useRef<{ mode: JumakMode; dishId?: string }>({
     mode: "mixed",
@@ -370,90 +360,67 @@ export default function JumakGame({
     return () => observer.disconnect();
   }, [stage.portrait]);
 
+  /** Screen point to stage point; the canvas may be turned for portrait phones. */
+  const toStage = (clientX: number, clientY: number) => {
+    const node = stageRef.current;
+    const scale = fitRef.current.scale || 1;
+    if (!node) return { x: 0, y: 0 };
+    const box = node.getBoundingClientRect();
+    return rotatedRef.current
+      ? { x: (clientY - box.top) / scale, y: (box.right - clientX) / scale }
+      : { x: (clientX - box.left) / scale, y: (clientY - box.top) / scale };
+  };
+
   const float = (text: string, tone: Floating["tone"], x: number, y: number) => {
     const id = ++floatId.current;
     setFloating((items) => [...items.slice(-5), { id, text, tone, x, y }]);
     later(() => setFloating((items) => items.filter((item) => item.id !== id)), 1100);
   };
-  const fly = (what: Flight["what"], from: { x: number; y: number }, to: { x: number; y: number }) => {
-    const id = ++floatId.current;
-    setFlights((items) => [
-      ...items.slice(-3),
-      { id, what, x: from.x, y: from.y, dx: to.x - from.x, dy: to.y - from.y },
-    ]);
-    later(() => setFlights((items) => items.filter((item) => item.id !== id)), 340);
-  };
-  const say = (pose: JumoPose | null, line = "", ms = 0) => {
-    const n = ++jumoN.current;
-    setJumo({ pose, line, n });
-    bump(jumoSlot.current, 1.04);
-    later(
-      () => {
-        if (jumoN.current === n) setJumo({ pose: null, line: "", n });
-      },
-      ms || (line ? 1100 : 380),
-    );
-  };
-  const pick = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
 
-  const react = (feedback: JumakFeedback[], source = "") => {
+  const react = (feedback: JumakFeedback[]) => {
     let changed = false;
     for (const item of feedback) {
       if (item.type === "ignored") continue;
       changed = true;
-      if (item.type === "wrong") {
-        playJumakSound("wrong");
-        const n = ++shakeN.current;
-        setShake({ key: source, n });
-        // Drop the class once the shake has played so the button gets its cue back.
-        later(() => setShake((current) => (current.n === n ? { key: "", n } : current)), 340);
-        say("oops", pick(JUMO_LINES.wrong), 800);
-        setLocked(true);
-        later(() => setLocked(false), JUMAK_WRONG_LOCK_MS);
-      } else if (item.type === "step") {
-        playJumakSound("tap");
-        const potTop = { x: STOVE.x, y: STOVE.y - 70 };
-        if (item.step.kind === "add") {
-          const index = JUMAK_INGREDIENTS.findIndex(
-            (entry) => entry.id === (item.step as { ingredient: string }).ingredient,
-          );
-          fly({ ingredient: item.step.ingredient }, binCentre(index), potTop);
-          say("toss");
-        } else if (item.step.kind === "vessel") {
-          const index = JUMAK_VESSELS.findIndex(
-            (entry) => entry.id === (item.step as { vessel: string }).vessel,
-          );
-          fly(
-            { vessel: item.step.vessel },
-            { x: SHELF_X[index], y: SHELF_Y - 36 },
-            { x: STOVE.x, y: STOVE.y - 60 },
-          );
-        }
-      } else if (item.type === "cook-start") playJumakSound("fire");
-      else if (item.type === "cook-done") {
+      if (item.type === "wrong") playJumakSound("wrong");
+      else if (item.type === "step") {
+        const step = item.step;
+        playJumakSound(
+          step.kind === "vessel" || step.kind === "pot"
+            ? "clack"
+            : (step.kind === "add" || step.kind === "top") &&
+                (step.ingredient === "broth" ||
+                  step.ingredient === "soy-sauce" ||
+                  step.ingredient === "sesame-oil" ||
+                  step.ingredient === "batter")
+              ? "pour"
+              : "plop",
+        );
+      } else if (item.type === "cook-start") {
+        const step = engine.current && jumakCurrentStep(engine.current);
+        playJumakSound(step?.kind === "cook" && step.action !== "boil" ? "sizzle" : "fire");
+      } else if (item.type === "cook-done") {
         setGrade((current) => ({ grade: item.grade, n: (current?.n || 0) + 1 }));
+        if (item.grade === "burnt") scorched.current = true;
+        if (item.by === "flip") playJumakSound("flip");
         playJumakSound(
           item.grade === "perfect" ? "perfect" : item.grade === "burnt" ? "burnt" : "good",
         );
-        if (item.grade === "perfect") say("wow", "", 800);
-        else if (item.grade === "burnt") say("oops", pick(JUMO_LINES.burnt), 900);
       } else if (item.type === "mix") {
-        playJumakSound(item.done ? "tap" : "mix");
-        say("stir");
+        playJumakSound(item.done ? "perfect" : "mix");
       } else if (item.type === "served") {
         const state = engine.current!;
         const order = state.orders[Math.max(0, state.orderIndex - 1)];
-        const dish = jumakDish(item.dishId);
-        const base = dish?.base || 100;
-        const first = dish?.steps[0];
+        const base = jumakDish(item.dishId)?.base || 100;
         playJumakSound("serve");
-        say(item.perfect ? "cheer" : null, pick(JUMO_LINES.served), 1000);
         gapRef.current = true;
         patienceRef.current = 0;
         setPatience(0);
+        const burnt = scorched.current;
+        scorched.current = false;
         setGap((current) => ({
           dishId: item.dishId,
-          vessel: first?.kind === "vessel" ? first.vessel : "porcelain-bowl",
+          burnt,
           guest: order?.guest ?? 0,
           mood: item.perfect || item.points >= base * 0.7 ? "happy" : "sad",
           n: (current?.n || 0) + 1,
@@ -461,8 +428,8 @@ export default function JumakGame({
         const id = ++floatId.current;
         setCoins((items) => [...items.slice(-1), id]);
         later(() => setCoins((items) => items.filter((value) => value !== id)), 1000);
-        float(`+${item.points + item.bonus + item.comboBonus}`, "score", SOBAN.x, 128);
-        if (item.combo >= 2) float(`${item.combo}연속 완벽!`, "combo", SOBAN.x, 84);
+        float(`+${item.points + item.bonus + item.comboBonus}`, "score", SOBAN_DISH.x, 176);
+        if (item.combo >= 2) float(`${item.combo}연속 완벽!`, "combo", SOBAN_DISH.x, 132);
       }
     }
     if (changed) rerender();
@@ -498,7 +465,6 @@ export default function JumakGame({
     setSummary(result);
     gapRef.current = false;
     setGap(null);
-    setFlights([]);
     setCoins([]);
     setFloating([]);
     setPhase("result");
@@ -568,18 +534,14 @@ export default function JumakGame({
     shownSeconds.current = 60;
     setSeconds(60);
     gapRef.current = false;
+    scorched.current = false;
     setGap(null);
     setGrade(null);
-    setFlights([]);
     setCoins([]);
     setFloating([]);
-    setShake({ key: "", n: shakeN.current });
     patienceRef.current = 0;
     setPatience(0);
-    setLocked(false);
     setQuitArmed(false);
-    jumoN.current++;
-    setJumo({ pose: null, line: "", n: jumoN.current });
     setPhase("countdown");
   };
 
@@ -609,11 +571,11 @@ export default function JumakGame({
     return () => steps.forEach(clearTimeout);
   }, [phase]);
 
-  const api = useRef({ endRound, react });
-  api.current = { endRound, react };
+  const api = useRef({ endRound });
+  api.current = { endRound };
 
-  // One frame loop drives the timer bar, the cook gauge, the heat on the pot,
-  // the guest's patience and auto-burning; React only re-renders when
+  // One frame loop drives the timer bar, the doneness gauge, how hard the pot
+  // boils or sizzles and the guest's patience; React only re-renders when
   // something it shows actually changes.
   useEffect(() => {
     if (phase !== "play") return;
@@ -626,8 +588,6 @@ export default function JumakGame({
         api.current.endRound();
         return;
       }
-      const feedback = advanceJumak(state, t);
-      if (feedback.length) api.current.react(feedback);
       const left = JUMAK_ROUND_MS - t;
       const share = Math.max(0, left / JUMAK_ROUND_MS);
       const fill = timerFill.current;
@@ -643,22 +603,15 @@ export default function JumakGame({
       const progress = jumakCookProgress(state, t);
       if (cookMarker.current)
         cookMarker.current.style.left = `${(Math.min(progress, JUMAK_BURN_PERMILLE) * 100) / JUMAK_BURN_PERMILLE}%`;
-      const slot = potSlot.current;
-      if (slot) {
-        const cooking = state.cookStartMs !== null;
-        slot.style.setProperty(
-          "--heat",
-          cooking ? (Math.min(progress, JUMAK_BURN_PERMILLE) / JUMAK_BURN_PERMILLE).toFixed(3) : "0",
-        );
-        // The pot glows in the "just right" window and rattles once it is overdone.
-        const heat = !cooking
-          ? ""
-          : progress > JUMAK_GOOD_WINDOW[1]
-            ? "hot"
-            : progress >= JUMAK_PERFECT_WINDOW[0] && progress <= JUMAK_PERFECT_WINDOW[1]
-              ? "ready"
-              : "";
-        if (slot.dataset.heat !== heat) slot.dataset.heat = heat;
+      const node = hearth.current;
+      if (node) {
+        const next = state.cookStartMs === null ? "" : cookStage(progress);
+        if (node.dataset.stage !== next) {
+          // A soft knock when the food is just right, a hiss when it burns.
+          if (next === "ready") playJumakSound("cue");
+          else if (next === "burnt") playJumakSound("hiss");
+          node.dataset.stage = next;
+        }
       }
       if (gapRef.current && t >= state.orderStartMs) {
         gapRef.current = false;
@@ -679,35 +632,24 @@ export default function JumakGame({
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 
-  const act = (k: JumakEventKind, id?: string) => {
+  /** Applies one move; the kitchen animates by the answer. */
+  const act = (k: JumakEventKind, id?: string): JumakMoveResult => {
     const state = engine.current;
-    if (phaseRef.current !== "play" || !state) return;
+    if (phaseRef.current !== "play" || !state) return "ignored";
     const now = Math.round(performance.now() - startAt.current);
-    if (now >= JUMAK_ROUND_MS || events.current.length >= JUMAK_MAX_EVENTS) return;
+    if (now >= JUMAK_ROUND_MS || events.current.length >= JUMAK_MAX_EVENTS) return "ignored";
     const previous = events.current[events.current.length - 1]?.t ?? 0;
     const event: JumakEvent =
       id === undefined
         ? { t: Math.max(now, previous), k }
         : { t: Math.max(now, previous), k, id };
     const feedback = applyJumakEvent(state, event);
-    // An ignored tap changes nothing the server would replay, so it is not sent.
-    if (feedback[feedback.length - 1]?.type !== "ignored") events.current.push(event);
-    react(feedback, id === undefined ? k : `${k}:${id}`);
+    const last = feedback[feedback.length - 1]?.type;
+    // An ignored move changes nothing the server would replay, so it is not sent.
+    if (last !== "ignored") events.current.push(event);
+    react(feedback);
+    return last === "ignored" ? "ignored" : last === "wrong" ? "wrong" : "ok";
   };
-  // Pointer-down reacts at once; keyboard activation arrives as a click.
-  const press = (k: JumakEventKind, id?: string) => ({
-    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
-      if (event.button !== 0) return;
-      act(k, id);
-    },
-    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-      if (event.detail === 0) act(k, id);
-    },
-    // Holding Enter would otherwise light and put out the fire in one press.
-    onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-      if (event.repeat) event.preventDefault();
-    },
-  });
 
   const quit = () => {
     if (!quitArmed) {
@@ -720,7 +662,7 @@ export default function JumakGame({
     setQuitArmed(false);
     gapRef.current = false;
     setGap(null);
-    setFlights([]);
+    setMenuView("modes");
     setPhase("menu");
   };
 
@@ -742,6 +684,13 @@ export default function JumakGame({
         shellRef.current?.focus({ preventScroll: true });
     }
   }, [phase]);
+  const menuFocus = useRef<HTMLDivElement>(null);
+  const changeMenu = (next: "modes" | "dishes") => {
+    setMenuView(next);
+    requestAnimationFrame(() =>
+      menuFocus.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }),
+    );
+  };
 
   /* ------------------------------------------------------------- render */
 
@@ -749,11 +698,17 @@ export default function JumakGame({
   const playing = phase === "countdown" || phase === "play";
   const order = state && playing ? jumakOrder(state) : null;
   const dish = state && playing ? jumakCurrentDish(state) : null;
-  const step = state && playing ? jumakCurrentStep(state) : undefined;
-  const bowl = dish && state && !gap ? bowlOf(dish.steps, state.stepIndex) : null;
-  const cooking = step?.kind === "cook" && state?.cookStartMs !== null ? step.action : null;
-  const burnt = !!state?.cookGrades.includes("burnt");
-  const ready = !!dish && !!state && state.stepIndex >= dish.steps.length;
+  const view =
+    state && dish
+      ? kitchenView(
+          dish,
+          state.orderIndex,
+          state.stepIndex,
+          state.cookStartMs !== null,
+          state.mixCount,
+          state.cookGrades.includes("burnt"),
+        )
+      : null;
   const score = state?.score ?? 0;
   const currentRun = run.current;
   const shown =
@@ -767,13 +722,6 @@ export default function JumakGame({
         };
   const rankingCategory = currentRun ? jumakCategory(currentRun.round) : JUMAK_MIXED_CATEGORY;
   const gate = stage.portrait && !playing;
-  const wrongClass = (key: string) => (shake.key === key ? ` is-wrong-${shake.n % 2}` : "");
-  const jumoPose: JumoPose = !playing
-    ? phase === "result"
-      ? "cheer"
-      : "idle"
-    : (jumo.pose ??
-      (cooking || (step?.kind === "mix" && (state?.mixCount ?? 0) > 0) ? "stir" : "idle"));
 
   useEffect(() => {
     if (score) bump(scoreRef.current, 1.14);
@@ -794,7 +742,7 @@ export default function JumakGame({
           )}
         </svg>
       </IconButton>
-      <IconButton label={muted ? "효과음 켜기" : "효과음 끄기"} onClick={toggleSound}>
+      <IconButton label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound} sound>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M11 4 5 9H2v6h3l6 5V4Z" />
           {muted ? (
@@ -809,7 +757,28 @@ export default function JumakGame({
   );
 
   const guestMood: GuestMood = patience >= 2 ? "sad" : "wait";
-  const potBox = bowl?.vessel ? vesselBox(bowl.vessel, POT_SCALE) : null;
+  const gradeAt = view?.dish.cookware === "gamasot" ? 514 : 737;
+  const doorway = playing && (
+    <>
+      {order && !gap && (
+        <div key={`guest-${order.index}`} className="jumak-guest is-arriving">
+          <JumakGuest guest={order.guest} mood={guestMood} scale={GUEST_SCALE} />
+          {patience >= 1 && <Sprite name="fx-drop" scale={0.32} className="jumak-emote is-drop" />}
+        </div>
+      )}
+      {gap && (
+        <div key={`leaving-${gap.n}`} className="jumak-guest is-leaving">
+          <JumakGuest guest={gap.guest} mood={gap.mood} scale={GUEST_SCALE} />
+          {gap.mood === "happy" && (
+            <span className="jumak-hearts">
+              <Sprite name="fx-heart" scale={0.3} />
+              <Sprite name="fx-heart" scale={0.22} />
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   return (
     <section
@@ -836,184 +805,65 @@ export default function JumakGame({
           </div>
         ) : (
           <div
+            ref={stageRef}
             className="jumak-stage"
             style={{
               transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})`,
             }}
           >
-            <JumakBackdrop />
-
-            {/* ------------------------------------------- the people */}
-            <div
-              ref={jumoSlot}
-              className={`jumak-jumo-slot${playing ? " is-cooking" : " is-host"}`}
-            >
-              <JumakJumo pose={jumoPose} />
-            </div>
-            {playing && jumo.line && (
-              <p key={jumo.n} className="jumak-jumo-line">
-                {jumo.line}
-              </p>
-            )}
-            {playing && order && !gap && (
-              <div key={`guest-${order.index}`} className="jumak-guest is-arriving">
-                <JumakGuest guest={order.guest} mood={guestMood} />
-                {patience >= 1 && (
-                  <Sprite name="fx-drop" scale={0.32} className="jumak-emote is-drop" />
-                )}
-              </div>
-            )}
-            {playing && gap && (
-              <div key={`leaving-${gap.n}`} className="jumak-guest is-leaving">
-                <JumakGuest guest={gap.guest} mood={gap.mood} />
-                {gap.mood === "happy" && (
-                  <span className="jumak-hearts">
-                    <Sprite name="fx-heart" scale={0.3} />
-                    <Sprite name="fx-heart" scale={0.22} />
-                  </span>
-                )}
-              </div>
-            )}
-
-            <JumakForeground />
-
-            {/* ------------------------------------------ the counter */}
-            {playing && (
-              <div
-                className={`jumak-shelf${locked || gap ? " is-locked" : ""}${phase === "countdown" ? " is-waiting" : ""}`}
-                role="group"
-                aria-label="그릇"
-              >
-                {JUMAK_VESSELS.map((item, index) => {
-                  const box = vesselBox(item.id, SHELF_SCALE);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-label={item.name}
-                      className={`jumak-shelf-vessel${wrongClass(`vessel:${item.id}`)}`}
-                      style={{ left: SHELF_X[index] - 54 }}
-                      {...press("vessel", item.id)}
-                    >
-                      <span className="jumak-shelf-picture" style={{ height: box.height }}>
-                        <JumakVessel vessel={item.id} scale={SHELF_SCALE} />
-                      </span>
-                      <span className="jumak-shelf-label">{item.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* ---------------------------------------------- the stove */}
-            {playing && <JumakFire burning={!!cooking} />}
-            {playing && bowl?.vessel && dish && potBox && (
-              <div
-                ref={potSlot}
-                key={`pot-${state?.orderIndex}`}
-                className="jumak-pot-slot"
-                style={{ left: STOVE.x - potBox.width / 2, top: STOVE.y - potBox.height }}
-              >
-                <JumakPot
-                  vessel={bowl.vessel}
-                  ingredients={bowl.ingredients}
-                  cooked={bowl.cooked}
-                  cooking={cooking}
-                  burnt={burnt}
-                  mixCount={step?.kind === "mix" ? state!.mixCount : 0}
-                  mixTaps={step?.kind === "mix" ? step.taps : 0}
-                  dishId={dish.id}
-                  ready={ready}
-                  scale={POT_SCALE}
-                />
-              </div>
-            )}
-            {playing && step?.kind === "cook" && (
-              <div className={`jumak-cook-gauge${cooking ? " is-cooking" : ""}`} aria-hidden="true">
-                <span className="jumak-cook-label">{JUMAK_COOK_LABELS[step.action]}</span>
-                <div className="jumak-cook-track">
-                  <div className="jumak-cook-zones">
-                    <span
-                      style={{ width: `${(JUMAK_GOOD_WINDOW[0] * 100) / JUMAK_BURN_PERMILLE}%` }}
-                      className="is-under"
-                    />
-                    <span
-                      style={{
-                        width: `${((JUMAK_PERFECT_WINDOW[0] - JUMAK_GOOD_WINDOW[0]) * 100) / JUMAK_BURN_PERMILLE}%`,
-                      }}
-                      className="is-good"
-                    />
-                    <span
-                      style={{
-                        width: `${((JUMAK_PERFECT_WINDOW[1] - JUMAK_PERFECT_WINDOW[0]) * 100) / JUMAK_BURN_PERMILLE}%`,
-                      }}
-                      className="is-perfect"
-                    />
-                    <span
-                      style={{
-                        width: `${((JUMAK_GOOD_WINDOW[1] - JUMAK_PERFECT_WINDOW[1]) * 100) / JUMAK_BURN_PERMILLE}%`,
-                      }}
-                      className="is-good"
-                    />
-                    <span style={{ flex: 1 }} className="is-over" />
-                  </div>
-                  <div ref={cookMarker} className="jumak-cook-marker" />
+            {!playing && (
+              <>
+                <JumakBackdrop />
+                <div className="jumak-jumo-slot is-host">
+                  <JumakJumo pose={phase === "result" ? "cheer" : "idle"} />
                 </div>
-              </div>
+                <JumakForeground />
+              </>
             )}
 
-            {/* ------------------------------------- serving and flying */}
+            {/* ------------------------------------------- the kitchen */}
+            {playing && view && (
+              <JumakKitchen
+                view={view}
+                active={phase === "play" && !gap}
+                hearthRef={hearth}
+                markerRef={cookMarker}
+                toStage={toStage}
+                onEvent={act}
+                doorway={doorway}
+              />
+            )}
+
+            {/* ------------------------------------- serving and coins */}
             {playing && gap && (
               <div
                 key={`served-${gap.n}`}
-                className="jumak-served"
+                className={`jumak-served${gap.burnt ? " is-burnt" : ""}`}
                 style={
                   {
-                    left: SOBAN.x,
-                    top: SOBAN.y,
-                    "--from-x": `${STOVE.x - SOBAN.x}px`,
-                    "--from-y": `${STOVE.y - SOBAN.y}px`,
+                    left: SOBAN_DISH.x,
+                    top: SOBAN_DISH.y,
+                    "--from-x": `${PREP.x - SOBAN_DISH.x}px`,
+                    "--from-y": `${PREP.y - SOBAN_DISH.y}px`,
                   } as CSSProperties
                 }
               >
                 <JumakDish
                   dishId={gap.dishId}
-                  width={vesselBox(gap.vessel, SOBAN_SCALE).width}
+                  width={vesselBox(servedIn(gap.dishId), PREP_SCALE * 0.85).width}
                 />
               </div>
             )}
-            {flights.map((item) => (
-              <div
-                key={item.id}
-                className="jumak-flight"
-                style={
-                  {
-                    left: item.x,
-                    top: item.y,
-                    "--dx": `${item.dx}px`,
-                    "--dy": `${item.dy}px`,
-                  } as CSSProperties
-                }
-              >
-                <div className="jumak-flight-arc">
-                  {"ingredient" in item.what ? (
-                    <JumakIngredient id={item.what.ingredient} scale={0.46} />
-                  ) : (
-                    <JumakVessel vessel={item.what.vessel} scale={0.42} />
-                  )}
-                </div>
-              </div>
-            ))}
             {coins.map((id) => (
               <div
                 key={id}
                 className="jumak-coins"
                 style={
                   {
-                    left: SOBAN.x,
-                    top: SOBAN.y - 60,
-                    "--dx": `${SCORE_COIN.x - SOBAN.x}px`,
-                    "--dy": `${SCORE_COIN.y - SOBAN.y + 60}px`,
+                    left: SOBAN_DISH.x,
+                    top: SOBAN_DISH.y - 50,
+                    "--dx": `${SCORE_COIN.x - SOBAN_DISH.x}px`,
+                    "--dy": `${SCORE_COIN.y - SOBAN_DISH.y + 50}px`,
                   } as CSSProperties
                 }
               >
@@ -1025,7 +875,11 @@ export default function JumakGame({
               </div>
             ))}
             {playing && grade && (
-              <p key={`grade-${grade.n}`} className={`jumak-grade is-${GRADE_TONE[grade.grade]}`}>
+              <p
+                key={`grade-${grade.n}`}
+                className={`jumak-grade is-${GRADE_TONE[grade.grade]}`}
+                style={{ left: gradeAt }}
+              >
                 {JUMAK_COOK_GRADE_LABELS[grade.grade]}
               </p>
             )}
@@ -1040,50 +894,47 @@ export default function JumakGame({
             ))}
 
             {/* ---------------------------------------------- the order */}
-            {playing && dish && state && !gap && (
+            {playing && dish && state && view && !gap && (
               <div className="jumak-order" key={`order-${state.orderIndex}`}>
-                <div className="jumak-order-dish">
-                  <JumakDish
-                    dishId={dish.id}
-                    width={vesselBox(
-                      dish.steps[0]?.kind === "vessel" ? dish.steps[0].vessel : "porcelain-bowl",
-                      0.33,
-                    ).width}
-                  />
-                </div>
-                <div className="jumak-order-body">
+                <div className="jumak-order-top">
+                  <span className="jumak-order-dish">
+                    <JumakDish dishId={dish.id} width={78} />
+                  </span>
                   <p className="jumak-order-name">
                     <strong>{dish.name}</strong>
                     <Stars count={dish.stars} />
                   </p>
-                  <ol className="jumak-recipe" aria-label={`${dish.name} 조리 순서`}>
-                    {dish.steps.map((item, index) => {
-                      const status =
-                        index < state.stepIndex ? "done" : index === state.stepIndex ? "now" : "next";
-                      return (
-                        <li
-                          key={index}
-                          className={`jumak-recipe-step is-${status}`}
-                          aria-current={status === "now" ? "step" : undefined}
-                        >
-                          <span className="jumak-recipe-icon">
-                            <StepIcon step={item} />
-                          </span>
-                          <span className="jumak-recipe-label">{stepName(item)}</span>
-                        </li>
-                      );
-                    })}
-                    <li
-                      className={`jumak-recipe-step jumak-recipe-serve is-${ready ? "now" : "next"}`}
-                      aria-current={ready ? "step" : undefined}
-                    >
-                      <span className="jumak-recipe-icon">
-                        <Sprite name="fx-coin" scale={0.3} />
-                      </span>
-                      <span className="jumak-recipe-label">손님께 내기</span>
-                    </li>
-                  </ol>
                 </div>
+                <ol className="jumak-recipe" aria-label={`${dish.name} 조리 순서`}>
+                  {dish.steps.map((item, index) => {
+                    const status =
+                      index < state.stepIndex ? "done" : index === state.stepIndex ? "now" : "next";
+                    return (
+                      <li
+                        key={index}
+                        className={`jumak-recipe-step is-${status}`}
+                        aria-current={status === "now" ? "step" : undefined}
+                      >
+                        <span className="jumak-recipe-icon">
+                          <StepIcon step={item} />
+                        </span>
+                        <span className="jumak-sr">{stepName(item)}</span>
+                      </li>
+                    );
+                  })}
+                  <li
+                    className={`jumak-recipe-step is-${view.ready ? "now" : "next"}`}
+                    aria-current={view.ready ? "step" : undefined}
+                  >
+                    <span className="jumak-recipe-icon">
+                      <Sprite name="fx-coin" scale={0.26} />
+                    </span>
+                    <span className="jumak-sr">손님께 내기</span>
+                  </li>
+                </ol>
+                <p className="jumak-order-hint" aria-live="polite">
+                  {jumakHint(view)}
+                </p>
               </div>
             )}
 
@@ -1135,63 +986,6 @@ export default function JumakGame({
               )}
             </div>
 
-            {/* ------------------------------------------- the bins */}
-            {playing && (
-              <div
-                className={`jumak-controls${locked || gap ? " is-locked" : ""}${phase === "countdown" ? " is-waiting" : ""}`}
-                role="group"
-                aria-label="조리대"
-              >
-                <div className="jumak-ingredients" role="group" aria-label="재료">
-                  {JUMAK_INGREDIENTS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-label={item.name}
-                      className={`jumak-bin${wrongClass(`add:${item.id}`)}`}
-                      {...press("add", item.id)}
-                    >
-                      <span className="jumak-bin-picture">
-                        <JumakIngredient id={item.id} scale={0.42} />
-                      </span>
-                      <span className="jumak-bin-label">{item.name}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="jumak-actions" role="group" aria-label="조리">
-                  <button
-                    type="button"
-                    className={`jumak-action jumak-action--fire${cooking ? " is-cooking" : ""}${step?.kind === "cook" ? " is-due" : ""}${wrongClass("fire")}`}
-                    {...press("fire")}
-                  >
-                    <Sprite name="fire-1" scale={0.2} />
-                    {cooking ? "불 끄기" : "불 지피기"}
-                  </button>
-                  <button
-                    type="button"
-                    className={`jumak-action jumak-action--mix${step?.kind === "mix" ? " is-due" : ""}`}
-                    {...press("mix")}
-                  >
-                    <Sprite name="tool-ladle" scale={0.2} />
-                    비비기
-                  </button>
-                  <button
-                    type="button"
-                    className={`jumak-action jumak-action--serve${ready ? " is-ready" : ""}${wrongClass("serve")}`}
-                    {...press("serve")}
-                  >
-                    <Sprite name="fx-coin" scale={0.26} />
-                    손님께 내기
-                  </button>
-                </div>
-              </div>
-            )}
-            {playing && (
-              <p className="jumak-sr" aria-live="polite">
-                {step ? `다음: ${stepName(step)}` : dish ? "손님께 내기" : ""}
-              </p>
-            )}
-
             {phase === "countdown" && (
               <p key={count} className={`jumak-count${count === 0 ? " is-go" : ""}`} role="status">
                 {count || "장사 시작!"}
@@ -1202,40 +996,76 @@ export default function JumakGame({
             {(phase === "menu" || phase === "starting") && (
               <>
                 <JumakSign className="jumak-menu-sign" />
-                <div className="jumak-menu" aria-busy={phase === "starting"}>
-                  <button
-                    type="button"
-                    className="jumak-mode"
-                    disabled={!playable || phase === "starting"}
-                    onClick={() => void begin("mixed")}
-                  >
-                    <span className="jumak-mode-dishes" aria-hidden="true">
-                      {JUMAK_DISHES.map((item) => (
-                        <span key={item.id}>
-                          <JumakDish dishId={item.id} width={92} />
-                        </span>
-                      ))}
-                    </span>
-                    <strong>여러 가지 요리</strong>
-                  </button>
-                  <h2 className="jumak-menu-heading">한 가지 요리</h2>
-                  <div className="jumak-dish-grid">
-                    {JUMAK_DISHES.map((item) => (
+                <div
+                  ref={menuFocus}
+                  className={`jumak-menu is-${menuView}`}
+                  aria-busy={phase === "starting"}
+                >
+                  {menuView === "modes" ? (
+                    <div className="jumak-modes">
                       <button
-                        key={item.id}
                         type="button"
-                        className="jumak-dish-card"
+                        className="jumak-mode is-single"
                         disabled={!playable || phase === "starting"}
-                        onClick={() => void begin("single", item.id)}
+                        onClick={() => changeMenu("dishes")}
                       >
-                        <span className="jumak-dish-card-picture">
-                          <JumakDish dishId={item.id} width={104} />
+                        <span className="jumak-mode-picture" aria-hidden="true">
+                          {[0, 1, 2].map((index) => (
+                            <span key={index}>
+                              <JumakDish dishId="tteokguk" width={150} />
+                            </span>
+                          ))}
                         </span>
-                        <strong>{item.name}</strong>
-                        <Stars count={item.stars} />
+                        <strong>한 가지 요리</strong>
                       </button>
-                    ))}
-                  </div>
+                      <button
+                        type="button"
+                        className="jumak-mode is-mixed"
+                        disabled={!playable || phase === "starting"}
+                        onClick={() => void begin("mixed")}
+                      >
+                        <span className="jumak-mode-picture" aria-hidden="true">
+                          {JUMAK_DISHES.map((item) => (
+                            <span key={item.id}>
+                              <JumakDish dishId={item.id} width={112} />
+                            </span>
+                          ))}
+                        </span>
+                        <strong>여러 가지 요리</strong>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="jumak-dishes">
+                      <div className="jumak-dishes-head">
+                        <button
+                          type="button"
+                          className="jumak-back"
+                          disabled={phase === "starting"}
+                          onClick={() => changeMenu("modes")}
+                        >
+                          <span aria-hidden="true">←</span> 뒤로
+                        </button>
+                        <h2>한 가지 요리</h2>
+                      </div>
+                      <div className="jumak-dish-grid">
+                        {JUMAK_DISHES.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="jumak-dish-card"
+                            disabled={!playable || phase === "starting"}
+                            onClick={() => void begin("single", item.id)}
+                          >
+                            <span className="jumak-dish-card-picture">
+                              <JumakDish dishId={item.id} width={140} />
+                            </span>
+                            <strong>{item.name}</strong>
+                            <Stars count={item.stars} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {phase === "starting" && (
                     <p className="jumak-menu-status" role="status">
                       장사 준비 중…
@@ -1337,6 +1167,7 @@ export default function JumakGame({
                       disabled={save.status === "saving"}
                       onClick={() => {
                         setError("");
+                        setMenuView("modes");
                         setPhase("menu");
                       }}
                     >

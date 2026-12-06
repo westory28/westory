@@ -2,13 +2,19 @@
 // replay (scripts/generate-jumak-core.mjs copies this file to functions/).
 // Keep this file free of imports and browser APIs.
 //
+// The kitchen: a big cauldron (가마솥) sits in the stove's large hole; a
+// griddle (번철) or an earthen pot (뚝배기) goes on the small hole. Each hole
+// has its own fire mouth. Serving dishes go on the counter, then to the guest.
+//
 // To add a dish:
 // 1. Reuse ingredients below, or add a new one here. A new ingredient needs a
 //    picture public/assets/weplay/jumak/v1/ing-<id>.webp (150px on its long
-//    side, transparent) listed in jumakSprites.ts; liquids also get a colour
-//    in POOL in JumakArt.tsx. A new vessel needs vessel-<id>.webp and a MOUTH
-//    entry there. See docs/reviews/bbang-jumak-20261206.md for the art steps.
+//    side, transparent) listed in jumakSprites.ts and a place on the shelves
+//    (SHELF in JumakKitchen.tsx); liquids also get a colour in POOL in
+//    JumakArt.tsx. See docs/reviews/bbang-jumak-20261206.md for the art steps.
 // 2. Add the dish to JUMAK_DISHES. Steps run in order; "serve" is implicit.
+//    A dish cooked in 번철 or 뚝배기 starts that cookware with a "pot" step; a
+//    dish cooked in its 뚝배기 is served in it, so it has no "vessel" step.
 //    Add its finished picture dish-<id>.webp (same width rule as the others);
 //    until then the dish shows no picture.
 // 3. Raise JUMAK_RULES_VERSION whenever the menu changes (a dish added,
@@ -17,7 +23,7 @@
 //    update must not submit runs the server would score differently.
 // 4. Run `node scripts/generate-jumak-core.mjs` and `node scripts/verify-jumak-core.mjs`.
 
-export const JUMAK_RULES_VERSION = 1;
+export const JUMAK_RULES_VERSION = 2;
 
 export const JUMAK_INGREDIENTS = [
   { id: "rice", name: "밥" },
@@ -40,6 +46,7 @@ export const JUMAK_INGREDIENTS = [
   { id: "garlic", name: "마늘" },
 ] as const;
 
+/** Dishes the food is served in, placed on the counter. */
 export const JUMAK_VESSELS = [
   { id: "brass-bowl", name: "놋그릇" },
   { id: "porcelain-bowl", name: "사발" },
@@ -47,8 +54,21 @@ export const JUMAK_VESSELS = [
   { id: "plate", name: "접시" },
 ] as const;
 
+/** Pots on the stove. The cauldron never moves; the others go on the small hole. */
+export const JUMAK_COOKWARE = [
+  { id: "gamasot", name: "가마솥" },
+  { id: "beoncheol", name: "번철" },
+  { id: "ttukbaegi", name: "뚝배기" },
+] as const;
+
 export type JumakIngredientId = (typeof JUMAK_INGREDIENTS)[number]["id"];
 export type JumakVesselId = (typeof JUMAK_VESSELS)[number]["id"];
+export type JumakCookwareId = (typeof JUMAK_COOKWARE)[number]["id"];
+/**
+ * boil and stir-fry run from lighting the fire to ladling the food out;
+ * pan-fry runs from lighting the fire to flipping, flip from flipping to
+ * taking it off the griddle.
+ */
 export type JumakCookAction = "boil" | "stir-fry" | "pan-fry" | "flip";
 
 export const JUMAK_COOK_LABELS: Record<JumakCookAction, string> = {
@@ -59,11 +79,17 @@ export const JUMAK_COOK_LABELS: Record<JumakCookAction, string> = {
 };
 
 export type JumakStep =
+  /** A serving dish onto the counter. */
   | { kind: "vessel"; vessel: JumakVesselId }
+  /** 번철 or 뚝배기 onto the small hole. */
+  | { kind: "pot"; cookware: Exclude<JumakCookwareId, "gamasot"> }
+  /** An ingredient into the pot on the stove. */
   | { kind: "add"; ingredient: JumakIngredientId }
-  /** durationMs is the time from lighting the fire to "just right". */
+  /** An ingredient onto the serving dish. */
+  | { kind: "top"; ingredient: JumakIngredientId }
+  /** durationMs is the time from its start to "just right". */
   | { kind: "cook"; action: JumakCookAction; durationMs: number }
-  | { kind: "mix"; taps: number };
+  | { kind: "mix"; strokes: number };
 
 export interface JumakDish {
   id: string;
@@ -73,11 +99,15 @@ export interface JumakDish {
   base: number;
   /** Serving within parMs earns a speed bonus; parMs/2 or faster earns all of it. */
   parMs: number;
+  /** The pot it is cooked in, or null for a dish only put together. */
+  cookware: JumakCookwareId | null;
   steps: readonly JumakStep[];
 }
 
 const vessel = (id: JumakVesselId): JumakStep => ({ kind: "vessel", vessel: id });
+const pot = (id: "beoncheol" | "ttukbaegi"): JumakStep => ({ kind: "pot", cookware: id });
 const add = (ingredient: JumakIngredientId): JumakStep => ({ kind: "add", ingredient });
+const top = (ingredient: JumakIngredientId): JumakStep => ({ kind: "top", ingredient });
 const cook = (action: JumakCookAction, durationMs: number): JumakStep => ({
   kind: "cook",
   action,
@@ -90,15 +120,16 @@ export const JUMAK_DISHES: readonly JumakDish[] = [
     name: "비빔밥",
     stars: 1,
     base: 100,
-    parMs: 10_000,
+    parMs: 11_000,
+    cookware: null,
     steps: [
       vessel("brass-bowl"),
-      add("rice"),
-      add("namul"),
-      add("egg"),
-      add("gochujang"),
-      add("sesame-oil"),
-      { kind: "mix", taps: 6 },
+      top("rice"),
+      top("namul"),
+      top("egg"),
+      top("gochujang"),
+      top("sesame-oil"),
+      { kind: "mix", strokes: 3 },
     ],
   },
   {
@@ -107,13 +138,14 @@ export const JUMAK_DISHES: readonly JumakDish[] = [
     stars: 1,
     base: 100,
     parMs: 12_000,
+    cookware: "gamasot",
     steps: [
       vessel("porcelain-bowl"),
       add("broth"),
       add("garaetteok"),
-      cook("boil", 2200),
-      add("egg"),
-      add("green-onion"),
+      cook("boil", 2400),
+      top("egg"),
+      top("green-onion"),
     ],
   },
   {
@@ -122,14 +154,15 @@ export const JUMAK_DISHES: readonly JumakDish[] = [
     stars: 2,
     base: 140,
     parMs: 14_000,
+    cookware: "beoncheol",
     steps: [
       vessel("plate"),
-      add("garaetteok"),
+      pot("beoncheol"),
       add("beef"),
       add("shiitake"),
+      add("garaetteok"),
       add("soy-sauce"),
       cook("stir-fry", 2400),
-      add("sesame-oil"),
     ],
   },
   {
@@ -138,14 +171,15 @@ export const JUMAK_DISHES: readonly JumakDish[] = [
     stars: 2,
     base: 140,
     parMs: 14_000,
+    cookware: "gamasot",
     steps: [
       vessel("ttukbaegi"),
-      add("rice"),
-      add("beef"),
+      top("rice"),
       add("broth"),
+      add("beef"),
       add("soy-sauce"),
       cook("boil", 2600),
-      add("green-onion"),
+      top("green-onion"),
     ],
   },
   {
@@ -154,14 +188,16 @@ export const JUMAK_DISHES: readonly JumakDish[] = [
     stars: 3,
     base: 180,
     parMs: 16_000,
+    cookware: "beoncheol",
     steps: [
       vessel("plate"),
+      pot("beoncheol"),
+      add("sesame-oil"),
       add("batter"),
-      add("green-onion"),
       add("seafood"),
+      add("green-onion"),
       cook("pan-fry", 2000),
       cook("flip", 1800),
-      add("soy-sauce"),
     ],
   },
   {
@@ -170,15 +206,16 @@ export const JUMAK_DISHES: readonly JumakDish[] = [
     stars: 3,
     base: 180,
     parMs: 16_000,
+    cookware: "ttukbaegi",
     steps: [
-      vessel("ttukbaegi"),
+      pot("ttukbaegi"),
       add("chicken"),
       add("glutinous-rice"),
       add("ginseng"),
       add("jujube"),
       add("garlic"),
-      cook("boil", 3200),
-      add("green-onion"),
+      add("broth"),
+      cook("boil", 3000),
     ],
   },
 ];

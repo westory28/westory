@@ -2,6 +2,7 @@
 // the recorded taps with an exact copy (scripts/generate-jumak-core.mjs), so the
 // ranked score never comes from the browser. Integer arithmetic only.
 import {
+  JUMAK_COOKWARE,
   JUMAK_DISHES,
   JUMAK_GUEST_COUNT,
   JUMAK_INGREDIENTS,
@@ -14,11 +15,9 @@ import {
 export const JUMAK_ROUND_MS = 60_000;
 /** The next guest sits down this long after a dish is served. */
 export const JUMAK_SERVE_GAP_MS = 700;
-/** A wrong tap blocks input briefly, so tapping everything never pays. */
+/** A wrong move blocks input briefly, so trying everything never pays. */
 export const JUMAK_WRONG_LOCK_MS = 300;
-/** A second tap on the fire this soon after lighting it is a double tap. */
-export const JUMAK_COOK_GUARD_MS = 200;
-/** Fire left alone burns the food at 160% of the cooking time. */
+/** Food left on the fire past 160% of its cooking time is burnt. */
 export const JUMAK_BURN_PERMILLE = 1600;
 export const JUMAK_PERFECT_WINDOW = [900, 1120] as const;
 export const JUMAK_GOOD_WINDOW = [750, 1300] as const;
@@ -28,7 +27,23 @@ const ORDER_COUNT = 120;
 const SERVED_LIMIT = 120;
 
 export type JumakMode = "single" | "mixed";
-export type JumakEventKind = "vessel" | "add" | "fire" | "mix" | "serve";
+/**
+ * vessel: a serving dish onto the counter; pot: 번철/뚝배기 onto the small hole;
+ * add: an ingredient into the pot; top: an ingredient onto the serving dish;
+ * fire: firewood into the fire mouth; flip: the pancake turned over;
+ * plate: the food taken off the fire into its dish; mix: one stir of the bowl;
+ * serve: the dish handed to the guest.
+ */
+export type JumakEventKind =
+  | "vessel"
+  | "pot"
+  | "add"
+  | "top"
+  | "fire"
+  | "flip"
+  | "plate"
+  | "mix"
+  | "serve";
 export interface JumakEvent {
   /** Milliseconds since the 60-second round started. */
   t: number;
@@ -66,7 +81,7 @@ export type JumakFeedback =
   | { type: "wrong"; t: number; kind: JumakEventKind }
   | { type: "step"; t: number; step: JumakStep }
   | { type: "cook-start"; t: number }
-  | { type: "cook-done"; t: number; grade: JumakCookGrade }
+  | { type: "cook-done"; t: number; grade: JumakCookGrade; by: "flip" | "plate" }
   | { type: "mix"; t: number; count: number; done: boolean }
   | ({ type: "served"; t: number; combo: number } & JumakServed);
 
@@ -98,7 +113,7 @@ export interface JumakState {
 export interface JumakSummary {
   score: number;
   dishes: number;
-  /** Per mille: 1000 means every tap and every fire was right. */
+  /** Per mille: 1000 means every move and every cooking time was right. */
   accuracy: number;
   wrong: number;
   perfectDishes: number;
@@ -115,9 +130,22 @@ const COOK_QUALITY: Record<JumakCookGrade, number> = {
   over: 4,
   burnt: 2,
 };
-const KINDS: readonly JumakEventKind[] = ["vessel", "add", "fire", "mix", "serve"];
+const KINDS: readonly JumakEventKind[] = [
+  "vessel",
+  "pot",
+  "add",
+  "top",
+  "fire",
+  "flip",
+  "plate",
+  "mix",
+  "serve",
+];
 const INGREDIENT_IDS = new Set<string>(JUMAK_INGREDIENTS.map((item) => item.id));
 const VESSEL_IDS = new Set<string>(JUMAK_VESSELS.map((item) => item.id));
+const POT_IDS = new Set<string>(
+  JUMAK_COOKWARE.filter((item) => item.id !== "gamasot").map((item) => item.id),
+);
 
 export function validJumakRound(round: unknown): round is JumakRound {
   const value = round as JumakRound | null;
@@ -211,13 +239,6 @@ export const jumakCurrentDish = (state: JumakState): JumakDish =>
 export const jumakCurrentStep = (state: JumakState): JumakStep | undefined =>
   jumakCurrentDish(state).steps[state.stepIndex];
 
-export function jumakBurnAt(state: JumakState) {
-  const step = jumakCurrentStep(state);
-  return step?.kind === "cook" && state.cookStartMs !== null
-    ? state.cookStartMs + Math.ceil((step.durationMs * JUMAK_BURN_PERMILLE) / 1000)
-    : null;
-}
-
 /** Cooking progress in per mille of the dish's "just right" time. */
 export function jumakCookProgress(state: JumakState, t: number) {
   const step = jumakCurrentStep(state);
@@ -231,7 +252,8 @@ function gradeCook(elapsed: number, durationMs: number): JumakCookGrade {
   if (permille < JUMAK_PERFECT_WINDOW[0] * durationMs) return "good";
   if (permille <= JUMAK_PERFECT_WINDOW[1] * durationMs) return "perfect";
   if (permille <= JUMAK_GOOD_WINDOW[1] * durationMs) return "good";
-  return "over";
+  if (permille <= JUMAK_BURN_PERMILLE * durationMs) return "over";
+  return "burnt";
 }
 
 function completeStep(state: JumakState, quality: number) {
@@ -243,18 +265,14 @@ function completeStep(state: JumakState, quality: number) {
   state.mixCount = 0;
 }
 
-function finishCook(state: JumakState, t: number, grade: JumakCookGrade): JumakFeedback {
+/** Grades the cooking step that ends now; food left too long is burnt. */
+function finishCook(state: JumakState, t: number, by: "flip" | "plate"): JumakFeedback {
+  const step = jumakCurrentStep(state) as Extract<JumakStep, { kind: "cook" }>;
+  const grade = gradeCook(t - state.cookStartMs!, step.durationMs);
   state.cookGrades.push(grade);
   if (grade !== "perfect") state.dishFlawless = false;
   completeStep(state, COOK_QUALITY[grade]);
-  return { type: "cook-done", t, grade };
-}
-
-/** Burns food left on the fire. The result never depends on when it is called. */
-export function advanceJumak(state: JumakState, t: number): JumakFeedback[] {
-  const burnAt = jumakBurnAt(state);
-  if (state.ended || burnAt === null || t < burnAt || burnAt >= JUMAK_ROUND_MS) return [];
-  return [finishCook(state, burnAt, "burnt")];
+  return { type: "cook-done", t, grade, by };
 }
 
 function wrong(state: JumakState, t: number, kind: JumakEventKind): JumakFeedback {
@@ -296,45 +314,68 @@ function serve(state: JumakState, t: number): JumakFeedback {
   return { type: "served", t, combo: state.combo, ...served };
 }
 
+function matches(step: JumakStep | undefined, event: JumakEvent) {
+  switch (event.k) {
+    case "vessel":
+      return step?.kind === "vessel" && step.vessel === event.id;
+    case "pot":
+      return step?.kind === "pot" && step.cookware === event.id;
+    case "add":
+      return step?.kind === "add" && step.ingredient === event.id;
+    case "top":
+      return step?.kind === "top" && step.ingredient === event.id;
+    default:
+      return false;
+  }
+}
+
 export function applyJumakEvent(state: JumakState, event: JumakEvent): JumakFeedback[] {
-  const feedback = advanceJumak(state, event.t);
   const t = event.t;
-  if (state.ended || t >= JUMAK_ROUND_MS || t < state.lockUntilMs)
-    return [...feedback, { type: "ignored", t }];
+  if (state.ended || t >= JUMAK_ROUND_MS || t < state.lockUntilMs) return [{ type: "ignored", t }];
   const step = jumakCurrentStep(state);
-  if (event.k === "vessel" || event.k === "add") {
-    const matches =
-      event.k === "vessel"
-        ? step?.kind === "vessel" && step.vessel === event.id
-        : step?.kind === "add" && step.ingredient === event.id;
-    if (!matches) return [...feedback, wrong(state, t, event.k)];
-    completeStep(state, QUALITY);
-    return [...feedback, { type: "step", t, step: step! }];
-  }
-  if (event.k === "fire") {
-    if (step?.kind !== "cook") return [...feedback, wrong(state, t, "fire")];
-    if (state.cookStartMs === null) {
+  const cooking = step?.kind === "cook" && state.cookStartMs !== null;
+  switch (event.k) {
+    case "vessel":
+    case "pot":
+    case "add":
+    case "top":
+      if (!matches(step, event)) return [wrong(state, t, event.k)];
+      completeStep(state, QUALITY);
+      return [{ type: "step", t, step: step! }];
+    case "fire":
+      // More wood on a lit fire changes nothing.
+      if (cooking) return [{ type: "ignored", t }];
+      if (step?.kind !== "cook" || step.action === "flip") return [wrong(state, t, "fire")];
       state.cookStartMs = t;
-      return [...feedback, { type: "cook-start", t }];
+      return [{ type: "cook-start", t }];
+    case "flip": {
+      if (!cooking || step.action !== "pan-fry") return [wrong(state, t, "flip")];
+      const done = finishCook(state, t, "flip");
+      // The other side starts cooking on the same fire.
+      const next = jumakCurrentStep(state);
+      if (next?.kind !== "cook") return [done];
+      state.cookStartMs = t;
+      return [done, { type: "cook-start", t }];
     }
-    if (t - state.cookStartMs < JUMAK_COOK_GUARD_MS) return [...feedback, { type: "ignored", t }];
-    return [...feedback, finishCook(state, t, gradeCook(t - state.cookStartMs, step.durationMs))];
+    case "plate":
+      if (!cooking || step.action === "pan-fry") return [wrong(state, t, "plate")];
+      return [finishCook(state, t, "plate")];
+    case "mix": {
+      // Extra stirring after the bowl is mixed is harmless, not a mistake.
+      if (step?.kind !== "mix") return [{ type: "ignored", t }];
+      state.mixCount++;
+      const count = state.mixCount;
+      const done = count >= step.strokes;
+      if (done) completeStep(state, QUALITY);
+      return [{ type: "mix", t, count, done }];
+    }
+    default:
+      if (step) return [wrong(state, t, "serve")];
+      return [serve(state, t)];
   }
-  if (event.k === "mix") {
-    // Extra stirring after the bowl is mixed is harmless, not a mistake.
-    if (step?.kind !== "mix") return [...feedback, { type: "ignored", t }];
-    state.mixCount++;
-    const count = state.mixCount;
-    const done = count >= step.taps;
-    if (done) completeStep(state, QUALITY);
-    return [...feedback, { type: "mix", t, count, done }];
-  }
-  if (step) return [...feedback, wrong(state, t, "serve")];
-  return [...feedback, serve(state, t)];
 }
 
 export function finishJumak(state: JumakState): JumakSummary {
-  advanceJumak(state, JUMAK_ROUND_MS);
   state.ended = true;
   return {
     score: state.score,
@@ -366,9 +407,11 @@ export function validJumakEvents(events: unknown): events is JumakEvent[] {
       keys.some((key) => key !== "t" && key !== "k" && key !== "id") ||
       (k === "vessel"
         ? !VESSEL_IDS.has(String(id))
-        : k === "add"
-          ? !INGREDIENT_IDS.has(String(id))
-          : id !== undefined)
+        : k === "pot"
+          ? !POT_IDS.has(String(id))
+          : k === "add" || k === "top"
+            ? !INGREDIENT_IDS.has(String(id))
+            : id !== undefined)
     )
       return false;
     previous = t;
@@ -376,7 +419,7 @@ export function validJumakEvents(events: unknown): events is JumakEvent[] {
   return true;
 }
 
-/** The trusted scorer: null when the round or the recorded taps are malformed. */
+/** The trusted scorer: null when the round or the recorded moves are malformed. */
 export function replayJumakRound(round: unknown, events: unknown): JumakSummary | null {
   if (!validJumakRound(round) || !validJumakEvents(events)) return null;
   const state = createJumakState(round);

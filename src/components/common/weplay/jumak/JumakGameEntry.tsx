@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { InfoHelp } from "../../InfoHelp";
 import { InlineLoading } from "../../LoadingState";
-import JumakGame from "./JumakGame";
+import JumakOpening from "./JumakOpening";
 import { JUMAK_HELP } from "./jumakHelp";
 import useJumakState from "./useJumakState";
 import "./jumak.css";
@@ -35,7 +35,7 @@ export default function JumakGameEntry() {
         <p role="status">지금은 이용할 수 없는 게임입니다.</p>
       )}
       {access.status === "open" && (
-        <JumakGame key={access.scope} preview={false} playable />
+        <JumakOpening key={access.scope} preview={false} playable />
       )}
     </div>
   );
