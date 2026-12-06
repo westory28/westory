@@ -286,13 +286,14 @@
   /* Three small posters per row: the name keeps one line, and on phones the
      kind line, which no longer fits, gives way. */
   .weplay-catalog .weplay-game-card-body {
-    padding: 6px 6px 8px;
+    padding: 6px 4px 8px;
   }
   /* Sized by the card, not the screen, so a page scrollbar cannot squeeze the
-     longest name (about 8.4em) out of its line. */
+     longest name (8.8em in the portal's system font, 9em allowed) out of its
+     line: (card - 8px) / 9. */
   .weplay-game-card .weplay-game-card-body h3 {
     overflow: hidden;
-    font-size: clamp(10px, calc(11.7cqw - 1.5px), 13px);
+    font-size: clamp(9.5px, calc(11.1cqw - 0.9px), 13px);
     letter-spacing: -0.03em;
     text-overflow: ellipsis;
     white-space: nowrap;
