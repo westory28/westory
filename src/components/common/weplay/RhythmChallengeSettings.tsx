@@ -11,7 +11,11 @@ import {
   type RhythmChallengeState,
 } from "../../../lib/weplayRanking";
 import { useAppToast } from "../AppToastProvider";
-import { RHYTHM_SONGS } from "./rhythm/rhythmSongs";
+import {
+  LEGACY_RHYTHM_SONGS,
+  RHYTHM_SONGS,
+  rhythmChartVersion,
+} from "./rhythm/rhythmSongs";
 import "./rhythm-challenge-settings.css";
 
 export default function RhythmChallengeSettings() {
@@ -165,7 +169,11 @@ export default function RhythmChallengeSettings() {
               disabled={!canWrite || saving || selection === "automatic"}
               onChange={(event) => setSongId(event.target.value)}
             >
-              {RHYTHM_SONGS.map((song) => (
+              {/* A week ranked on the earlier versions can only name a song that has one. */}
+              {(rhythmChartVersion(state.weekId) === 1
+                ? LEGACY_RHYTHM_SONGS
+                : RHYTHM_SONGS
+              ).map((song) => (
                 <option key={song.id} value={song.id}>
                   {song.title}
                 </option>

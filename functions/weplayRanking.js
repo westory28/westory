@@ -4,7 +4,7 @@ const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { assertStudentMenuVisible } = require('./studentMenuVisibility');
 const { readGameSettings } = require('./weplayCore');
 const { LIMIT, root, weeklyBoardId, weekAt, studentLabel, prepareRankingUpdate } = require('./weplayRankingStore');
-const { rhythmChartVersion, rhythmSongForWeek } = require('./rhythmRankingCore/rhythmSongs');
+const { RHYTHM_SONGS, rhythmChartVersion, rhythmSongForWeek } = require('./rhythmRankingCore/rhythmSongs');
 const { createChart, createScore, judgeInput, applyJudgement, HIT_WINDOW_SECONDS, rhythmPerfectBonus, rhythmMissShield } = require('./rhythmRankingCore/rhythmCore');
 const { createStudentWisWallet } = require('./studentWisWallet');
 const { PAID_COST, ALLOWED_DIFFICULTIES, readSettings, challengeFor, dailyUsage, desiredSettings } = require('./rhythmChallenge');
@@ -276,6 +276,12 @@ function createWeplayRankingHandlers({ db, assertSession = assertScoreWorkflowSe
       // A screen opened before the songs were updated plays the earlier charts
       // (and sends no version): it is stopped before any free try or Wis is used.
       if ((request.data?.chartVersion ?? 1) !== rhythmChartVersion(challenge.weekId))
+        fail('failed-precondition', '새 곡이 반영되었습니다. 화면을 새로 고친 뒤 다시 도전해 주세요.');
+      // Songs are only ever appended. A screen names how many it has (one from before
+      // the additions names none and has the first four); a song it lacks would be
+      // played as another, so it is stopped here too.
+      const knownSongs = Number.isSafeInteger(request.data?.songCount) ? request.data.songCount : 4;
+      if (RHYTHM_SONGS.findIndex(value => value.id === choice.song.id) >= knownSongs)
         fail('failed-precondition', '새 곡이 반영되었습니다. 화면을 새로 고친 뒤 다시 도전해 주세요.');
       const song = rhythmSongForWeek(choice.song.id, challenge.weekId);
       if (player?.challengeStartedAtMs && atMs < player.challengeStartedAtMs + 5000)

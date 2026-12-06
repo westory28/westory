@@ -460,6 +460,7 @@ export default function RhythmGame({
                 difficulty: run.difficulty,
                 paid: run.paid,
                 chartVersion: song.arrangement ? 2 : 1,
+                songCount: RHYTHM_SONGS.length,
               });
               window.clearTimeout(restartUnlockTimer.current);
               setRestartLocked(true);

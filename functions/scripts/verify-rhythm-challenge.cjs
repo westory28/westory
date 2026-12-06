@@ -212,7 +212,14 @@ async function main() {
     const carol = await api.saveRhythmChallengeSettings(request('teacher', carolData));
     assert.equal(carol.songId, 'jingle-bells'); assert.equal(carol.selection, 'manual'); assert.equal(carol.automaticSongId, next.automaticSongId);
     atMs += 6000;
-    const carolRun = await api.startRhythmRankingGame(request('a', startData({ songId: 'jingle-bells' })));
+    // A screen from before the additions (no song count) or one that lacks the song is
+    // stopped before any free try is used.
+    for (const songCount of [undefined, 4, 7]) {
+      reset();
+      await deny(api.startRhythmRankingGame(request('a', startData({ songId: 'jingle-bells', songCount }))), 'failed-precondition');
+      assert.equal(metrics.writes, 0);
+    }
+    const carolRun = await api.startRhythmRankingGame(request('a', startData({ songId: 'jingle-bells', songCount: 11 })));
     assert.equal(carolRun.songId, 'jingle-bells'); assert.equal(carolRun.weekId, next.weekId);
     await deny(api.startRhythmRankingGame(request('b', startData({ songId: 'arirang' }))), 'failed-precondition');
   }

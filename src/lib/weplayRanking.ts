@@ -184,6 +184,8 @@ export const startRhythmRankingGame = (
     paid: boolean;
     /** The chart version this screen plays; the server refuses a mismatch before charging. */
     chartVersion: 1 | 2;
+    /** How many songs this screen has; a challenge song beyond them is refused before charging. */
+    songCount: number;
   },
 ) =>
   call<{
