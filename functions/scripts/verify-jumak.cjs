@@ -46,20 +46,25 @@ const counts = {};
 async function measure(name, action) { metrics = { reads: 0, writes: 0 }; const result = await action(); counts[name] = { ...metrics }; return result; }
 async function deny(action, code) { await assert.rejects(action, error => error.code === code, `expected ${code}`); }
 
-// A careful player: one tap every 700ms and fires stopped right on time.
+// A careful player: one move every 900ms and food taken off the fire right on time.
 function playEvents(round) {
   const state = createJumakState(round), events = [];
   let t = 0;
   const push = event => { events.push(event); applyJumakEvent(state, event); };
   while (true) {
-    t = Math.max(t, state.orderStartMs) + 700;
+    t = Math.max(t, state.orderStartMs) + 900;
     if (t >= JUMAK_ROUND_MS - 4000) break;
     const step = jumakCurrentStep(state);
     if (!step) push({ t, k: 'serve' });
     else if (step.kind === 'vessel') push({ t, k: 'vessel', id: step.vessel });
-    else if (step.kind === 'add') push({ t, k: 'add', id: step.ingredient });
-    else if (step.kind === 'mix') for (let i = 0; i < step.taps; i++) { push({ t, k: 'mix' }); t += 150; }
-    else { push({ t, k: 'fire' }); t += step.durationMs; push({ t, k: 'fire' }); }
+    else if (step.kind === 'pot') push({ t, k: 'pot', id: step.cookware });
+    else if (step.kind === 'add' || step.kind === 'top') push({ t, k: step.kind, id: step.ingredient });
+    else if (step.kind === 'mix') for (let i = 0; i < step.strokes; i++) { push({ t, k: 'mix' }); t += 250; }
+    else {
+      if (state.cookStartMs === null) push({ t, k: 'fire' });
+      t = state.cookStartMs + step.durationMs;
+      push({ t, k: step.action === 'pan-fry' ? 'flip' : 'plate' });
+    }
   }
   return { events, summary: finishJumak(state) };
 }

@@ -10,7 +10,7 @@ import PortalWorkspace from "../../../components/common/PortalWorkspace";
 import { useAppToast } from "../../../components/common/AppToastProvider";
 import { InfoHelp } from "../../../components/common/InfoHelp";
 import { InlineLoading } from "../../../components/common/LoadingState";
-import JumakGame from "../../../components/common/weplay/jumak/JumakGame";
+import JumakOpening from "../../../components/common/weplay/jumak/JumakOpening";
 import { JUMAK_HELP } from "../../../components/common/weplay/jumak/jumakHelp";
 import { JumakCover } from "../../../components/common/weplay/jumak/JumakArt";
 import useJumakState from "../../../components/common/weplay/jumak/useJumakState";
@@ -113,7 +113,7 @@ export default function JumakManagement() {
         </div>
       </header>
       {preview ? (
-        <JumakGame key={access.scope} preview playable />
+        <JumakOpening key={access.scope} preview playable />
       ) : (
         <>
           {ready && !canWrite && (

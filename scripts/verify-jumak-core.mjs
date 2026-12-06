@@ -7,32 +7,38 @@ const require = createRequire(import.meta.url);
 const core = require('../functions/jumakCore/jumakCore.js');
 const { JUMAK_DISHES, JUMAK_INGREDIENTS } = require('../functions/jumakCore/jumakRecipes.js');
 const { JUMAK_ROUND_MS, createJumakState, applyJumakEvent, finishJumak, replayJumakRound, jumakOrders,
-  jumakCurrentStep, jumakCurrentDish, jumakBurnAt, validJumakRound, jumakCategory, validJumakCategory } = core;
+  jumakCurrentStep, jumakCurrentDish, validJumakRound, jumakCategory, validJumakCategory } = core;
 
-// A player who taps every `tap` ms, stops the fire at `cookAt` of the cooking time.
-function play(round, { tap = 600, cookAt = 1, reaction = 400, mixTap = 160, wrongEvery = 0 } = {}) {
+// The move that completes a step (everything but cooking, which needs the fire).
+function moveFor(step, t) {
+  if (step.kind === 'vessel') return { t, k: 'vessel', id: step.vessel };
+  if (step.kind === 'pot') return { t, k: 'pot', id: step.cookware };
+  return { t, k: step.kind, id: step.ingredient };
+}
+
+// A player who carries one thing every `drag` ms and takes the food off the fire
+// at `cookAt` of its cooking time.
+function play(round, { drag = 900, cookAt = 1, reaction = 500, stroke = 250, wrongEvery = 0 } = {}) {
   const state = createJumakState(round), events = [];
-  let t = 0, taps = 0;
+  let t = 0, carried = 0;
   const push = event => { events.push(event); applyJumakEvent(state, event); };
   while (true) {
     if (t < state.orderStartMs) t = state.orderStartMs;
     const step = jumakCurrentStep(state);
-    if (wrongEvery && step?.kind === 'add' && ++taps % wrongEvery === 0) {
-      t += tap; if (t >= JUMAK_ROUND_MS) break;
-      push({ t, k: 'add', id: JUMAK_INGREDIENTS.find(item => item.id !== step.ingredient).id });
+    if (wrongEvery && (step?.kind === 'add' || step?.kind === 'top') && ++carried % wrongEvery === 0) {
+      t += drag; if (t >= JUMAK_ROUND_MS) break;
+      push({ t, k: step.kind, id: JUMAK_INGREDIENTS.find(item => item.id !== step.ingredient).id });
       t = Math.max(t, state.lockUntilMs);
     }
-    if (!step) { t += tap; if (t >= JUMAK_ROUND_MS) break; push({ t, k: 'serve' }); continue; }
-    if (step.kind === 'vessel') { t += tap; if (t >= JUMAK_ROUND_MS) break; push({ t, k: 'vessel', id: step.vessel }); continue; }
-    if (step.kind === 'add') { t += tap; if (t >= JUMAK_ROUND_MS) break; push({ t, k: 'add', id: step.ingredient }); continue; }
+    if (!step) { t += drag; if (t >= JUMAK_ROUND_MS) break; push({ t, k: 'serve' }); continue; }
     if (step.kind === 'mix') {
-      for (let i = 0; i < step.taps; i++) { t += mixTap; if (t >= JUMAK_ROUND_MS) break; push({ t, k: 'mix' }); }
+      for (let i = 0; i < step.strokes; i++) { t += stroke; if (t >= JUMAK_ROUND_MS) break; push({ t, k: 'mix' }); }
       if (t >= JUMAK_ROUND_MS) break; continue;
     }
-    t += reaction; if (t >= JUMAK_ROUND_MS) break;
-    push({ t, k: 'fire' });
-    t += Math.round(step.durationMs * cookAt); if (t >= JUMAK_ROUND_MS) break;
-    push({ t, k: 'fire' });
+    if (step.kind !== 'cook') { t += drag; if (t >= JUMAK_ROUND_MS) break; push(moveFor(step, t)); continue; }
+    if (state.cookStartMs === null) { t += reaction; if (t >= JUMAK_ROUND_MS) break; push({ t, k: 'fire' }); }
+    t = Math.max(t, state.cookStartMs + Math.round(step.durationMs * cookAt)); if (t >= JUMAK_ROUND_MS) break;
+    push({ t, k: step.action === 'pan-fry' ? 'flip' : 'plate' });
   }
   return { summary: finishJumak(state), events };
 }
@@ -62,15 +68,16 @@ assert.deepEqual(jumakOrders({ mode: 'mixed', seed: 12345 }), orders);
 assert.notDeepEqual(jumakOrders({ mode: 'mixed', seed: 12346 }).map(o => o.dishId), orders.map(o => o.dishId));
 assert.ok(jumakOrders({ mode: 'single', dishId: 'tteokguk', seed: 9 }).every(order => order.dishId === 'tteokguk'));
 
-// Balance: a skilled player (0.6s per tap) serves an easy dish in about 5 seconds and a
-// hard one in about 8; a careful player (1.1s per tap) in about 10 seconds.
+// Balance: a skilled player (0.9s per carry) serves an easy dish in about 7 seconds and a
+// hard one in about 11; a careful player (1.5s per carry) in about 12 to 16 seconds.
 const table = [];
 for (const dish of JUMAK_DISHES) {
   const round = { mode: 'single', dishId: dish.id, seed: 7 };
-  const fast = play(round), careful = play(round, { tap: 1100, reaction: 700, mixTap: 260 });
+  const fast = play(round), careful = play(round, { drag: 1500, reaction: 900, stroke: 400 });
   const firstFast = fast.summary.served[0].ms, firstCareful = careful.summary.served[0].ms;
-  assert.ok(firstFast >= 4000 && firstFast <= 9500, `${dish.id} skilled time ${firstFast}`);
-  assert.ok(firstCareful >= 7500 && firstCareful <= 16000, `${dish.id} careful time ${firstCareful}`);
+  assert.ok(firstFast >= 6000 && firstFast <= 12000, `${dish.id} skilled time ${firstFast}`);
+  assert.ok(firstCareful >= 9000 && firstCareful <= 18000, `${dish.id} careful time ${firstCareful}`);
+  assert.ok(firstFast < dish.parMs, `${dish.id}: a skilled player earns a speed bonus`);
   assert.equal(fast.summary.accuracy, 1000);
   assert.equal(fast.summary.served.every(item => item.perfect), true);
   assert.ok(fast.summary.score > careful.summary.score, `${dish.id}: faster earns more`);
@@ -85,7 +92,7 @@ for (const dish of JUMAK_DISHES) {
 }
 console.table(table);
 const mixed = play({ mode: 'mixed', seed: 99 });
-assert.ok(mixed.summary.dishes >= 7, `mixed skilled dishes ${mixed.summary.dishes}`);
+assert.ok(mixed.summary.dishes >= 5, `mixed skilled dishes ${mixed.summary.dishes}`);
 assert.deepEqual(replayJumakRound({ mode: 'mixed', seed: 99 }, mixed.events), mixed.summary);
 console.log('mixed skilled:', mixed.summary.dishes, 'dishes', mixed.summary.score, 'points');
 
@@ -98,16 +105,52 @@ assert.ok(early.served[0].points < perfect.served[0].points && !early.served[0].
 {
   const state = createJumakState(cookRound);
   for (const event of [{ t: 500, k: 'vessel', id: 'porcelain-bowl' }, { t: 1000, k: 'add', id: 'broth' },
-    { t: 1500, k: 'add', id: 'garaetteok' }, { t: 2000, k: 'fire' }]) applyJumakEvent(state, event);
-  assert.equal(jumakBurnAt(state), 2000 + 3520);
-  // A double tap right after lighting the fire is ignored.
+    { t: 1500, k: 'add', id: 'garaetteok' }]) applyJumakEvent(state, event);
+  assert.equal(applyJumakEvent(state, { t: 1700, k: 'plate' })[0].type, 'wrong', 'nothing to ladle before the fire');
+  assert.deepEqual(applyJumakEvent(state, { t: 2000, k: 'fire' }).map(item => item.type), ['cook-start']);
+  // More wood on a lit fire is harmless.
   assert.deepEqual(applyJumakEvent(state, { t: 2100, k: 'fire' }).map(item => item.type), ['ignored']);
-  // Food left on the fire burns at 160%, whenever the next tap arrives.
-  const feedback = applyJumakEvent(state, { t: 9000, k: 'add', id: 'egg' });
-  assert.deepEqual(feedback.map(item => item.type), ['cook-done', 'step']);
+  assert.equal(applyJumakEvent(state, { t: 2300, k: 'flip' })[0].type, 'wrong', 'soup is not flipped');
+  // Food left on the fire past 160% of its time is burnt when it is taken off.
+  const feedback = applyJumakEvent(state, { t: 9000, k: 'plate' });
+  assert.deepEqual(feedback.map(item => item.type), ['cook-done']);
   assert.equal(feedback[0].grade, 'burnt');
-  assert.equal(feedback[0].t, 5520);
+  assert.equal(feedback[0].by, 'plate');
   assert.equal(state.cookGrades[0], 'burnt');
+  assert.equal(jumakCurrentStep(state).kind, 'top');
+}
+// A pancake is flipped (the other side starts at once), then taken off.
+{
+  const state = createJumakState({ mode: 'single', dishId: 'haemul-pajeon', seed: 2 });
+  let t = 0;
+  for (const event of [{ k: 'vessel', id: 'plate' }, { k: 'pot', id: 'beoncheol' }, { k: 'add', id: 'sesame-oil' },
+    { k: 'add', id: 'batter' }, { k: 'add', id: 'seafood' }, { k: 'add', id: 'green-onion' }]) {
+    t += 500; assert.equal(applyJumakEvent(state, { t, ...event })[0].type, 'step', event.id);
+  }
+  t += 500;
+  assert.equal(applyJumakEvent(state, { t, k: 'plate' })[0].type, 'wrong', 'cannot take it off before cooking');
+  t += 500;
+  assert.equal(applyJumakEvent(state, { t, k: 'fire' })[0].type, 'cook-start');
+  assert.equal(applyJumakEvent(state, { t: t + 100, k: 'plate' })[0].type, 'wrong', 'one side is not done');
+  t += 2000;
+  const flipped = applyJumakEvent(state, { t, k: 'flip' });
+  assert.deepEqual(flipped.map(item => [item.type, item.grade, item.by]), [['cook-done', 'perfect', 'flip'], ['cook-start', undefined, undefined]]);
+  assert.equal(state.cookStartMs, t);
+  assert.equal(applyJumakEvent(state, { t: t + 300, k: 'fire' })[0].type, 'ignored');
+  t += 1800;
+  assert.deepEqual(applyJumakEvent(state, { t, k: 'plate' }).map(item => [item.type, item.grade]), [['cook-done', 'perfect']]);
+  assert.equal(jumakCurrentStep(state), undefined);
+  assert.equal(applyJumakEvent(state, { t: t + 500, k: 'serve' })[0].type, 'served');
+  assert.equal(state.perfectDishes, 0, 'the early tries were mistakes');
+}
+// Fire on an empty stove, or before every ingredient is in, is a mistake.
+{
+  const state = createJumakState({ mode: 'single', dishId: 'samgyetang', seed: 4 });
+  assert.equal(applyJumakEvent(state, { t: 100, k: 'fire' })[0].type, 'wrong');
+  assert.equal(applyJumakEvent(state, { t: 500, k: 'pot', id: 'beoncheol' })[0].type, 'wrong', 'wrong pot');
+  assert.equal(applyJumakEvent(state, { t: 900, k: 'pot', id: 'ttukbaegi' })[0].type, 'step');
+  assert.equal(applyJumakEvent(state, { t: 1000, k: 'top', id: 'chicken' })[0].type, 'wrong', 'chicken goes in the pot');
+  assert.equal(applyJumakEvent(state, { t: 1400, k: 'add', id: 'chicken' })[0].type, 'step');
 }
 // Wrong taps lock input briefly; taps during the lock are ignored, not counted.
 {
@@ -118,7 +161,10 @@ assert.ok(early.served[0].points < perfect.served[0].points && !early.served[0].
   assert.equal(applyJumakEvent(state, { t: 500, k: 'serve' })[0].type, 'wrong');
   assert.equal(applyJumakEvent(state, { t: 900, k: 'mix' })[0].type, 'ignored', 'stirring early is harmless');
   assert.equal(applyJumakEvent(state, { t: 1000, k: 'fire' })[0].type, 'wrong');
-  assert.equal(state.wrong, 3);
+  assert.equal(applyJumakEvent(state, { t: 1400, k: 'add', id: 'rice' })[0].type, 'wrong', 'rice goes in the bowl');
+  assert.equal(applyJumakEvent(state, { t: 1800, k: 'top', id: 'rice' })[0].type, 'step');
+  assert.equal(applyJumakEvent(state, { t: 1900, k: 'flip' })[0].type, 'wrong');
+  assert.equal(state.wrong, 5);
   assert.equal(jumakCurrentDish(state).id, 'bibimbap');
 }
 // Tapping every ingredient as fast as possible is never better than cooking properly.
@@ -128,8 +174,9 @@ assert.ok(early.served[0].points < perfect.served[0].points && !early.served[0].
   let t = 0;
   while (t < JUMAK_ROUND_MS - 400) {
     const step = jumakCurrentStep(state);
-    const event = !step ? { t, k: 'serve' } : step.kind === 'vessel' ? { t, k: 'vessel', id: step.vessel }
-      : step.kind === 'cook' ? { t, k: 'fire' } : { t, k: 'add', id: JUMAK_INGREDIENTS[(t / 50) % JUMAK_INGREDIENTS.length].id };
+    const event = !step ? { t, k: 'serve' } : step.kind === 'vessel' || step.kind === 'pot' ? moveFor(step, t)
+      : step.kind === 'cook' ? { t, k: state.cookStartMs === null ? 'fire' : step.action === 'pan-fry' ? 'flip' : 'plate' }
+      : step.kind === 'mix' ? { t, k: 'mix' } : { t, k: step.kind, id: JUMAK_INGREDIENTS[(t / 50) % JUMAK_INGREDIENTS.length].id };
     events.push(event); applyJumakEvent(state, event); t += 50;
   }
   const spam = finishJumak(state);
@@ -140,6 +187,10 @@ const valid = { mode: 'single', dishId: 'bibimbap', seed: 1 };
 assert.equal(replayJumakRound(valid, [{ t: 60000, k: 'serve' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'mix' }, { t: 5, k: 'mix' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'add', id: 'pizza' }]), null);
+assert.equal(replayJumakRound(valid, [{ t: 10, k: 'top', id: 'pizza' }]), null);
+assert.equal(replayJumakRound(valid, [{ t: 10, k: 'pot', id: 'gamasot' }]), null, 'the cauldron never moves');
+assert.equal(replayJumakRound(valid, [{ t: 10, k: 'flip', id: 'beoncheol' }]), null);
+assert.equal(replayJumakRound(valid, [{ t: 10, k: 'stir' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'mix', id: 'rice' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10.5, k: 'mix' }]), null);
 assert.equal(replayJumakRound(valid, [{ t: 10, k: 'mix', score: 999 }]), null);
