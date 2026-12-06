@@ -63,6 +63,7 @@ import { YutEntryScene } from "./YutEntryScene";
 import { useYutCast } from "./useYutCast";
 import type { YutAvatarSheets, YutPieceChoice } from "./yutAvatar";
 import WeplayGameLoading from "../WeplayGameLoading";
+import WeplayMusicButton from "../WeplayMusicButton";
 import WeplayRanking from "../WeplayRanking";
 import { invalidateWeplayRanking } from "../../../../lib/weplayRanking";
 import useYutSoundEffects from "../useYutSoundEffects";
@@ -2318,15 +2319,6 @@ export default function YutGame({
               )}
             </div>
           )}
-          <button
-            type="button"
-            className="yut-icon-button"
-            aria-label="게임 규칙 보기"
-            title="게임 규칙"
-            onClick={() => setDialog("rules")}
-          >
-            <YutIcon name="info" />
-          </button>
           {room && (
             <button
               type="button"
@@ -2339,31 +2331,40 @@ export default function YutGame({
               <YutIcon name="back" />
             </button>
           )}
-          {fullscreen && (
-            <button
-              type="button"
-              className="yut-icon-button"
-              aria-label={
-                music.failed
-                  ? "음악 재시도"
-                  : music.enabled
-                    ? "소리 끄기"
-                    : "소리 켜기"
-              }
-              title={
-                music.failed
-                  ? "음악 재시도"
-                  : music.enabled
-                    ? "소리 끄기"
-                    : "소리 켜기"
-              }
-              aria-pressed={music.enabled}
-              data-weplay-sound
-              onClick={music.toggle}
-            >
-              <YutIcon name={music.enabled ? "sound" : "muted"} />
-            </button>
-          )}
+          {/* Like every Weplay game, the sound keeps the top-right corner,
+              windowed or fullscreen, with the rules just left of it. */}
+          <button
+            type="button"
+            className="yut-icon-button"
+            aria-label="게임 규칙 보기"
+            title="게임 규칙"
+            onClick={() => setDialog("rules")}
+          >
+            <YutIcon name="info" />
+          </button>
+          <button
+            type="button"
+            className="yut-icon-button"
+            aria-label={
+              music.failed
+                ? "음악 재시도"
+                : music.enabled
+                  ? "소리 끄기"
+                  : "소리 켜기"
+            }
+            title={
+              music.failed
+                ? "음악 재시도"
+                : music.enabled
+                  ? "소리 끄기"
+                  : "소리 켜기"
+            }
+            aria-pressed={music.enabled}
+            data-weplay-sound
+            onClick={music.toggle}
+          >
+            <YutIcon name={music.enabled ? "sound" : "muted"} />
+          </button>
         </div>
         {(error || note || disconnected || needsSync) && (
           <div
@@ -3208,7 +3209,12 @@ export default function YutGame({
         )}
       </div>
       {initialLoading && (
-        <WeplayGameLoading theme="yut" label="윷판을 준비하고 있습니다." />
+        <>
+          <WeplayGameLoading theme="yut" label="윷판을 준비하고 있습니다." />
+          {/* The floating controls are inert while the board loads, so the
+              sound stays reachable in their corner above the cover. */}
+          <WeplayMusicButton {...music} />
+        </>
       )}
     </section>
   );

@@ -1,4 +1,10 @@
 /* Individual controls leave the scene and the board free of a title rail. */
+.yut-game > .weplay-music-button {
+  position: absolute;
+  z-index: 501;
+  top: 12px;
+  right: 16px;
+}
 .yut-game .yut-floating-controls {
   position: absolute;
   z-index: 200;

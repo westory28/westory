@@ -1198,6 +1198,32 @@ export default function RhythmGame({
                     </div>
                   </details>
                 )}
+                {/* Pause and restart sit left of 길잡이 and the sound, which keep
+                    the top-right corner as in every Weplay game. Pausing
+                    removes the leftmost button, so nothing slides under the
+                    pointer; restarting keeps its button while the song loads. */}
+                {phase === "playing" && mode !== "challenge" && (
+                  <button
+                    type="button"
+                    className="rhythm-tool rhythm-icon-button"
+                    onClick={pause}
+                    aria-label="일시정지"
+                  >
+                    <RhythmIcon name="pause" />
+                  </button>
+                )}
+                {(phase === "playing" || phase === "starting") && (
+                  <button
+                    type="button"
+                    className="rhythm-tool rhythm-icon-button"
+                    onClick={requestRestart}
+                    disabled={phase !== "playing" || restartDisabled}
+                    aria-label="다시하기"
+                    aria-haspopup={restartNeedsConfirm ? "dialog" : undefined}
+                  >
+                    <RhythmIcon name="restart" />
+                  </button>
+                )}
                 <RhythmHelp
                   label="리듬 게임 조작 방법"
                   sections={[
@@ -1240,31 +1266,6 @@ export default function RhythmGame({
                 >
                   <RhythmIcon name={muted ? "muted" : "sound"} />
                 </button>
-                {/* Pausing removes the end button; restarting keeps this one
-                    while the song loads. Either way the button that slides
-                    under the pointer is never the help button. */}
-                {(phase === "playing" || phase === "starting") && (
-                  <button
-                    type="button"
-                    className="rhythm-tool rhythm-icon-button"
-                    onClick={requestRestart}
-                    disabled={phase !== "playing" || restartDisabled}
-                    aria-label="다시하기"
-                    aria-haspopup={restartNeedsConfirm ? "dialog" : undefined}
-                  >
-                    <RhythmIcon name="restart" />
-                  </button>
-                )}
-                {phase === "playing" && mode !== "challenge" && (
-                  <button
-                    type="button"
-                    className="rhythm-tool rhythm-icon-button"
-                    onClick={pause}
-                    aria-label="일시정지"
-                  >
-                    <RhythmIcon name="pause" />
-                  </button>
-                )}
               </div>
             </div>
             {error && (

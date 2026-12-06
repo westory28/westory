@@ -588,8 +588,16 @@ try {
         await page
           .locator(".weplay-game-navigation .weplay-music-button")
           .count(),
+        0,
+        "the heading leaves the sound to the game",
+      );
+      assert.equal(
+        await page
+          .getByRole("group", { name: "게임 도구" })
+          .getByRole("button", { name: /소리 (켜기|끄기)|음악 재시도/ })
+          .count(),
         1,
-        "header sound remains after intro",
+        "the windowed game keeps its sound in the top-right tools",
       );
       assert.equal(
         await page

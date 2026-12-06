@@ -105,21 +105,28 @@ export default function YutGameEntry({
               게임 관리
             </Link>
           )}
-          <WeplayMusicButton {...music} />
         </nav>
       </header>
       {accessNotice}
       <div hidden={!allowed}>
         <WeplayGameFrame theme="yut">
           {!introduced ? (
-            <WeplayStudioIntro onComplete={() => setIntroduced(true)} />
+            // The game keeps the sound in the frame's top-right corner, so
+            // the opening does too, as in every Weplay game.
+            <div className="weplay-yut-opening">
+              <WeplayMusicButton {...music} />
+              <WeplayStudioIntro onComplete={() => setIntroduced(true)} />
+            </div>
           ) : (
             <Suspense
               fallback={
-                <WeplayGameLoading
-                  theme="yut"
-                  label="윷판을 준비하고 있습니다"
-                />
+                <div className="weplay-yut-opening">
+                  <WeplayMusicButton {...music} />
+                  <WeplayGameLoading
+                    theme="yut"
+                    label="윷판을 준비하고 있습니다"
+                  />
+                </div>
               }
             >
               <YutGame

@@ -425,15 +425,6 @@ function NavalWeplay({ groupTitle }: { groupTitle: string }) {
               <strong>{lobby.balance.toLocaleString()}</strong>
             </div>
           )}
-          <button
-            type="button"
-            className="weplay-guide-launch"
-            onClick={guide.openGuide}
-            disabled={!currentUser || starting || (!session && !introComplete)}
-          >
-            <WeplayLobbyIcon name="info" />
-            게임 안내
-          </button>
           <div className="weplay-game-navigation">
             {!session && !starting && (
               <Link
@@ -447,7 +438,6 @@ function NavalWeplay({ groupTitle }: { groupTitle: string }) {
                 전체 게임
               </Link>
             )}
-            <WeplayMusicButton {...music} />
           </div>
         </div>
       </header>
@@ -455,6 +445,23 @@ function NavalWeplay({ groupTitle }: { groupTitle: string }) {
         busy={starting || (loading && !lobby && introComplete)}
         label={
           starting ? "출항을 준비하고 있습니다" : "게임을 불러오고 있습니다"
+        }
+        // 길잡이 and the sound share the frame's top-right corner, as in
+        // every Weplay game.
+        tools={
+          <>
+            <button
+              type="button"
+              className="weplay-guide-launch"
+              onClick={guide.openGuide}
+              disabled={
+                !currentUser || starting || (!session && !introComplete)
+              }
+            >
+              길잡이
+            </button>
+            <WeplayMusicButton {...music} />
+          </>
         }
       >
         {!session && !introComplete ? (

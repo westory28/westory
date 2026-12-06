@@ -368,6 +368,25 @@ function NavalWeplayManagement() {
         <p role="alert">위플레이 관리 화면을 볼 권한이 없습니다.</p>
       </main>
     );
+  // In the game, 길잡이 and the sound share the frame's top-right corner,
+  // as in every Weplay game; the management screen keeps them in its header,
+  // and so does the preview when no frame is shown (a failed load).
+  const frameShown =
+    previewView &&
+    (loading || (!!data && loadedScope !== scope) || (!!data && !!draft));
+  const frameTools = (
+    <>
+      <button
+        type="button"
+        className="weplay-guide-launch"
+        onClick={guide.openGuide}
+        disabled={!currentUser || starting || !introComplete}
+      >
+        길잡이
+      </button>
+      <WeplayMusicButton {...music} />
+    </>
+  );
   return (
     <PortalWorkspace
       className={
@@ -394,17 +413,17 @@ function NavalWeplayManagement() {
           >
             <div className="teacher-weplay-heading">
               <h1 tabIndex={-1}>{gameTitle}</h1>
-              <button
-                type="button"
-                className="weplay-guide-launch"
-                onClick={guide.openGuide}
-                disabled={
-                  !currentUser || starting || (previewView && !introComplete)
-                }
-              >
-                <InfoHelpIcon />
-                게임 안내
-              </button>
+              {!previewView && (
+                <button
+                  type="button"
+                  className="weplay-guide-launch"
+                  onClick={guide.openGuide}
+                  disabled={!currentUser || starting}
+                >
+                  <InfoHelpIcon />
+                  게임 안내
+                </button>
+              )}
             </div>
             <div className="teacher-weplay-header-actions">
               <nav
@@ -423,13 +442,17 @@ function NavalWeplayManagement() {
                   </Link>
                 )}
               </nav>
-              <WeplayMusicButton {...music} />
+              {!frameShown && <WeplayMusicButton {...music} />}
             </div>
           </div>
           {loading || (data && loadedScope !== scope) ? (
             previewView ? (
               <div className="weplay-page">
-                <WeplayGameFrame busy label="게임을 불러오고 있습니다">
+                <WeplayGameFrame
+                  busy
+                  label="게임을 불러오고 있습니다"
+                  tools={frameTools}
+                >
                   <div aria-hidden="true" />
                 </WeplayGameFrame>
               </div>
@@ -486,6 +509,7 @@ function NavalWeplayManagement() {
                     <WeplayGameFrame
                       busy={starting}
                       label="체험을 준비하고 있습니다"
+                      tools={frameTools}
                     >
                       {!introComplete ? (
                         <WeplayStudioIntro

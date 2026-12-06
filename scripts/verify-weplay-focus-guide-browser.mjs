@@ -460,7 +460,7 @@ try {
     await guide.getByRole('button',{name:'안내 마치기',exact:true}).click();
     await guidePage.waitForFunction(()=>!document.querySelector('.weplay-guide[open]'));
     assert.deepEqual(await guidePage.evaluate(()=>window.navalQa.guideWrites),['guide-account-a']);
-    await guidePage.getByRole('button',{name:'게임 안내',exact:true}).click();await guide.waitFor();
+    await guidePage.getByRole('button',{name:'길잡이',exact:true}).click();await guide.waitFor();
     await guide.getByRole('button',{name:'건너뛰기',exact:true}).click();
     await guidePage.waitForFunction(()=>!document.querySelector('.weplay-guide[open]'));
     assert.equal(await guidePage.evaluate(()=>window.navalQa.guideWrites.length),1,'Manual replay after completion must not write again');
@@ -509,7 +509,7 @@ try {
   await close.evaluate(()=>{window.navalQa.fail.completeWeplayGuide=1});await guide.getByRole('button',{name:'건너뛰기',exact:true}).click();
   await guide.getByRole('button',{name:'이번에는 닫기',exact:true}).click();
   await close.clock.runFor(1000);assert.equal(await close.locator('.weplay-guide[open]').count(),0);assert.equal(await close.evaluate(()=>window.navalQa.guideWrites.length),0);
-  await close.getByRole('button',{name:'게임 안내',exact:true}).click();await close.locator('.weplay-guide[open]').waitFor();
+  await close.getByRole('button',{name:'길잡이',exact:true}).click();await close.locator('.weplay-guide[open]').waitFor();
   await close.locator('.weplay-guide[open]').getByRole('button',{name:'건너뛰기',exact:true}).click();await close.waitForFunction(()=>!document.querySelector('.weplay-guide[open]'));
   assert.equal(await close.evaluate(()=>window.navalQa.guideWrites.length),1);await close.close();
   checks.push('Guide save failure focuses retry and does not count as completion; retry succeeds, while Close for now dismisses without write and permits later manual retry');
@@ -531,7 +531,7 @@ try {
 
   const seen=await open('management',1280,'seen=1');await seen.getByRole('button',{name:'연습 체험 시작',exact:true}).waitFor();
   assert.equal(await seen.locator('.weplay-guide[open]').count(),0);
-  await seen.getByRole('button',{name:'게임 안내',exact:true}).click();await seen.locator('.weplay-guide[open]').waitFor();
+  await seen.getByRole('button',{name:'길잡이',exact:true}).click();await seen.locator('.weplay-guide[open]').waitFor();
   await capture(seen,'guide-teacher-manual-1280');await seen.keyboard.press('Escape');
   await seen.waitForFunction(()=>!document.querySelector('.weplay-guide[open]'));
   assert.equal(await seen.evaluate(()=>window.navalQa.guideWrites.length),0);await seen.close();

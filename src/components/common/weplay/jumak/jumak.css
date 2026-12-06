@@ -110,12 +110,6 @@
 .weplay-game-frame:has(.jumak-game--fullscreen) {
   isolation: auto;
 }
-.jumak-canvas > button.weplay-ranking-launch.weplay-ranking-launch {
-  top: 12px;
-  right: 12px;
-  bottom: auto;
-  left: auto;
-}
 
 /* ------------------------------------------------- the 1280×720 stage */
 
@@ -1964,8 +1958,18 @@
   font-size: 16px;
   font-weight: 800;
 }
-.jumak-guide-button {
+/* Sound sits in the top-right corner; 길잡이 or the quit button just left of it. */
+.jumak-hud-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
+}
+/* While playing, the centred timer takes the spare room, so the score stays
+   flush against 그만하기 wherever the left tools end. */
+.jumak-timer ~ .jumak-hud-end {
+  margin-left: 0;
 }
 .jumak-quit.is-armed {
   background: #c0362c;

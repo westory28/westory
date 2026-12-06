@@ -635,8 +635,8 @@ try {
     assert.match(await lobby.locator('.weplay-wis-badge').textContent(), /내 위스\s*34/);
     assert.equal(await lobby.getByRole('dialog', { name: '우리 반 랭킹', exact: true }).count(), 0);
     assert.equal(await lobby.getByRole('dialog', { name: '내 기록', exact: true }).count(), 0);
-    const help = lobby.getByRole('button', { name: '게임 안내', exact: true });
-    assert.equal(await help.locator('svg').count(), 1, 'Guide icon uses a scalable, spaced SVG');
+    const help = lobby.getByRole('button', { name: '길잡이', exact: true });
+    assert.equal(await help.evaluate(element => !!element.closest('.weplay-game-frame .weplay-frame-tools') && !!element.nextElementSibling?.matches('.weplay-music-button')), true, '길잡이 sits just left of the sound in the frame top-right');
     assert.equal(await lobby.locator('.weplay-launch').evaluate(element => getComputedStyle(element).paddingTop), '0px');
     const geometry = await measureLobbyScene(lobby);
     assertLobbyScene(geometry, `${width}px student lobby`);
@@ -743,7 +743,7 @@ try {
     await page.clock.runFor(30);
     assert.equal(await page.getByRole('button', { name: '내 기록', exact: true }).evaluate(element => document.activeElement === element), true);
     assert.equal(await page.evaluate(() => window.navalQa.calls.length), 1, 'Opening and switching record views adds no backend calls');
-    await page.getByRole('button', { name: '게임 안내', exact: true }).click();
+    await page.getByRole('button', { name: '길잡이', exact: true }).click();
     await page.locator('.weplay-guide[open]').waitFor();
     await capture(page, `lobby-guide-${width}`);
     await page.getByText('난이도·위스 규칙', {exact:true}).click();

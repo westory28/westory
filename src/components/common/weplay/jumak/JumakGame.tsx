@@ -111,7 +111,7 @@ const clockTime = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60
 const spokenTime = (secs: number) =>
   [secs >= 60 ? `${Math.floor(secs / 60)}분` : "", secs % 60 || secs < 60 ? `${secs % 60}초` : ""].filter(Boolean).join(" ");
 const STAGE_H = 720;
-const SCORE_COIN = { x: 1012, y: 31 };
+const SCORE_COIN = { x: 985, y: 32 };
 /** The guest sits on the porch beyond the table, so the picture is drawn small. */
 const GUEST_SCALE = 0.42;
 /** Cooking stages the hearth shows, by per mille of the "just right" time. */
@@ -861,18 +861,22 @@ export default function JumakGame({
           )}
         </svg>
       </IconButton>
-      <IconButton label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound} sound>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M11 4 5 9H2v6h3l6 5V4Z" />
-          {muted ? (
-            <path d="m16 9 6 6m0-6-6 6" />
-          ) : (
-            <path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
-          )}
-        </svg>
-      </IconButton>
       {preview && <span className="jumak-preview-badge">교사 미리보기</span>}
     </div>
+  );
+  // Every Weplay game: fullscreen at the top left, sound in the top-right
+  // corner with 길잡이 just left of it, ranking at the bottom left.
+  const soundButton = (
+    <IconButton label={muted ? "소리 켜기" : "소리 끄기"} onClick={toggleSound} sound>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M11 4 5 9H2v6h3l6 5V4Z" />
+        {muted ? (
+          <path d="m16 9 6 6m0-6-6 6" />
+        ) : (
+          <path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
+        )}
+      </svg>
+    </IconButton>
   );
 
   const guestMood: GuestMood = patience >= 2 ? "sad" : "wait";
@@ -1062,21 +1066,6 @@ export default function JumakGame({
             {/* --------------------------------------------- the top band */}
             <div className="jumak-hud">
               {hudTools}
-              {phase === "menu" && (
-                <button
-                  type="button"
-                  className="jumak-quit jumak-guide-button"
-                  disabled={!playable}
-                  onClick={startGuide}
-                >
-                  길잡이
-                </button>
-              )}
-              {playing && guiding && (
-                <button type="button" className="jumak-quit jumak-guide-button" onClick={stopGuide}>
-                  길잡이 끝내기
-                </button>
-              )}
               {playing && !guiding && (
                 <>
                   <div
@@ -1111,6 +1100,25 @@ export default function JumakGame({
                       {state!.combo}연속!
                     </span>
                   )}
+                </>
+              )}
+              <div className="jumak-hud-end">
+                {phase === "menu" && (
+                  <button
+                    type="button"
+                    className="jumak-quit"
+                    disabled={!playable}
+                    onClick={startGuide}
+                  >
+                    길잡이
+                  </button>
+                )}
+                {playing && guiding && (
+                  <button type="button" className="jumak-quit" onClick={stopGuide}>
+                    길잡이 끝내기
+                  </button>
+                )}
+                {playing && !guiding && (
                   <button
                     type="button"
                     className={`jumak-quit${quitArmed ? " is-armed" : ""}`}
@@ -1118,8 +1126,9 @@ export default function JumakGame({
                   >
                     {quitArmed ? "정말 그만두기" : "그만하기"}
                   </button>
-                </>
-              )}
+                )}
+                {soundButton}
+              </div>
             </div>
 
             {/* -------------------------------------------- 길잡이 */}

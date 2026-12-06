@@ -686,6 +686,58 @@ async function headerOrder(page, expectManage = false) {
     0,
   );
 }
+// Like every Weplay game, the sound keeps the frame's top-right corner with
+// 길잡이 (yut: the rules) just left of it; the heading keeps only its links.
+async function gameCorners(page, expectManage = false) {
+  const value = await page.evaluate(() => {
+    const frame = document.querySelector(".weplay-game-frame");
+    const sound = frame?.querySelector(
+      ".weplay-frame-tools .weplay-music-button, .yut-floating-controls [data-weplay-sound]",
+    );
+    const link = [...document.querySelectorAll("a")].find(
+      (element) =>
+        element.textContent.trim() === "전체 게임" &&
+        element.getClientRects().length > 0,
+    );
+    const heading = link?.closest("header, .teacher-weplay-title");
+    if (!frame || !sound || !heading) return null;
+    const f = frame.getBoundingClientRect(),
+      s = sound.getBoundingClientRect(),
+      beside = sound.previousElementSibling;
+    return {
+      links: [...heading.querySelectorAll("a")]
+        .map((element) => element.textContent.trim())
+        .filter((text) => /전체 게임|게임 관리/.test(text)),
+      headingSound: heading.querySelectorAll(
+        ".weplay-music-button, [data-weplay-sound]",
+      ).length,
+      last: !sound.nextElementSibling,
+      right: f.right - s.right,
+      top: s.top - f.top,
+      beside:
+        beside?.getAttribute("aria-label") || beside?.textContent.trim() || "",
+    };
+  });
+  assert(value, "the game frame, its sound and the page heading exist");
+  assert.deepEqual(
+    value.links,
+    expectManage ? ["전체 게임", "게임 관리"] : ["전체 게임"],
+  );
+  assert.equal(value.headingSound, 0, JSON.stringify(value));
+  assert(
+    value.last &&
+      value.right >= -1 &&
+      value.right <= 24 &&
+      value.top >= -1 &&
+      value.top <= 24,
+    JSON.stringify(value),
+  );
+  assert.match(value.beside, /길잡이|게임 규칙 보기/, JSON.stringify(value));
+  assert.equal(
+    await page.getByRole("link", { name: "위스 설정", exact: true }).count(),
+    0,
+  );
+}
 async function introSample(page) {
   return page.locator(".weplay-studio-intro").evaluate((element) => {
     const westory = element.querySelector(".weplay-studio-intro__westory"),
@@ -1058,7 +1110,7 @@ async function verifyOpeningLayout() {
       await intro.getByRole("button", { name: /건너뛰기/ }).press("Escape");
       await intro.waitFor({ state: "detached" });
       if (label.endsWith("naval"))
-        await headerOrder(page, label.startsWith("teacher"));
+        await gameCorners(page, label.startsWith("teacher"));
       else {
         await page.locator(".yut-game").waitFor();
         assert.equal(
@@ -1067,7 +1119,7 @@ async function verifyOpeningLayout() {
         );
         assert.equal(await page.locator(".weplay-page .yut-game").count(), 0);
         assert((await page.locator(".yut-game").boundingBox()).width < 1280);
-        await headerOrder(page, label.startsWith("teacher"));
+        await gameCorners(page, label.startsWith("teacher"));
         await capture(page, `${label}-${reduced}-game`);
       }
       const calls = await page.evaluate(() =>
