@@ -16,7 +16,7 @@ import {
   MINIMI_BACKGROUND_VALUES,
 } from "./backgrounds";
 import { drawMinimi, MINIMI_HEIGHT, MINIMI_VALUES, MINIMI_WIDTH } from "./draw";
-import { drawMinimiPet, MINIMI_PET_VALUES } from "./pets";
+import { drawMinimiPet, MINIMI_PET_VALUES, minimiPetLeft } from "./pets";
 
 export {
   drawMinimi,
@@ -52,6 +52,8 @@ const RIMS: ReadonlyArray<readonly [number, string]> = [
   [2, "rgba(17, 24, 52, 0.38)"],
   [1, "#ffffff"],
 ];
+/** Sprite pixels kept around the 80×112 figure, so a wide pet stepping past its edge and the rim around it are not cut. */
+const SCENE_MARGIN = 4;
 const reducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -85,16 +87,16 @@ export async function createAvatarStage(
   // The avatar sprite is repainted only when the look changes; the pet and
   // backdrop are layered around it on every animation frame.
   const scene = document.createElement("canvas");
-  scene.width = MINIMI_WIDTH;
-  scene.height = MINIMI_HEIGHT;
+  scene.width = MINIMI_WIDTH + SCENE_MARGIN * 2;
+  scene.height = MINIMI_HEIGHT + SCENE_MARGIN * 2;
   const sceneContext = scene.getContext("2d", { alpha: true });
   const backdrop = document.createElement("canvas");
   const backdropContext = backdrop.getContext("2d", { alpha: true });
   // On a backdrop the figure is traced with a white rim and a faint dark one
   // beyond it, so clothes in scenery colours still stand apart.
   const rim = document.createElement("canvas");
-  rim.width = MINIMI_WIDTH;
-  rim.height = MINIMI_HEIGHT;
+  rim.width = scene.width;
+  rim.height = scene.height;
   const rimContext = rim.getContext("2d", { alpha: true });
   if (
     !ctx ||
@@ -116,6 +118,14 @@ export async function createAvatarStage(
     loop = 0,
     lastTick = 0;
   let timers: ReturnType<typeof setTimeout>[] = [];
+  const paintScene = (frame: number) => {
+    sceneContext.clearRect(0, 0, scene.width, scene.height);
+    sceneContext.save();
+    sceneContext.translate(SCENE_MARGIN, SCENE_MARGIN);
+    sceneContext.drawImage(sprite, 0, 0);
+    drawMinimiPet(sceneContext, look.pet, frame);
+    sceneContext.restore();
+  };
   const render = () => {
     if (disposed) return;
     const bounds = container.getBoundingClientRect();
@@ -135,22 +145,44 @@ export async function createAvatarStage(
       drawMinimi(spriteContext, look, { blink });
       spriteDirty = false;
     }
-    sceneContext.clearRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
-    sceneContext.drawImage(sprite, 0, 0);
-    drawMinimiPet(sceneContext, look.pet, tick);
+    paintScene(tick);
     const sourceHeight = face ? 57 : MINIMI_HEIGHT;
     const sourceWidth = face ? 64 : MINIMI_WIDTH;
     const sourceX = face ? 8 : 0;
+    const rimmed = hasMinimiBackground(look.background);
+    // Columns a wide pet (and its white rim) takes left of the avatar's box;
+    // the stage makes room for them instead of cutting them off.
+    const petStart = face ? null : minimiPetLeft(look.pet);
+    const spill =
+      petStart === null
+        ? 0
+        : Math.min(SCENE_MARGIN, Math.max(0, (rimmed ? 1 : 0) - petStart));
     const available =
-      Math.min(width / sourceWidth, height / sourceHeight) * zoom;
+      Math.min(width / (sourceWidth + spill), height / sourceHeight) * zoom;
     // Whole-number physical pixel enlargement keeps every pixel uniformly sized.
     const scale =
       available >= 1 ? Math.max(1, Math.floor(available)) : available;
     const targetWidth = Math.round(sourceWidth * scale),
       targetHeight = Math.round(sourceHeight * scale);
-    const left = Math.floor((width - targetWidth) / 2),
+    const left =
+        Math.floor((width - (sourceWidth + spill) * scale) / 2) +
+        Math.round(spill * scale),
       top = Math.floor((height - targetHeight) / 2);
-    if (hasMinimiBackground(look.background)) {
+    // The full figure brings its margin along; the face close-up keeps its exact crop.
+    const margin = face ? 0 : SCENE_MARGIN;
+    const drawScene = (source: HTMLCanvasElement) =>
+      ctx.drawImage(
+        source,
+        sourceX + SCENE_MARGIN - margin,
+        SCENE_MARGIN - margin,
+        sourceWidth + margin * 2,
+        sourceHeight + margin * 2,
+        left - margin * scale,
+        top - margin * scale,
+        targetWidth + margin * 2 * scale,
+        targetHeight + margin * 2 * scale,
+      );
+    if (rimmed) {
       // The backdrop shares the sprite's pixel grid and fills the whole stage.
       const bounds = {
         left: sourceX - Math.ceil(left / scale),
@@ -177,39 +209,19 @@ export async function createAvatarStage(
       );
       for (const [reach, color] of RIMS) {
         rimContext.globalCompositeOperation = "source-over";
-        rimContext.clearRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
+        rimContext.clearRect(0, 0, rim.width, rim.height);
         for (let dy = -reach; dy <= reach; dy++)
           for (let dx = -reach; dx <= reach; dx++)
             if ((dx || dy) && Math.abs(dx) + Math.abs(dy) <= reach * 2 - 1)
               rimContext.drawImage(scene, dx, dy);
         rimContext.globalCompositeOperation = "source-in";
         rimContext.fillStyle = color;
-        rimContext.fillRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
-        ctx.drawImage(
-          rim,
-          sourceX,
-          0,
-          sourceWidth,
-          sourceHeight,
-          left,
-          top,
-          targetWidth,
-          targetHeight,
-        );
+        rimContext.fillRect(0, 0, rim.width, rim.height);
+        drawScene(rim);
       }
       rimContext.globalCompositeOperation = "source-over";
     }
-    ctx.drawImage(
-      scene,
-      sourceX,
-      0,
-      sourceWidth,
-      sourceHeight,
-      left,
-      top,
-      targetWidth,
-      targetHeight,
-    );
+    drawScene(scene);
     frames++;
   };
   // The pet and backdrop move at a few frames a second while visible.
@@ -256,16 +268,15 @@ export async function createAvatarStage(
     // Saved images keep the pet at rest and leave the backdrop out.
     drawMinimi(spriteContext, look);
     spriteDirty = true;
-    sceneContext.clearRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
-    sceneContext.drawImage(sprite, 0, 0);
-    drawMinimiPet(sceneContext, look.pet, 0);
+    paintScene(0);
     outputContext.imageSmoothingEnabled = false;
+    // The figure stays at the same spot; its margin fits inside the image.
     outputContext.drawImage(
       scene,
-      (384 - MINIMI_WIDTH * 4) / 2,
-      (512 - MINIMI_HEIGHT * 4) / 2,
-      MINIMI_WIDTH * 4,
-      MINIMI_HEIGHT * 4,
+      (384 - scene.width * 4) / 2,
+      (512 - scene.height * 4) / 2,
+      scene.width * 4,
+      scene.height * 4,
     );
     return output.toDataURL("image/webp", 1);
   };

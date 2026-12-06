@@ -404,6 +404,15 @@ export function minimiPetSize(value: string | undefined) {
   return art ? { width: art.rows[0].length, height: art.rows.length } : null;
 }
 
+/** A pet ends by column 28; one wider than 27 starts left of the avatar's box. */
+const petLeft = (width: number) => Math.min(1, 28 - width);
+
+/** The sprite column a pet starts at when it stands beside the avatar. */
+export function minimiPetLeft(value: string | undefined) {
+  const size = minimiPetSize(value);
+  return size ? petLeft(size.width) : null;
+}
+
 /**
  * Paints the pet onto an avatar-sized (80×112) canvas. `frame` advances every
  * MINIMI_PET_FRAME_MS; frame 0 is the resting pose used for saved images.
@@ -421,7 +430,7 @@ export function drawMinimiPet(
   const step = Math.floor(frame / 5) % 2;
   const lift =
     art.motion === "still" ? 0 : art.motion === "float" ? 2 + step : step;
-  const x = origin?.x ?? Math.min(1, 28 - width);
+  const x = origin?.x ?? petLeft(width);
   const y = origin?.y ?? Math.min(MINIMI_HEIGHT, GROUND) - height - lift;
   art.rows.forEach((row, dy) => {
     for (let dx = 0; dx < row.length; ) {
