@@ -1,0 +1,58 @@
+{
+  "draw": {
+    "seconds": 78.87,
+    "bytes": 947304,
+    "loops": true,
+    "targetLufs": -18.0,
+    "peak": 0.875,
+    "sha256": "73754406d03510ee48ef471f73601a7e2e2045639abb1393e96ee0ae995f9e3e"
+  },
+  "night": {
+    "seconds": 83.96,
+    "bytes": 1008117,
+    "loops": true,
+    "targetLufs": -20.0,
+    "peak": 0.682,
+    "sha256": "0adf22ac440851f58942a053dc0cc568125d893f428c491f61199e5257381b58"
+  },
+  "day": {
+    "seconds": 84.96,
+    "bytes": 1020342,
+    "loops": true,
+    "targetLufs": -18.0,
+    "peak": 0.508,
+    "sha256": "50ba5774852e5be294af3c1de7f25d69ee04cc840b2fab3e1242c1fbe50fef4f"
+  },
+  "vote": {
+    "seconds": 70.11,
+    "bytes": 841978,
+    "loops": true,
+    "targetLufs": -17.5,
+    "peak": 0.735,
+    "sha256": "7a7808c8910a158a1e5048291dd6e19b52a6807e2ed2fbb6128199b15e5f6438"
+  },
+  "plea": {
+    "seconds": 69.93,
+    "bytes": 840098,
+    "loops": true,
+    "targetLufs": -19.0,
+    "peak": 0.652,
+    "sha256": "b5f4f4b4c358f99130c2674469211d4a7caf65a6793966ea4659cf7518db6691"
+  },
+  "jail": {
+    "seconds": 29.44,
+    "bytes": 354220,
+    "loops": false,
+    "targetLufs": -16.5,
+    "peak": 0.674,
+    "sha256": "64ab83a016f436de1549b1c01e7b7b957b36aa0e02bf5050e30a1f363c23ec56"
+  },
+  "free": {
+    "seconds": 29.33,
+    "bytes": 352653,
+    "loops": false,
+    "targetLufs": -19.0,
+    "peak": 0.765,
+    "sha256": "21673232336661ae39dcf0d2785cbd40d688e65d908ffd46477eb68abbcd8db2"
+  }
+}

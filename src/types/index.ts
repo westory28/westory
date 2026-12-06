@@ -13,6 +13,7 @@ export interface SystemConfig {
       | "yut"
       | "rhythm"
       | "jumak"
+      | "yongmo"
       | "mypage"
       | "avatar"
       | "avatar_shop"

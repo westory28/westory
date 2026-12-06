@@ -1,4 +1,4 @@
-import type { WeplayGameId } from "../../../lib/weplay";
+import type { WeplayCatalogGameId } from "../../../lib/weplay";
 
 /**
  * Update banners shown above the WePlay game list, newest first.
@@ -9,7 +9,7 @@ import type { WeplayGameId } from "../../../lib/weplay";
  * Banner art reuses the list's cover pictures so it costs no extra download.
  */
 export type WeplayUpdate = {
-  gameId: WeplayGameId;
+  gameId: WeplayCatalogGameId;
   /** YYYY-MM-DD */
   date: string;
   kind: "new" | "update";
@@ -18,6 +18,14 @@ export type WeplayUpdate = {
 };
 
 export const WEPLAY_UPDATES: readonly WeplayUpdate[] = [
+  {
+    gameId: "yongmo-pagi",
+    date: "2026-12-06",
+    kind: "new",
+    headline: "용모파기 방이 붙다",
+    summary:
+      "투전으로 역할을 뽑고, 마을에 숨어든 도적을 밤과 낮의 추리로 가려내요.",
+  },
   {
     gameId: "bbang-jumak",
     date: "2026-12-06",
@@ -51,9 +59,25 @@ export const WEPLAY_UPDATES: readonly WeplayUpdate[] = [
   },
 ];
 
+/** A new game wears the 신규 flag and leads the game list for two weeks. */
+export const WEPLAY_NEW_GAME_DAYS = 14;
+
+/** Games whose "new" entry is under two weeks old (Korean time), newest first. */
+export const newWeplayGameIds = (now = Date.now()) =>
+  WEPLAY_UPDATES.filter(
+    (update) =>
+      update.kind === "new" &&
+      now - Date.parse(`${update.date}T00:00:00+09:00`) <
+        WEPLAY_NEW_GAME_DAYS * 86_400_000,
+  )
+    .sort((left, right) => right.date.localeCompare(left.date))
+    .map((update) => update.gameId);
+
 /** Newest entry per game, newest first, limited to the given games. */
-export const latestWeplayUpdates = (gameIds: readonly WeplayGameId[]) => {
-  const seen = new Set<WeplayGameId>();
+export const latestWeplayUpdates = (
+  gameIds: readonly WeplayCatalogGameId[],
+) => {
+  const seen = new Set<WeplayCatalogGameId>();
   return [...WEPLAY_UPDATES]
     .sort((left, right) => right.date.localeCompare(left.date))
     .filter((update) => {

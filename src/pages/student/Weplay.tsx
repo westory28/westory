@@ -36,6 +36,7 @@ import "./weplay/lobby.css";
 import YutGameEntry from "../../components/common/weplay/YutGameEntry";
 import RhythmGameEntry from "../../components/common/weplay/rhythm/RhythmGameEntry";
 import JumakGameEntry from "../../components/common/weplay/jumak/JumakGameEntry";
+import YongmoGameEntry from "../../components/common/weplay/yongmo/YongmoGameEntry";
 import WeplayStudioIntro from "../../components/common/weplay/WeplayStudioIntro";
 import WeplayGameFrame from "../../components/common/weplay/WeplayGameFrame";
 import WeplayRanking from "../../components/common/weplay/WeplayRanking";
@@ -79,6 +80,8 @@ export default function Weplay() {
   if (params.get("game") === "gungdeok-rock")
     return <RhythmGameEntry portal="student" />;
   if (params.get("game") === "bbang-jumak") return <JumakGameEntry />;
+  if (params.get("game") === "yongmo-pagi")
+    return <YongmoGameEntry groupTitle={groupTitle} />;
   return params.get("game") === "joseon-yut" ? (
     <YutGameEntry portal="student" groupTitle={groupTitle} />
   ) : (

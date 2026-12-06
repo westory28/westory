@@ -237,10 +237,32 @@
 .rhythm-entry-notes img:last-child {
   transform: translateY(100px) rotate(18deg);
 }
+/* The key guide sits on a paper plaque so it reads over the busy yard below. */
 .rhythm-drum-legend {
+  position: relative;
+  z-index: 1;
   display: flex;
   justify-content: center;
-  gap: 24px;
+  gap: 16px;
+  margin-top: 4px;
+  padding: 2px 16px 2px 6px;
+  border: 2px solid var(--rh-green);
+  border-radius: 16px;
+  background: #f5e8bcf2;
+  box-shadow: 0 2px 8px #352c2640;
+  color: var(--rh-green);
+}
+.rhythm-drum-legend b {
+  font-weight: 700;
+}
+.rhythm-drum-legend kbd {
+  padding: 0 6px;
+  border: 1px solid #352c2680;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: var(--rh-ink);
+  line-height: 1.5;
 }
 .rhythm-drum-legend > span,
 .rhythm-play-legend > span {
@@ -260,6 +282,31 @@
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 2px;
+}
+/* The ranking button holds the bottom-left corner: a narrower game moves the
+   guide to its column's right edge. A touch screen strikes the drum itself, so
+   it names the drum parts without keys; with keys, a narrower game keeps only
+   notes and keys (the words stay for screen readers). */
+@container rhythm-canvas (max-width: 1119px) {
+  .rhythm-drum-legend {
+    align-self: flex-end;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  .rhythm-drum-legend kbd {
+    display: none;
+  }
+}
+@media (hover: hover), (pointer: fine) {
+  @container rhythm-canvas (max-width: 789px) or ((max-width: 959px) and (min-height: 541px)) {
+    .rhythm-drum-legend b {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
 }
 .rhythm-song-panel {
   align-self: center;
@@ -1194,15 +1241,18 @@
     height: 40px;
   }
   .rhythm-drum-legend {
-    gap: 12px;
-    font-size: 11px;
+    align-self: flex-end;
+    gap: 8px;
+    padding: 1px 10px 1px 4px;
+    font-size: 12px;
   }
   .rhythm-drum-legend img {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
   }
   .rhythm-drum-legend kbd {
-    font-size: 10px;
+    padding: 0 4px;
+    font-size: 11px;
   }
   .rhythm-song-panel {
     padding: 0 8px 4px;
@@ -2725,6 +2775,24 @@
   }
   .rhythm-song {
     min-height: 38px;
+  }
+}
+/* The narrowest phones tighten the key guide to stay clear of the ranking button. */
+@container rhythm-canvas (max-height: 540px) and (max-width: 639px) {
+  .rhythm-drum-legend {
+    gap: 6px;
+    padding: 1px 6px 1px 3px;
+  }
+  .rhythm-drum-legend > span {
+    gap: 3px;
+  }
+  .rhythm-drum-legend img {
+    width: 22px;
+    height: 22px;
+  }
+  .rhythm-drum-legend kbd {
+    padding: 0 2px;
+    letter-spacing: 1px;
   }
 }
 @container rhythm-canvas (max-height: 360px) {

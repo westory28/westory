@@ -1631,6 +1631,72 @@ service cloud.firestore {
           && rhythmAuditAdvance();
         allow list, delete: if false;
       }
+      // 용모파기(容貌疤記). Publication follows the rhythm game's contract: one
+      // teacher-written document per semester, missing means closed. Rooms are
+      // written only by the room command; a participant reads the room's public
+      // record and their own seat. The full game (vault) is never readable.
+      function yongmoStudentReader() {
+        let profile = userProfile();
+        let visibility = get(/databases/$(database)/documents/site_settings/config).data.get('studentMenuVisibility', {});
+        return profile.role == 'student' && profile.get('enrollmentStatus', 'active') == 'active'
+          && visibility is map && visibility.get('weplay', true) == true && visibility.get('yongmo', true) == true;
+      }
+      function yongmoAuditMatches(data) {
+        let audit = getAfter(/databases/$(database)/documents/years/$(year)/semesters/$(semester)/yongmo_publication_audit/yongmo-pagi).data;
+        return audit.keys().hasAll(['schemaVersion', 'enabled', 'revision', 'updatedAt', 'updatedBy'])
+          && audit.keys().hasOnly(['schemaVersion', 'enabled', 'revision', 'updatedAt', 'updatedBy'])
+          && [audit.schemaVersion, audit.enabled, audit.revision, audit.updatedAt, audit.updatedBy]
+            == [1, data.enabled, data.revision, request.time, request.auth.uid];
+      }
+      match /yongmo_publication/{gameId} {
+        allow get: if gameId == 'yongmo-pagi' && rhythmFence()
+          && (rhythmManager(false) || yongmoStudentReader());
+        allow create: if gameId == 'yongmo-pagi' && rhythmFence() && rhythmManager(true)
+          && rhythmPublicationValid(request.resource.data) && request.resource.data.revision == 1
+          && yongmoAuditMatches(request.resource.data);
+        allow update: if gameId == 'yongmo-pagi' && rhythmFence() && rhythmManager(true)
+          && rhythmPublicationValid(request.resource.data)
+          && request.resource.data.revision == resource.data.revision + 1
+          && request.resource.data.enabled != resource.data.enabled
+          && yongmoAuditMatches(request.resource.data);
+        allow list, delete: if false;
+      }
+      match /yongmo_publication_audit/{gameId} {
+        function yongmoAuditAdvance() {
+          let path = /databases/$(database)/documents/years/$(year)/semesters/$(semester)/yongmo_publication/yongmo-pagi;
+          let next = getAfter(path).data;
+          return rhythmPublicationValid(next) && yongmoAuditMatches(next)
+            && ((!exists(path) && next.revision == 1)
+              || (exists(path) && next.revision == get(path).data.revision + 1
+                && next.enabled != get(path).data.enabled));
+        }
+        allow get: if gameId == 'yongmo-pagi' && rhythmFence() && rhythmManager(false);
+        allow create, update: if gameId == 'yongmo-pagi' && rhythmFence() && rhythmManager(true)
+          && yongmoAuditAdvance();
+        allow list, delete: if false;
+      }
+      match /yongmo_rooms/{roomId} {
+        // Closing the game to students also ends their view of a running room.
+        function yongmoOpenToStudents() {
+          let publication = get(/databases/$(database)/documents/years/$(year)/semesters/$(semester)/yongmo_publication/yongmo-pagi).data;
+          return publication.schemaVersion == 1 && publication.enabled == true;
+        }
+        function yongmoRoomReader(room) {
+          return rhythmFence() && room.expiresAtMs > request.time.toMillis()
+            && room.status in ['waiting', 'playing', 'finished']
+            && request.auth.uid in room.participantUids
+            && (rhythmManager(false) || (yongmoStudentReader() && yongmoOpenToStudents()));
+        }
+        allow get: if yongmoRoomReader(resource.data);
+        allow list, create, update, delete: if false;
+        match /seats/{seatUid} {
+          allow get: if request.auth.uid == seatUid
+            && yongmoRoomReader(get(/databases/$(database)/documents/years/$(year)/semesters/$(semester)/yongmo_rooms/$(roomId)).data);
+          allow list, create, update, delete: if false;
+        }
+        match /vault/{documentId} { allow read, write: if false; }
+      }
+      match /yongmo_players/{playerUid} { allow read, write: if false; }
       // A data-free change signal invalidates the authorized callable result.
       // The signal may not exist yet; never condition its first get on resource.
       match /yut_management/{documentId} {

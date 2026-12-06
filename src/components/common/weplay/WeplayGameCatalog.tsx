@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
-  WEPLAY_GAMES,
+  WEPLAY_CATALOG_GAMES,
   getWeplayLobby,
+  type WeplayCatalogGameId,
   type WeplayLobby,
 } from "../../../lib/weplay";
 import { withWeplayRequestTimeout } from "./requestTimeout";
@@ -16,7 +17,11 @@ import { RhythmCover } from "./rhythm/RhythmArt";
 import useJumakState from "./jumak/useJumakState";
 import { JumakCover } from "./jumak/JumakArt";
 import WeplayUpdateHero from "./WeplayUpdateHero";
+import { newWeplayGameIds } from "./weplayUpdates";
 import "./rhythm/rhythm.css";
+import useYongmoPublication from "./yongmo/useYongmoPublication";
+import { YongmoCover } from "./yongmo/YongmoArt";
+import "./yongmo/yongmo.css";
 import "./jumak/jumak.css";
 import "./weplay-catalog.css";
 
@@ -34,6 +39,7 @@ export default function WeplayGameCatalog({
   const publication = useYutPublication(portal);
   const rhythmPublication = useRhythmPublication(portal, portal === "student");
   const jumakAccess = useJumakState(portal, portal === "student");
+  const yongmoPublication = useYongmoPublication(portal, portal === "student");
   const { currentUser, config, menuConfig, configReady, menuConfigReady } =
     useAuth();
   const navalAllowed =
@@ -74,7 +80,12 @@ export default function WeplayGameCatalog({
     };
   }, [portal, scope, revision, readNavalLobby]);
   const navalStatus = naval.scope === scope ? naval.status : "checking";
-  const games = WEPLAY_GAMES.filter(
+  const newGameIds = newWeplayGameIds();
+  const newRank = (id: WeplayCatalogGameId) => {
+    const rank = newGameIds.indexOf(id);
+    return rank < 0 ? newGameIds.length : rank;
+  };
+  const games = WEPLAY_CATALOG_GAMES.filter(
     (game) =>
       portal === "teacher" ||
       (configReady &&
@@ -90,14 +101,17 @@ export default function WeplayGameCatalog({
             ? rhythmPublication.status === "open"
             : game.id === "bbang-jumak"
               ? jumakAccess.status === "open"
-              : navalStatus === "open")),
-  );
+              : game.id === "yongmo-pagi"
+                ? yongmoPublication.status === "open"
+                : navalStatus === "open")),
+  ).sort((left, right) => newRank(left.id) - newRank(right.id));
   const checking =
     portal === "student" &&
     ((navalAllowed && navalStatus === "checking") ||
       publication.status === "checking" ||
       rhythmPublication.status === "checking" ||
-      jumakAccess.status === "checking");
+      jumakAccess.status === "checking" ||
+      yongmoPublication.status === "checking");
   return (
     <section
       className="weplay-catalog"
@@ -129,7 +143,8 @@ export default function WeplayGameCatalog({
         ((navalAllowed && navalStatus === "error") ||
           publication.status === "error" ||
           rhythmPublication.status === "error" ||
-          jumakAccess.status === "error") && (
+          jumakAccess.status === "error" ||
+          yongmoPublication.status === "error") && (
           <div role="alert">
             게임을 확인하지 못했습니다.{" "}
             <button
@@ -141,6 +156,8 @@ export default function WeplayGameCatalog({
                 if (rhythmPublication.status === "error")
                   rhythmPublication.retry();
                 if (jumakAccess.status === "error") jumakAccess.retry();
+                if (yongmoPublication.status === "error")
+                  yongmoPublication.retry();
               }}
             >
               다시 확인
@@ -158,12 +175,21 @@ export default function WeplayGameCatalog({
         {games.map((game) => {
           const available =
             game.id !== "joseon-yut" || publication.status === "open";
+          const isNew = newGameIds.includes(game.id);
           const content = (
             <>
+              {isNew && (
+                <span className="weplay-game-card-new" aria-hidden="true">
+                  <span>신</span>
+                  <span>규</span>
+                </span>
+              )}
               {game.id === "gungdeok-rock" ? (
                 <RhythmCover />
               ) : game.id === "bbang-jumak" ? (
                 <JumakCover />
+              ) : game.id === "yongmo-pagi" ? (
+                <YongmoCover />
               ) : game.id === "joseon-yut" ? (
                 <div className="weplay-yut-cover" aria-hidden="true">
                   <img
@@ -182,6 +208,9 @@ export default function WeplayGameCatalog({
                 />
               )}
               <div className="weplay-game-card-body">
+                {isNew && (
+                  <span className="weplay-catalog-sr-only">새 게임</span>
+                )}
                 <h3>{game.id === "history-rain" ? gameTitle : game.name}</h3>
                 <span className="weplay-game-card-kind">
                   {game.id === "joseon-yut"
@@ -190,7 +219,9 @@ export default function WeplayGameCatalog({
                       ? "국악 · 터치 리듬 · 1인"
                       : game.id === "bbang-jumak"
                         ? "전통 음식 · 순발력 · 1인"
-                        : "역사 · 타자 · 1인"}
+                        : game.id === "yongmo-pagi"
+                          ? "추리 · 역할 · 1~10인"
+                          : "역사 · 타자 · 1인"}
                 </span>
                 {!available && (
                   <span className="weplay-game-card-action">

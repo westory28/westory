@@ -1,0 +1,144 @@
+import { doc, onSnapshot } from "firebase/firestore";
+import { db } from "./firebase";
+import { getHistoryDictionaryCallable } from "./historyDictionarySession";
+import { getSemesterDocPath, getYearSemester } from "./semesterScope";
+import type { WeplayConfig } from "./weplay";
+import type {
+  YongmoPhase,
+  YongmoPrivate,
+  YongmoPublic,
+  YongmoSpeechInput,
+} from "../../functions/yongmoCore.mjs";
+
+/** A room as its participants read it: the public record only. */
+export interface YongmoRoom {
+  id: string;
+  status: "waiting" | "playing" | "finished" | "closed";
+  hostUid: string;
+  size: number;
+  round: number;
+  participantUids: string[];
+  members: { uid: string; name: string }[];
+  seatOf: Record<string, number>;
+  game: YongmoPublic | null;
+  /** Server time at which the current phase ends; 0 when nothing is timed. */
+  deadlineMs: number;
+  revision: number;
+}
+/** What one seat alone is told. */
+export interface YongmoSeat {
+  seat: number;
+  round: number;
+  rested: boolean;
+  me: YongmoPrivate;
+}
+export interface YongmoOpenRoom {
+  id: string;
+  host: string;
+  count: number;
+  size: number;
+}
+/** A room as a teacher's monitor lists it: names and progress, nothing secret. */
+export interface YongmoManagedRoom {
+  id: string;
+  status: "waiting" | "playing";
+  size: number;
+  members: string[];
+  phase: YongmoPhase | "";
+  day: number;
+  updatedAtMs: number;
+}
+export type YongmoCommand =
+  | { action: "lobby" | "rooms" }
+  | { action: "create"; size: number }
+  | { action: "join" | "start" | "again" | "leave" | "close"; roomId: string }
+  | { action: "size"; roomId: string; size: number }
+  | { action: "pick"; roomId: string; slot: number }
+  | { action: "act" | "vote"; roomId: string; target: number }
+  | { action: "speak" | "plead"; roomId: string; speech: YongmoSpeechInput }
+  | { action: "judge"; roomId: string; jail: boolean }
+  | { action: "advance"; roomId: string; phase: YongmoPhase; day: number };
+export interface YongmoAnswer<Room = YongmoRoom> {
+  room: YongmoRoom | null;
+  serverNowMs: number;
+  rooms?: Room[];
+  name?: string;
+}
+
+/** Every room request goes through the one command beside the database. */
+export async function commandYongmoRoom<Room = YongmoOpenRoom>(
+  config: WeplayConfig,
+  data: YongmoCommand,
+): Promise<YongmoAnswer<Room>> {
+  if (!config?.year || !config?.semester)
+    throw new Error("현재 학기를 확인하지 못했습니다. 새로고침해 주세요.");
+  const send = await getHistoryDictionaryCallable<object, YongmoAnswer<Room>>(
+    "commandYongmoRoom",
+    { reuseSessionProof: true },
+  );
+  return (await send({ ...getYearSemester(config), ...data })).data;
+}
+
+type Listener<Value> = (value: Value | null) => void;
+const subscribe = <Value>(
+  path: string,
+  read: (data: Record<string, unknown>, id: string) => Value,
+  onValue: Listener<Value>,
+  onError: (error: unknown) => void,
+) =>
+  onSnapshot(
+    doc(db, path),
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      // A cached copy says nothing about the room as it is now.
+      if (snapshot.metadata.fromCache) return;
+      onValue(snapshot.exists() ? read(snapshot.data(), snapshot.id) : null);
+    },
+    onError,
+  );
+
+/** The room's public record. Only its participants may read it. */
+export const subscribeYongmoRoom = (
+  config: WeplayConfig,
+  roomId: string,
+  onRoom: Listener<YongmoRoom>,
+  onError: (error: unknown) => void,
+) =>
+  subscribe(
+    getSemesterDocPath(config, "yongmo_rooms", roomId),
+    (data, id) => ({ ...data, id }) as YongmoRoom,
+    onRoom,
+    onError,
+  );
+
+/** This account's own seat: its role and what it alone has learned. */
+export const subscribeYongmoSeat = (
+  config: WeplayConfig,
+  roomId: string,
+  uid: string,
+  onSeat: Listener<YongmoSeat>,
+  onError: (error: unknown) => void,
+) =>
+  subscribe(
+    `${getSemesterDocPath(config, "yongmo_rooms", roomId)}/seats/${uid}`,
+    (data) => data as unknown as YongmoSeat,
+    onSeat,
+    onError,
+  );
+
+export function yongmoErrorMessage(error: unknown): string {
+  const failure = error as { code?: string; message?: string };
+  const code = failure?.code || "";
+  if (/unauthenticated/.test(code))
+    return "로그인 상태를 확인한 뒤 다시 들어와 주세요.";
+  if (/unavailable|deadline|network|internal/.test(code))
+    return "연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.";
+  // The server's own refusals are written for the player; show them as they are.
+  return code.startsWith("functions/") &&
+    failure.message &&
+    !/permission|insufficient|internal/i.test(failure.message)
+    ? failure.message
+    : "지금은 할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+}
+export const yongmoDenied = (error: unknown) =>
+  /permission-denied/.test((error as { code?: string })?.code || "");

@@ -69,6 +69,75 @@
 .weplay-game-card:hover {
   border-color: var(--ws-primary, #2563eb);
 }
+/* 신규 flag on a game released under two weeks ago (weplayUpdates.ts): a red
+   cloth banner with gold edging hangs from a gold rod at the card's top edge,
+   the two syllables stacked down it, and ends in a swallowtail. */
+.weplay-game-card {
+  position: relative;
+  container-type: inline-size;
+  --weplay-new-width: clamp(22px, 12cqw, 30px);
+}
+.weplay-game-card-new {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: clamp(8px, 6cqw, 14px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--weplay-new-width);
+  padding: calc(var(--weplay-new-width) * 0.32) 0
+    calc(var(--weplay-new-width) * 0.62);
+  color: #fff7e0;
+  font-size: calc(var(--weplay-new-width) * 0.5);
+  font-weight: 800;
+  line-height: 1.15;
+  text-shadow: 0 1px 0 rgba(90, 14, 8, 0.6);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(40, 6, 2, 0.45));
+}
+.weplay-game-card-new::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 2px,
+      #f3c24f 2px 3px,
+      transparent 3px calc(100% - 3px),
+      #f3c24f calc(100% - 3px) calc(100% - 2px),
+      transparent calc(100% - 2px)
+    ),
+    linear-gradient(90deg, #a8231b, #e04a3c 42%, #c1352b);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    50% calc(100% - var(--weplay-new-width) * 0.34),
+    0 100%
+  );
+}
+/* The rod it hangs from. */
+.weplay-game-card-new::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -3px;
+  left: -3px;
+  height: 3px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(#f7d77a, #b8861f);
+}
+.weplay-catalog-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
 .weplay-game-card.is-unavailable:hover { border-color: var(--ws-border, #e5e7eb); }
 .weplay-game-card.is-unavailable .weplay-game-card-action { color: var(--ws-text-muted, #6b7280); }
 .weplay-catalog[data-portal="student"] a.weplay-game-card {
@@ -105,7 +174,8 @@
 .weplay-catalog .weplay-game-card > img,
 .weplay-catalog .weplay-yut-cover,
 .weplay-catalog .weplay-game-card .rhythm-cover,
-.weplay-catalog .weplay-game-card .jumak-cover {
+.weplay-catalog .weplay-game-card .jumak-cover,
+.weplay-catalog .weplay-game-card .yongmo-cover {
   aspect-ratio: 4 / 5;
 }
 .weplay-catalog .weplay-game-card > img {
@@ -141,6 +211,24 @@
   left: 24%;
   bottom: 3%;
   width: 19%;
+}
+/* 용모파기: the constable and the wanted sheet fill the poster; the brushed
+   title sits at the foot and scales with the card. */
+.weplay-catalog .weplay-game-card .yongmo-cover {
+  align-items: flex-end;
+  padding: 10px 12px;
+}
+.weplay-catalog .weplay-game-card .yongmo-cover img.yongmo-key-art {
+  object-position: 88% 50%;
+}
+.weplay-catalog .weplay-game-card .yongmo-cover::after {
+  background: linear-gradient(0deg, #0c171ce6, #0c171c00 48%);
+}
+.weplay-catalog .weplay-game-card .yongmo-cover .yongmo-title-ink {
+  width: clamp(84px, 56cqw, 150px);
+}
+.weplay-catalog .weplay-game-card .yongmo-cover .yongmo-title-seal {
+  font-size: clamp(8px, 5cqw, 12px);
 }
 .weplay-game-card-body {
   display: flex;
@@ -192,10 +280,37 @@
 }
 @media (max-width: 767px) {
   .weplay-catalog-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  /* Three small posters per row: the name keeps one line, and on phones the
+     kind line, which no longer fits, gives way. */
+  .weplay-catalog .weplay-game-card-body {
+    padding: 6px 4px 8px;
+  }
+  /* Sized by the card, not the screen, so a page scrollbar cannot squeeze the
+     longest name (8.8em in the portal's system font, 9em allowed) out of its
+     line: (card - 8px) / 9. */
+  .weplay-game-card .weplay-game-card-body h3 {
+    overflow: hidden;
+    font-size: clamp(9.5px, calc(11.1cqw - 0.9px), 13px);
+    letter-spacing: -0.03em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The brushed title and seal fit a poster as narrow as 90px. */
+  .weplay-catalog .weplay-game-card .yongmo-cover {
+    padding: 6px 8px;
+  }
+  .weplay-catalog .weplay-game-card .yongmo-cover .yongmo-title-ink {
+    width: 62cqw;
   }
   .weplay-page.weplay-page--catalog {
     padding-inline: 16px;
+  }
+}
+@media (max-width: 559px) {
+  .weplay-catalog .weplay-game-card-kind {
+    display: none;
   }
 }

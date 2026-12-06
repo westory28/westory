@@ -9,10 +9,11 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import type { WeplayGameId } from "../../../lib/weplay";
+import type { WeplayCatalogGameId } from "../../../lib/weplay";
 import { latestWeplayUpdates } from "./weplayUpdates";
 import { rhythmAsset } from "./rhythm/RhythmArt";
 import { jumakArt } from "./jumak/JumakArt";
+import { yongmoArt } from "./yongmo/YongmoArt";
 import { prepareWeplayIntroAudio } from "./weplayIntroAudio";
 import "./weplay-update-hero.css";
 
@@ -22,15 +23,16 @@ const BASE = import.meta.env.BASE_URL;
 const NAVAL_COVER = `${BASE}assets/weplay/naval/catalog-yi-sunsin.webp?v=sujagi-2`;
 const YUT_COVER = `${BASE}assets/weplay/yut/catalog-toss.webp`;
 
-const PANEL: Record<WeplayGameId, string> = {
+const PANEL: Record<WeplayCatalogGameId, string> = {
   "history-rain": "#0f2740",
   "joseon-yut": "#2b2342",
   "gungdeok-rock": "#164c35",
   "bbang-jumak": "#4a2b18",
+  "yongmo-pagi": "#0c171c",
 };
 
 export type WeplayHeroGame = {
-  id: WeplayGameId;
+  id: WeplayCatalogGameId;
   name: string;
   available: boolean;
 };
@@ -40,7 +42,7 @@ const formatDate = (date: string) => {
   return `${month}월 ${day}일`;
 };
 
-function HeroArt({ gameId }: { gameId: WeplayGameId }) {
+function HeroArt({ gameId }: { gameId: WeplayCatalogGameId }) {
   if (gameId === "gungdeok-rock")
     return (
       <div
@@ -82,7 +84,9 @@ function HeroArt({ gameId }: { gameId: WeplayGameId }) {
       ? [YUT_COVER, 1448, 1086]
       : gameId === "bbang-jumak"
         ? [jumakArt("cover"), 960, 720]
-        : [NAVAL_COVER, 960, 720];
+        : gameId === "yongmo-pagi"
+          ? [yongmoArt("cover"), 1600, 905]
+          : [NAVAL_COVER, 960, 720];
   return (
     <img src={src} alt="" width={width} height={height} draggable={false} />
   );

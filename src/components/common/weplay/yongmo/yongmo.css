@@ -1,0 +1,1773 @@
+/* 용모파기(容貌疤記): inked illustrations on hanji. Tokens: DESIGN.md. */
+@font-face {
+  font-family: "Yongmo Brush";
+  src: url("../../../../assets/fonts/rhythm/Dokdo-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+.yongmo-management-rooms {
+  padding: 16px 0 0;
+}
+.yongmo-management-members {
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.yongmo-table,
+.yongmo-lobby,
+.yongmo-cover {
+  --ym-ink: #1d1b18;
+  --ym-paper: #efe6d2;
+  --ym-paper-deep: #e2d5b6;
+  --ym-teal: #5f8f8b;
+  --ym-night: #0c171c;
+  --ym-red: #b3392b;
+  --ym-gold: #c9a45c;
+  --ym-green: #2f5a48;
+  --ym-sheet: var(--ym-paper) url("/assets/weplay/yongmo/paper.webp") center /
+    cover;
+  color: var(--ym-ink);
+  font-family: "Noto Serif KR", serif;
+  font-synthesis: none;
+}
+.yongmo-table *,
+.yongmo-lobby *,
+.yongmo-cover * {
+  box-sizing: border-box;
+}
+.yongmo-table,
+.yongmo-lobby {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: clamp(520px, calc(100svh - 168px), 760px);
+  margin-bottom: 24px;
+  padding: 16px;
+  overflow: hidden;
+  border: 3px solid var(--ym-ink);
+  border-radius: 12px;
+  background: var(--ym-night);
+  color: var(--ym-paper);
+  font-size: 16px;
+  line-height: 1.5;
+  scroll-margin-top: 72px;
+}
+.yongmo-table :is(button, [role="button"]),
+.yongmo-lobby button {
+  font: inherit;
+  cursor: pointer;
+}
+.yongmo-table button:disabled,
+.yongmo-lobby button:disabled {
+  cursor: default;
+}
+.yongmo-table :is(button, input):focus-visible,
+.yongmo-lobby :is(button, input):focus-visible {
+  outline: 3px solid var(--ym-gold);
+  outline-offset: 2px;
+}
+
+/* The frame that goes fullscreen. --ym-stage is the height the game may fill. */
+.yongmo-shell {
+  --ym-stage: calc(100svh - 32px);
+  min-width: 0;
+}
+.yongmo-shell.is-full {
+  --ym-stage: 100dvh;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100%;
+  height: 100dvh;
+  background: #0c171c;
+  overscroll-behavior: contain;
+}
+.yongmo-shell.is-full > :is(.yongmo-table, .yongmo-lobby) {
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+}
+.yongmo-tool {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  background: #0c171c99;
+  color: var(--ym-paper);
+}
+.yongmo-tool svg {
+  width: 22px;
+  height: 22px;
+}
+.yongmo-tool.is-menu {
+  display: none;
+}
+
+/* ---------------------------------------------------------- pictures */
+.yongmo-scene,
+.yongmo-hero {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.yongmo-scene img,
+.yongmo-key-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yongmo-scene img + img {
+  opacity: 0;
+  transition: opacity 1600ms ease;
+}
+.yongmo-scene img.is-on {
+  opacity: 1;
+}
+/* Leaves by day, fireflies by night: the yard is never a still picture. */
+.yongmo-scene {
+  container-type: size;
+}
+.yongmo-scene i {
+  position: absolute;
+  left: var(--x);
+  top: -3%;
+  width: 10px;
+  height: 6px;
+  border-radius: 90% 8% 90% 8%;
+  background: #8f7b37;
+  animation: yongmo-leaf var(--time) linear var(--delay) infinite;
+}
+.yongmo-scene i:nth-of-type(even) {
+  width: 8px;
+  height: 5px;
+  background: #5d6f45;
+}
+@keyframes yongmo-leaf {
+  from {
+    translate: 0 0;
+    rotate: -30deg;
+  }
+  30% {
+    translate: 6cqw 34cqh;
+    rotate: 130deg;
+  }
+  60% {
+    translate: -2cqw 68cqh;
+    rotate: 250deg;
+  }
+  to {
+    translate: 7cqw 108cqh;
+    rotate: 430deg;
+  }
+}
+.yongmo-scene.is-night i,
+.yongmo-scene.is-night i:nth-of-type(even) {
+  top: var(--y);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f6eaa0;
+  box-shadow: 0 0 8px 3px #e9d77a99;
+  animation: yongmo-firefly calc(var(--time) / 2.5) ease-in-out var(--delay)
+    infinite alternate;
+}
+@keyframes yongmo-firefly {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  60% {
+    translate: 3cqw -4cqh;
+    opacity: 0.2;
+  }
+  to {
+    translate: -2cqw -8cqh;
+    opacity: 0.9;
+  }
+}
+.yongmo-scene::after,
+.yongmo-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#0c171ce6, #0c171c00 132px),
+    radial-gradient(120% 90% at 50% 45%, #0c171c00 55%, #0c171c8c);
+}
+.yongmo-key-art.is-moving {
+  opacity: 0;
+  transition: opacity 700ms ease;
+}
+.yongmo-key-art.is-moving.is-on {
+  opacity: 1;
+}
+.yongmo-face,
+.yongmo-role-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.yongmo-emblem {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 50%;
+  background: var(--ym-teal);
+  object-fit: cover;
+}
+.yongmo-title {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 6px;
+  filter: drop-shadow(0 2px 0 #000c);
+}
+.yongmo-title-ink {
+  display: block;
+  flex: none;
+  width: 136px;
+  aspect-ratio: 960 / 377;
+  background: var(--ym-paper);
+  -webkit-mask: url("/assets/weplay/yongmo/title.webp") center / contain
+    no-repeat;
+  mask: url("/assets/weplay/yongmo/title.webp") center / contain no-repeat;
+}
+.yongmo-title-seal {
+  box-sizing: content-box;
+  width: 2.2em;
+  height: 2.2em;
+  margin-bottom: 0.3em;
+  padding: 0.2em;
+  border-radius: 3px;
+  background: var(--ym-red);
+  color: #f8eed8;
+  font: 700 10px/1.1 "Noto Serif KR", serif;
+  writing-mode: vertical-rl;
+  word-break: break-all;
+  text-align: center;
+  rotate: 3deg;
+}
+
+/* ------------------------------------------------------------- top row */
+.yongmo-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px 16px;
+}
+.yongmo-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.yongmo-table .ws-info-help > .ws-info-help__button {
+  flex-basis: 44px;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+}
+.yongmo-table .ws-info-help > .ws-info-help__button:is(:hover, [aria-expanded="true"]) {
+  background: #ffffff33;
+  color: inherit;
+}
+.yongmo-phase {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+  padding: 2px 18px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  box-shadow: 0 3px 0 #000a;
+  font: 400 30px/1.3 "Yongmo Brush", "Noto Serif KR", serif;
+  white-space: nowrap;
+}
+.yongmo-phase-short {
+  display: none;
+}
+.yongmo-phase b {
+  font: 700 16px/1 "Noto Serif KR", serif;
+  font-variant-numeric: tabular-nums;
+}
+.yongmo-phase b.is-late {
+  color: var(--ym-red);
+}
+.yongmo-top-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.yongmo-table .yongmo-mine {
+  min-width: 0;
+}
+.yongmo-table .yongmo-mine > .ws-info-help__button,
+.yongmo-table .yongmo-mine > .ws-info-help__button:is(:hover, [aria-expanded="true"]) {
+  flex: 0 1 auto;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  padding: 3px 12px 3px 4px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 24px 4px 4px 24px;
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  box-shadow: 0 3px 0 #000a;
+  font: 700 16px/1.2 "Noto Serif KR", serif;
+  white-space: nowrap;
+}
+.yongmo-leave {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  background: #0c171c99;
+  color: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ drawing */
+.yongmo-draw {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 0;
+}
+.yongmo-draw h2,
+.yongmo-panel h2,
+.yongmo-news h2,
+.yongmo-reveal h2,
+.yongmo-lobby h2 {
+  margin: 0;
+  font: 400 34px/1.3 "Yongmo Brush", "Noto Serif KR", serif;
+}
+.yongmo-draw h2 {
+  padding: 0 20px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  box-shadow: 0 3px 0 #000a;
+}
+/* One hand of strips: they overlap instead of breaking onto a second line. */
+.yongmo-strips {
+  --strip: 66px;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  width: 100%;
+  max-width: 780px;
+  margin: 0;
+  padding: 36px 16px 30px;
+  list-style: none;
+}
+.yongmo-strips li {
+  position: relative;
+  flex: 0 1 calc(var(--strip) + 8px);
+  min-width: 0;
+  height: calc(var(--strip) * 560 / 163);
+  rotate: calc(var(--lean) * 1.6deg);
+  translate: 0 calc(var(--lean) * var(--lean) * 1.1px);
+  transition: translate 260ms ease;
+}
+.yongmo-strips li:is(:hover, :focus-within) {
+  z-index: 1;
+}
+.yongmo-strips button {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--strip);
+  height: 100%;
+  translate: -50% 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  filter: drop-shadow(0 5px 0 #000a);
+  transition: translate 180ms ease;
+}
+.yongmo-strips button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: center / 100% 100% no-repeat;
+  transition: filter 260ms ease;
+}
+.yongmo-strips button[data-back="0"]::before {
+  background-image: url("/assets/weplay/yongmo/tujeon-0.webp");
+}
+.yongmo-strips button[data-back="1"]::before {
+  background-image: url("/assets/weplay/yongmo/tujeon-1.webp");
+}
+.yongmo-strips button[data-back="2"]::before {
+  background-image: url("/assets/weplay/yongmo/tujeon-2.webp");
+}
+.yongmo-strips button:not(:disabled):is(:hover, :focus-visible) {
+  translate: -50% -14px;
+}
+.yongmo-strips .is-taken {
+  translate: 0 calc(var(--lean) * var(--lean) * 1.1px - 24px);
+}
+.yongmo-strips .is-taken button::before {
+  filter: brightness(0.5) saturate(0.6);
+}
+.yongmo-strips .is-mine button::before {
+  filter: none;
+}
+.yongmo-strips .is-mine button {
+  filter: drop-shadow(0 0 5px var(--ym-gold)) drop-shadow(0 5px 0 #000a);
+}
+.yongmo-strips button span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-height: 88%;
+  translate: -50% -50%;
+  padding: 6px 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #0c171ce6;
+  color: var(--ym-paper);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+.yongmo-strips .is-mine button span {
+  background: var(--ym-red);
+  color: #fff;
+}
+
+/* ---------------------------------------------------------- the board */
+.yongmo-board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  min-height: 0;
+}
+.yongmo-seats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-content: center;
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yongmo-seats[data-size="5"],
+.yongmo-seats[data-size="6"] {
+  grid-template-columns: repeat(3, minmax(0, 168px));
+  justify-content: center;
+}
+.yongmo-seats[data-size="7"],
+.yongmo-seats[data-size="8"] {
+  grid-template-columns: repeat(4, minmax(0, 168px));
+  justify-content: center;
+}
+.yongmo-seats li {
+  position: relative;
+  min-width: 0;
+}
+.yongmo-seats li > :is(button, div) {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: center;
+}
+/* A posted notice: the portrait on hanji, held by one nail. */
+.yongmo-sheet {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 136px;
+  padding: 5px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-sheet);
+  box-shadow: 0 4px 0 #0009;
+  line-height: 0;
+  transition:
+    translate 160ms ease,
+    box-shadow 160ms ease;
+  /* Held by one nail, the sheet stirs in the air. */
+  --tilt: 0deg;
+  rotate: var(--tilt);
+  transform-origin: 50% -3px;
+  animation: yongmo-sway 4.6s ease-in-out infinite alternate;
+}
+@keyframes yongmo-sway {
+  from {
+    rotate: calc(var(--tilt) - 1.1deg);
+  }
+  to {
+    rotate: calc(var(--tilt) + 1.1deg);
+  }
+}
+.yongmo-seats li:nth-child(3n) .yongmo-sheet {
+  animation-duration: 5.6s;
+}
+.yongmo-seats li:nth-child(3n + 1) .yongmo-sheet {
+  animation-delay: -2.3s;
+}
+.yongmo-sheet::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  translate: -50% 0;
+  border: 2px solid var(--ym-ink);
+  border-radius: 50%;
+  background: #6c6a66;
+}
+.yongmo-seats li:nth-child(odd) .yongmo-sheet {
+  --tilt: -1.5deg;
+}
+.yongmo-seats li:nth-child(4n) .yongmo-sheet {
+  --tilt: 2deg;
+}
+.yongmo-seats button:is(:hover, :focus-visible) .yongmo-sheet {
+  translate: 0 -4px;
+  box-shadow: 0 8px 0 #0009;
+}
+.yongmo-seats .is-me .yongmo-sheet {
+  border-color: var(--ym-gold);
+  box-shadow:
+    0 0 0 2px var(--ym-ink),
+    0 4px 0 2px #0009;
+}
+.yongmo-seats .is-chosen .yongmo-sheet {
+  border-color: var(--ym-red);
+  box-shadow:
+    0 0 0 3px var(--ym-gold),
+    0 4px 0 3px #0009;
+}
+.yongmo-seats .is-accused .yongmo-sheet {
+  border-color: var(--ym-red);
+  box-shadow:
+    0 0 0 3px var(--ym-red),
+    0 4px 0 3px #0009;
+  animation:
+    yongmo-accused 900ms ease-in-out infinite alternate,
+    yongmo-sway 4.6s ease-in-out infinite alternate;
+}
+@keyframes yongmo-accused {
+  to {
+    box-shadow:
+      0 0 0 3px var(--ym-gold),
+      0 4px 0 3px #0009;
+  }
+}
+.yongmo-pick {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 50%;
+  background: var(--ym-red);
+}
+.yongmo-seats .is-out .yongmo-face {
+  filter: grayscale(1) contrast(0.8);
+  opacity: 0.55;
+}
+.yongmo-seats .is-out .yongmo-name {
+  opacity: 0.8;
+  text-decoration: line-through;
+}
+.yongmo-stamp {
+  position: absolute;
+  left: 50%;
+  top: 68%;
+  z-index: 1;
+  translate: -50% -50%;
+  rotate: -10deg;
+  padding: 2px 8px;
+  border: 3px solid var(--ym-red);
+  border-radius: 4px;
+  background: #f6ecd6e6;
+  color: var(--ym-red);
+  font: 400 30px/1.1 "Yongmo Brush", "Noto Serif KR", serif;
+  font-style: normal;
+  white-space: nowrap;
+  animation: yongmo-stamp 320ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes yongmo-stamp {
+  from {
+    scale: 2.2;
+    opacity: 0;
+  }
+}
+.yongmo-stamp.is-free {
+  border-color: var(--ym-green);
+  color: var(--ym-green);
+}
+.yongmo-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 1px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-paper);
+  color: var(--ym-ink);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.yongmo-name em {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--ym-red);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+}
+.yongmo-name em.is-bot {
+  background: #6b6a63;
+}
+.yongmo-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+}
+.yongmo-tags b {
+  padding: 0 6px;
+  border: 1px solid var(--ym-ink);
+  border-radius: 2px;
+  background: #fbf6ea;
+  color: var(--ym-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.yongmo-tags b.is-bad {
+  border-color: var(--ym-red);
+  background: var(--ym-red);
+  color: #fff;
+}
+.yongmo-tags b.is-good {
+  border-color: var(--ym-green);
+  background: var(--ym-green);
+  color: #fff;
+}
+.yongmo-tags b.is-claim {
+  border-style: dashed;
+}
+.yongmo-seats q {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 10px);
+  z-index: 3;
+  width: max-content;
+  max-width: 190px;
+  translate: -50% 0;
+  padding: 4px 10px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 12px 12px 12px 2px;
+  background: #fffdf6;
+  color: var(--ym-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  quotes: none;
+  pointer-events: none;
+  animation: yongmo-say 5.2s ease both;
+}
+@keyframes yongmo-say {
+  0% {
+    opacity: 0;
+    translate: -50% 6px;
+  }
+  6%,
+  88% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.yongmo-log {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 520px;
+  padding: 12px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  box-shadow: 0 4px 0 #0009;
+}
+.yongmo-log h2 {
+  margin: 0 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--ym-ink);
+  font: 400 26px/1.3 "Yongmo Brush", "Noto Serif KR", serif;
+}
+.yongmo-log ol {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.yongmo-log h3 {
+  margin: 8px 0 4px;
+  color: var(--ym-green);
+  font-size: 14px;
+}
+.yongmo-log p {
+  margin: 0 0 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.yongmo-log p b {
+  margin-right: 6px;
+}
+.yongmo-log p i {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--ym-red);
+  border-radius: 2px;
+  color: var(--ym-red);
+  font-size: 12px;
+  font-style: normal;
+}
+.yongmo-log .yongmo-event {
+  color: var(--ym-red);
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------------- the panel */
+.yongmo-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  box-shadow: 0 4px 0 #0009;
+  text-align: center;
+}
+.yongmo-panel p {
+  margin: 0;
+}
+.yongmo-panel p[role="alert"] {
+  color: var(--ym-red);
+  font-weight: 700;
+}
+.yongmo-panel h2.is-bad {
+  color: var(--ym-red);
+}
+.yongmo-plea {
+  max-width: 100%;
+  padding: 4px 12px;
+  border-left: 4px solid var(--ym-red);
+  background: #fbf6ea;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* A row of choices stays one row: the buttons shrink before they wrap. */
+.yongmo-buttons {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.yongmo-buttons button,
+.yongmo-notice-close {
+  flex: 0 1 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 18px;
+  overflow: hidden;
+  border: 2px solid var(--ym-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  color: var(--ym-ink);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 3px 0 var(--ym-ink);
+}
+.yongmo-buttons button:not(:disabled):active,
+.yongmo-notice-close:active {
+  translate: 0 3px;
+  box-shadow: none;
+}
+.yongmo-buttons button.is-main,
+.yongmo-buttons button[aria-pressed="true"],
+.yongmo-notice-close {
+  background: var(--ym-red);
+  color: #fff;
+}
+.yongmo-buttons button.is-free {
+  background: var(--ym-green);
+  color: #fff;
+}
+.yongmo-buttons button:disabled {
+  opacity: 0.55;
+}
+.yongmo-buttons .yongmo-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+}
+.yongmo-buttons.is-choice button {
+  padding-inline: 14px;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------- the notices */
+.yongmo-notice {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px 16px;
+  overflow: auto;
+  background: #0c171ce0;
+  animation: yongmo-fade 240ms ease both;
+}
+@keyframes yongmo-fade {
+  from {
+    opacity: 0;
+  }
+}
+.yongmo-news {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(420px, 100%);
+  padding: 24px;
+  border: 3px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  box-shadow: 0 6px 0 #000a;
+  text-align: center;
+}
+.yongmo-news p,
+.yongmo-reveal p {
+  margin: 0;
+}
+.yongmo-news .yongmo-sheet {
+  width: 156px;
+  max-width: none;
+  rotate: -2deg;
+}
+.yongmo-secret {
+  padding: 4px 12px;
+  border-left: 4px solid var(--ym-green);
+  background: #fbf6ea;
+  color: var(--ym-ink);
+  font-weight: 700;
+}
+.yongmo-reveal {
+  display: grid;
+  grid-template-columns: auto minmax(0, 300px);
+  align-items: center;
+  gap: 28px;
+  max-width: 100%;
+}
+.yongmo-role-card {
+  position: relative;
+  width: min(264px, 40svh);
+  margin: 0;
+  overflow: hidden;
+  border: 3px solid var(--ym-ink);
+  border-radius: 6px;
+  background: var(--ym-teal);
+  box-shadow:
+    0 0 0 3px var(--ym-gold),
+    0 12px 32px #000c;
+  animation: yongmo-flip 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.yongmo-role-card.is-bad {
+  box-shadow:
+    0 0 0 3px var(--ym-red),
+    0 12px 32px #000c;
+}
+.yongmo-role-art {
+  aspect-ratio: 640 / 964;
+}
+@keyframes yongmo-flip {
+  from {
+    transform: perspective(900px) rotateY(88deg);
+    filter: brightness(0.3);
+  }
+}
+.yongmo-role-card figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 48px 14px 10px;
+  background: linear-gradient(#0c171c00, #0c171ce6 60%);
+  color: var(--ym-paper);
+}
+.yongmo-role-card strong {
+  font: 400 56px/1 "Yongmo Brush", "Noto Serif KR", serif;
+  text-shadow: 0 3px 0 #000;
+  white-space: nowrap;
+}
+.yongmo-role-card span[lang] {
+  padding: 5px 3px;
+  border-radius: 3px;
+  background: var(--ym-red);
+  color: #f8eed8;
+  font: 700 15px/1.1 "Noto Serif KR", serif;
+  writing-mode: vertical-rl;
+}
+.yongmo-reveal-text {
+  display: grid;
+  gap: 10px;
+  color: var(--ym-paper);
+  font-size: 18px;
+}
+.yongmo-reveal h2 {
+  font-size: 44px;
+  line-height: 1.1;
+}
+.yongmo-tally {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 2px solid var(--ym-ink);
+  list-style: none;
+  text-align: left;
+}
+.yongmo-tally li {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+}
+.yongmo-tally b {
+  flex: none;
+}
+.yongmo-tally span {
+  color: #5a544b;
+}
+
+.yongmo-menu {
+  z-index: 6;
+}
+.yongmo-parting {
+  z-index: 7;
+}
+.yongmo-menu .yongmo-news {
+  justify-items: stretch;
+  width: min(460px, 100%);
+  text-align: left;
+}
+.yongmo-rules {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  list-style: none;
+}
+ul.yongmo-rules {
+  padding-top: 8px;
+  border-top: 2px solid var(--ym-ink);
+}
+.yongmo-rules div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px;
+}
+.yongmo-rules dt {
+  font-weight: 700;
+}
+.yongmo-rules dd {
+  margin: 0;
+}
+
+/* ----------------------------------------------------------- the lobby */
+.yongmo-lobby {
+  align-items: flex-start;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px clamp(16px, 5vw, 64px);
+}
+.yongmo-hero::after {
+  background: linear-gradient(90deg, #0c171ce6, #0c171c8c 36%, #0c171c00 64%);
+}
+.yongmo-lobby-tools {
+  position: absolute;
+  inset: 12px 12px auto;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.yongmo-lobby-tools > * {
+  pointer-events: auto;
+}
+.yongmo-lobby-title {
+  margin: 0;
+  line-height: 0;
+}
+.yongmo-lobby-title .yongmo-title {
+  gap: 10px;
+  filter: drop-shadow(0 4px 0 #000c);
+}
+.yongmo-lobby-title .yongmo-title-ink {
+  width: clamp(240px, 32vw, 400px);
+}
+.yongmo-lobby-title .yongmo-title-seal {
+  font-size: clamp(14px, 1.6vw, 19px);
+}
+.yongmo-lobby-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: min(440px, 100%);
+  padding: 20px;
+  border: 3px solid var(--ym-ink);
+  border-radius: 2px;
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  box-shadow: 0 8px 0 #000a;
+  text-align: center;
+}
+.yongmo-lobby-card p {
+  margin: 0;
+}
+.yongmo-lobby-card p[role="alert"] {
+  color: var(--ym-red);
+  font-weight: 700;
+}
+.yongmo-lobby-card > .yongmo-buttons > button {
+  flex: 1 1 0;
+}
+/* Six sizes, one row, on every screen. */
+.yongmo-sizes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.yongmo-sizes legend {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.yongmo-sizes button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  border: 2px solid var(--ym-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  color: var(--ym-ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+.yongmo-sizes button[aria-pressed="true"] {
+  background: var(--ym-ink);
+  color: var(--ym-paper);
+}
+.yongmo-sizes button:disabled {
+  opacity: 0.4;
+}
+.yongmo-roles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+.yongmo-roles li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.yongmo-roles .yongmo-emblem {
+  width: 48px;
+  height: 48px;
+}
+.yongmo-roles b {
+  position: absolute;
+  top: -5px;
+  left: calc(50% + 10px);
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border: 2px solid var(--ym-paper);
+  border-radius: 11px;
+  background: var(--ym-green);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+}
+.yongmo-roles .is-bad b {
+  background: var(--ym-red);
+}
+.yongmo-lobby-rooms {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yongmo-lobby-rooms li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  text-align: left;
+}
+.yongmo-lobby-rooms li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.yongmo-lobby-rooms .yongmo-buttons {
+  flex: none;
+}
+.yongmo-lobby-rooms button {
+  box-shadow: none;
+}
+.yongmo-members {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yongmo-members li {
+  padding: 2px 12px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  font-weight: 700;
+}
+.yongmo-members li.is-empty {
+  border-style: dashed;
+  color: #6b6a63;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------ catalogue card */
+.yongmo-cover {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 16px 20px;
+  overflow: hidden;
+  background: var(--ym-night);
+  container-type: inline-size;
+}
+/* The picture fills the frame whatever the host card says about its images. */
+.yongmo-cover img.yongmo-key-art {
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+  object-fit: cover;
+  object-position: 80% center;
+  background: none;
+}
+.yongmo-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #0c171cd9, #0c171c00 60%);
+}
+.yongmo-cover .yongmo-title-ink {
+  width: clamp(136px, 42cqw, 220px);
+}
+.yongmo-cover .yongmo-title-seal {
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------- narrow */
+@media (max-width: 900px) {
+  .yongmo-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .yongmo-log {
+    max-height: 200px;
+  }
+}
+@media (max-width: 760px) {
+  .yongmo-lobby {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: center;
+    gap: 12px;
+    padding: 0 8px 16px;
+  }
+  .yongmo-hero {
+    position: relative;
+    inset: auto;
+    z-index: 0;
+    grid-area: 1 / 1;
+    width: calc(100% + 16px);
+    margin: 0 -8px;
+    aspect-ratio: 16 / 9;
+  }
+  .yongmo-hero::after {
+    background: linear-gradient(#0c171c00 60%, var(--ym-night));
+  }
+  .yongmo-lobby-title {
+    grid-area: 1 / 1;
+    z-index: 1;
+    align-self: center;
+    justify-self: start;
+    padding-left: 8px;
+  }
+  .yongmo-lobby-title .yongmo-title {
+    gap: 6px;
+    filter: drop-shadow(0 3px 0 #000c);
+  }
+  .yongmo-lobby-title .yongmo-title-ink {
+    width: 38vw;
+  }
+  .yongmo-lobby-title .yongmo-title-seal {
+    font-size: 11px;
+  }
+  .yongmo-lobby-card {
+    margin-top: -20px;
+    padding: 16px 12px;
+  }
+}
+@media (max-width: 640px) {
+  .yongmo-table {
+    gap: 12px;
+    padding: 12px 8px;
+  }
+  /* Fullscreen, the day, my role and the menu share one line. */
+  .yongmo-top {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .yongmo-brand .yongmo-title,
+  .yongmo-brand .yongmo-help,
+  .yongmo-top-actions .is-sound,
+  .yongmo-leave {
+    display: none;
+  }
+  .yongmo-tool.is-menu {
+    display: inline-grid;
+  }
+  .yongmo-phase-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .yongmo-phase-short {
+    display: inline;
+  }
+  .yongmo-phase {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 2px 6px;
+    font-size: clamp(18px, 6vw, 26px);
+  }
+  .yongmo-top-actions {
+    gap: 6px;
+  }
+  .yongmo-table .yongmo-mine > .ws-info-help__button,
+  .yongmo-table .yongmo-mine > .ws-info-help__button:is(:hover, [aria-expanded="true"]) {
+    gap: 4px;
+    padding: 3px 8px 3px 3px;
+    font-size: 15px;
+  }
+  .yongmo-draw h2,
+  .yongmo-panel h2,
+  .yongmo-news h2,
+  .yongmo-lobby h2 {
+    font-size: 28px;
+  }
+  .yongmo-strips {
+    --strip: 48px;
+    padding-inline: 12px;
+  }
+  .yongmo-seats,
+  .yongmo-seats[data-size] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px 4px;
+  }
+  .yongmo-seats[data-size="5"],
+  .yongmo-seats[data-size="6"] {
+    grid-template-columns: repeat(3, minmax(0, 104px));
+  }
+  .yongmo-seats[data-size="7"],
+  .yongmo-seats[data-size="8"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .yongmo-sheet {
+    padding: 3px;
+  }
+  .yongmo-name {
+    padding: 0 2px;
+    font-size: 14px;
+  }
+  .yongmo-tags b {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+  .yongmo-stamp {
+    font-size: 20px;
+    padding: 0 4px;
+    border-width: 2px;
+  }
+  .yongmo-seats q {
+    display: none;
+  }
+  .yongmo-panel {
+    padding: 12px 8px;
+  }
+  .yongmo-buttons {
+    gap: 6px;
+  }
+  .yongmo-buttons button {
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+  .yongmo-buttons.is-choice {
+    gap: clamp(4px, 1.4vw, 6px);
+  }
+  .yongmo-buttons.is-choice button {
+    padding-inline: clamp(5px, 2.2vw, 12px);
+    font-size: clamp(13px, 3.9vw, 15px);
+  }
+  .yongmo-reveal {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 14px;
+    text-align: center;
+  }
+  .yongmo-role-card {
+    width: min(210px, 32svh);
+  }
+  .yongmo-role-card strong {
+    font-size: 46px;
+  }
+  .yongmo-reveal h2 {
+    font-size: 34px;
+  }
+  .yongmo-reveal-text {
+    gap: 6px;
+    font-size: 16px;
+  }
+  .yongmo-roles .yongmo-emblem {
+    width: 40px;
+    height: 40px;
+  }
+  .yongmo-roles li {
+    font-size: clamp(12px, 3.5vw, 14px);
+  }
+}
+@media (max-width: 350px) {
+  .yongmo-strips {
+    --strip: 44px;
+  }
+  .yongmo-top,
+  .yongmo-top-actions {
+    gap: 4px;
+  }
+  /* The role keeps its picture; its name is in the button's label. */
+  .yongmo-table .yongmo-mine > .ws-info-help__button b {
+    display: none;
+  }
+  .yongmo-table .yongmo-mine > .ws-info-help__button,
+  .yongmo-table .yongmo-mine > .ws-info-help__button:is(:hover, [aria-expanded="true"]) {
+    justify-content: center;
+    min-width: 44px;
+    padding: 3px;
+    border-radius: 24px;
+  }
+  /* Five roles to name still fit one row. */
+  .yongmo-buttons.is-choice {
+    gap: 3px;
+  }
+  .yongmo-buttons.is-choice button {
+    padding-inline: 2px;
+  }
+  /* Six sizes still fit one row at a full touch height: they join edges. */
+  .yongmo-lobby {
+    padding-inline: 0;
+  }
+  .yongmo-hero {
+    width: 100%;
+    margin: 0;
+  }
+  .yongmo-lobby-card {
+    padding-inline: 4px;
+    border-inline-width: 0;
+  }
+  .yongmo-sizes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+    padding-left: 2px;
+  }
+  .yongmo-sizes button {
+    margin-left: -2px;
+    border-radius: 0;
+  }
+}
+
+/* ------------------------------------------- a stage of a fixed height
+   Fullscreen on any screen: the table fills the stage, the seats and the
+   record share what the top row and the choices leave. */
+.yongmo-shell.is-full .yongmo-board {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.yongmo-shell.is-full .yongmo-log {
+  max-height: none;
+}
+@media (max-width: 900px) {
+  .yongmo-shell.is-full .yongmo-board {
+    grid-template-rows: auto minmax(120px, 1fr);
+  }
+}
+.yongmo-shell.is-full .yongmo-lobby {
+  overflow-y: auto;
+}
+
+/* ------------------------------------------- a phone on its side
+   The seats stand on the left; the record and the choices share the right,
+   where a later chat would also sit. Nothing scrolls the page. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .yongmo-table,
+  .yongmo-lobby {
+    height: var(--ym-stage);
+    min-height: 0;
+    margin-bottom: 16px;
+    padding: 8px;
+  }
+  .yongmo-table {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .yongmo-top {
+    grid-column: 1 / -1;
+  }
+  .yongmo-brand .yongmo-title {
+    display: none;
+  }
+  .yongmo-phase {
+    min-height: 40px;
+    font-size: 24px;
+  }
+  .yongmo-board {
+    display: contents;
+  }
+  .yongmo-seats,
+  .yongmo-seats[data-size] {
+    --ym-seat: calc(var(--ym-stage) / 2 - 90px);
+    grid-column: 1;
+    grid-row: 2 / 4;
+    grid-template-columns: repeat(5, minmax(0, var(--ym-seat)));
+    justify-content: center;
+    align-content: center;
+    gap: 8px 6px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .yongmo-seats[data-size="5"],
+  .yongmo-seats[data-size="6"] {
+    grid-template-columns: repeat(3, minmax(0, var(--ym-seat)));
+  }
+  .yongmo-seats[data-size="7"],
+  .yongmo-seats[data-size="8"] {
+    grid-template-columns: repeat(4, minmax(0, var(--ym-seat)));
+  }
+  .yongmo-seats li > :is(button, div) {
+    gap: 2px;
+  }
+  .yongmo-sheet {
+    padding: 3px;
+  }
+  .yongmo-name {
+    padding: 0 3px;
+    font-size: 13px;
+  }
+  .yongmo-tags {
+    min-height: 19px;
+  }
+  .yongmo-tags b {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+  .yongmo-stamp {
+    padding: 0 4px;
+    border-width: 2px;
+    font-size: 20px;
+  }
+  .yongmo-seats q {
+    display: none;
+  }
+  .yongmo-log {
+    grid-column: 2;
+    grid-row: 2;
+    max-height: none;
+    padding: 6px 10px;
+  }
+  .yongmo-log h2 {
+    margin-bottom: 4px;
+    font-size: 20px;
+  }
+  .yongmo-panel {
+    grid-column: 2;
+    grid-row: 3;
+    gap: 6px;
+    max-height: calc(var(--ym-stage) - 150px);
+    padding: 8px;
+    overflow-y: auto;
+  }
+  .yongmo-draw {
+    grid-column: 1 / -1;
+    grid-row: 2 / 4;
+    gap: 8px;
+  }
+  /* A strip keeps its touch width; on a very low screen it is drawn shorter. */
+  .yongmo-strips {
+    --strip: clamp(44px, calc((var(--ym-stage) - 150px) / 3.44), 66px);
+    padding-block: 20px 12px;
+  }
+  .yongmo-strips li {
+    height: min(calc(var(--strip) * 560 / 163), calc(var(--ym-stage) - 150px));
+  }
+  .yongmo-draw h2,
+  .yongmo-panel h2,
+  .yongmo-news h2 {
+    font-size: 26px;
+  }
+  .yongmo-buttons {
+    gap: 6px;
+  }
+  .yongmo-buttons button {
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+  /* A row of choices has half the screen here, so it tightens with it. */
+  .yongmo-buttons.is-choice {
+    gap: 4px;
+  }
+  .yongmo-buttons.is-choice button {
+    padding-inline: clamp(2px, 2.1vw - 10px, 10px);
+    font-size: clamp(13px, 1.9vw, 15px);
+  }
+  .yongmo-notice {
+    gap: 10px;
+    padding: 10px 16px;
+  }
+  /* A notice lies on its side too: the portrait beside the words. */
+  .yongmo-news {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 6px;
+    width: min(540px, 100%);
+    padding: 12px 16px;
+  }
+  .yongmo-news > * {
+    grid-column: 2;
+  }
+  .yongmo-news > h2 {
+    grid-column: 1 / -1;
+  }
+  .yongmo-news > .yongmo-sheet {
+    grid-column: 1;
+    grid-row: 2 / span 4;
+    align-self: start;
+    width: 104px;
+  }
+  .yongmo-news:not(:has(> .yongmo-sheet)) > * {
+    grid-column: 1 / -1;
+  }
+  .yongmo-reveal {
+    grid-template-columns: auto minmax(0, 300px);
+    gap: 20px;
+    text-align: left;
+  }
+  .yongmo-role-card {
+    width: min(264px, 38svh);
+  }
+  .yongmo-role-card strong {
+    font-size: 40px;
+  }
+  .yongmo-reveal h2 {
+    font-size: 32px;
+  }
+  .yongmo-reveal-text {
+    gap: 6px;
+    font-size: 16px;
+  }
+  /* The lobby: the picture and its title on the left, the choices on the right. */
+  .yongmo-lobby {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+    align-items: center;
+    justify-items: start;
+    gap: 12px;
+    padding: 8px 12px;
+  }
+  .yongmo-hero {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    grid-area: auto;
+    width: auto;
+    margin: 0;
+    aspect-ratio: auto;
+  }
+  .yongmo-hero::after {
+    background: linear-gradient(90deg, #0c171ce6, #0c171c8c 36%, #0c171c00 64%);
+  }
+  .yongmo-lobby-title {
+    grid-area: auto;
+    align-self: center;
+    padding-left: 8px;
+  }
+  .yongmo-lobby-title .yongmo-title-ink {
+    width: clamp(160px, 26vw, 260px);
+  }
+  .yongmo-lobby-title .yongmo-title-seal {
+    font-size: 12px;
+  }
+  .yongmo-lobby-tools {
+    inset: 8px 8px auto;
+    right: auto;
+    gap: 8px;
+  }
+  .yongmo-lobby-card {
+    justify-self: end;
+    gap: 8px;
+    max-height: 100%;
+    margin: 0;
+    padding: 10px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .yongmo-sizes legend {
+    margin-bottom: 4px;
+  }
+  .yongmo-sizes button {
+    min-height: 44px;
+  }
+  .yongmo-roles .yongmo-emblem {
+    width: 38px;
+    height: 38px;
+  }
+  .yongmo-lobby h2 {
+    font-size: 26px;
+  }
+}
+/* Many school computers ask for less motion. What a move did is still shown
+   (the stamp, the speech, the accused sheet, the stirring notices); only the
+   drift across the whole yard and the turning card are left out. */
+@media (prefers-reduced-motion: reduce) {
+  .yongmo-scene i {
+    display: none;
+  }
+  .yongmo-role-card {
+    animation-name: yongmo-fade;
+  }
+}

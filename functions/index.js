@@ -5565,6 +5565,14 @@ exports.cleanupWaitingYutRooms = onSchedule(
   yutHandlers.cleanupWaitingYutRooms,
 );
 
+// 용모파기 rooms: one command endpoint beside Firestore nam5, like the Yut one.
+// No scheduler: rooms carry their own expiry and are swept when one is made.
+const yongmoHandlers = require('./yongmo').createYongmoHandlers({ db });
+exports.commandYongmoRoom = onCall({
+  region: 'us-central1', minInstances: 0, maxInstances: 20,
+  memory: '256MiB', concurrency: 80, timeoutSeconds: 30,
+}, yongmoHandlers.commandYongmoRoom);
+
 exports.reviewHistoryClassroomExemptionRequest = onCall({ region: REGION }, async (request) => {
   const manager = await assertQuizManager(request);
   const { year, semester } = assertYearSemester(request.data);
