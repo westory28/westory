@@ -214,6 +214,14 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
+  /* Keeps the longest game name on one line in a two-column phone grid. */
+  .weplay-catalog .weplay-game-card-body {
+    padding: 8px 8px 10px;
+  }
+  .weplay-game-card .weplay-game-card-body h3 {
+    font-size: min(15px, 3.9vw);
+    letter-spacing: -0.02em;
+  }
   .weplay-page.weplay-page--catalog {
     padding-inline: 16px;
   }

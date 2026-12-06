@@ -467,3 +467,49 @@ export function drawMinimiBackground(
 }
 
 export const MINIMI_BACKGROUND_GROUND = GROUND;
+
+/** Night keeps its depth and a fainter glow; daytime scenes fade further back. */
+const SCENE_FOCUS: Readonly<Record<string, { veil: string; glow: string }>> =
+  Object.freeze({
+    "mm-bg-starry": {
+      veil: "rgba(255, 255, 255, 0.05)",
+      glow: "rgba(255, 255, 255, 0.05)",
+    },
+  });
+const DAY_FOCUS = {
+  veil: "rgba(255, 255, 255, 0.22)",
+  glow: "rgba(255, 255, 255, 0.11)",
+};
+
+/**
+ * Pushes the scene behind the avatar: a light veil over it, a soft pool of
+ * light behind the figure (centred on sprite column 40) and a shadow under
+ * its feet. Same coordinates as drawMinimiBackground; call it right after.
+ */
+export function drawMinimiBackdropFocus(
+  ctx: CanvasRenderingContext2D,
+  value: string | undefined,
+  bounds: BackgroundBounds,
+) {
+  if (!value || !SCENES[value]) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(-bounds.left, -bounds.top);
+  const p = painter(ctx, bounds);
+  const focus = SCENE_FOCUS[value] ?? DAY_FOCUS;
+  p.rect(
+    bounds.left,
+    bounds.top,
+    bounds.right - bounds.left,
+    bounds.bottom - bounds.top,
+    focus.veil,
+  );
+  for (const [rx, ry] of [
+    [42, 50],
+    [34, 43],
+    [26, 36],
+  ])
+    p.ellipse(40, 60, rx, ry, focus.glow);
+  p.ellipse(40, GROUND, 16, 2, "rgba(22, 28, 54, 0.3)");
+  ctx.restore();
+}

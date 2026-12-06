@@ -9,6 +9,7 @@ import type {
   AvatarStageController,
 } from "../renderer/types";
 import {
+  drawMinimiBackdropFocus,
   drawMinimiBackground,
   hasMinimiBackground,
   MINIMI_BACKGROUND_FRAME_MS,
@@ -46,6 +47,11 @@ const unsupportedKeys = (look: Partial<AvatarLook>): string[] =>
         )?.includes(value),
     )
     .map(([key]) => key);
+/** Outer rim first: [sprite pixels beyond the figure, colour]. */
+const RIMS: ReadonlyArray<readonly [number, string]> = [
+  [2, "rgba(17, 24, 52, 0.38)"],
+  [1, "#ffffff"],
+];
 const reducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -84,7 +90,19 @@ export async function createAvatarStage(
   const sceneContext = scene.getContext("2d", { alpha: true });
   const backdrop = document.createElement("canvas");
   const backdropContext = backdrop.getContext("2d", { alpha: true });
-  if (!ctx || !spriteContext || !sceneContext || !backdropContext) {
+  // On a backdrop the figure is traced with a white rim and a faint dark one
+  // beyond it, so clothes in scenery colours still stand apart.
+  const rim = document.createElement("canvas");
+  rim.width = MINIMI_WIDTH;
+  rim.height = MINIMI_HEIGHT;
+  const rimContext = rim.getContext("2d", { alpha: true });
+  if (
+    !ctx ||
+    !spriteContext ||
+    !sceneContext ||
+    !backdropContext ||
+    !rimContext
+  ) {
     canvas.remove();
     throw new Error("미니미를 그릴 수 없습니다.");
   }
@@ -149,6 +167,7 @@ export async function createAvatarStage(
         backdrop.height = rows;
       }
       drawMinimiBackground(backdropContext, look.background, bounds, tick);
+      drawMinimiBackdropFocus(backdropContext, look.background, bounds);
       ctx.drawImage(
         backdrop,
         left + (bounds.left - sourceX) * scale,
@@ -156,6 +175,29 @@ export async function createAvatarStage(
         columns * scale,
         rows * scale,
       );
+      for (const [reach, color] of RIMS) {
+        rimContext.globalCompositeOperation = "source-over";
+        rimContext.clearRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
+        for (let dy = -reach; dy <= reach; dy++)
+          for (let dx = -reach; dx <= reach; dx++)
+            if ((dx || dy) && Math.abs(dx) + Math.abs(dy) <= reach * 2 - 1)
+              rimContext.drawImage(scene, dx, dy);
+        rimContext.globalCompositeOperation = "source-in";
+        rimContext.fillStyle = color;
+        rimContext.fillRect(0, 0, MINIMI_WIDTH, MINIMI_HEIGHT);
+        ctx.drawImage(
+          rim,
+          sourceX,
+          0,
+          sourceWidth,
+          sourceHeight,
+          left,
+          top,
+          targetWidth,
+          targetHeight,
+        );
+      }
+      rimContext.globalCompositeOperation = "source-over";
     }
     ctx.drawImage(
       scene,
