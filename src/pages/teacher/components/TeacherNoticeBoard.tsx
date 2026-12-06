@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import {
   collection,
@@ -144,6 +150,20 @@ const TeacherNoticeBoard: React.FC<TeacherNoticeBoardProps> = ({
     setIsPaused(false);
   }, [notices.length]);
 
+  // At fractional widths the compositor blends a column of the neighbouring
+  // slides into the viewport edges. Show every slide only while the track
+  // moves (500ms transition) and just the active one once it is at rest.
+  const [sliding, setSliding] = useState(false);
+  const settledIndex = useRef(activeIndex);
+  // Before paint, so the incoming slide is never hidden on the first frame.
+  useLayoutEffect(() => {
+    if (settledIndex.current === activeIndex) return undefined;
+    settledIndex.current = activeIndex;
+    setSliding(true);
+    const timer = window.setTimeout(() => setSliding(false), 600);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex]);
+
   const activeNotice = notices[activeIndex] || notices[0] || null;
   const activeLinkedPostId = String(
     activeNotice?.developerLogPostId || "",
@@ -266,6 +286,11 @@ const TeacherNoticeBoard: React.FC<TeacherNoticeBoardProps> = ({
                         : undefined
                     }
                     draggable={false}
+                    style={
+                      sliding || notice.id === activeNotice.id
+                        ? undefined
+                        : { visibility: "hidden" }
+                    }
                     src={notice.imageUrl}
                     alt="알림장"
                     loading={notice.id === activeNotice.id ? "eager" : "lazy"}
