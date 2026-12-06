@@ -12,7 +12,7 @@ import {
   type JumakStep,
 } from "./jumakRecipes";
 
-export const JUMAK_ROUND_MS = 60_000;
+export const JUMAK_ROUND_MS = 180_000;
 /** The next guest sits down this long after a dish is served. */
 export const JUMAK_SERVE_GAP_MS = 700;
 /** A wrong move blocks input briefly, so trying everything never pays. */
@@ -21,14 +21,14 @@ export const JUMAK_WRONG_LOCK_MS = 300;
 export const JUMAK_BURN_PERMILLE = 1600;
 export const JUMAK_PERFECT_WINDOW = [900, 1120] as const;
 export const JUMAK_GOOD_WINDOW = [750, 1300] as const;
-export const JUMAK_MAX_EVENTS = 1500;
+export const JUMAK_MAX_EVENTS = 4500;
 export const JUMAK_MIXED_CATEGORY = "mixed";
 const ORDER_COUNT = 120;
 const SERVED_LIMIT = 120;
 
 export type JumakMode = "single" | "mixed";
 /**
- * vessel: a serving dish onto the counter; pot: 번철/뚝배기 onto the small hole;
+ * vessel: a serving dish onto the counter; pot: 뚝배기 onto the small hole;
  * add: an ingredient into the pot; top: an ingredient onto the serving dish;
  * fire: firewood into the fire mouth; flip: the pancake turned over;
  * plate: the food taken off the fire into its dish; mix: one stir of the bowl;
@@ -45,7 +45,7 @@ export type JumakEventKind =
   | "mix"
   | "serve";
 export interface JumakEvent {
-  /** Milliseconds since the 60-second round started. */
+  /** Milliseconds since the three-minute round started. */
   t: number;
   k: JumakEventKind;
   id?: string;

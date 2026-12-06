@@ -4,9 +4,11 @@
 // replay (scripts/generate-jumak-core.mjs copies this file to functions/).
 // Keep this file free of imports and browser APIs.
 //
-// The kitchen: a big cauldron (가마솥) sits in the stove's large hole; a
-// griddle (번철) or an earthen pot (뚝배기) goes on the small hole. Each hole
-// has its own fire mouth. Serving dishes go on the counter, then to the guest.
+// The kitchen: a big cauldron (가마솥) sits in the stove's large hole and the
+// griddle (번철) on the small hole, both from the start. A dish cooked in its
+// own earthen pot (뚝배기) puts that pot on the small hole instead; the 번철
+// waits on the wall until the 뚝배기 is lifted off. Each hole has its own fire
+// mouth. Serving dishes go on the mat, then to the guest.
 //
 // To add a dish:
 // 1. Reuse ingredients below, or add a new one here. A new ingredient needs a
@@ -15,19 +17,20 @@
 //    (SHELF in JumakKitchen.tsx); liquids also get a colour in POOL in
 //    JumakArt.tsx. See docs/reviews/bbang-jumak-20261206.md for the art steps.
 // 2. Add the dish to JUMAK_DISHES. Steps run in order; "serve" is implicit.
-//    A dish cooked in 번철 or 뚝배기 starts that cookware with a "pot" step; a
-//    dish cooked in its 뚝배기 is served in it, so it has no "vessel" step.
+//    A dish cooked in 뚝배기 starts with a "pot" step and is served in it, so
+//    it has no "vessel" step. The 번철 is always on the stove: no step.
 //    Add its finished picture dish-<id>.webp (same width rule as the others);
 //    until then the dish shows no picture.
 // 3. Raise JUMAK_RULES_VERSION whenever the menu changes (a dish added,
-//    removed or reordered, or a dish's steps, timings or points changed):
+//    removed or reordered, or a dish's steps, timings or points changed)
+//    or the round length (JUMAK_ROUND_MS in jumakCore.ts) changes:
 //    mixed-mode orders are drawn from this list, so a screen opened before the
 //    update must not submit runs the server would score differently.
 // 4. Run `node scripts/generate-jumak-core.mjs` and `node scripts/verify-jumak-core.mjs`.
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.JUMAK_GUEST_COUNT = exports.JUMAK_DISHES = exports.JUMAK_COOK_LABELS = exports.JUMAK_COOKWARE = exports.JUMAK_VESSELS = exports.JUMAK_INGREDIENTS = exports.JUMAK_RULES_VERSION = void 0;
 exports.jumakDish = jumakDish;
-exports.JUMAK_RULES_VERSION = 2;
+exports.JUMAK_RULES_VERSION = 3;
 exports.JUMAK_INGREDIENTS = [
     { id: "rice", name: "밥" },
     { id: "namul", name: "나물" },
@@ -115,11 +118,10 @@ exports.JUMAK_DISHES = [
         name: "궁중 떡볶이",
         stars: 2,
         base: 140,
-        parMs: 14000,
+        parMs: 13000,
         cookware: "beoncheol",
         steps: [
             vessel("plate"),
-            pot("beoncheol"),
             add("beef"),
             add("shiitake"),
             add("garaetteok"),
@@ -149,11 +151,10 @@ exports.JUMAK_DISHES = [
         name: "해물파전",
         stars: 3,
         base: 180,
-        parMs: 16000,
+        parMs: 15000,
         cookware: "beoncheol",
         steps: [
             vessel("plate"),
-            pot("beoncheol"),
             add("sesame-oil"),
             add("batter"),
             add("seafood"),

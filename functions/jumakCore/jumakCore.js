@@ -16,7 +16,7 @@ exports.replayJumakRound = replayJumakRound;
 // the recorded taps with an exact copy (scripts/generate-jumak-core.mjs), so the
 // ranked score never comes from the browser. Integer arithmetic only.
 const jumakRecipes_1 = require("./jumakRecipes");
-exports.JUMAK_ROUND_MS = 60000;
+exports.JUMAK_ROUND_MS = 180000;
 /** The next guest sits down this long after a dish is served. */
 exports.JUMAK_SERVE_GAP_MS = 700;
 /** A wrong move blocks input briefly, so trying everything never pays. */
@@ -25,7 +25,7 @@ exports.JUMAK_WRONG_LOCK_MS = 300;
 exports.JUMAK_BURN_PERMILLE = 1600;
 exports.JUMAK_PERFECT_WINDOW = [900, 1120];
 exports.JUMAK_GOOD_WINDOW = [750, 1300];
-exports.JUMAK_MAX_EVENTS = 1500;
+exports.JUMAK_MAX_EVENTS = 4500;
 exports.JUMAK_MIXED_CATEGORY = "mixed";
 const ORDER_COUNT = 120;
 const SERVED_LIMIT = 120;

@@ -64,6 +64,7 @@ import JumakKitchen, {
   PREP,
   PREP_SCALE,
   SOBAN_DISH,
+  jumakGuideTarget,
   jumakHint,
   kitchenView,
   type JumakMoveResult,
@@ -104,6 +105,11 @@ interface Floating {
 /* ------------------------------------------------ where things stand */
 
 const STAGE_W = 1280;
+const ROUND_SECONDS = JUMAK_ROUND_MS / 1000;
+/** 2:57 on the timer, "2분 57초" for screen readers. */
+const clockTime = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+const spokenTime = (secs: number) =>
+  [secs >= 60 ? `${Math.floor(secs / 60)}분` : "", secs % 60 || secs < 60 ? `${secs % 60}초` : ""].filter(Boolean).join(" ");
 const STAGE_H = 720;
 const SCORE_COIN = { x: 1012, y: 31 };
 /** The guest sits on the porch beyond the table, so the picture is drawn small. */
@@ -119,6 +125,41 @@ const COOK_STAGES = [
 ] as const;
 const cookStage = (progress: number) =>
   COOK_STAGES.find(([limit]) => progress < limit)?.[1] ?? "burnt";
+
+/** 길잡이 cooks one 장국밥 with the jumo talking it through; nothing is sent or kept. */
+const GUIDE_ROUND: JumakRound = { mode: "single", dishId: "janggukbap", seed: 1 };
+/** What the jumo says for each step of the guide's 장국밥. */
+function guideLine(state: JumakState, stage: string): { lead?: string; text: string } {
+  const step = jumakCurrentStep(state);
+  if (!step) return { text: "다 됐어요! 뚝배기를 손님 상에 내요." };
+  switch (step.kind) {
+    case "vessel":
+      return {
+        lead: "손님이 장국밥을 주문했어요. 주문표 순서대로 만들어요.",
+        text: "먼저 쟁반의 뚝배기를 그릇 자리에 놓아요.",
+      };
+    case "top":
+      return step.ingredient === "rice"
+        ? { text: "밥을 끌어다 뚝배기에 담아요." }
+        : { text: "파를 얹어 마무리해요." };
+    case "add":
+      return step.ingredient === "broth"
+        ? { lead: "국은 가마솥에서 끓여요.", text: "육수를 가마솥에 부어요." }
+        : step.ingredient === "beef"
+          ? { text: "소고기도 가마솥에 넣어요." }
+          : { text: "간장으로 간을 해요." };
+    case "cook":
+      if (state.cookStartMs === null) return { text: "장작을 큰 아궁이에 넣어 불을 때요." };
+      if (stage === "" || stage === "warm" || stage === "simmer")
+        return { lead: "보글보글 끓는 중이에요.", text: "막대의 눈금이 초록 칸에 들 때까지 기다려요." };
+      if (stage === "near") return { text: "곧이에요! 눈금을 지켜봐요." };
+      if (stage === "ready")
+        return { lead: "지금이에요!", text: "가마솥을 눌러 국자로 뜨고, 그릇 자리에 부어요." };
+      return { lead: "조금 오래 끓었어요.", text: "얼른 국자로 떠서 그릇 자리에 부어요." };
+    default:
+      return { text: "주문표 순서대로 옮겨요." };
+  }
+}
 
 const INGREDIENT_NAMES = Object.fromEntries(
   JUMAK_INGREDIENTS.map((item) => [item.id, item.name]),
@@ -272,7 +313,7 @@ export default function JumakGame({
   const [menuView, setMenuView] = useState<"modes" | "dishes">("modes");
   const [error, setError] = useState("");
   const [count, setCount] = useState(3);
-  const [seconds, setSeconds] = useState(60);
+  const [seconds, setSeconds] = useState(ROUND_SECONDS);
   const [, setVersion] = useState(0);
   const rerender = () => setVersion((value) => value + 1);
   const [summary, setSummary] = useState<JumakSummary | null>(null);
@@ -290,6 +331,18 @@ export default function JumakGame({
   } | null>(null);
   const [patience, setPatience] = useState(0);
   const [quitArmed, setQuitArmed] = useState(false);
+  /** 길잡이 is on: a practice 장국밥 with no clock and no record. */
+  const [guiding, setGuiding] = useState(false);
+  const [guideDone, setGuideDone] = useState(false);
+  /** How done the guide's pot is, so the jumo can say when to take it off. */
+  const [guideStage, setGuideStage] = useState("");
+  const guidingRef = useRef(false);
+  const guideDoneRef = useRef(false);
+  const guideHeading = useRef<HTMLHeadingElement>(null);
+  /** Each practice starts with a fresh kitchen. */
+  const [guideRound, setGuideRound] = useState(0);
+  /** The last real round, kept for the ranking's category while the guide runs. */
+  const runBeforeGuide = useRef<Run | null>(null);
   const gapRef = useRef(false);
   /** A cooking step of the current order burnt; its dish goes out dark. */
   const scorched = useRef(false);
@@ -308,7 +361,7 @@ export default function JumakGame({
   const cookMarker = useRef<HTMLDivElement>(null);
   const hearth = useRef<HTMLDivElement>(null);
   const scoreRef = useRef<HTMLDivElement>(null);
-  const shownSeconds = useRef(60);
+  const shownSeconds = useRef(ROUND_SECONDS);
   const lastStart = useRef<{ mode: JumakMode; dishId?: string }>({
     mode: "mixed",
   });
@@ -426,10 +479,17 @@ export default function JumakGame({
           n: (current?.n || 0) + 1,
         }));
         const id = ++floatId.current;
-        setCoins((items) => [...items.slice(-1), id]);
-        later(() => setCoins((items) => items.filter((value) => value !== id)), 1000);
+        // The guide shows no score, so no coins fly to it.
+        if (!guidingRef.current) {
+          setCoins((items) => [...items.slice(-1), id]);
+          later(() => setCoins((items) => items.filter((value) => value !== id)), 1000);
+        }
         float(`+${item.points + item.bonus + item.comboBonus}`, "score", SOBAN_DISH.x, 176);
         if (item.combo >= 2) float(`${item.combo}연속 완벽!`, "combo", SOBAN_DISH.x, 132);
+        if (guidingRef.current) {
+          guideDoneRef.current = true;
+          setGuideDone(true);
+        }
       }
     }
     if (changed) rerender();
@@ -531,8 +591,8 @@ export default function JumakGame({
     run.current = next;
     engine.current = fresh;
     events.current = [];
-    shownSeconds.current = 60;
-    setSeconds(60);
+    shownSeconds.current = ROUND_SECONDS;
+    setSeconds(ROUND_SECONDS);
     gapRef.current = false;
     scorched.current = false;
     setGap(null);
@@ -544,6 +604,62 @@ export default function JumakGame({
     setQuitArmed(false);
     setPhase("countdown");
   };
+
+  /** 길잡이: a practice 장국밥 on this device only, without the countdown. */
+  const startGuide = () => {
+    if (!playable || phaseRef.current === "starting") return;
+    let fresh: JumakState;
+    try {
+      fresh = createJumakState(GUIDE_ROUND);
+    } catch {
+      return;
+    }
+    setError("");
+    if (!guidingRef.current) runBeforeGuide.current = run.current;
+    run.current = { round: GUIDE_ROUND };
+    engine.current = fresh;
+    events.current = [];
+    shownSeconds.current = ROUND_SECONDS;
+    setSeconds(ROUND_SECONDS);
+    gapRef.current = false;
+    scorched.current = false;
+    setGap(null);
+    setGrade(null);
+    setCoins([]);
+    setFloating([]);
+    patienceRef.current = 0;
+    setPatience(0);
+    setQuitArmed(false);
+    guidingRef.current = true;
+    guideDoneRef.current = false;
+    setGuiding(true);
+    setGuideDone(false);
+    setGuideStage("");
+    setGuideRound((value) => value + 1);
+    startAt.current = performance.now();
+    setPhase("play");
+    // The button pressed goes away; keyboard players keep their place in the game.
+    requestAnimationFrame(() => shellRef.current?.focus({ preventScroll: true }));
+  };
+  const stopGuide = () => {
+    guidingRef.current = false;
+    guideDoneRef.current = false;
+    setGuiding(false);
+    setGuideDone(false);
+    run.current = runBeforeGuide.current;
+    runBeforeGuide.current = null;
+    engine.current = null;
+    gapRef.current = false;
+    setGap(null);
+    setGrade(null);
+    setCoins([]);
+    setFloating([]);
+    setMenuView("modes");
+    setPhase("menu");
+  };
+  useEffect(() => {
+    if (guideDone) guideHeading.current?.focus({ preventScroll: true });
+  }, [guideDone]);
 
   // 3, 2, 1, then the round's clock starts at zero.
   useEffect(() => {
@@ -571,8 +687,8 @@ export default function JumakGame({
     return () => steps.forEach(clearTimeout);
   }, [phase]);
 
-  const api = useRef({ endRound });
-  api.current = { endRound };
+  const api = useRef({ endRound, stopGuide });
+  api.current = { endRound, stopGuide };
 
   // One frame loop drives the timer bar, the doneness gauge, how hard the pot
   // boils or sizzles and the guest's patience; React only re-renders when
@@ -585,7 +701,9 @@ export default function JumakGame({
       if (!state || phaseRef.current !== "play") return;
       const t = performance.now() - startAt.current;
       if (t >= JUMAK_ROUND_MS) {
-        api.current.endRound();
+        // The guide has no clock to beat; left alone this long, it closes.
+        if (guidingRef.current) api.current.stopGuide();
+        else api.current.endRound();
         return;
       }
       const left = JUMAK_ROUND_MS - t;
@@ -611,13 +729,14 @@ export default function JumakGame({
           if (next === "ready") playJumakSound("cue");
           else if (next === "burnt") playJumakSound("hiss");
           node.dataset.stage = next;
+          if (guidingRef.current) setGuideStage(next);
         }
       }
-      if (gapRef.current && t >= state.orderStartMs) {
+      if (gapRef.current && t >= state.orderStartMs && !guideDoneRef.current) {
         gapRef.current = false;
         setGap(null);
       }
-      if (!gapRef.current) {
+      if (!gapRef.current && !guidingRef.current) {
         const par = jumakCurrentDish(state).parMs;
         const waited = t - state.orderStartMs;
         const mood = waited > par * 1.6 ? 2 : waited > par ? 1 : 0;
@@ -824,13 +943,15 @@ export default function JumakGame({
             {/* ------------------------------------------- the kitchen */}
             {playing && view && (
               <JumakKitchen
+                key={guiding ? `guide-${guideRound}` : "round"}
                 view={view}
-                active={phase === "play" && !gap}
+                active={phase === "play" && !gap && !guideDone}
                 hearthRef={hearth}
                 markerRef={cookMarker}
                 toStage={toStage}
                 onEvent={act}
                 doorway={doorway}
+                guide={guiding && !guideDone ? jumakGuideTarget(view, guideStage) : undefined}
               />
             )}
 
@@ -941,12 +1062,27 @@ export default function JumakGame({
             {/* --------------------------------------------- the top band */}
             <div className="jumak-hud">
               {hudTools}
-              {playing && (
+              {phase === "menu" && (
+                <button
+                  type="button"
+                  className="jumak-quit jumak-guide-button"
+                  disabled={!playable}
+                  onClick={startGuide}
+                >
+                  길잡이
+                </button>
+              )}
+              {playing && guiding && (
+                <button type="button" className="jumak-quit jumak-guide-button" onClick={stopGuide}>
+                  길잡이 끝내기
+                </button>
+              )}
+              {playing && !guiding && (
                 <>
                   <div
                     className={`jumak-timer${seconds <= 10 ? " is-hurry" : ""}`}
                     role="timer"
-                    aria-label={`남은 시간 ${seconds}초`}
+                    aria-label={`남은 시간 ${spokenTime(seconds)}`}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9" />
@@ -954,7 +1090,7 @@ export default function JumakGame({
                     <div className="jumak-timer-track">
                       <div ref={timerFill} className="jumak-timer-fill" />
                     </div>
-                    <span className="jumak-timer-text">{seconds}</span>
+                    <span className="jumak-timer-text">{clockTime(seconds)}</span>
                   </div>
                   <div className="jumak-score">
                     <div className="jumak-score-coins" ref={scoreRef}>
@@ -985,6 +1121,46 @@ export default function JumakGame({
                 </>
               )}
             </div>
+
+            {/* -------------------------------------------- 길잡이 */}
+            {playing && guiding && state && !guideDone && (
+              <div className="jumak-coach">
+                <span className="jumak-coach-face" aria-hidden="true">
+                  <Sprite name="jumo-idle" scale={0.22} />
+                </span>
+                <p role="status" aria-live="polite">
+                  {(() => {
+                    const line = guideLine(state, guideStage);
+                    return (
+                      <>
+                        {line.lead && <strong>{line.lead}</strong>}
+                        {line.text}
+                      </>
+                    );
+                  })()}
+                </p>
+              </div>
+            )}
+            {playing && guiding && guideDone && (
+              <section className="jumak-result jumak-guide-done" aria-labelledby="jumak-guide-title">
+                <h2 id="jumak-guide-title" ref={guideHeading} tabIndex={-1}>
+                  장국밥 완성!
+                </h2>
+                <ul className="jumak-guide-tips">
+                  <li>장사는 3분 동안 손님이 계속 와요.</li>
+                  <li>순서를 틀리면 손이 잠깐 멈추고 완벽 보너스가 사라져요.</li>
+                  <li>전은 뒤집개로 뒤집고, 비빔밥은 숟가락으로 비벼요.</li>
+                </ul>
+                <div className="jumak-result-actions">
+                  <button type="button" className="jumak-primary" onClick={stopGuide}>
+                    메뉴로
+                  </button>
+                  <button type="button" className="jumak-secondary" onClick={startGuide}>
+                    다시 보기
+                  </button>
+                </div>
+              </section>
+            )}
 
             {phase === "countdown" && (
               <p key={count} className={`jumak-count${count === 0 ? " is-go" : ""}`} role="status">

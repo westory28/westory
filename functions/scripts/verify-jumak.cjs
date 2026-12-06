@@ -145,9 +145,9 @@ async function main() {
   const round = { mode: 'single', dishId: 'bibimbap', seed: first.seed };
   const played = playEvents(round);
   assert.ok(played.summary.dishes >= 3 && played.summary.score > 0);
-  atMs += 30_000;
+  atMs += JUMAK_ROUND_MS / 2;
   await deny(api.finishJumakGame(request('a', { sessionId: first.sessionId, events: played.events })), 'failed-precondition');
-  atMs += 31_000;
+  atMs += JUMAK_ROUND_MS / 2 + 1000;
   await deny(api.finishJumakGame(request('b', { sessionId: first.sessionId, events: played.events })), 'failed-precondition');
   await deny(api.finishJumakGame(request('a', { sessionId: first.sessionId, events: [{ t: 1, k: 'add', id: 'pizza' }] })), 'invalid-argument');
   await deny(api.finishJumakGame(request('a', { sessionId: first.sessionId, events: [{ t: 1, k: 'mix', score: 99999 }] })), 'invalid-argument');
@@ -167,14 +167,14 @@ async function main() {
   // A worse later round keeps the weekly best.
   atMs += 5000;
   const second = await api.startJumakGame(request('a', startData()));
-  atMs += 61_000;
+  atMs += JUMAK_ROUND_MS + 1000;
   const weak = await api.finishJumakGame(request('a', { sessionId: second.sessionId, events: [] }));
   assert.equal(weak.score, 0); assert.equal(weak.weeklyBest, expected.score);
 
   // Mixed menu: its own board.
   const mixedStart = await api.startJumakGame(request('b', startData({ mode: 'mixed', dishId: undefined })));
   assert.equal(mixedStart.mode, 'mixed'); assert.equal(mixedStart.dishId, undefined);
-  atMs += 61_000;
+  atMs += JUMAK_ROUND_MS + 1000;
   const mixedPlay = playEvents({ mode: 'mixed', seed: mixedStart.seed });
   const mixedResult = await api.finishJumakGame(request('b', { sessionId: mixedStart.sessionId, events: mixedPlay.events }));
   assert.equal(mixedResult.score, mixedPlay.summary.score); assert.equal(mixedResult.category, 'mixed');
@@ -194,7 +194,7 @@ async function main() {
   const pending = await api.startJumakGame(request('c', startData()));
   teacherState = await api.getJumakState(request('teacher'));
   await api.saveJumakPublication(request('teacher', { enabled: false, expectedRevision: teacherState.revision }));
-  atMs += 61_000;
+  atMs += JUMAK_ROUND_MS + 1000;
   await deny(api.finishJumakGame(request('c', { sessionId: pending.sessionId, events: [] })), 'permission-denied');
   await deny(api.startJumakGame(request('c', startData())), 'permission-denied');
   await deny(api.getJumakRanking(request('a', { category: 'mixed' })), 'permission-denied');

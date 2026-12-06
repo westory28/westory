@@ -79,6 +79,7 @@ export const JUMAK_SPRITES = {
   "tool-firewood": [240, 196],
   "tool-spatula": [220, 139],
   "tool-spoon": [200, 125],
+  "tray": [640, 287],
   "vessel-brass-bowl": [261, 217],
   "vessel-plate": [280, 202],
   "vessel-porcelain-bowl": [254, 212],
