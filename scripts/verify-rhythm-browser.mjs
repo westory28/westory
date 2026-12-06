@@ -1789,6 +1789,17 @@ try {
     }
     await imageCheck(page);
     await localFontCheck(page, ".rhythm-song-panel", /Gowun Batang/);
+    // A touch screen strikes the drum, so its key guide names the drum parts
+    // without keys. (A full-page screenshot drops touch emulation, so this
+    // runs before the first one on a landscape page.)
+    const guide = await page.evaluate(() => ({
+      touch: matchMedia("(hover: none) and (pointer: coarse)").matches,
+      keys: [...document.querySelectorAll(".rhythm-drum-legend kbd")].map((key) => key.getBoundingClientRect().width > 0),
+      names: [...document.querySelectorAll(".rhythm-drum-legend b")].map((name) => name.getBoundingClientRect().width > 2),
+    }));
+    if (!portrait) assert.equal(guide.touch, page.rhythmHasTouch, `${label}: touch emulation`);
+    assert.deepEqual(guide.keys, [!guide.touch, !guide.touch], `${label}: keys only without touch`);
+    if (guide.touch) assert.deepEqual(guide.names, [true, true], `${label}: touch names the drum parts`);
     const rankingLauncher = page.getByRole("button", { name: "랭킹", exact: true });
     await rankingLauncher.click();
     await page.getByText("이번 주 기록이 없습니다.").waitFor();
@@ -1946,6 +1957,21 @@ try {
     else await page.mouse.click(firstSongPoint.x, firstSongPoint.y);
     assert.equal(await firstSong.getAttribute("aria-pressed"), "true");
     await shot(page, `${label}-lobby`);
+    // The key guide is a paper plaque inside the game, clear of the ranking
+    // button that holds the bottom-left corner.
+    const legend = await page.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const guide = box(".rhythm-drum-legend"), ranking = box(".weplay-ranking-launch"), canvas = box(".rhythm-canvas");
+      return {
+        background: getComputedStyle(document.querySelector(".rhythm-drum-legend")).backgroundColor,
+        inside: guide.left >= canvas.left && guide.top >= canvas.top && guide.right <= canvas.right && guide.bottom <= canvas.bottom,
+        apart: guide.left >= ranking.right || guide.right <= ranking.left || guide.top >= ranking.bottom || guide.bottom <= ranking.top,
+        names: [...document.querySelectorAll(".rhythm-drum-legend b")].map((name) => name.textContent),
+      };
+    });
+    assert.equal(legend.background, "rgba(245, 232, 188, 0.95)", `${label}: key guide has its plaque`);
+    assert(legend.inside && legend.apart, `${label}: key guide fits the game clear of ranking ${JSON.stringify(legend)}`);
+    assert.deepEqual(legend.names, ["가운데", "가장자리"], "the drum parts stay named");
     const startPlacement = await startVisible(page);
     assert(
       startPlacement.visible,
