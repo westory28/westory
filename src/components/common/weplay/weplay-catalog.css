@@ -69,6 +69,72 @@
 .weplay-game-card:hover {
   border-color: var(--ws-primary, #2563eb);
 }
+/* NEW ribbon on a game released under two weeks ago (weplayUpdates.ts): a red
+   corner whose two ends fold back at the top and left edges. */
+.weplay-game-card {
+  position: relative;
+  container-type: inline-size;
+  --weplay-new-size: clamp(42px, 30cqw, 72px);
+  --weplay-new-tail: calc(var(--weplay-new-size) / 6);
+}
+.weplay-game-card-new {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  width: var(--weplay-new-size);
+  height: var(--weplay-new-size);
+  pointer-events: none;
+  filter: drop-shadow(1px 2px 2px rgba(69, 10, 10, 0.4));
+}
+.weplay-game-card-new::before,
+.weplay-game-card-new::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.weplay-game-card-new::before {
+  inset: 0;
+  background: linear-gradient(135deg, #f25a50 0%, #e02424 46%, #b91c1c 100%);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+/* Both folded ends in one shape; the joining edge hides under the red corner. */
+.weplay-game-card-new::after {
+  z-index: -1;
+  width: calc(var(--weplay-new-size) + var(--weplay-new-tail));
+  height: calc(var(--weplay-new-size) + var(--weplay-new-tail));
+  background: #7f1d1d;
+  clip-path: polygon(
+    var(--weplay-new-size) 0,
+    calc(var(--weplay-new-size) + var(--weplay-new-tail)) calc(var(--weplay-new-tail) * 0.3),
+    calc(var(--weplay-new-size) - var(--weplay-new-tail) * 0.4) calc(var(--weplay-new-tail) * 0.4),
+    calc(var(--weplay-new-tail) * 0.4) calc(var(--weplay-new-size) - var(--weplay-new-tail) * 0.4),
+    calc(var(--weplay-new-tail) * 0.3) calc(var(--weplay-new-size) + var(--weplay-new-tail)),
+    0 var(--weplay-new-size)
+  );
+}
+.weplay-catalog-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.weplay-game-card-new > span {
+  position: absolute;
+  top: calc(var(--weplay-new-size) * 0.35);
+  left: calc(var(--weplay-new-size) * 0.35);
+  color: #fff;
+  font-size: clamp(9px, 5.4cqw, 13px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  text-shadow: 0 1px 1px rgba(69, 10, 10, 0.45);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
 .weplay-game-card.is-unavailable:hover { border-color: var(--ws-border, #e5e7eb); }
 .weplay-game-card.is-unavailable .weplay-game-card-action { color: var(--ws-text-muted, #6b7280); }
 .weplay-catalog[data-portal="student"] a.weplay-game-card {
@@ -211,18 +277,34 @@
 }
 @media (max-width: 767px) {
   .weplay-catalog-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
-  /* Keeps the longest game name on one line in a two-column phone grid. */
+  /* Three small posters per row: the name keeps one line, and on phones the
+     kind line, which no longer fits, gives way. */
   .weplay-catalog .weplay-game-card-body {
-    padding: 8px 8px 10px;
+    padding: 6px 6px 8px;
   }
   .weplay-game-card .weplay-game-card-body h3 {
-    font-size: min(15px, 3.9vw);
-    letter-spacing: -0.02em;
+    overflow: hidden;
+    font-size: min(13px, 3vw);
+    letter-spacing: -0.03em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The brushed title and seal fit a poster as narrow as 90px. */
+  .weplay-catalog .weplay-game-card .yongmo-cover {
+    padding: 6px 8px;
+  }
+  .weplay-catalog .weplay-game-card .yongmo-cover .yongmo-title-ink {
+    width: 62cqw;
   }
   .weplay-page.weplay-page--catalog {
     padding-inline: 16px;
+  }
+}
+@media (max-width: 559px) {
+  .weplay-catalog .weplay-game-card-kind {
+    display: none;
   }
 }

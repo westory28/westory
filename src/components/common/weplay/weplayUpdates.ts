@@ -59,6 +59,20 @@ export const WEPLAY_UPDATES: readonly WeplayUpdate[] = [
   },
 ];
 
+/** A new game wears the NEW ribbon and leads the game list for two weeks. */
+export const WEPLAY_NEW_GAME_DAYS = 14;
+
+/** Games whose "new" entry is under two weeks old (Korean time), newest first. */
+export const newWeplayGameIds = (now = Date.now()) =>
+  WEPLAY_UPDATES.filter(
+    (update) =>
+      update.kind === "new" &&
+      now - Date.parse(`${update.date}T00:00:00+09:00`) <
+        WEPLAY_NEW_GAME_DAYS * 86_400_000,
+  )
+    .sort((left, right) => right.date.localeCompare(left.date))
+    .map((update) => update.gameId);
+
 /** Newest entry per game, newest first, limited to the given games. */
 export const latestWeplayUpdates = (
   gameIds: readonly WeplayCatalogGameId[],
