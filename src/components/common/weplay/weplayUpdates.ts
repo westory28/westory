@@ -59,7 +59,7 @@ export const WEPLAY_UPDATES: readonly WeplayUpdate[] = [
   },
 ];
 
-/** A new game wears the NEW ribbon and leads the game list for two weeks. */
+/** A new game wears the 신규 flag and leads the game list for two weeks. */
 export const WEPLAY_NEW_GAME_DAYS = 14;
 
 /** Games whose "new" entry is under two weeks old (Korean time), newest first. */

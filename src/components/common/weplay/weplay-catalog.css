@@ -69,9 +69,9 @@
 .weplay-game-card:hover {
   border-color: var(--ws-primary, #2563eb);
 }
-/* NEW flag on a game released under two weeks ago (weplayUpdates.ts): a red
+/* 신규 flag on a game released under two weeks ago (weplayUpdates.ts): a red
    cloth banner with gold edging hangs from a gold rod at the card's top edge,
-   the letters stacked down it, and ends in a swallowtail. */
+   the two syllables stacked down it, and ends in a swallowtail. */
 .weplay-game-card {
   position: relative;
   container-type: inline-size;
@@ -89,9 +89,9 @@
   padding: calc(var(--weplay-new-width) * 0.32) 0
     calc(var(--weplay-new-width) * 0.62);
   color: #fff7e0;
-  font-size: calc(var(--weplay-new-width) * 0.42);
+  font-size: calc(var(--weplay-new-width) * 0.5);
   font-weight: 800;
-  line-height: 1.08;
+  line-height: 1.15;
   text-shadow: 0 1px 0 rgba(90, 14, 8, 0.6);
   pointer-events: none;
   filter: drop-shadow(0 2px 2px rgba(40, 6, 2, 0.45));

@@ -180,9 +180,8 @@ export default function WeplayGameCatalog({
             <>
               {isNew && (
                 <span className="weplay-game-card-new" aria-hidden="true">
-                  <span>N</span>
-                  <span>E</span>
-                  <span>W</span>
+                  <span>신</span>
+                  <span>규</span>
                 </span>
               )}
               {game.id === "gungdeok-rock" ? (
