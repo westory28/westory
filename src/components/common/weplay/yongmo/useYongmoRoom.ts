@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
 import {
   YONGMO_AWAY_MS,
+  YONGMO_PLEA_LINES,
   type YongmoPhase,
   type YongmoPrivate,
   type YongmoPublic,
@@ -575,7 +576,29 @@ export default function useYongmoRoom(
           }
         : null,
       night,
+      // The accused writes in their own words until the plea is made.
+      plea:
+        status === "playing" &&
+        game.phase === "plea" &&
+        game.accused === seatNo &&
+        !game.pleaded &&
+        !mine?.bot
+          ? {
+              left: Math.max(
+                0,
+                YONGMO_PLEA_LINES -
+                  (game.lines ?? []).filter(
+                    (line) => line.day === game.day && line.seat === seatNo,
+                  ).length,
+              ),
+              async send(text: string) {
+                const answer = await send({ action: "line", roomId: id, text });
+                return !!answer && !!answer.lined;
+              },
+            }
+          : null,
       ...(view.seat.prize ? { prize: view.seat.prize } : {}),
+      ...(view.seat.capped ? { capped: view.seat.capped } : {}),
       busy,
       error: state.error,
       seed: yongmoSeed(`${id}/${round}`),

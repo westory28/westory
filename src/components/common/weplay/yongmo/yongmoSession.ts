@@ -56,8 +56,15 @@ export interface YongmoSession {
   hurry?: { sent: boolean; send(): void } | null;
   /** Rooms only, at night for the living: write first, then choose. */
   night?: YongmoNightTalk | null;
+  /**
+   * Rooms only, for the accused during their plea: lines in their own words
+   * the whole table reads, before the plea is made.
+   */
+  plea?: { left: number; send(text: string): Promise<boolean> } | null;
   /** Rooms only, at the end, for a student of the winning side: WIS paid for the win. */
   prize?: number;
+  /** Rooms only, at the end: a winner unpaid because today's paid wins (this many) were used. */
+  capped?: number;
   busy: boolean;
   error: string;
   /** The seed every player of this game draws the same faces from. */

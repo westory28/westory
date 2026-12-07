@@ -564,6 +564,181 @@
   padding: 0;
   list-style: none;
 }
+/* ------------------------------------------------------- the result
+   At the end the yard shows who was who: the winning side's bars in its
+   colour (village green, bandits red), the losing side's in grey. The title
+   lands, then each bar fills in turn and the winners' shine once. */
+.yongmo-yard.is-result {
+  place-items: start stretch;
+  align-content: safe center;
+  overflow-y: auto;
+}
+.yongmo-result {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(760px, 100%);
+  margin-inline: auto;
+  padding: 14px;
+  border: 2px solid #000;
+  border-top: 3px solid var(--ym-gold);
+  border-radius: 6px;
+  background: #0c171ce6;
+  color: var(--ym-paper);
+  box-shadow: 0 8px 22px #000a;
+}
+.yongmo-result-title {
+  margin: 0;
+  font:
+    400 52px/1.05 "Yongmo Brush",
+    "Noto Serif KR",
+    serif;
+  text-shadow: 0 4px 0 #000;
+  white-space: nowrap;
+  animation: yongmo-banner 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.yongmo-result-title span {
+  margin-right: 10px;
+  color: #6fbf98;
+}
+.yongmo-result[data-winner="bandits"] .yongmo-result-title span {
+  color: #e2574a;
+}
+.yongmo-result-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 8px 14px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yongmo-result-list li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  animation: yongmo-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(420ms + var(--i, 0) * 80ms);
+}
+.yongmo-result-list .yongmo-sheet {
+  width: 44px;
+  padding: 2px;
+  rotate: none;
+}
+.yongmo-result-list .is-lost .yongmo-sheet {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.yongmo-result-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 8px 4px 10px;
+  overflow: hidden;
+  border: 2px solid #000;
+  border-radius: 4px;
+  background: #6f6d69;
+  color: #f2eee6;
+  transform-origin: left;
+  animation: yongmo-fill 640ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(480ms + var(--i, 0) * 80ms);
+}
+.yongmo-result-list .is-won.is-village .yongmo-result-bar {
+  background: var(--ym-green);
+}
+.yongmo-result-list .is-won.is-bandits .yongmo-result-bar {
+  background: var(--ym-red);
+}
+.yongmo-result-list .is-lost .yongmo-result-bar {
+  color: #dcd8d0;
+}
+.yongmo-result-list .is-won .yongmo-result-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, #fff0 30%, #ffffff55 50%, #fff0 70%);
+  transform: translateX(-110%);
+  animation: yongmo-shine 1400ms ease-in-out both;
+  animation-delay: calc(1200ms + var(--i, 0) * 80ms);
+  pointer-events: none;
+}
+.yongmo-result-list .is-me .yongmo-result-bar {
+  outline: 3px solid var(--ym-gold);
+  outline-offset: 1px;
+}
+.yongmo-result-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.yongmo-result-name em {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--ym-gold);
+  color: var(--ym-ink);
+  font-size: 12px;
+  font-style: normal;
+}
+.yongmo-result-bar b {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #0000004d;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.yongmo-result-bar i {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 12px;
+  font-style: normal;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+.yongmo-result-list strong {
+  justify-self: center;
+  font:
+    400 26px/1 "Yongmo Brush",
+    "Noto Serif KR",
+    serif;
+}
+.yongmo-result-list .is-won strong {
+  color: var(--ym-gold);
+}
+.yongmo-result-list .is-lost strong {
+  color: #8c8a86;
+}
+@keyframes yongmo-banner {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-4deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12) rotate(1deg);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes yongmo-shine {
+  to {
+    transform: translateX(110%);
+  }
+}
+
 /* A seat is never a smaller target than 44px; on the tightest yard only its
    portrait goes below that. */
 .yongmo-seats li {
@@ -1016,6 +1191,22 @@
 .yongmo-dock:focus {
   outline: none;
 }
+/* The dock's place keeps one height (--ym-dock) for the whole game, notices
+   included, so the portraits and the record above never move as the choices
+   change. A taller tray (two rows of choices, a line more) rises over the
+   record from its bottom edge instead of pushing everything up. */
+.yongmo-dock-slot {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: var(--ym-dock, 176px);
+}
+.yongmo-dock-slot > .yongmo-dock {
+  position: absolute;
+  inset: auto 0 0;
+  min-height: 100%;
+  align-content: end;
+}
 .yongmo-dock-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1094,6 +1285,57 @@
 .yongmo-dock-quiet {
   color: var(--ym-paper-deep);
   font-size: 15px;
+}
+/* The day's steps in one row, the one under way in gold, so the buttons
+   below plainly belong to it. */
+.yongmo-steps {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-self: start;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ym-paper-deep);
+  font:
+    700 13px/1 "Noto Serif KR",
+    serif;
+}
+.yongmo-steps li {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.yongmo-steps li + li::before {
+  content: "›" / "";
+  padding-inline: 2px;
+  opacity: 0.5;
+}
+.yongmo-steps span {
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  opacity: 0.5;
+}
+.yongmo-steps .is-done span {
+  opacity: 0.8;
+  text-decoration: line-through 1px;
+}
+.yongmo-steps .is-now span {
+  border-color: #000;
+  background: var(--ym-gold);
+  color: var(--ym-ink);
+  opacity: 1;
+}
+/* The WIS a winner did not get: today's paid wins were all used. */
+.yongmo-prize.is-capped {
+  color: var(--ym-paper-deep);
+  font-size: 14px;
 }
 .yongmo-nudge {
   justify-self: center;
@@ -1317,26 +1559,173 @@
   font-size: 44px;
   line-height: 1.1;
 }
-.yongmo-tally {
+/* A vote and a verdict are shown as counts only, never by voter: large
+   numbers and bars that fill in, the deciding one in red. */
+.yongmo-count .yongmo-count-lead {
+  font-size: 19px;
+  font-weight: 700;
+}
+.yongmo-votes {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
   margin: 0;
-  padding: 8px 0 0;
+  padding: 10px 0 0;
   border-top: 2px solid var(--ym-ink);
   list-style: none;
   text-align: left;
 }
-.yongmo-tally li {
-  display: flex;
+.yongmo-votes li {
+  display: grid;
+  grid-template-columns: minmax(3.5em, max-content) minmax(0, 1fr) 3.2em;
+  align-items: center;
+  gap: 10px;
+  animation: yongmo-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms + 120ms);
+}
+.yongmo-votes-name {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.yongmo-votes-bar {
+  height: 14px;
+  overflow: hidden;
+  border: 2px solid var(--ym-ink);
+  border-radius: 2px;
+  background: #fbf6ea;
+}
+.yongmo-votes-bar i {
+  display: block;
+  height: 100%;
+  background: #6f6655;
+  transform: scaleX(var(--share, 0));
+  transform-origin: left;
+  animation: yongmo-fill 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms + 240ms);
+}
+.yongmo-votes b {
+  justify-self: end;
+  font:
+    400 30px/1 "Yongmo Brush",
+    "Noto Serif KR",
+    serif;
+  white-space: nowrap;
+}
+.yongmo-votes b small {
+  margin-left: 2px;
+  font:
+    700 13px/1 "Noto Serif KR",
+    serif;
+}
+.yongmo-votes .is-top .yongmo-votes-name,
+.yongmo-votes .is-top b {
+  color: var(--ym-red);
+}
+.yongmo-votes .is-top .yongmo-votes-bar i {
+  background: var(--ym-red);
+}
+.yongmo-votes .is-top b {
+  font-size: 40px;
+}
+.yongmo-votes .is-none {
+  color: #6f6655;
+}
+.yongmo-votes .is-none .yongmo-votes-bar i {
+  background: #b9b0a0;
+}
+.yongmo-verdict {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
   gap: 12px;
-  font-size: 14px;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 2px solid var(--ym-ink);
 }
-.yongmo-tally b {
-  flex: none;
+.yongmo-verdict > b {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: #6f6655;
+  font:
+    400 34px/1 "Yongmo Brush",
+    "Noto Serif KR",
+    serif;
+  animation: yongmo-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
 }
-.yongmo-tally span {
-  color: #5a544b;
+.yongmo-verdict > b small {
+  font:
+    700 13px/1 "Noto Serif KR",
+    serif;
+}
+.yongmo-verdict.is-jail .is-jail-count,
+.yongmo-verdict.is-free .is-free-count {
+  font-size: 48px;
+  animation-name: yongmo-stamp-in;
+}
+.yongmo-verdict.is-jail .is-jail-count {
+  color: var(--ym-red);
+}
+.yongmo-verdict.is-free .is-free-count {
+  color: var(--ym-green);
+}
+.yongmo-verdict-bar {
+  display: flex;
+  height: 18px;
+  overflow: hidden;
+  border: 2px solid var(--ym-ink);
+  border-radius: 2px;
+  background: #fbf6ea;
+}
+.yongmo-verdict-bar i {
+  min-width: 0;
+  transform-origin: left;
+  animation: yongmo-fill-whole 700ms cubic-bezier(0.2, 0.8, 0.2, 1) 240ms both;
+}
+.yongmo-verdict-bar .is-jail-part {
+  flex: var(--jail, 0) 1 0;
+  background: var(--ym-red);
+}
+.yongmo-verdict-bar .is-free-part {
+  flex: var(--free, 0) 1 0;
+  background: var(--ym-green);
+  transform-origin: right;
+}
+.yongmo-verdict.is-jail .is-free-part,
+.yongmo-verdict.is-free .is-jail-part {
+  opacity: 0.45;
+}
+@keyframes yongmo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes yongmo-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes yongmo-fill-whole {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes yongmo-stamp-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .yongmo-menu {
@@ -1720,6 +2109,13 @@ ul.yongmo-rules {
   .yongmo-dock .yongmo-buttons {
     justify-content: center;
   }
+  .yongmo-steps {
+    justify-self: center;
+  }
+  /* Stacked: the steps, the state and one row of choices. */
+  .yongmo-dock-slot {
+    --ym-dock: 158px;
+  }
 }
 @media (max-width: 760px) {
   .yongmo-lobby {
@@ -1905,6 +2301,45 @@ ul.yongmo-rules {
   .yongmo-dock-act {
     gap: 6px;
   }
+  .yongmo-steps span {
+    padding: 3px 7px;
+  }
+  .yongmo-dock-slot {
+    --ym-dock: 134px;
+  }
+  .yongmo-result {
+    gap: 8px;
+    padding: 10px 8px;
+  }
+  .yongmo-result-title {
+    font-size: 38px;
+  }
+  .yongmo-result-list {
+    gap: 6px;
+  }
+  .yongmo-result-list li {
+    grid-template-columns: 36px minmax(0, 1fr) 24px;
+    gap: 6px;
+  }
+  .yongmo-result-list .yongmo-sheet {
+    width: 36px;
+  }
+  .yongmo-result-bar {
+    min-height: 36px;
+    padding-inline: 8px 6px;
+  }
+  .yongmo-result-name {
+    font-size: 15px;
+  }
+  .yongmo-result-list strong {
+    font-size: 22px;
+  }
+  .yongmo-votes b {
+    font-size: 26px;
+  }
+  .yongmo-votes .is-top b {
+    font-size: 34px;
+  }
   .yongmo-ask-card {
     gap: 10px;
     padding: 16px 12px;
@@ -2043,6 +2478,9 @@ ul.yongmo-rules {
   .yongmo-dock h2 {
     font-size: 21px;
   }
+  .yongmo-dock-slot {
+    --ym-dock: 130px;
+  }
 }
 
 /* ------------------------------------------- a stage of a fixed height
@@ -2120,6 +2558,11 @@ ul.yongmo-rules {
   .yongmo-log h2 {
     margin-bottom: 4px;
     font-size: 20px;
+  }
+  .yongmo-dock-slot {
+    --ym-dock: 122px;
+    grid-column: 2;
+    grid-row: 3;
   }
   .yongmo-dock {
     grid-column: 2;
@@ -2366,5 +2809,20 @@ ul.yongmo-rules {
   }
   .yongmo-role-card {
     animation-name: yongmo-fade;
+  }
+  /* The results still arrive one after another, by fading in. */
+  .yongmo-result-title,
+  .yongmo-result-list li,
+  .yongmo-result-bar,
+  .yongmo-votes li,
+  .yongmo-votes-bar i,
+  .yongmo-verdict > b,
+  .yongmo-verdict.is-jail .is-jail-count,
+  .yongmo-verdict.is-free .is-free-count,
+  .yongmo-verdict-bar i {
+    animation-name: yongmo-fade;
+  }
+  .yongmo-result-list .is-won .yongmo-result-bar::after {
+    display: none;
   }
 }

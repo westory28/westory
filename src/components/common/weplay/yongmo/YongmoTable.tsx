@@ -16,7 +16,9 @@ import "@fontsource/noto-serif-kr/400.css";
 import "@fontsource/noto-serif-kr/700.css";
 import type {
   YongmoActionKind,
+  YongmoDay,
   YongmoFact,
+  YongmoPhase,
   YongmoRole,
   YongmoSpeech,
   YongmoSpeechInput,
@@ -106,10 +108,13 @@ const NIGHT: Record<
     done: "점치기로 했소",
   },
 };
-/** Named the same in the dock and in the choice a seat's popup offers. */
+/**
+ * Named the same in the dock and in the choice a seat's popup offers. A word
+ * in the day's talk is only said aloud, so it is named apart from the vote.
+ */
 const KIND_LABEL: Record<Kind, string> = {
-  suspect: "도적 지목",
-  trust: "무죄 지지",
+  suspect: "수상하다",
+  trust: "믿는다",
   vote: "도적 지목",
   act: "",
   jail: "하옥",
@@ -117,14 +122,25 @@ const KIND_LABEL: Record<Kind, string> = {
   report: "",
 };
 const KIND_GO: Record<Kind, string> = {
-  suspect: "지목한다",
-  trust: "지지한다",
+  suspect: "말한다",
+  trust: "말한다",
   vote: "지목한다",
   act: "",
   jail: "하옥한다",
   free: "석방한다",
   report: "말한다",
 };
+/** A day's steps in order, shown in the dock with the one under way marked. */
+const STEPS: { phase: YongmoPhase; label: string }[] = [
+  { phase: "night", label: "밤" },
+  { phase: "talk", label: "공론" },
+  { phase: "vote", label: "지목" },
+  { phase: "plea", label: "변론" },
+  { phase: "judge", label: "판결" },
+];
+/** The winning side's colour on the result bars. */
+const sideOf = (role: YongmoRole) =>
+  role === "bandit" || role === "mole" ? "bandits" : "village";
 
 /** A short form of a statement, for a bubble over a small portrait. */
 function shortSpeech(speech: YongmoSpeech, name: (seat: number) => string) {
@@ -132,6 +148,14 @@ function shortSpeech(speech: YongmoSpeech, name: (seat: number) => string) {
   if (speech.kind === "suspect") return `${target} 수상하오`;
   if (speech.kind === "trust") return `${target} 믿소`;
   return `${YONGMO_ROLE_TEXT[speech.role || "commoner"].name}이오`;
+}
+
+/** A day's vote, most named first, for the notice and the record. */
+function tallyRows(day: YongmoDay) {
+  return Object.entries(day.tally?.votes ?? {})
+    .map(([seat, count]) => ({ seat: Number(seat), count }))
+    .filter((row) => row.count > 0)
+    .sort((a, b) => b.count - a.count || a.seat - b.seat);
 }
 
 /** Keeps Tab inside an open dialog. */
@@ -407,8 +431,8 @@ export default function YongmoTable({
   const name = (seat: number) => pub.seats[seat]?.name ?? "";
   const last = pub.history[pub.history.length - 1];
   // The latest day whose vote was counted, and the latest with a verdict.
-  const counted = [...pub.history].reverse().find((day) => day.ballots);
-  const judged = [...pub.history].reverse().find((day) => day.judges);
+  const counted = [...pub.history].reverse().find((day) => day.tally);
+  const judged = [...pub.history].reverse().find((day) => day.verdict);
   // Notices already past when this view opened (a rejoined room) are not replayed.
   const [seen, setSeen] = useState(() => ({
     role: pub.phase !== "draw",
@@ -522,6 +546,13 @@ export default function YongmoTable({
           speech.plea && speech.day === pub.day && speech.seat === pub.accused,
       )
     : undefined;
+  // What the accused wrote in their own words today (rooms only).
+  const pleaLines = answering
+    ? (pub.lines ?? []).filter(
+        (line) => line.day === pub.day && line.seat === pub.accused,
+      )
+    : [];
+  const pleaWriting = pleading && !!session.plea;
   const claimable = CLAIMABLE.filter((role) => pub.counts[role]);
   const fallen = pub.out.map((entry) => entry.seat);
   const reporting =
@@ -601,6 +632,7 @@ export default function YongmoTable({
         result[speech.seat] = speech.role;
     return result;
   }, [pub.speeches]);
+  const lastLine = pleaLines[pleaLines.length - 1]?.text ?? "";
   const said = useMemo(() => {
     const result: Record<number, { long: string; short: string }> = {};
     for (const speech of pub.speeches)
@@ -609,8 +641,17 @@ export default function YongmoTable({
           long: yongmoSpeechText(speech, name),
           short: shortSpeech(speech, name),
         };
+    // Until the plea is made, the accused's latest own words stand over them.
+    if (lastLine && !plea)
+      result[pub.accused] = {
+        long: lastLine,
+        short:
+          Array.from(lastLine).length > 10
+            ? `${Array.from(lastLine).slice(0, 9).join("")}…`
+            : lastLine,
+      };
     return result;
-  }, [pub.speeches, pub.day]);
+  }, [pub.speeches, pub.day, lastLine, plea, pub.accused]);
 
   const log = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -618,6 +659,7 @@ export default function YongmoTable({
   }, [
     pub.speeches.length,
     pub.history.length,
+    pub.lines?.length,
     counted?.day,
     judged?.day,
     writing,
@@ -634,6 +676,17 @@ export default function YongmoTable({
     if (!talk || !text || sending) return;
     setSending(true);
     void talk.send(text).then((kept) => {
+      setSending(false);
+      if (kept) setDraft((current) => (current === draft ? "" : current));
+    });
+  };
+  // The accused's own words go out the same way, to the whole table.
+  const sendPlea = (event: FormEvent) => {
+    event.preventDefault();
+    const text = draft.replace(/\s+/g, " ").trim();
+    if (!session.plea || !session.plea.left || !text || sending) return;
+    setSending(true);
+    void session.plea.send(text).then((kept) => {
       setSending(false);
       if (kept) setDraft((current) => (current === draft ? "" : current));
     });
@@ -711,25 +764,85 @@ export default function YongmoTable({
     },
     { title: "이기는 길", items: YONGMO_RULE_TEXT },
   ];
-  const tally = (rows: { label: string; names: string[] }[], unit: string) => (
-    <ul className="yongmo-tally">
-      {rows
-        .filter((row) => row.names.length)
-        .map((row) => (
-          <li key={row.label}>
+  // A vote's result as counts only, each bar the share of all who could vote.
+  const voteList = (day: YongmoDay) => {
+    const rows = tallyRows(day);
+    const abstain = day.tally?.abstain ?? 0;
+    const total = Math.max(
+      1,
+      rows.reduce((sum, row) => sum + row.count, 0) + abstain,
+    );
+    return (
+      <ol className="yongmo-votes" aria-label="지목 결과">
+        {rows.map((row, index) => (
+          <li
+            key={row.seat}
+            className={row.seat === day.accused ? "is-top" : undefined}
+            style={
+              {
+                "--share": row.count / total,
+                "--i": index,
+              } as CSSProperties
+            }
+          >
+            <span className="yongmo-votes-name">{name(row.seat)}</span>
+            <span className="yongmo-votes-bar" aria-hidden="true">
+              <i />
+            </span>
             <b>
-              {row.label} {row.names.length}
-              {unit}
+              {row.count}
+              <small>표</small>
             </b>
-            <span>{row.names.join(", ")}</span>
           </li>
         ))}
-    </ul>
-  );
-  const judgeNames = (day: (typeof pub.history)[number], jail: boolean) =>
-    Object.entries(day.judges ?? {})
-      .filter(([, said]) => said === jail)
-      .map(([seat]) => name(Number(seat)));
+        {abstain > 0 && (
+          <li
+            className="is-none"
+            style={
+              {
+                "--share": abstain / total,
+                "--i": rows.length,
+              } as CSSProperties
+            }
+          >
+            <span className="yongmo-votes-name">기권</span>
+            <span className="yongmo-votes-bar" aria-hidden="true">
+              <i />
+            </span>
+            <b>
+              {abstain}
+              <small>표</small>
+            </b>
+          </li>
+        )}
+      </ol>
+    );
+  };
+  // Jail against release, side by side, the larger side standing out.
+  const verdictBar = (day: YongmoDay) => {
+    const { jail, free } = day.verdict ?? { jail: 0, free: 0 };
+    return (
+      <div
+        className={`yongmo-verdict${day.voted >= 0 ? " is-jail" : " is-free"}`}
+        style={{ "--jail": jail, "--free": free } as CSSProperties}
+        role="group"
+        aria-label={`하옥 ${jail}표, 석방 ${free}표`}
+      >
+        <b className="is-jail-count">
+          {jail}
+          <small>하옥</small>
+        </b>
+        <span className="yongmo-verdict-bar" aria-hidden="true">
+          <i className="is-jail-part" />
+          <i className="is-free-part" />
+        </span>
+        <b className="is-free-count">
+          {free}
+          <small>석방</small>
+        </b>
+      </div>
+    );
+  };
   const factLine = (fact: YongmoFact) => {
     const who = name(fact.target);
     if (fact.kind === "divine")
@@ -793,8 +906,9 @@ export default function YongmoTable({
   };
   const sentence = (kind: Kind, seat: number) => {
     const who = name(seat);
-    if (kind === "trust")
-      return `${josa(who, "을", "를")} 평민으로 지지하겠소?`;
+    if (kind === "trust") return `${josa(who, "을", "를")} 믿는다고 말하겠소?`;
+    if (kind === "suspect")
+      return `${josa(who, "이", "가")} 수상하다고 말하겠소?`;
     if (kind === "act" && me.action) return NIGHT[me.action.kind].sure(who);
     if (kind === "jail") return `${josa(who, "을", "를")} 하옥하겠소?`;
     if (kind === "free") return `${josa(who, "을", "를")} 석방하겠소?`;
@@ -865,6 +979,11 @@ export default function YongmoTable({
             +{session.prize.toLocaleString()} 위스
           </strong>
         )}
+        {!!session.capped && (
+          <span className="yongmo-prize is-capped">
+            오늘 위스 {session.capped}판 다 받음
+          </span>
+        )}
       </p>
     );
     rows = (
@@ -922,9 +1041,9 @@ export default function YongmoTable({
   } else if (speaking) {
     heading =
       armed === "suspect"
-        ? "누구를 도적으로 지목하겠소?"
+        ? "누가 수상하오?"
         : armed === "trust"
-          ? "누구를 평민으로 지지하겠소?"
+          ? "누구를 믿소?"
           : pleading
             ? "최후의 변론을 하시오"
             : "한마디 하시오";
@@ -936,7 +1055,7 @@ export default function YongmoTable({
           aria-pressed={armed === "suspect"}
           onClick={() => arm("suspect")}
         >
-          도적 지목
+          {KIND_LABEL.suspect}
         </button>
         <button
           type="button"
@@ -944,7 +1063,7 @@ export default function YongmoTable({
           aria-pressed={armed === "trust"}
           onClick={() => arm("trust")}
         >
-          무죄 지지
+          {KIND_LABEL.trust}
         </button>
         <button type="button" onClick={openClaim}>
           신분 밝히기
@@ -954,7 +1073,7 @@ export default function YongmoTable({
           disabled={session.busy}
           onClick={() => say({ kind: "pass" })}
         >
-          넘긴다
+          {pleading ? "마친다" : "넘긴다"}
         </button>
       </div>
     );
@@ -1071,16 +1190,19 @@ export default function YongmoTable({
       pub.phase === "plea"
         ? `${name(pub.accused)}의 최후의 변론`
         : judging
-          ? `${josa(name(pub.accused), "을", "를")} 어찌하겠소?`
+          ? `${josa(name(pub.accused), "을", "를")} 옥에 가두겠소, 풀어 주겠소?`
           : me.seat === pub.accused
             ? "처분을 기다리오"
             : me.judge === 1
               ? "하옥에 표를 던졌소"
               : "석방에 표를 던졌소";
-    if (plea || pub.pleaded)
+    // The plea when made, else the accused's latest own words, else silence.
+    if (plea || lastLine || pub.pleaded)
       lines = (
         <p className="yongmo-plea">
-          {plea ? yongmoSpeechText(plea, name) : "끝내 아무 말도 하지 않았소."}
+          {plea
+            ? yongmoSpeechText(plea, name)
+            : lastLine || "끝내 아무 말도 하지 않았소."}
         </p>
       );
     if (judging)
@@ -1131,6 +1253,42 @@ export default function YongmoTable({
     </p>
   );
   const showDock = pub.phase !== "draw" && !notice;
+  // Where today stands among its steps: done, under way, still to come.
+  const stepAt = STEPS.findIndex((step) => step.phase === pub.phase);
+  const steps =
+    stepAt < 0 ? null : (
+      <ol className="yongmo-steps" aria-label="오늘의 차례">
+        {STEPS.map((step, index) => (
+          <li
+            key={step.phase}
+            className={
+              index < stepAt ? "is-done" : index === stepAt ? "is-now" : ""
+            }
+            aria-current={index === stepAt ? "step" : undefined}
+          >
+            <span>{step.label}</span>
+          </li>
+        ))}
+      </ol>
+    );
+  // At the end every seat is shown with its role: the winners in their side's
+  // colour, the rest in grey.
+  const result =
+    pub.phase === "end"
+      ? pub.seats
+          .map((_, seat) => ({
+            seat,
+            role: pub.roles[seat],
+            won: !!pub.roles[seat] && sideOf(pub.roles[seat]) === pub.winner,
+            out: pub.out.find((entry) => entry.seat === seat),
+          }))
+          .sort(
+            (a, b) =>
+              Number(b.won) - Number(a.won) ||
+              ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) ||
+              a.seat - b.seat,
+          )
+      : null;
 
   return (
     <div
@@ -1245,107 +1403,157 @@ export default function YongmoTable({
           </ol>
         </div>
       ) : (
-        <div className={`yongmo-board${writing ? " is-talking" : ""}`}>
-          <div className="yongmo-yard" ref={yard}>
-            <ul
-              className="yongmo-seats"
-              ref={seatList}
-              data-size={pub.size}
-              data-marking={marking || undefined}
-            >
-              {pub.seats.map((seat, index) => {
-                const out = pub.out.find((entry) => entry.seat === index);
-                const role = pub.roles[index];
-                const kinds = offered(index);
-                const tag = known[index];
-                const speech = pub.phase !== "end" ? said[index] : undefined;
-                const body = (
-                  <>
-                    <span className="yongmo-sheet">
-                      <YongmoFace face={faces[index]} />
-                      {out && (
-                        <i className="yongmo-stamp">
-                          {out.by === "night" ? "피습" : "하옥"}
-                        </i>
-                      )}
-                      {asking?.seat === index && (
-                        <i className="yongmo-pick" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="yongmo-name">
-                      {seat.name}
-                      {index === me.seat && <em>나</em>}
-                      {!solo && seat.bot && (
-                        <em className="is-bot">
-                          {seat.away && !seat.gone ? "비움" : "봇"}
-                        </em>
-                      )}
-                    </span>
-                    <span className="yongmo-tags">
-                      {role ? (
-                        <b
-                          className={
-                            role === "bandit" || role === "mole" ? "is-bad" : ""
+        <div
+          className={`yongmo-board${writing || pleaWriting ? " is-talking" : ""}`}
+        >
+          <div
+            className={`yongmo-yard${result ? " is-result" : ""}`}
+            ref={yard}
+          >
+            {result ? (
+              <section
+                className="yongmo-result"
+                data-winner={pub.winner}
+                aria-label="판 결과"
+              >
+                <h2 className="yongmo-result-title">
+                  <span>{pub.winner === "village" ? "마을" : "도적"}</span>
+                  승리
+                </h2>
+                <ol className="yongmo-result-list">
+                  {result.map((row, index) => (
+                    <li
+                      key={row.seat}
+                      className={[
+                        row.won ? "is-won" : "is-lost",
+                        row.role ? `is-${sideOf(row.role)}` : "",
+                        row.seat === me.seat ? "is-me" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      style={{ "--i": index } as CSSProperties}
+                    >
+                      <span className="yongmo-sheet">
+                        <YongmoFace face={faces[row.seat]} />
+                      </span>
+                      <span className="yongmo-result-bar">
+                        <span className="yongmo-result-name">
+                          {name(row.seat)}
+                          {row.seat === me.seat && <em>나</em>}
+                        </span>
+                        <b>{row.role ? YONGMO_ROLE_TEXT[row.role].name : ""}</b>
+                        {row.out && (
+                          <i>{row.out.by === "night" ? "피습" : "하옥"}</i>
+                        )}
+                      </span>
+                      <strong>{row.won ? "승" : "패"}</strong>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : (
+              <ul
+                className="yongmo-seats"
+                ref={seatList}
+                data-size={pub.size}
+                data-marking={marking || undefined}
+              >
+                {pub.seats.map((seat, index) => {
+                  const out = pub.out.find((entry) => entry.seat === index);
+                  const role = pub.roles[index];
+                  const kinds = offered(index);
+                  const tag = known[index];
+                  const speech = pub.phase !== "end" ? said[index] : undefined;
+                  const body = (
+                    <>
+                      <span className="yongmo-sheet">
+                        <YongmoFace face={faces[index]} />
+                        {out && (
+                          <i className="yongmo-stamp">
+                            {out.by === "night" ? "피습" : "하옥"}
+                          </i>
+                        )}
+                        {asking?.seat === index && (
+                          <i className="yongmo-pick" aria-hidden="true" />
+                        )}
+                      </span>
+                      <span className="yongmo-name">
+                        {seat.name}
+                        {index === me.seat && <em>나</em>}
+                        {!solo && seat.bot && (
+                          <em className="is-bot">
+                            {seat.away && !seat.gone ? "비움" : "봇"}
+                          </em>
+                        )}
+                      </span>
+                      <span className="yongmo-tags">
+                        {role ? (
+                          <b
+                            className={
+                              role === "bandit" || role === "mole"
+                                ? "is-bad"
+                                : ""
+                            }
+                          >
+                            {YONGMO_ROLE_TEXT[role].name}
+                          </b>
+                        ) : (
+                          <>
+                            {claims[index] && (
+                              <b className="is-claim">
+                                {YONGMO_ROLE_TEXT[claims[index]].name} 자처
+                              </b>
+                            )}
+                            {tag && (
+                              <b className={tag.bad ? "is-bad" : "is-good"}>
+                                {tag.text}
+                              </b>
+                            )}
+                          </>
+                        )}
+                      </span>
+                    </>
+                  );
+                  return (
+                    <li
+                      key={index}
+                      className={[
+                        out && "is-out",
+                        index === me.seat && "is-me",
+                        asking?.seat === index && "is-chosen",
+                        answering && pub.accused === index && "is-accused",
+                        kinds.length > 0 && "is-target",
+                        speech && "is-saying",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                    >
+                      {kinds.length ? (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={(event) =>
+                            openAsk(index, kinds, event.currentTarget)
                           }
                         >
-                          {YONGMO_ROLE_TEXT[role].name}
-                        </b>
+                          {body}
+                        </button>
                       ) : (
-                        <>
-                          {claims[index] && (
-                            <b className="is-claim">
-                              {YONGMO_ROLE_TEXT[claims[index]].name} 자처
-                            </b>
-                          )}
-                          {tag && (
-                            <b className={tag.bad ? "is-bad" : "is-good"}>
-                              {tag.text}
-                            </b>
-                          )}
-                        </>
+                        <div>{body}</div>
                       )}
-                    </span>
-                  </>
-                );
-                return (
-                  <li
-                    key={index}
-                    className={[
-                      out && "is-out",
-                      index === me.seat && "is-me",
-                      asking?.seat === index && "is-chosen",
-                      answering && pub.accused === index && "is-accused",
-                      kinds.length > 0 && "is-target",
-                      speech && "is-saying",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                  >
-                    {kinds.length ? (
-                      <button
-                        type="button"
-                        aria-haspopup="dialog"
-                        onClick={(event) =>
-                          openAsk(index, kinds, event.currentTarget)
-                        }
-                      >
-                        {body}
-                      </button>
-                    ) : (
-                      <div>{body}</div>
-                    )}
-                    {/* Beside the seat, not in it: a seat that turns
+                      {/* Beside the seat, not in it: a seat that turns
                         choosable keeps what it said without saying it again. */}
-                    {speech && (
-                      <q key={speech.long} aria-hidden="true">
-                        <span className="is-long">{speech.long}</span>
-                        <span className="is-short">{speech.short}</span>
-                      </q>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      {speech && (
+                        <q key={speech.long} aria-hidden="true">
+                          <span className="is-long">{speech.long}</span>
+                          <span className="is-short">{speech.short}</span>
+                        </q>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
 
           {talk && writing ? (
@@ -1442,13 +1650,35 @@ export default function YongmoTable({
                           {yongmoSpeechText(speech, name)}
                         </p>
                       ))}
-                    {day.ballots && (
+                    {day.tally && (
                       <p className="yongmo-event">
+                        {`지목 ${[
+                          ...tallyRows(day).map(
+                            (row) => `${name(row.seat)} ${row.count}표`,
+                          ),
+                          ...(day.tally.abstain
+                            ? [`기권 ${day.tally.abstain}표`]
+                            : []),
+                        ].join(" · ")}. `}
                         {day.accused >= 0
-                          ? `${josa(name(day.accused), "이", "가")} 가장 많이 지목되었소.`
-                          : "지목이 한 사람에게 모이지 않았소."}
+                          ? `${josa(name(day.accused), "이", "가")} 변론에 섰소.`
+                          : "한 사람에게 모이지 않았소."}
                       </p>
                     )}
+                    {(pub.lines ?? [])
+                      .filter((line) => line.day === day.day)
+                      .map((line, index) => (
+                        <p
+                          key={`line-${index}`}
+                          className={
+                            line.seat === me.seat ? "is-mine" : undefined
+                          }
+                        >
+                          <b>{name(line.seat)}</b>
+                          <i>변론</i>
+                          {line.text}
+                        </p>
+                      ))}
                     {pub.speeches
                       .filter((speech) => speech.day === day.day && speech.plea)
                       .map((speech, index) => (
@@ -1458,40 +1688,74 @@ export default function YongmoTable({
                           {yongmoSpeechText(speech, name)}
                         </p>
                       ))}
-                    {day.judges && (
+                    {day.verdict && (
                       <p className="yongmo-event">
-                        {`하옥 ${judgeNames(day, true).length}표, 석방 ${judgeNames(day, false).length}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
+                        {`하옥 ${day.verdict.jail}표, 석방 ${day.verdict.free}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
                       </p>
                     )}
                   </li>
                 ))}
               </ol>
+              {pleaWriting && (
+                <form className="yongmo-talk" onSubmit={sendPlea}>
+                  <input
+                    type="text"
+                    value={draft}
+                    maxLength={YONGMO_LINE_MAX}
+                    enterKeyHint="send"
+                    autoComplete="off"
+                    aria-label="변론할 말"
+                    placeholder={
+                      session.plea!.left
+                        ? `변론 (${session.plea!.left}줄 남음)`
+                        : "더 쓸 수 없소"
+                    }
+                    disabled={!session.plea!.left}
+                    onChange={(event) => setDraft(event.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!draft.trim() || sending || !session.plea!.left}
+                  >
+                    보내기
+                  </button>
+                </form>
+              )}
             </aside>
           )}
         </div>
       )}
 
-      {showDock && (
-        <section
-          className="yongmo-dock"
-          ref={dock}
-          tabIndex={-1}
-          aria-label="할 일"
-        >
-          {nudge}
-          {session.error && (
-            <p className="yongmo-dock-error" role="alert">
-              {session.error}
-            </p>
+      {/* The dock's place keeps one height through the game, notices included,
+          so the portraits and the record never move as its contents change. */}
+      {pub.phase !== "draw" && (
+        <div className="yongmo-dock-slot">
+          {showDock && (
+            <section
+              className="yongmo-dock"
+              ref={dock}
+              tabIndex={-1}
+              aria-label="할 일"
+            >
+              {nudge}
+              {session.error && (
+                <p className="yongmo-dock-error" role="alert">
+                  {session.error}
+                </p>
+              )}
+              {steps}
+              <div className="yongmo-dock-main">
+                <div className="yongmo-dock-say" aria-live="polite">
+                  <h2 className={headingBad ? "is-bad" : undefined}>
+                    {heading}
+                  </h2>
+                  {lines}
+                </div>
+                {rows && <div className="yongmo-dock-act">{rows}</div>}
+              </div>
+            </section>
           )}
-          <div className="yongmo-dock-main">
-            <div className="yongmo-dock-say" aria-live="polite">
-              <h2 className={headingBad ? "is-bad" : undefined}>{heading}</h2>
-              {lines}
-            </div>
-            {rows && <div className="yongmo-dock-act">{rows}</div>}
-          </div>
-        </section>
+        </div>
       )}
       {!showDock && nudge && <div className="yongmo-nudge-float">{nudge}</div>}
 
@@ -1631,34 +1895,24 @@ export default function YongmoTable({
                   ))}
             </div>
           )}
-          {notice === "tally" && counted?.ballots && (
-            <div className="yongmo-news">
+          {notice === "tally" && counted?.tally && (
+            <div className="yongmo-news yongmo-count">
               <h2>{yongmoDayName(counted.day)} 날 지목</h2>
               {counted.accused >= 0 && (
                 <span className="yongmo-sheet">
                   <YongmoFace face={faces[counted.accused]} />
                 </span>
               )}
-              <p>
+              <p className="yongmo-count-lead">
                 {counted.accused >= 0
                   ? `${josa(name(counted.accused), "이", "가")} 최후의 변론에 섰소.`
                   : "지목이 한 사람에게 모이지 않았소."}
               </p>
-              {tally(
-                pub.seats
-                  .map((seat, index) => ({
-                    label: seat.name,
-                    names: Object.entries(counted.ballots!)
-                      .filter(([, target]) => target === index)
-                      .map(([voter]) => name(Number(voter))),
-                  }))
-                  .sort((a, b) => b.names.length - a.names.length),
-                "표",
-              )}
+              {voteList(counted)}
             </div>
           )}
-          {notice === "verdict" && judged?.judges && (
-            <div className="yongmo-news">
+          {notice === "verdict" && judged?.verdict && (
+            <div className="yongmo-news yongmo-count">
               <h2>{yongmoDayName(judged.day)} 날 판결</h2>
               <span className="yongmo-sheet">
                 <YongmoFace face={faces[judged.accused]} />
@@ -1668,16 +1922,10 @@ export default function YongmoTable({
                   {judged.voted >= 0 ? "하옥" : "석방"}
                 </i>
               </span>
-              <p>
+              <p className="yongmo-count-lead">
                 {`${josa(name(judged.accused), "을", "를")} ${judged.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
               </p>
-              {tally(
-                [
-                  { label: "하옥", names: judgeNames(judged, true) },
-                  { label: "석방", names: judgeNames(judged, false) },
-                ],
-                "표",
-              )}
+              {verdictBar(judged)}
             </div>
           )}
           <button

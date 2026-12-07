@@ -53,6 +53,8 @@ export interface YongmoSeat {
   den?: YongmoWhisper[];
   /** At the end, to a student of the winning side: the WIS paid for the win. */
   prize?: number;
+  /** At the end, to a winner left unpaid: the wins a day that are paid for, all used today. */
+  capped?: number;
 }
 /** WIS a teacher sets: each winner of a room game, and the week's 1st–3rd. */
 export interface YongmoRewards {
@@ -90,7 +92,7 @@ export type YongmoCommand =
   | { action: "act" | "vote"; roomId: string; target: number }
   | { action: "speak" | "plead"; roomId: string; speech: YongmoSpeechInput }
   | { action: "judge"; roomId: string; jail: boolean }
-  | { action: "whisper"; roomId: string; text: string }
+  | { action: "whisper" | "line"; roomId: string; text: string }
   | {
       action: "advance" | "hurry";
       roomId: string;
@@ -110,6 +112,8 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   hurried?: boolean;
   /** A whisper was kept for the bandits' side. */
   whispered?: boolean;
+  /** The accused's line was kept for the table. */
+  lined?: boolean;
   pace?: YongmoPace;
   /** The semester's room rules a teacher set (의관 자힐). */
   rules?: YongmoTableRules;

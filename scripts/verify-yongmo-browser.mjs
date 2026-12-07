@@ -57,7 +57,10 @@ function Stub(){
   // crowd: ten seats by day, two of them carrying two tags each (one in each
   // row) and one fallen: the tallest labels on the smallest portraits.
   const crowd=query.get('table')==='crowd';
-  const day=crowd||query.get('table')==='day';
+  // plea: this seat stands accused and may write its own lines.
+  // end: the game is over and this seat won after today's five paid wins.
+  const plea=query.get('table')==='plea',end=query.get('table')==='end';
+  const day=crowd||plea||end||query.get('table')==='day';
   // talk=notes|den: a room's night, where every living seat writes before
   // choosing. notes: this seat (a constable, with a night choice) notes a
   // guess for itself; den: this seat is a bandit whispering with its mate.
@@ -75,13 +78,20 @@ function Stub(){
     const G=createYongmoGame({seats:names.map((name,index)=>({name,bot:index>0})),rng,roles});
     names.forEach((_,index)=>pickYongmoCard(G,index,index));
     finishYongmoDraw(G,rng);
+    // The first night has raids: if it fell on this seat, the stub keeps it alive for the day's screens.
+    const dawn=()=>{resolveYongmoNight(G,rng);if(!G.alive[0]){G.alive[0]=true;G.out=G.out.filter((entry)=>entry.seat!==0);G.history[G.history.length-1].victim=-1;}};
     if(crowd){
-      resolveYongmoNight(G,rng);
+      dawn();
       G.alive[8]=false;G.out.push({seat:8,day:1,by:'night'});
       yongmoSpeak(G,1,{kind:'claim',role:'commoner'});yongmoSpeak(G,6,{kind:'claim',role:'physician'});
       G.facts[0]=[{kind:'probe',day:1,target:1,bandit:false},{kind:'probe',day:1,target:6,bandit:true}];
     }
-    else if(day){resolveYongmoNight(G,rng);yongmoSpeak(G,1,{kind:'suspect',target:2});if(query.has('hurry'))yongmoSpeak(G,0,{kind:'pass'});}
+    else if(plea){dawn();yongmoSpeak(G,1,{kind:'suspect',target:0});
+      Object.assign(G,{phase:'plea',accused:0,pleaded:false,judges:{}});
+      Object.assign(G.history[G.history.length-1],{tally:{votes:{0:4,2:2},abstain:1},accused:0});}
+    else if(end){dawn();G.out.push({seat:2,day:1,by:'vote'});G.alive[2]=false;
+      Object.assign(G,{phase:'end',winner:['bandit','mole'].includes(G.roles[0])?'bandits':'village'});}
+    else if(day){dawn();yongmoSpeak(G,1,{kind:'suspect',target:2});if(query.has('hurry'))yongmoSpeak(G,0,{kind:'pass'});}
     G.seats[3].away=1;G.seats[3].gone=false;G.seats[4].away=3;G.seats[4].gone=true;
     if(query.has('away')){G.seats[0].bot=true;G.seats[0].away=Number(query.get('away'));}
     return JSON.parse(JSON.stringify({pub:yongmoPublicView(G),me:yongmoPrivateView(G,0)}));
@@ -92,7 +102,11 @@ function Stub(){
   const [lines,setLines]=useState(()=>talk==='den'?[{seat:view.me.mates[0].seat,day:1,text:'포졸부터 치세'}]:[]);
   const night=talk?{den:talk==='den',lines,said:lines.some((line)=>line.seat===0&&line.day===1),
     send(text){qa.calls.push('talk:'+text);setLines((value)=>[...value,{seat:0,day:1,text}]);return Promise.resolve(true)}}:null;
-  const session={...view,rested:false,phaseAtMs:now-elapsed,deadlineMs:now-elapsed+total,night,
+  const [pleaded,setPleaded]=useState([]);
+  const pub={...view.pub,lines:[...(view.pub.lines||[]),...pleaded]};
+  const session={...view,pub,rested:false,phaseAtMs:now-elapsed,deadlineMs:now-elapsed+total,night,
+    plea:plea?{left:4-pleaded.length,send(text){qa.calls.push('line:'+text);setPleaded((value)=>[...value,{day:view.pub.day,seat:0,text}]);return Promise.resolve(true)}}:null,
+    ...(end?{capped:5}:{}),
     away:away?{strikes:away,back(){qa.calls.push('back');setAway(0)}}:null,nudge:query.has('nudge'),busy:false,error:'',seed:7,
     hurry:day&&query.has('hurry')?{sent:hurried,send(){qa.calls.push('hurry');setHurried(true)}}:null,
     pick(){},act(target){qa.calls.push('act:'+target)},speak(speech){qa.calls.push('speak:'+speech.kind+':'+(speech.target??''))},
@@ -316,7 +330,7 @@ const fits = async (page, label) => {
   const rows = await page.evaluate(() => {
     const broken = [];
     for (const row of document.querySelectorAll(
-      ".yongmo-sizes, .yongmo-roles, .yongmo-buttons, .yongmo-strips, .yongmo-top, .yongmo-top-actions, .yongmo-lobby-rooms li",
+      ".yongmo-sizes, .yongmo-roles, .yongmo-buttons, .yongmo-strips, .yongmo-top, .yongmo-top-actions, .yongmo-lobby-rooms li, .yongmo-steps",
     )) {
       const boxes = [...row.children]
         .filter((child) => child.tagName !== "LEGEND")
@@ -329,7 +343,7 @@ const fits = async (page, label) => {
         broken.push(`wrapped: ${row.className}`);
     }
     for (const button of document.querySelectorAll(
-      ".yongmo-buttons button, .yongmo-sizes button, .yongmo-leave, .yongmo-mine button",
+      ".yongmo-buttons button, .yongmo-sizes button, .yongmo-leave, .yongmo-mine button, .yongmo-steps span",
     ))
       if (button.scrollWidth > button.clientWidth + 1)
         broken.push(`cut: ${button.textContent}`);
@@ -509,9 +523,20 @@ async function playSolo(page, size, label, capture) {
     await asked(page).getByRole("button", { name, exact: true }).click();
     await asked(page).waitFor({ state: "detached" });
   };
+  // The yard and the record keep their place while the dock's contents change.
+  let layout = "";
   for (let step = 0; step < 80; step += 1) {
     await closeNotices(page);
     const now = await phase(page);
+    const place = await page.evaluate(() =>
+      [".yongmo-yard", ".yongmo-log"]
+        .map((selector) => document.querySelector(selector)?.getBoundingClientRect())
+        .flatMap((box) => (box ? [box.top, box.height] : []))
+        .map(Math.round)
+        .join(","),
+    );
+    if (!layout) layout = place;
+    assert.equal(place, layout, `${label}: the yard and the record stay put (${now})`);
     if (now === "end") break;
     // A game against bots has no clock.
     assert.equal(await page.locator(".yongmo-clock, .yongmo-seconds").count(), 0, `${label}: no timer in solo`);
@@ -560,8 +585,10 @@ async function playSolo(page, size, label, capture) {
         await shot(page, `${label}-5-dawn`);
       }
     } else if (now === "talk") {
-      const suspect = dockButton(page, "도적 지목");
+      const suspect = dockButton(page, "수상하다");
       if (await suspect.count()) {
+        // The steps of the day stand in order, and the one now is marked.
+        assert.equal(await dock(page).locator(".yongmo-steps [aria-current='step']").textContent(), "공론", `${label}: the steps mark the talk`);
         if (first) {
           await page.waitForTimeout(3000);
           if (capture) {
@@ -574,14 +601,14 @@ async function playSolo(page, size, label, capture) {
           const seat = targets(page).first();
           await seat.focus();
           await page.keyboard.press("Enter");
-          const accuse = await question(page, /^.+(을|를) 도적으로 지목하겠소\?$/, `${label} talk`);
-          sentences.add("X을/를 도적으로 지목하겠소?");
-          await asked(page).getByRole("button", { name: "무죄 지지", exact: true }).click();
+          const accuse = await question(page, /^.+(이|가) 수상하다고 말하겠소\?$/, `${label} talk`);
+          sentences.add("X이/가 수상하다고 말하겠소?");
+          await asked(page).getByRole("button", { name: "믿는다", exact: true }).click();
           const trust = await asked(page).locator("h2").textContent();
-          assert.match(trust, /^.+(을|를) 평민으로 지지하겠소\?$/, `${label}: the question reads "${trust}"`);
-          assert.equal(trust.split(" ")[0], accuse.split(" ")[0], `${label}: both questions name the same person`);
-          sentences.add("X을/를 평민으로 지지하겠소?");
-          assert.equal(await asked(page).getByRole("button", { name: "지지한다", exact: true }).count(), 1);
+          assert.match(trust, /^.+(을|를) 믿는다고 말하겠소\?$/, `${label}: the question reads "${trust}"`);
+          assert.equal(trust.replace(/(을|를) 믿는다고.*$/, ""), accuse.replace(/(이|가) 수상하다고.*$/, ""), `${label}: both questions name the same person`);
+          sentences.add("X을/를 믿는다고 말하겠소?");
+          assert.equal(await asked(page).getByRole("button", { name: "말한다", exact: true }).count(), 1);
           if (capture) {
             await shot(page, `${label}-6b-ask`);
             await fits(page, `${label} talk question`);
@@ -623,11 +650,11 @@ async function playSolo(page, size, label, capture) {
           }
           await dockButton(page, "돌아간다").click();
         }
-        // The action first: 도적 지목 lights the portraits, a tap asks, 지목한다 says it.
-        await arm(suspect, "도적 지목");
+        // The action first: 수상하다 lights the portraits, a tap asks, 말한다 says it.
+        await arm(suspect, "수상하다");
         await targets(page).first().click();
-        await question(page, /^.+(을|를) 도적으로 지목하겠소\?$/, `${label} talk`);
-        await confirm("지목한다");
+        await question(page, /^.+(이|가) 수상하다고 말하겠소\?$/, `${label} talk`);
+        await confirm("말한다");
         assert.equal(await dock(page).locator(".yongmo-acts").count(), 0, `${label}: once said, the choices give way`);
       }
       await dockButton(page, "지목으로").click();
@@ -640,6 +667,7 @@ async function playSolo(page, size, label, capture) {
         if (step % 2) await arm(dockButton(page, "도적 지목"), "도적 지목");
         await targets(page).first().click();
         await question(page, /^.+(을|를) 도적으로 지목하겠소\?$/, `${label} vote`);
+        sentences.add("X을/를 도적으로 지목하겠소?");
         if (first && capture) {
           await shot(page, `${label}-8b-vote-ask`);
           await fits(page, `${label} vote question`);
@@ -665,7 +693,10 @@ async function playSolo(page, size, label, capture) {
         seen.add("pleaded");
       } else {
         await main.waitFor();
-        if (first && capture) {
+        // A fallen player only watches: the plea then stands over the accused and in the record.
+        const watching = await dock(page).getByText("남은 사람들을 지켜보는 중이오").count();
+        if (capture && !watching && !seen.has("plea-shot")) {
+          seen.add("plea-shot");
           assert.equal(await page.locator(".yongmo-seats .is-accused").count(), 1);
           assert.equal(await dock(page).locator(".yongmo-plea").count(), 1, "the plea is shown where the choice is made");
           await shot(page, `${label}-10-plea`);
@@ -705,17 +736,29 @@ async function playSolo(page, size, label, capture) {
   assert.equal(await phase(page), "end", `${label}: the game reaches an end`);
   const result = await dock(page).locator("h2").textContent();
   assert.match(result, /마을이 도적을 모두 잡았소|도적이 마을을 차지했소/);
-  assert.equal(
-    await page.locator(".yongmo-tags b").count() >= size,
-    true,
-    `${label}: every role is shown at the end`,
+  // The end: every seat's role on a bar, the winners' in their side's colour and the rest grey.
+  const bars = await page.evaluate(() =>
+    [...document.querySelectorAll(".yongmo-result-list > li")].map((row) => ({
+      role: row.querySelector(".yongmo-result-bar b")?.textContent || "",
+      won: row.classList.contains("is-won"),
+      tone: getComputedStyle(row.querySelector(".yongmo-result-bar")).backgroundImage + getComputedStyle(row.querySelector(".yongmo-result-bar")).backgroundColor,
+      face: getComputedStyle(row.querySelector(".yongmo-sheet")).filter,
+    })),
   );
+  assert.equal(bars.length, size, `${label}: every seat is on the result`);
+  assert.ok(bars.every((bar) => bar.role), `${label}: every role is shown at the end`);
+  assert.ok(bars.some((bar) => bar.won) && bars.some((bar) => !bar.won), `${label}: winners and losers both stand`);
+  const winTones = new Set(bars.filter((bar) => bar.won).map((bar) => bar.tone));
+  const loseTones = new Set(bars.filter((bar) => !bar.won).map((bar) => bar.tone));
+  assert.equal([...winTones].some((tone) => loseTones.has(tone)), false, `${label}: a winner's bar is coloured unlike a loser's`);
+  assert.ok(bars.filter((bar) => !bar.won).every((bar) => /grayscale/.test(bar.face)), `${label}: the losers are greyed`);
   if (capture) {
     await shot(page, `${label}-13-end`);
     await fits(page, `${label} end`);
   }
   seen.delete("night-verb");
   seen.delete("night-card");
+  seen.delete("plea-shot");
   return { role, result, seen: [...seen].join(" ") };
 }
 
@@ -992,8 +1035,12 @@ const roomTable = async () => {
       assert.ok(await field.evaluate((node) => node === document.activeElement), `${label}: the field keeps the focus for the next line`);
       assert.ok((await open_()) > 0, `${label}: the night's choice opens`);
       // The constable may now pick a seat to look into; the bandit sees its mate.
-      if (mode === "notes") assert.ok((await targets(page).count()) > 0, `${label}: seats can be picked`);
-      else assert.equal(await dock(page).locator("h2").textContent(), "한패: 삼월", `${label}: the mate is named once the line is written`);
+      // The bandit raids from the first night; its mate is marked on the portrait.
+      assert.ok((await targets(page).count()) > 0, `${label}: seats can be picked`);
+      if (mode === "den") {
+        assert.equal(await dock(page).locator("h2").textContent(), "누구를 습격하겠소?", `${label}: the first night's raid is asked`);
+        assert.equal(await page.locator(".yongmo-seats > li").filter({ hasText: "삼월" }).locator(".yongmo-tags b").first().textContent(), "한패", `${label}: the mate is marked`);
+      }
       await shot(page, `table-${screen}-night-${mode}`);
       await fits(page, `room ${label} written`);
       // Once written, the day's record may be read again and the writing brought back.
@@ -1023,9 +1070,9 @@ const roomTable = async () => {
       if (await targets(page).count()) {
         const seat = targets(page).first();
         await seat.click();
-        const title = await question(page, /^.+(을|를) 도적으로 지목하겠소\?$/, `room ${screen}`);
+        const title = await question(page, /^.+(이|가) 수상하다고 말하겠소\?$/, `room ${screen}`);
         if (width === 390) await shot(page, `table-${screen}-day-ask`);
-        await asked(page).getByRole("button", { name: "지목한다", exact: true }).click();
+        await asked(page).getByRole("button", { name: "말한다", exact: true }).click();
         const said = (await calls(page)).filter((call) => call.startsWith("speak:"));
         assert.equal(said.length, 1, `${screen}: one answer is sent`);
         assert.match(said[0], /^speak:suspect:\d+$/, `${screen}: ${title} is sent as a suspicion`);
@@ -1045,6 +1092,54 @@ const roomTable = async () => {
       assert.deepEqual([await sent.isDisabled(), await sent.getAttribute("aria-pressed")], [true, "true"], `${screen}: asked once`);
       assert.deepEqual(await calls(page), ["hurry"], `${screen}: 넘어가자 is sent`);
       if (width === 390 || width === 1280) await shot(page, `table-${screen}-hurry`);
+      await page.close();
+    }
+    // The plea in a room: the accused writes its own lines for the whole table.
+    {
+      const page = await open(width, height, `?table=plea&${clock}`);
+      const field = page.getByRole("textbox", { name: "변론할 말" });
+      await field.waitFor();
+      assert.equal(await field.getAttribute("placeholder"), "변론 (4줄 남음)");
+      const prompt = await field.evaluate((node) => {
+        const probe = document.createElement("span");
+        const style = getComputedStyle(node);
+        Object.assign(probe.style, { font: style.font, position: "absolute", whiteSpace: "pre" });
+        probe.textContent = node.placeholder;
+        document.body.append(probe);
+        const width = probe.getBoundingClientRect().width;
+        probe.remove();
+        return { width, room: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
+      });
+      assert.ok(prompt.width <= prompt.room, `${screen}: the plea field's prompt is not cut (${Math.round(prompt.width)} > ${Math.round(prompt.room)})`);
+      assert.equal(await dock(page).locator(".yongmo-steps [aria-current='step']").textContent(), "변론", `${screen}: the steps mark the plea`);
+      assert.ok(await dockButton(page, "마친다").count(), `${screen}: the accused ends the plea with 마친다`);
+      await fits(page, `room ${screen} plea`);
+      await field.fill("  어젯밤엔   집에 있었소 ");
+      await field.press("Enter");
+      const mine = page.locator(".yongmo-log p.is-mine");
+      await mine.waitFor();
+      assert.deepEqual(await calls(page), ["line:어젯밤엔 집에 있었소"], `${screen}: one plain line is sent`);
+      assert.equal(await mine.textContent(), "나변론어젯밤엔 집에 있었소", `${screen}: the line is in the record`);
+      assert.equal(await page.locator(".yongmo-seats li.is-accused q").first().textContent().then((text) => text.includes("어젯밤엔")), true, `${screen}: the line hangs over the accused`);
+      assert.equal(await field.getAttribute("placeholder"), "변론 (3줄 남음)");
+      const box = await field.evaluate((node) => {
+        const own = node.getBoundingClientRect(), log = node.closest(".yongmo-log").getBoundingClientRect();
+        return own.bottom <= log.bottom + 1 && own.top >= log.top - 1 && own.height >= 43.5;
+      });
+      assert.ok(box, `${screen}: the field sits inside the record and is easy to tap`);
+      await shot(page, `table-${screen}-plea`);
+      await fits(page, `room ${screen} plea written`);
+      await page.close();
+    }
+    // The end of a room's game: the result board, and a winner past today's five paid wins.
+    {
+      const page = await open(width, height, `?table=end&${clock}`);
+      await page.locator(".yongmo-result-list > li").nth(7).waitFor();
+      assert.equal(await page.locator(".yongmo-seats").count(), 0, `${screen}: the board takes the seats' place`);
+      assert.equal(await dock(page).locator(".yongmo-prize.is-capped").textContent(), "오늘 위스 5판 다 받음");
+      await page.waitForTimeout(2600);
+      await shot(page, `table-${screen}-end`);
+      await fits(page, `room ${screen} end`);
       await page.close();
     }
     // Ten seats with two lines of tags under the tallest dock (a shaman
@@ -1196,7 +1291,7 @@ try {
   for (const name of ["night", "talk", "vote", "plea", "judge", "judged"])
     assert.equal(phases.has(name), true, `a played game reached "${name}"`);
   // Every choice on a person is asked once more, in a whole sentence.
-  for (const sentence of ["X을/를 도적으로 지목하겠소?", "X을/를 평민으로 지지하겠소?"])
+  for (const sentence of ["X이/가 수상하다고 말하겠소?", "X을/를 믿는다고 말하겠소?", "X을/를 도적으로 지목하겠소?"])
     assert.equal(sentences.has(sentence), true, `asked: ${sentence}`);
   assert.ok([...sentences].some((line) => /(하옥|석방)하겠소/.test(line)), "a verdict is asked");
 

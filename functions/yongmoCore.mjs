@@ -13,18 +13,19 @@ export const YONGMO_ROLES = ['bandit', 'mole', 'constable', 'physician', 'shaman
 export const YONGMO_UNIQUE_ROLES = ['constable', 'physician', 'shaman'];
 
 // Chosen from bot-only simulations of the whole game, plea and judgment
-// included: with these sets the village wins 47-57% of 3,000 games at every size
-// (2026-12-06), and scripts/verify-yongmo-core.mjs fails if a size leaves the
-// fair band. One bandit needs the mole from five players; a second bandit alone
-// is enough at seven; from eight the shaman's reading of the fallen has to be
-// answered by a mole. A third bandit is too much at every size up to ten.
+// included: with these sets the village wins 44-60% of 3,000 games at every size
+// (2026-12-07, bandits striking from the first night and votes kept secret), and
+// scripts/verify-yongmo-core.mjs fails if a size leaves the fair band. With
+// secret votes a second bandit hides too well below nine players: one bandit
+// is enough at five, and needs the mole from six to eight. From nine two
+// bandits hold their own without a mole. A third is too much up to ten.
 export const YONGMO_ROLE_SETS = {
-  5: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 0, commoner: 1 },
+  5: { bandit: 1, mole: 0, constable: 1, physician: 1, shaman: 0, commoner: 2 },
   6: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 1 },
-  7: { bandit: 2, mole: 0, constable: 1, physician: 1, shaman: 0, commoner: 3 },
-  8: { bandit: 2, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 2 },
-  9: { bandit: 2, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 3 },
-  10: { bandit: 2, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 4 },
+  7: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 2 },
+  8: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 3 },
+  9: { bandit: 2, mole: 0, constable: 1, physician: 1, shaman: 1, commoner: 4 },
+  10: { bandit: 2, mole: 0, constable: 1, physician: 1, shaman: 1, commoner: 5 },
 };
 
 export const YONGMO_RULES = {
@@ -39,15 +40,15 @@ export const YONGMO_RULES = {
   moleFirstNight: false,
   // ...or when there is a single bandit, who cannot hold out alone for long.
   moleFirstNightAlone: true,
-  // On the first night the bandits only learn one another; nobody is attacked,
-  // so every player takes part in at least one full day.
-  firstNightRaid: false,
+  // The bandits strike from the first night, and the physician tends from it.
+  // When false the first night only lets the bandits learn one another.
+  firstNightRaid: true,
 };
 
 // What a teacher may set for the semester's rooms, kept in each game as
 // `G.rules` (solo games and games begun before keep the defaults above).
 // `guardSelfUntil` is the last night on which the physician may tend themself;
-// 0 is to the end. The physician first acts on the second night.
+// 0 is to the end. The physician acts from the first night.
 export const YONGMO_GUARD_SELF_UNTIL = [2, 3, 4, 0];
 export function yongmoTableRules(value) {
   const guardSelf = typeof value?.guardSelf === 'boolean' ? value.guardSelf : YONGMO_RULES.guardSelf;
@@ -67,11 +68,12 @@ export const YONGMO_BOT_NAMES = ['돌쇠', '막동', '개똥', '삼월', '언년
 
 // How long each phase of a room may take, in milliseconds, by the pace a
 // teacher chose. Each includes the few seconds the phase's notice is on screen.
-// "slow" is the clock rooms had before paces could be chosen.
+// The plea leaves the accused time to write a few lines; their plea, or most of
+// the table asking to move on, still ends it early.
 export const YONGMO_PACES = {
-  fast: { draw: 20_000, night: 30_000, talk: 45_000, vote: 30_000, plea: 20_000, judge: 20_000 },
-  normal: { draw: 25_000, night: 40_000, talk: 60_000, vote: 35_000, plea: 25_000, judge: 25_000 },
-  slow: { draw: 30_000, night: 50_000, talk: 90_000, vote: 45_000, plea: 30_000, judge: 30_000 },
+  fast: { draw: 20_000, night: 30_000, talk: 45_000, vote: 30_000, plea: 30_000, judge: 20_000 },
+  normal: { draw: 25_000, night: 40_000, talk: 60_000, vote: 35_000, plea: 40_000, judge: 25_000 },
+  slow: { draw: 30_000, night: 50_000, talk: 90_000, vote: 45_000, plea: 50_000, judge: 30_000 },
 };
 export const YONGMO_DEFAULT_PACE = 'normal';
 // A person in a room who goes this long owing a choice, with no sign of being
@@ -162,6 +164,7 @@ export function createYongmoGame({ seats, rng, roles, rules }) {
     accused: -1,
     pleaded: false,
     judges: {},
+    lines: [],
     history: [],
     winner: '',
   };
@@ -227,7 +230,9 @@ const moleEarly = (G) => YONGMO_RULES.moleFirstNight
 export function yongmoNightAction(G, seat) {
   if (G.phase !== 'night' || !seatOk(G, seat) || !G.alive[seat]) return null;
   const alive = living(G), role = G.roles[seat];
-  const quiet = G.day === 1 && !YONGMO_RULES.firstNightRaid;
+  // A game begun before first-night raids (it has no `lines`, which came with
+  // them) keeps its quiet first night, as its players were told.
+  const quiet = G.day === 1 && !(YONGMO_RULES.firstNightRaid && Array.isArray(G.lines));
   let kind = '', targets = [];
   if (quiet && (role === 'bandit' || role === 'physician')) return null;
   if (G.day === 1 && role === 'mole' && !moleEarly(G)) return null;
@@ -323,7 +328,7 @@ export function resolveYongmoNight(G, rng) {
     G.alive[victim] = false;
     G.out.push({ seat: victim, day: G.day, by: 'night' });
   }
-  G.history.push({ day: G.day, victim, saved, ballots: null, accused: -1, judges: null, voted: -1 });
+  G.history.push({ day: G.day, victim, saved, tally: null, accused: -1, verdict: null, voted: -1 });
   G.acts = {};
   if (settle(G)) return G;
   G.phase = 'talk';
@@ -415,19 +420,29 @@ export function yongmoVote(G, seat, target) {
 export const yongmoVoteReady = (G) => G.phase === 'vote'
   && living(G).every((seat) => G.seats[seat].bot || G.votes[seat] !== undefined);
 
+// A vote and a verdict are kept as counts only: who chose what is never recorded.
+const tallyOf = (targets, voters) => {
+  const votes = {};
+  for (const target of targets) if (target >= 0) votes[target] = (votes[target] || 0) + 1;
+  const named = Object.values(votes).reduce((sum, value) => sum + value, 0);
+  return { votes, abstain: Math.max(0, voters - named) };
+};
+const verdictOf = (said) => ({ jail: said.filter(Boolean).length, free: said.filter((value) => !value).length });
+
 /** The most accused must answer for themself; a tie accuses no one. */
 export function resolveYongmoVote(G, rng) {
   if (G.phase !== 'vote') fail('phase');
   for (const seat of living(G)) {
     if (G.seats[seat].bot && G.votes[seat] === undefined) G.votes[seat] = botVote(G, seat, rng);
   }
-  const count = {};
-  for (const target of Object.values(G.votes)) if (target >= 0) count[target] = (count[target] || 0) + 1;
+  // Whoever let the time run out without choosing is counted as abstaining.
+  const tally = tallyOf(Object.values(G.votes), living(G).length);
+  const count = tally.votes;
   const top = Math.max(0, ...Object.values(count));
   const leaders = Object.keys(count).map(Number).filter((seat) => count[seat] === top);
   const accused = top > 0 && leaders.length === 1 ? leaders[0] : -1;
   const record = G.history[G.history.length - 1];
-  record.ballots = { ...G.votes };
+  record.tally = tally;
   record.accused = accused;
   G.votes = {};
   if (accused < 0) return startNight(G);
@@ -448,6 +463,22 @@ export function yongmoPlead(G, seat, speech) {
   const entry = normalizeSpeech(G, seat, speech);
   G.pleaded = true;
   if (entry) G.speeches.push({ ...entry, plea: true });
+  return G;
+}
+
+// In a room the accused may also speak in their own words before the plea is
+// made: at most this many lines a plea, each already cleaned by the server.
+// Everyone at the table reads them; the bots never do.
+export const YONGMO_PLEA_LINES = 4;
+export const YONGMO_PLEA_TEXT = 40;
+export function yongmoPleaLine(G, seat, text) {
+  if (G.phase !== 'plea') fail('phase');
+  if (seat !== G.accused) fail('seat');
+  if (G.pleaded) fail('spoke');
+  if (typeof text !== 'string' || !text || Array.from(text).length > YONGMO_PLEA_TEXT) fail('text');
+  const lines = G.lines || (G.lines = []);
+  if (lines.filter((line) => line.day === G.day && line.seat === seat).length >= YONGMO_PLEA_LINES) fail('lines');
+  lines.push({ day: G.day, seat, text });
   return G;
 }
 
@@ -492,10 +523,10 @@ export function resolveYongmoJudge(G, rng) {
   for (const seat of living(G)) {
     if (seat !== accused && G.seats[seat].bot && G.judges[seat] === undefined) G.judges[seat] = botJudge(G, seat, rng);
   }
-  const said = Object.values(G.judges);
-  const jailed = said.filter(Boolean).length > said.length - said.filter(Boolean).length;
+  const verdict = verdictOf(Object.values(G.judges));
+  const jailed = verdict.jail > verdict.free;
   const record = G.history[G.history.length - 1];
-  record.judges = { ...G.judges };
+  record.verdict = verdict;
   record.voted = jailed ? accused : -1;
   if (jailed) {
     G.alive[accused] = false;
@@ -510,6 +541,16 @@ export function resolveYongmoJudge(G, rng) {
 }
 
 // ---------------------------------------------------------------- views
+
+// A day as the table may read it. Games begun before votes were kept as counts
+// carry each voter's choice (`ballots`, `judges`); only the counts are shown.
+const publicDay = (day) => ({
+  day: day.day, victim: day.victim, saved: day.saved,
+  tally: day.tally || (day.ballots ? tallyOf(Object.values(day.ballots), Object.keys(day.ballots).length) : null),
+  accused: day.accused,
+  verdict: day.verdict || (day.judges ? verdictOf(Object.values(day.judges)) : null),
+  voted: day.voted,
+});
 
 /** Everything every player may know. Roles appear only when the game is over. */
 export function yongmoPublicView(G) {
@@ -529,7 +570,8 @@ export function yongmoPublicView(G) {
     spoke: Object.keys(G.spoke).map(Number).filter((seat) => G.spoke[seat]),
     accused: G.accused,
     pleaded: G.pleaded,
-    history: G.history,
+    lines: G.lines || [],
+    history: G.history.map(publicDay),
     winner: G.winner,
     roles: G.phase === 'end' ? G.roles : [],
     // The table's own rules, so everyone can read what this game allows.
@@ -585,7 +627,6 @@ export function yongmoRead(pub, me) {
   const victims = pub.history.filter((day) => day.victim >= 0).map((day) => day.victim);
   const claim = latestClaims(pub);
   const claimants = (role) => Object.keys(claim).map(Number).filter((seat) => claim[seat] === role);
-  const innocent = !me || yongmoTeam(me.role) === 'village';
 
   for (const seat of victims) sure[seat] = 'clear';
   if (me) {
@@ -682,35 +723,19 @@ export function yongmoRead(pub, me) {
     if (lean > 0) score[speech.seat] += 0.9 * lean;
   }
 
-  for (const day of pub.history) {
-    if (!day.ballots) continue;
-    const voted = day.voted;
-    for (const [voterKey, target] of Object.entries(day.ballots)) {
-      const voter = Number(voterKey);
-      if (innocent && me && target === me.seat) score[voter] += 0.5;
-      if (target >= 0 && victims.includes(target)) score[voter] += 0.2;
-      if (voted < 0) continue;
-      const known = deadRole[voted];
-      const guilt = sure[voted] === 'bandit' ? 1 : known ? (known.role === 'bandit' ? known.weight : -known.weight)
-        : Math.max(-1, Math.min(1, believed[voted]));
-      if (guilt > 0) score[voter] += target === voted ? -0.8 * guilt : 0.4 * guilt;
-      else if (guilt < 0 && target === voted) score[voter] += 0.25 * -guilt;
-    }
-  }
-
-  // Letting a bandit go, or jailing someone a constable cleared, also tells.
-  for (const day of pub.history) {
-    if (!day.judges || day.accused < 0) continue;
-    const who = day.accused, known = deadRole[who];
+  // Votes and verdicts are counted without names, so they say nothing of the
+  // voters: a bot reads only what was said aloud. Who spoke up for someone now
+  // known to be a bandit, or against someone now known to be innocent, says
+  // something about the speaker; so does having called a bandit out early.
+  for (const speech of pub.speeches) {
+    const who = speech.target;
+    if (who < 0 || who === speech.seat || (speech.kind !== 'suspect' && speech.kind !== 'trust')) continue;
+    const known = deadRole[who];
     const guilt = sure[who] === 'bandit' ? 1 : known ? (known.role === 'bandit' ? known.weight : -known.weight)
-      : Math.max(-1, Math.min(1, believed[who]));
-    for (const [voterKey, jail] of Object.entries(day.judges)) {
-      const voter = Number(voterKey);
-      if (guilt > 0) score[voter] += jail ? -0.5 * guilt : 0.6 * guilt;
-      else if (guilt < 0 && jail) score[voter] += 0.2 * -guilt;
-    }
+      : victims.includes(who) ? -1 : 0;
+    if (guilt > 0) score[speech.seat] += speech.kind === 'trust' ? 1.2 * guilt : -0.6 * guilt;
+    else if (guilt < 0 && speech.kind === 'suspect') score[speech.seat] += 0.35 * -guilt;
   }
-
   for (const seat of range(size)) {
     if (liar[seat]) score[seat] += 6;
     if (sure[seat] === 'bandit') score[seat] += 100;
@@ -917,8 +942,10 @@ function botPlea(G, seat, rng) {
   const { pub, me } = views(G, seat);
   const read = yongmoRead(pub, me), mood = yongmoRead(pub, null);
   const others = othersAlive(pub, me), said = reported(pub, me);
-  const ballots = pub.history[pub.history.length - 1].ballots || {};
-  const accusers = others.filter((other) => ballots[other] === me.seat);
+  // The votes are secret: those who called this seat suspicious today stand for its accusers.
+  const pointed = others.filter((other) => pub.speeches.some((speech) => speech.day === pub.day
+    && speech.seat === other && speech.kind === 'suspect' && speech.target === me.seat));
+  const accusers = pointed.length ? pointed : others;
   if (evil(me)) {
     const foes = accusers.filter((other) => !isMate(me, other));
     const sideClaimed = read.claimants('constable').some((other) => other === me.seat || isMate(me, other));

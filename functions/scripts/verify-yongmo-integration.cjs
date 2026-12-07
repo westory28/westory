@@ -58,6 +58,7 @@ async function playOut(room, people) {
     assert.equal(current.game.roles.length, 0, 'no role is public before the end');
     assert.equal(JSON.stringify(current).includes('"deck"'), false, 'the deck never leaves the vault');
     assert.equal(JSON.stringify(current.game).includes('"judges":{}'), false, 'nobody sees how the others lean before the verdict');
+    assert.equal(/"ballots"|"judges"/.test(JSON.stringify(current.game)), false, 'nobody sees who named or judged whom, only the counts');
     const playing = people.filter((label) => current.participantUids.includes(uid(label)));
     const seatOf = (label) => current.seatOf[uid(label)];
     if (G.phase === 'plea') {
@@ -70,11 +71,21 @@ async function playOut(room, people) {
       assert.equal((await command(witness, 'judge', { roomId: room.id, jail: true })).room.game.phase, 'plea');
       assert.deepEqual((await vault(room.id)).game.judges, {});
       if (accused) {
+        // The accused may write a few lines of their own for the whole table; nobody else may.
+        assert.equal((await command(witness, 'line', { roomId: room.id, text: '나도 한마디' })).lined, undefined, 'only the accused writes during the plea');
+        for (let count = 1; count <= 4; count += 1) {
+          const answer = await command(accused, 'line', { roomId: room.id, text: `  ${count}번째\n말  ` });
+          assert.deepEqual([answer.lined, answer.room.game.phase], [true, 'plea'], 'writing does not end the plea');
+          assert.deepEqual(answer.room.game.lines.at(-1), { day: G.day, seat: G.accused, text: `${count}번째 말` }, 'each line reaches the room record');
+        }
+        await denied(command(accused, 'line', { roomId: room.id, text: ' ​ ' }), ['invalid-argument']);
+        await denied(command(accused, 'line', { roomId: room.id, text: '하나 더' }), ['resource-exhausted']);
         await denied(command(accused, 'plead', { roomId: room.id, speech: { kind: 'claim', role: 'bandit' } }), ['invalid-argument']);
         const pleaded = (await command(accused, 'plead', { roomId: room.id, speech: { kind: 'claim', role: 'commoner' } })).room;
         // With only bots left to judge, the verdict follows in the same step.
         assert.notEqual(pleaded.game.phase, 'plea', 'a person\'s plea opens the judgment at once');
         assert.equal(pleaded.game.speeches.at(-1).plea, true);
+        assert.equal((await command(accused, 'line', { roomId: room.id, text: '늦은 말' })).lined, undefined, 'the plea made, no more lines');
       } else {
         // A bot has already answered; the table waits out the clock to read it.
         seen.botPlea += 1;
@@ -119,8 +130,13 @@ async function playOut(room, people) {
     }
     const after = (await vault(room.id)).game;
     assert.notEqual(`${after.phase}/${after.day}`, `${G.phase}/${G.day}`, `the ${G.phase} of day ${G.day} ends once every person has answered`);
+    if (G.phase === 'vote') {
+      const { tally } = after.history.find((day) => day.day === G.day);
+      assert.equal(Object.values(tally.votes).reduce((sum, value) => sum + value, 0) + tally.abstain, G.alive.filter(Boolean).length, 'every living seat is counted once, as a number');
+    }
     if (G.phase === 'judge') {
       const record = after.history.find((day) => day.day === G.day);
+      assert.equal(record.verdict.jail + record.verdict.free, G.alive.filter(Boolean).length - 1, 'everyone but the accused is counted once, as a number');
       assert.equal(record.accused, G.accused);
       seen[record.voted === G.accused ? 'jailed' : 'released'] += 1;
       assert.equal(after.alive[G.accused], record.voted !== G.accused);
@@ -467,8 +483,10 @@ async function main() {
   const rushSeat = (label) => rushStarted.seatOf[uid(label)];
   const hurry = (label, phase, day) => command(label, 'hurry', { roomId: rushId, phase, day });
   assert.equal((await hurry('a', 'draw', 0)).room.revision, rushStarted.revision, 'the draw is not cut short');
-  await db.doc(roomPath(rushId)).update({ deadlineMs: Date.now() - 1 });
-  assert.equal((await command('a', 'advance', { roomId: rushId, phase: 'draw', day: 0 })).room.game.phase, 'night');
+  // a draws the bandit and rests, so the first night takes nobody and four people count by day.
+  await db.doc(`${roomPath(rushId)}/vault/game`).update({ 'game.deck': ['bandit', 'constable', 'physician', 'commoner', 'commoner'] });
+  for (const [index, label] of hurryPeople.entries()) await command(label, 'pick', { roomId: rushId, slot: index });
+  assert.equal((await vault(rushId)).game.phase, 'night');
   for (const label of hurryPeople) await command(label, 'act', { roomId: rushId, target: -1 });
   for (const label of hurryPeople) await hurry(label, 'night', 1);
   assert.deepEqual([(await vault(rushId)).game.phase, (await vault(rushId)).hurry], ['night', undefined], 'the night is never cut short, whoever asks');
@@ -634,7 +652,46 @@ async function main() {
   await publish(true, 8);
   for (const label of ['a', 'c']) await command(label, 'leave', { roomId: rankId });
 
-  // --- a week over: its top three are paid at the amounts set then (300 / 200 / 0)
+  // --- a student is paid for five room wins a day (Korean time) at most; the win still counts in the ranking
+  const dayAt = (atMs) => new Date(atMs + 9 * 3_600_000).toISOString().slice(0, 10);
+  const today = dayAt(Date.now());
+  const prizePath = (label) => `${base}/yongmo_prizes/${uid(label)}`;
+  const prizeCount = async (label) => (await db.doc(prizePath(label)).get()).data();
+  await db.doc(prizePath('a')).set({ day: today, count: 5, updatedAtMs: Date.now() });
+  await db.doc(prizePath('b')).set({ day: dayAt(Date.now() - 86_400_000), count: 5, updatedAtMs: Date.now() });
+  await db.doc(prizePath('c')).set({ day: today, count: 4, updatedAtMs: Date.now() });
+  assert.equal(await rest('a', prizePath('a')), 403, 'the day\'s count is for the server alone');
+  const capId = (await command('a', 'create', { size: 5 })).room.id;
+  for (const label of ['b', 'c']) await command(label, 'join', { roomId: capId });
+  const capStarted = (await command('a', 'start', { roomId: capId })).room;
+  const capSeat = (label) => capStarted.seatOf[uid(label)];
+  assert.deepEqual((await vault(capId)).capped, [capSeat('a')], 'a student already paid five times today is noted when the game begins');
+  // a draws a bandit, b the mole, c the other bandit; the bots have already fallen, so the bandits' side wins.
+  await db.doc(`${roomPath(capId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'bandit', 'constable', 'physician'] });
+  for (const [index, label] of ['a', 'b', 'c'].entries()) await command(label, 'pick', { roomId: capId, slot: index });
+  await db.doc(`${roomPath(capId)}/vault/game`).update({ 'game.alive': capStarted.game.seats.map((_, seat) => ['a', 'b', 'c'].map(capSeat).includes(seat)) });
+  const capBefore = await balances(['a', 'b', 'c']), capRanked = await ranked();
+  await db.doc(roomPath(capId)).update({ deadlineMs: Date.now() - 1 });
+  const capEnd = (await command('a', 'advance', { roomId: capId, phase: 'night', day: 1 })).room;
+  assert.deepEqual([capEnd.status, capEnd.game.winner], ['finished', 'bandits']);
+  assert.deepEqual((await balances(['a', 'b', 'c'])).map((value, index) => value - capBefore[index]), [0, 30, 30],
+    'a sixth win today is not paid; yesterday\'s count does not carry over');
+  const capRankedAfter = await ranked();
+  assert.deepEqual(['a', 'b', 'c'].map((label) => capRankedAfter[uid(label)].wins - (capRanked[uid(label)]?.wins || 0)), [1, 1, 1], 'every win is still ranked');
+  assert.deepEqual((await payout(`win_${capId}_${capStarted.round}`)).winners.map((winner) => winner.uid).sort(), [uid('b'), uid('c')].sort());
+  const [capA, capB] = [await seatDoc(capId, 'a'), await seatDoc(capId, 'b')];
+  assert.deepEqual([capA.capped, capA.prize, capB.capped, capB.prize], [5, undefined, undefined, 30], 'the capped winner is told why nothing came');
+  assert.deepEqual([(await prizeCount('a')).count, (await prizeCount('b')).day, (await prizeCount('b')).count, (await prizeCount('c')).count], [5, today, 1, 5]);
+  // A win paid out after the count filled up elsewhere is noted as skipped, never paid.
+  const lateOrder = `${base}/yongmo_payouts/win_late_1`, cLate = await balance('c');
+  await db.doc(lateOrder).set({ schemaVersion: 1, kind: 'win', status: 'settling', roomId: 'late', round: 1, activityType: 'weplay_reward', source: 'yongmo_late_1',
+    label: '용모파기 방 대전 승리', winners: [{ uid: uid('c'), amount: 30 }], createdAtMs: Date.now(), dueAtMs: Date.now() - 1 });
+  await command('teacher', 'settings');
+  assert.deepEqual([(await receipt(`weplay_reward_yongmo_late_1_${uid('c')}`)).reason, await balance('c') - cLate, (await db.doc(lateOrder).get()).data().status, (await prizeCount('c')).count],
+    ['daily-limit', 0, 'paid', 5]);
+  for (const label of ['a', 'b', 'c']) await command(label, 'leave', { roomId: capId });
+
+  // --- a week over (the weekly prize has no daily limit: a, at five today, is still paid): its top three are paid at the amounts set then (300 / 200 / 0)
   const past = weekAt(Date.now() - 14 * 86_400_000), pastAt = past.startsAtMs + 3_600_000;
   const entry = (label, games, wins) => ({ label: `${students.indexOf(label) + 1}번 학생${label}`, classId: 'class_one', classLabel: '1학년 1반', games, wins, atMs: pastAt });
   await db.doc(`${base}/yongmo_rankings/${past.id}`).set({ schemaVersion: 1, week: past, updatedAtMs: pastAt, players: {

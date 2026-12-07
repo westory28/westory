@@ -41,17 +41,27 @@ export type YongmoSpeechInput =
   | { kind: 'pass' }
   | { kind: 'suspect' | 'trust'; target: number }
   | { kind: 'claim'; role: YongmoRole; target?: number; verdict?: YongmoRole | 'clear' };
+/** Votes are kept as counts only: who chose what is never recorded or shown. */
+export interface YongmoTally {
+  /** Votes each named seat received, by seat. */
+  votes: Record<string, number>;
+  /** Living seats that named nobody, or let the time run out. */
+  abstain: number;
+}
+export interface YongmoVerdict { jail: number; free: number }
 export interface YongmoDay {
   day: number; victim: number; saved: boolean;
-  /** null until the day's vote is counted. A ballot of -1 abstained. */
-  ballots: Record<string, number> | null;
+  /** null until the day's vote is counted. */
+  tally: YongmoTally | null;
   /** Whom the vote accused, or -1 (a tie, or nobody named). */
   accused: number;
-  /** null until judged. true sent the accused to jail, false let them go. */
-  judges: Record<string, boolean> | null;
+  /** null until judged. */
+  verdict: YongmoVerdict | null;
   /** The seat jailed that day, or -1 (nobody accused, or released). */
   voted: number;
 }
+/** A line the accused wrote in their own words during a room's plea. */
+export interface YongmoLine { day: number; seat: number; text: string }
 export type YongmoFact =
   | { kind: 'probe' | 'spy'; day: number; target: number; bandit: boolean }
   | { kind: 'guard'; day: number; target: number; saved: boolean }
@@ -64,6 +74,8 @@ export interface YongmoGame {
   acts: Record<string, number>; facts: Record<string, YongmoFact[]>; contact: number; lastGuard: number;
   speeches: YongmoSpeech[]; spoke: Record<string, number>; order: number[]; votes: Record<string, number>;
   accused: number; pleaded: boolean; judges: Record<string, boolean>;
+  /** Absent in games begun before the accused could write. */
+  lines?: YongmoLine[];
   history: YongmoDay[]; winner: YongmoTeam | '';
   /** Set in rooms; absent means the defaults of YONGMO_RULES. */
   rules?: YongmoTableRules;
@@ -75,6 +87,8 @@ export interface YongmoPublic {
   spoke: number[];
   /** The seat answering for itself during 'plea' and 'judge', else -1. */
   accused: number; pleaded: boolean;
+  /** What accused people wrote in their own words (rooms only). Absent in a room's record from before. */
+  lines?: YongmoLine[];
   history: YongmoDay[]; winner: YongmoTeam | ''; roles: YongmoRole[];
   rules?: YongmoTableRules;
 }
@@ -109,6 +123,10 @@ export function yongmoVote(game: YongmoGame, seat: number, target: number): Yong
 export function yongmoVoteReady(game: YongmoGame): boolean;
 export function resolveYongmoVote(game: YongmoGame, rng: YongmoRandom): YongmoGame;
 export function yongmoPlead(game: YongmoGame, seat: number, speech: YongmoSpeechInput): YongmoGame;
+export const YONGMO_PLEA_LINES: number;
+export const YONGMO_PLEA_TEXT: number;
+/** One line in the accused's own words; `text` must already be cleaned. */
+export function yongmoPleaLine(game: YongmoGame, seat: number, text: string): YongmoGame;
 export function yongmoBotPlea(game: YongmoGame, rng: YongmoRandom): number;
 export function yongmoPleaReady(game: YongmoGame): boolean;
 export function endYongmoPlea(game: YongmoGame, rng: YongmoRandom): YongmoGame;
