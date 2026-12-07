@@ -63,10 +63,11 @@
   margin-left: auto;
 }
 
-/* Phones keep one row: title, 누적/현재, the class picker (which gives way first) and 더보기. */
+/* Phones keep one row: title, 누적/현재, the class picker (which gives way first) and 더보기.
+   The picker starts at its 56px floor and takes spare room up to 104px, so the row wraps only
+   when even that does not fit, whatever the system font. */
 @container wis-ranking (max-width: 400px) {
   .wis-ranking-controls {
-    flex-wrap: nowrap;
     gap: 4px;
   }
 
@@ -88,9 +89,10 @@
   }
 
   .wis-ranking-controls .wis-ranking-class-select {
-    flex: 0 1 104px;
+    flex: 1 1 56px;
     width: auto;
     min-width: 56px;
+    max-width: 104px;
     padding-inline: 6px;
   }
 
@@ -139,10 +141,10 @@
   }
 }
 
-/* The one row needs about 238px: narrower cards (280px screens) wrap instead of overflowing. */
+/* Cards too narrow for one row (280px screens): the picker drops to the second row with 더보기. */
 @container wis-ranking (max-width: 240px) {
-  .wis-ranking-controls {
-    flex-wrap: wrap;
+  .wis-ranking-controls .wis-ranking-class-select {
+    flex: 0 1 104px;
   }
 }
 
