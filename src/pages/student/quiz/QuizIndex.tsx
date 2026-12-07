@@ -609,8 +609,10 @@ const QuizIndex: React.FC = () => {
                     {big.title}
                   </span>
                   <i
-                    className={`fas fa-chevron-down text-gray-400 transition-transform duration-300 ${
-                      expandedItems.has(idx) ? "rotate-180 text-blue-500" : ""
+                    className={`fas fa-chevron-down transition-transform duration-300 ${
+                      expandedItems.has(idx)
+                        ? "rotate-180 text-blue-500"
+                        : "text-gray-400"
                     }`}
                   ></i>
                 </button>

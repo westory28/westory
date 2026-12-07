@@ -549,12 +549,14 @@ const RankTierEditorPanel: React.FC<RankTierEditorPanelProps> = ({
                                     title={entry.label}
                                     className={[
                                       "relative flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border text-[1.02rem] leading-none transition",
-                                      checked
-                                        ? "border-blue-200 bg-blue-50 text-blue-700"
-                                        : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50",
                                       entry.enabled === false
                                         ? "border-gray-200 bg-gray-100 text-gray-300"
-                                        : "",
+                                        : checked
+                                          ? "border-blue-200 bg-blue-50 text-blue-700"
+                                          : "border-gray-200 bg-white text-gray-700",
+                                      checked
+                                        ? ""
+                                        : "hover:border-gray-300 hover:bg-gray-50",
                                       disabled ? "cursor-not-allowed" : "",
                                     ]
                                       .filter(Boolean)

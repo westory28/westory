@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import ts from 'typescript';
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const evidence = path.join(root, '.superloopy/wis-ranking-loading-20261012');
@@ -134,8 +135,7 @@ const bundle = await build({ stdin: { contents: harness, loader: 'tsx', resolveD
   plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: service, loader: 'ts', resolveDir: root }));
 } }] });
 for (const file of bundle.outputFiles) await fs.writeFile(file.path, file.text);
-let tailwind = '';
-try { tailwind = await fs.readFile(path.join(process.env.TEMP || '', 'westory-qa-tailwind.js'), 'utf8'); } catch {}
+const tailwind = await tailwindFixtureRuntime();
 const html = '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>위스 순위 로딩 검증</title><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>body{margin:0;background:#f9fafb;font-family:sans-serif}h1{font-size:20px}.qa-controls{display:flex;flex-wrap:wrap;gap:8px}.qa-controls button{min-height:44px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:white}#result{white-space:pre-wrap;font-size:14px}.wis-ranking-panel{background:white;padding:16px;border-radius:12px}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>';
 await fs.writeFile(path.join(evidence, 'fixture.html'), html);
 const files = new Map(bundle.outputFiles.map(file => ['/' + path.basename(file.path), [file.path.endsWith('.css') ? 'text/css' : 'text/javascript', file.text]]));

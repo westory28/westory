@@ -9,6 +9,8 @@ import ErrorBoundary from "./components/common/ErrorBoundary";
 import { LoadingProvider } from "./components/common/LoadingState";
 import { markLoginPerf } from "./lib/loginPerf";
 import { installAssetRecovery } from "./lib/assetRecovery";
+// Last on purpose: Tailwind must follow every other entry stylesheet.
+import "./assets/tailwind.css";
 
 if (
   typeof window !== "undefined" &&

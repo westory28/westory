@@ -63,8 +63,10 @@ const policySections: PolicySectionItem[] = [
   },
 ];
 
-const inputClassName =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-50 disabled:bg-slate-100 disabled:text-slate-500";
+// Without a frame of its own (corner, border, shadow, focus ring): the amount
+// field sits inside another frame and must not draw a second one.
+const inputCoreClassName =
+  "w-full bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 transition focus:border-blue-400 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500";
 const feedbackToneClassName: Record<"success" | "error" | "warning", string> = {
   success: "border border-emerald-200 bg-emerald-50 text-emerald-700",
   error: "border border-red-200 bg-red-50 text-red-700",
@@ -111,11 +113,11 @@ const PolicyToggle = ({
 }: PolicyToggleProps) => (
   <label
     className={[
-      "flex min-h-[88px] cursor-pointer items-center justify-between gap-4 rounded-lg border bg-white px-4 py-4 transition",
+      "flex min-h-[88px] items-center justify-between gap-4 rounded-lg border bg-white px-4 py-4 transition",
       checked ? "border-blue-200 shadow-sm" : "border-slate-200",
       disabled
         ? "cursor-not-allowed opacity-70"
-        : "hover:border-blue-200 hover:bg-blue-50/30",
+        : "cursor-pointer hover:border-blue-200 hover:bg-blue-50/30",
     ].join(" ")}
   >
     <span className="min-w-0">
@@ -161,7 +163,7 @@ const AmountField = ({
         value={value}
         inputMode="numeric"
         onChange={(event) => onChange(Number(event.target.value || 0))}
-        className={`${inputClassName} min-w-0 flex-1 rounded-none border-0 shadow-none focus:ring-0`}
+        className={`${inputCoreClassName} min-w-0 flex-1 rounded-none border-0 shadow-none focus:ring-0`}
         disabled={disabled}
       />
       <span className="inline-flex w-24 shrink-0 items-center justify-center border-l border-slate-200 px-2 text-xs font-bold text-slate-700">

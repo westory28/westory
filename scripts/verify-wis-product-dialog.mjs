@@ -30,9 +30,6 @@ const child = spawn(process.execPath, ["scripts/verify-wis-shop-browser.mjs"], {
   env: {
     ...process.env,
     WIS_SHOP_QA_PORT: "0",
-    WIS_SHOP_QA_TAILWIND:
-      process.env.WIS_SHOP_QA_TAILWIND ||
-      path.join(os.tmpdir(), "westory-qa-tailwind.js"),
   },
   stdio: ["ignore", "pipe", "pipe"],
 });

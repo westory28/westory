@@ -7,6 +7,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
 import ts from "typescript";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_MODULE_PATH || path.join(os.homedir(),
@@ -98,7 +99,7 @@ const auditRegexSyntax = node => {
 auditRegexSyntax(ts.createSourceFile("fixture.js", js, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS));
 assert(regexLiteralCount > 0, "Compatibility audit must inspect emitted regex literals");
 const css = bundle.outputFiles.find(file => file.path.endsWith(".css")).text;
-const tailwind = await fs.readFile(process.env.PORTAL_DESIGN_TAILWIND_PATH || path.join(os.tmpdir(), "westory-qa-tailwind.js"), "utf8");
+const tailwind = await tailwindFixtureRuntime();
 const server = http.createServer((request, response) => {
   const resources = { "/fixture.js": ["text/javascript", js], "/fixture.css": ["text/css", css], "/tailwind.js": ["text/javascript", tailwind] };
   const [type, body] = resources[request.url] || ["text/html", '<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>body{margin:0}section{max-width:760px;margin:16px auto}#root{min-width:0}</style><div id="root"></div><script src="/fixture.js"></script></html>'];

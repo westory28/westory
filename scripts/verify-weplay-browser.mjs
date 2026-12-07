@@ -10,6 +10,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -231,16 +232,7 @@ const css =
     ?.text.replace(/@import\s+[^;]+;/g, "") || "";
 // The app already uses this styling runtime; serve its cached copy locally so
 // browser assertions cannot contact either Firebase or any other remote host.
-const tailwindCache = path.join(os.tmpdir(), "westory-qa-tailwind.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(tailwindCache, "utf8");
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com");
-  assert(response.ok);
-  tailwind = await response.text();
-  await fs.writeFile(tailwindCache, tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const html =
   '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>위플레이 QA</title><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>';
 const server = http.createServer(async (request, response) => {

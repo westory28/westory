@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const { build } = require("esbuild");
@@ -84,11 +85,7 @@ const js = bundle.outputFiles.find((f) => f.path.endsWith(".js")).text;
 const css = bundle.outputFiles
   .find((f) => f.path.endsWith(".css"))
   .text.replace(/@import\s+(?:url\()?['"]https?:[^;]+;/g, "");
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400"><rect width="1000" height="1400" fill="white"/><text x="150" y="310" font-size="28">고조선</text></svg>';
 const html =

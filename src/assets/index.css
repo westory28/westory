@@ -1,10 +1,6 @@
 @import url("../../assets/css/style.css");
 @import url("../components/common/portalPage.css");
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
 #root {
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }

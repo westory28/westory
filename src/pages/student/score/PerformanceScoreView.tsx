@@ -2820,7 +2820,7 @@ const ScopedScoreConfirmationView: React.FC<
                   visibleTotalScore,
                 )} / ${formatPerformanceScore(visibleTotalMaxScore)}점`}
                 panelGridClassName="written-exam-score-omr-panels"
-                className="written-exam-score-omr border-0 shadow-none"
+                className="written-exam-score-omr border-0 !shadow-none"
               />
             ) : visibleChartItems.length > 0 ? (
               <div

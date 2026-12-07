@@ -4,6 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = process.cwd();
 const require = createRequire(path.join(root, "package.json"));
 const { build } = require("esbuild");
@@ -132,9 +133,7 @@ for (const module of [
     ),
     module + " must use its actual source",
   );
-const tailwind = await fs.readFile(
-  path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-);
+const tailwind = await tailwindFixtureRuntime();
 const html =
   '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script></head><body><div id="root"></div><script type="module" src="/qa.js"></script></body></html>';
 const server = http.createServer((request, response) => {

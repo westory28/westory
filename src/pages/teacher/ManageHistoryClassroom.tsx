@@ -5811,10 +5811,10 @@ const ManageHistoryClassroom: React.FC = () => {
                         return (
                           <div
                             key={request.id}
-                            className={`min-w-[50rem] rounded-xl border bg-white px-3 py-2 transition ${
+                            className={`min-w-[50rem] rounded-xl border px-3 py-2 transition ${
                               isHighlighted
                                 ? "border-blue-300 bg-blue-50 ring-2 ring-blue-50"
-                                : "border-slate-200 hover:border-blue-100 hover:bg-blue-50/30"
+                                : "border-slate-200 bg-white hover:border-blue-100 hover:bg-blue-50/30"
                             }`}
                           >
                             <div className="grid grid-cols-[4rem_4rem_minmax(7rem,1fr)_minmax(8rem,1.2fr)_6rem_4.5rem_10rem] items-center gap-3">

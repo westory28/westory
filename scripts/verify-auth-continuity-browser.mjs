@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -28,10 +29,7 @@ const evidence = path.resolve(
     path.join(root, "..", "evidence", "auth-continuity-browser"),
 );
 await fs.mkdir(evidence, { recursive: true });
-const tailwind = await fs.readFile(
-  process.env.AUTH_BROWSER_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-);
+const tailwind = await tailwindFixtureRuntime();
 const source = (file) =>
   JSON.stringify(path.join(root, "src", file).replaceAll("\\", "/"));
 const mocks = {

@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import ts from 'typescript';
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const evidence = path.join(root, '.superloopy/wis-ranking-preview-20261020');
@@ -427,9 +428,7 @@ const bundleFiles = bundle.outputFiles.map(file => ({
     : file.text,
 }));
 for (const file of bundleFiles) await fs.writeFile(file.path, file.text);
-const tailwindPath = process.env.PORTAL_DESIGN_TAILWIND_PATH || path.join(process.env.TEMP || '', 'westory-qa-tailwind.js');
-const tailwind = await fs.readFile(tailwindPath, 'utf8');
-assert(tailwind.length > 1000, 'Use an existing local Tailwind runtime; the harness does not fetch external resources');
+const tailwind = await tailwindFixtureRuntime();
 const html = '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'self\' data:; script-src \'self\' \'unsafe-eval\'; style-src \'self\' \'unsafe-inline\'; connect-src \'self\'; font-src \'self\' data:; img-src \'self\' data:"><title>위스 순위 단일 조회 검증</title><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>body{margin:0;background:#f9fafb;font-family:sans-serif}h1{font-size:20px}.qa-controls{display:flex;flex-wrap:wrap;gap:8px}.qa-controls button{min-height:44px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:white}#result{white-space:pre-wrap;font-size:14px}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>';
 await fs.writeFile(path.join(evidence, 'fixture.html'), html);
 const files = new Map(bundleFiles.map(file => ['/' + path.basename(file.path), [file.path.endsWith('.css') ? 'text/css' : 'text/javascript', file.text]]));

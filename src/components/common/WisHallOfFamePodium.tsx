@@ -516,7 +516,7 @@ const LegacyWisHallOfFamePodium: React.FC<WisHallOfFamePodiumProps> = ({
                         disabled={control.disabled}
                         className={`${badgeClassName} touch-none select-none transition ${
                           control.active
-                            ? "ring-4 ring-slate-900/15"
+                            ? "ring-4 !ring-slate-900/15"
                             : "hover:ring-2 hover:ring-slate-900/10"
                         } ${
                           control.disabled

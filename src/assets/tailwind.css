@@ -1,0 +1,11 @@
+/*
+ * Tailwind's whole output: reset, components, utilities.
+ *
+ * main.tsx imports this file last. The Play CDN runtime used to append its
+ * <style> at the end of <head>, after the app stylesheet and before any
+ * stylesheet a lazily loaded page adds later; being the last block of the
+ * entry stylesheet keeps that same cascade position.
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

@@ -12,9 +12,6 @@ import type {
   PointRankThemeId,
 } from "../../../../types";
 
-const selectClassName =
-  "w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm";
-
 interface RankThemePreviewPanelProps {
   canManage: boolean;
   draftRankPolicy: PointRankPolicy;
@@ -159,7 +156,7 @@ const RankThemePreviewPanel: React.FC<RankThemePreviewPanelProps> = ({
                       : "korean_golpum",
                   )
                 }
-                className={`${selectClassName} mt-3 border-blue-200`}
+                className="mt-3 w-full rounded-lg border border-blue-200 bg-white px-4 py-2.5 text-sm"
                 disabled={!canManage}
               >
                 <option value="korean_golpum">

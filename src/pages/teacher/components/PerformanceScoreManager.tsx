@@ -11531,7 +11531,7 @@ const PerformanceScoreManager: React.FC<PerformanceScoreManagerProps> = ({
                 showScore
                 panelItemCount={5}
                 panelGridClassName="grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-4"
-                className="border-0 shadow-none"
+                className="border-0 !shadow-none"
               />
             </div>
             <div className="flex justify-end border-t border-slate-200 px-4 py-3 sm:px-5 sm:py-4">

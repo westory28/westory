@@ -1646,10 +1646,10 @@ const QuizBankTab: React.FC<{
                                   }
                                   className={
                                     hasEditPreviewChoiceOptionImages
-                                      ? `group flex h-full min-h-0 flex-col rounded-xl border-2 bg-white p-2 text-left transition ${
+                                      ? `group flex h-full min-h-0 flex-col rounded-xl border-2 p-2 text-left transition ${
                                           selected
                                             ? "border-blue-500 bg-blue-50 text-blue-800 shadow-sm"
-                                            : "border-gray-200 hover:border-blue-300 hover:bg-blue-50"
+                                            : "border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50"
                                         }`
                                       : `flex w-full items-start gap-2 rounded-lg border-2 p-3 text-left transition ${
                                           selected

@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 let playwright;
@@ -137,11 +138,7 @@ assert(
   ),
   "Fixture contains no live Firebase boundary",
 );
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const globalCss =
   (await fs.readFile(path.join(root, "assets/css/style.css"), "utf8")) +
   (await fs.readFile(path.join(root, "src/assets/index.css"), "utf8"));

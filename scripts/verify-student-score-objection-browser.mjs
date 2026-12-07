@@ -7,6 +7,7 @@ import os from "node:os";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path
   .resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
   .replaceAll("\\", "/");
@@ -270,10 +271,7 @@ const css = (
   .join("\n")
   .replace(/@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;/g, "")
   .replace(/@tailwind[^;]+;/g, "");
-const tailwind = await fs.readFile(
-  process.env.SCORE_QA_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-);
+const tailwind = await tailwindFixtureRuntime();
 const html = `<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><style>${css}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;
 const server = http.createServer((req, res) => {
   res.setHeader(

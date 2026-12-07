@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -24,16 +25,7 @@ try {
 }
 const evidence = path.join(root, "output/lesson-alternative-answers");
 await fs.mkdir(evidence, { recursive: true });
-const tailwindCache = path.join(os.tmpdir(), "westory-tailwind-fixture.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(tailwindCache, "utf8");
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com/3.4.17");
-  assert(response.ok, "Tailwind fixture preparation failed");
-  tailwind = await response.text();
-  await fs.writeFile(tailwindCache, tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const imp = (file) =>
   JSON.stringify(path.join(root, file).replaceAll("\\", "/"));
 const source = `import React,{useRef,useState} from 'react';import{createRoot}from'react-dom/client';
@@ -195,6 +187,16 @@ const waitStatus = async (input, status) => {
       { timeout: 10000 },
     );
 };
+// The editor focuses the answer field on the frame after it opens; typing
+// before that lands in the wrong field.
+const openBlankEditor = async (page) => {
+  await page.locator('[data-blank-box][data-blank-id="blank-1"]').click();
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.tagName === "INPUT" &&
+      Boolean(document.activeElement.closest('[role="dialog"]')),
+  );
+};
 try {
   for (const viewport of [
     { width: 390, height: 844 },
@@ -212,7 +214,7 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(`${origin}/?mode=teacher`);
-    await page.locator('[data-blank-box][data-blank-id="blank-1"]').click();
+    await openBlankEditor(page);
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     assert.equal(
@@ -265,7 +267,7 @@ try {
       "단군왕검의 조선",
     ]);
     await page.reload();
-    await page.locator('[data-blank-box][data-blank-id="blank-1"]').click();
+    await openBlankEditor(page);
     assert.equal(
       await alternatives.inputValue(),
       "조선\n단군 조선\n단군왕검의 조선",
@@ -273,7 +275,7 @@ try {
     );
     await alternatives.fill("");
     await dialog.getByRole("button", { name: "취소", exact: true }).click();
-    await page.locator('[data-blank-box][data-blank-id="blank-1"]').click();
+    await openBlankEditor(page);
     assert.equal(
       await alternatives.inputValue(),
       "조선\n단군 조선\n단군왕검의 조선",

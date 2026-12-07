@@ -5,6 +5,7 @@ import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(
@@ -80,11 +81,7 @@ assert(
 const js = built.outputFiles.find((file) => file.path.endsWith(".js")).text;
 const css =
   built.outputFiles.find((file) => file.path.endsWith(".css"))?.text || "";
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const server = http.createServer((request, response) => {
   const resources = {
     "/fixture.js": ["text/javascript", js],

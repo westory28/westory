@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -99,23 +100,7 @@ const js = bundle.outputFiles.find((file) => file.path.endsWith(".js")).text;
 const css = (
   bundle.outputFiles.find((file) => file.path.endsWith(".css"))?.text || ""
 ).replace(/@import\s+(?:url\()?['"]https?:[^;]+;/g, "");
-let tailwind = "";
-for (const filename of [
-  process.env.PORTAL_DESIGN_TAILWIND_PATH,
-  path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  path.join(os.tmpdir(), "westory-tailwind-fixture.js"),
-].filter(Boolean)) {
-  try {
-    tailwind = await fs.readFile(filename, "utf8");
-    break;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-}
-assert(
-  tailwind,
-  "Set PORTAL_DESIGN_TAILWIND_PATH to the locally cached production Tailwind runtime",
-);
+const tailwind = await tailwindFixtureRuntime();
 const html =
   '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>';
 const assets = new Map([

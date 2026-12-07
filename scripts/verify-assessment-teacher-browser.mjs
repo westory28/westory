@@ -6,16 +6,13 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
-import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const { build } = require("esbuild");
-const tailwindPath =
-  process.env.ASSESSMENT_QA_TAILWIND ||
-  path.join(os.tmpdir(), "westory-assessment-qa-tailwind.js");
-const tailwind = await fs.readFile(tailwindPath, "utf8");
+const tailwind = await tailwindFixtureRuntime();
 const service = `
 export const tree=[{id:'big-1',title:'Ⅰ. 선사 문화와 고대 국가의 형성 및 발전',children:[{id:'mid-1',title:'삼국과 가야의 성장 및 고대 국가 체제의 정비와 문화 교류',children:[{id:'lesson-1',title:'삼국의 불교 수용과 중앙 집권 체제의 강화'},{id:'lesson-2',title:'삼국과 가야의 문화 교류'}]},{id:'mid-2',title:'남북국의 발전과 통일 신라·발해의 정치 및 문화',children:[{id:'lesson-3',title:'통일 신라의 통치 체제'}]}]}];
 const svg='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="180"><rect width="400" height="180" fill="#eff6ff"/><text x="30" y="95" font-size="24" fill="#1e3a8a">사료 이미지 · 합성 검증 자료</text></svg>');

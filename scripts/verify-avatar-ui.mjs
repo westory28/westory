@@ -7,6 +7,7 @@ import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(
@@ -180,17 +181,7 @@ const bundle = await build({
 });
 for (const file of bundle.outputFiles)
   await fs.writeFile(file.path, file.contents);
-let tailwind;
-try {
-  tailwind = await fs.readFile(
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  );
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com");
-  assert(response.ok, "Tailwind fixture dependency");
-  tailwind = Buffer.from(await response.arrayBuffer());
-  await fs.writeFile(path.join(evidence, "tailwind.js"), tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const files = new Map(
   bundle.outputFiles.map((file) => [
     "/" + path.basename(file.path),

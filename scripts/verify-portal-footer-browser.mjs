@@ -5,6 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const developerSource = await fs.readFile(
   path.join(root, "src/pages/DeveloperLog.tsx"),
@@ -156,7 +157,8 @@ const css = await Promise.all(
     "src/pages/developerEventArticles.css",
   ].map((file) => fs.readFile(path.join(root, file), "utf8")),
 );
-const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>포털 긴 글 푸터 검증</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><style>${css.join("\n")}.fixture-tools{display:flex;flex-wrap:wrap;gap:8px;padding:8px}.fixture-tools button{padding:8px;border:1px solid #e5e7eb;border-radius:8px;background:white}h1{font-size:28px;font-weight:800}h2{font-size:22px;font-weight:700}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;
+const tailwind = await tailwindFixtureRuntime();
+const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>포털 긴 글 푸터 검증</title><script>${tailwind}</script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><style>${css.join("\n")}.fixture-tools{display:flex;flex-wrap:wrap;gap:8px;padding:8px}.fixture-tools button{padding:8px;border:1px solid #e5e7eb;border-radius:8px;background:white}h1{font-size:28px;font-weight:800}h2{font-size:22px;font-weight:700}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;
 if (process.argv.includes("--check")) {
   console.log("PASS portal footer fixture bundle; no production data access.");
   process.exit(0);

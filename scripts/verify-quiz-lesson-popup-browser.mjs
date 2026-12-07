@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const require = createRequire(import.meta.url);
 const playwright = require(
   process.env.PLAYWRIGHT_MODULE_PATH ||
@@ -95,11 +96,7 @@ const css = built.outputFiles
   .map((file) => file.text)
   .join("\n")
   .replaceAll(/@import[^;]+;/g, "");
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>body{margin:0;padding:16px}#root{max-width:1000px;margin:auto}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400"><rect width="1000" height="1400" fill="#fffcf4"/><rect x="20" y="20" width="960" height="1360" fill="none" stroke="#cbd5e1" stroke-width="3"/><text x="100" y="90" font-size="28">합성 학습지 · 100% 너비 맞춤</text>' +

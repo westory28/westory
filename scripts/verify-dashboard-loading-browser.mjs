@@ -7,6 +7,7 @@ import os from "node:os";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
   out =
     process.env.DASHBOARD_LOADING_EVIDENCE ||
@@ -98,11 +99,7 @@ const js = bundle.outputFiles.find((f) => f.path.endsWith(".js")).text,
       /@import\s+(?:url\(\s*)?["']https?:[^"']+["']\s*\)?[^;]*;/g,
       "",
     );
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const html =
   '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>body{margin:0;background:#f9fafb}.fixture{padding-top:16px}@media(min-width:1024px){.fixture{margin-left:232px}}</style><div class="fixture" id="root"></div><div role="toolbar" aria-label="합성 로딩 검증" style="position:fixed;right:8px;bottom:8px;z-index:30000;display:flex;gap:8px;background:#dbeafe;padding:8px;border:1px solid #93c5fd"><button type="button" onclick="window.jitterRelease(&quot;notices&quot;)">알림장 완료</button><button type="button" onclick="window.jitterRelease(&quot;calendar&quot;)">일정 완료</button></div><script type="module" src="/fixture.js"></script></html>';
 const server = http.createServer((req, res) => {

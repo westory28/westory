@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const mocks = {
@@ -81,7 +82,8 @@ const sources = await Promise.all(
     "src/pages/teacher/teacherDashboard.css",
   ].map((file) => fs.readFile(path.join(root, file), "utf8")),
 );
-const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>알림장 이미지·이동 검증</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><style>${sources.join("\n")}body{margin:0;background:#f9fafb;font-family:'Noto Sans KR',sans-serif;word-break:keep-all}nav{display:flex;flex-wrap:wrap;gap:16px;padding:16px}nav button{padding:8px;border:1px solid #e5e7eb;border-radius:8px;background:white}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:1200px;margin:24px auto;padding:16px}main>section{min-width:0;height:440px}output{display:block;padding:0 16px}[role=dialog]{position:fixed;z-index:20;inset:25% 20%;padding:24px;background:white;border:2px solid #2563eb;border-radius:12px}@media(max-width:767px){main{grid-template-columns:minmax(0,1fr);padding:16px;gap:24px}main>section{height:340px}}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;
+const tailwind = await tailwindFixtureRuntime();
+const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>알림장 이미지·이동 검증</title><script>${tailwind}</script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><style>${sources.join("\n")}body{margin:0;background:#f9fafb;font-family:'Noto Sans KR',sans-serif;word-break:keep-all}nav{display:flex;flex-wrap:wrap;gap:16px;padding:16px}nav button{padding:8px;border:1px solid #e5e7eb;border-radius:8px;background:white}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:1200px;margin:24px auto;padding:16px}main>section{min-width:0;height:440px}output{display:block;padding:0 16px}[role=dialog]{position:fixed;z-index:20;inset:25% 20%;padding:24px;background:white;border:2px solid #2563eb;border-radius:12px}@media(max-width:767px){main{grid-template-columns:minmax(0,1fr);padding:16px;gap:24px}main>section{height:340px}}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;
 if (process.argv.includes("--check")) {
   console.log("PASS notice board fixture bundle; all data services mocked.");
   process.exit(0);

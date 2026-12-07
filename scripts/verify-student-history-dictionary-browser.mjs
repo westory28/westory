@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -108,7 +109,7 @@ const css =
 const [appCss, legacyCss, tailwind] = await Promise.all([
   fs.readFile(path.join(root, "src/assets/index.css"), "utf8"),
   fs.readFile(path.join(root, "assets/css/style.css"), "utf8"),
-  fs.readFile(path.join(os.tmpdir(), "westory-qa-tailwind.js"), "utf8"),
+  tailwindFixtureRuntime(),
 ]);
 const html =
   '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>역사사전 합성 검증</title><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>';

@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -56,21 +57,7 @@ let css = Buffer.from(files.get("/fixture.css"))
   .replace(/@import\s+url\([^)]+\);?/g, "");
 css += `\n.qa-shell{display:flex;min-height:100vh;background:#f9fafb}.qa-rail{width:232px;flex-shrink:0;padding:32px 24px;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;gap:32px;color:#172554}.qa-rail strong{font-size:26px}.qa-content{flex:1;min-width:0}.qa-content>.think-workspace{min-height:100vh}@media(max-width:1023px){.qa-rail{display:none}}`;
 files.set("/fixture.css", Buffer.from(css));
-let tailwind;
-const twPath =
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-  path.join(os.tmpdir(), "westory-qa-tailwind.js");
-try {
-  tailwind = await fs.readFile(twPath);
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com", {
-    signal: AbortSignal.timeout(30000),
-  });
-  assert(response.ok);
-  tailwind = Buffer.from(await response.arrayBuffer());
-  await fs.writeFile(twPath, tailwind);
-}
-files.set("/tailwind.js", tailwind);
+files.set("/tailwind.js", await tailwindFixtureRuntime());
 const html =
   '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script type="module" src="/fixture.js"></script></html>';
 const server = http.createServer((req, res) => {

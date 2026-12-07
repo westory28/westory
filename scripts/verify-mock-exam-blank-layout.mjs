@@ -6,6 +6,7 @@ import path from "node:path";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = process.cwd();
 const require = createRequire(import.meta.url);
@@ -57,21 +58,7 @@ const js = bundle.outputFiles.find((f) => f.path.endsWith(".js")).text;
 const css = bundle.outputFiles
   .find((f) => f.path.endsWith(".css"))
   .text.replace(/@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;/g, "");
-let tailwind;
-for (const candidate of [
-  process.env.PORTAL_DESIGN_TAILWIND_PATH,
-  path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  path.join(os.tmpdir(), "westory-assessment-qa-tailwind.js"),
-].filter(Boolean)) {
-  try {
-    tailwind = await fs.readFile(candidate, "utf8");
-    break;
-  } catch {}
-}
-assert(
-  tailwind,
-  "Cache the official Tailwind runtime with an existing portal browser check first.",
-);
+const tailwind = await tailwindFixtureRuntime();
 const html =
   '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>body{margin:0}main{max-width:850px;margin:0 auto;padding:16px}main[data-mode="draft"] .mock-exam-draft-preview{max-height:none;overflow:visible}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>';
 const server = http.createServer((req, res) => {

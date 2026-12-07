@@ -7,6 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
 const { build } = require("esbuild");
@@ -27,16 +28,7 @@ const evidence = path.join(
   ".superloopy/sessions/history-classroom-stabilization/evidence",
 );
 await fs.mkdir(evidence, { recursive: true });
-const cache = path.join(os.tmpdir(), "westory-tailwind-fixture.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(cache, "utf8");
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com/3.4.17");
-  assert(response.ok);
-  tailwind = await response.text();
-  await fs.writeFile(cache, tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const assignment = {
   title: "통신 복구 검증",
   sourceType: "lesson",

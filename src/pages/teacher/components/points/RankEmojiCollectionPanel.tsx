@@ -273,13 +273,15 @@ const RankEmojiCollectionPanel: React.FC<RankEmojiCollectionPanelProps> = ({
                             onDrop={(event) => handleDrop(entry.id, event)}
                             className={[
                               "group relative flex min-h-[116px] min-w-0 flex-col rounded-[0.95rem] border px-2 py-2 transition",
-                              entry.enabled === false
-                                ? "border-gray-200 bg-slate-50/95"
-                                : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm",
-                              draggedEntryId === entry.id ? "opacity-60" : "",
                               isDragTarget
                                 ? "border-blue-300 bg-blue-50/70 ring-1 ring-blue-100"
-                                : "",
+                                : entry.enabled === false
+                                  ? "border-gray-200 bg-slate-50/95"
+                                  : "border-gray-200 bg-white",
+                              entry.enabled === false
+                                ? ""
+                                : "hover:border-gray-300 hover:shadow-sm",
+                              draggedEntryId === entry.id ? "opacity-60" : "",
                             ]
                               .filter(Boolean)
                               .join(" ")}

@@ -1,7 +1,6 @@
 /**
  * Real component browser regression checks with synthetic, offline worksheet data.
- * No Firebase operation is made. Tailwind's production CDN runtime is served
- * locally because this app uses that runtime rather than a Tailwind build step.
+ * No Firebase operation is made. Tailwind is the stylesheet the build produces.
  * PLAYWRIGHT_MODULE_PATH / PLAYWRIGHT_BROWSER_CHANNEL override local defaults.
  */
 import assert from "node:assert/strict";
@@ -11,6 +10,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -32,16 +32,7 @@ const evidence = path.join(
   ".superloopy/sessions/history-lesson-worksheets/evidence",
 );
 await fs.mkdir(evidence, { recursive: true });
-const tailwindCache = path.join(os.tmpdir(), "westory-tailwind-fixture.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(tailwindCache, "utf8");
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com/3.4.17");
-  assert(response.ok, "Tailwind runtime download failed");
-  tailwind = await response.text();
-  await fs.writeFile(tailwindCache, tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const imp = (file) =>
   JSON.stringify(path.join(root, file).replaceAll("\\", "/"));
 const source = `import React,{useState} from 'react';import {createRoot} from 'react-dom/client';

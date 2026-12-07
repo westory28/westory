@@ -13,6 +13,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const require = createRequire(import.meta.url);
 const { build } = require("esbuild");
@@ -93,7 +94,8 @@ const css = await fs.readFile(
   path.join(root, "src/pages/teacher/teacherDashboard.css"),
   "utf8",
 );
-const html = `<!doctype html><meta charset="utf-8"><script src="https://cdn.tailwindcss.com"></script><style>${css}body{margin:0}#box{display:block;margin:20px}</style><div id="root"></div><script type="module" src="/app.js"></script>`;
+const tailwind = await tailwindFixtureRuntime();
+const html = `<!doctype html><meta charset="utf-8"><script>${tailwind}</script><style>${css}body{margin:0}#box{display:block;margin:20px}</style><div id="root"></div><script type="module" src="/app.js"></script>`;
 const server = http.createServer((req, res) => {
   const name = req.url.slice(1).replace(".svg", "");
   if (colors[name]) {

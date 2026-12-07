@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -147,53 +148,7 @@ const js = bundle.outputFiles.find((file) => file.path.endsWith(".js")).text;
 const css = bundle.outputFiles
   .find((file) => file.path.endsWith(".css"))
   .text.replace(/@import\s+(?:url\()?['"]https?:[^;]+;/g, "");
-const tailwindPath =
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-  path.join(os.tmpdir(), "westory-qa-tailwind.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(tailwindPath, "utf8");
-} catch (error) {
-  if (error.code !== "ENOENT") throw error;
-  const appHtml = await fs.readFile(path.join(root, "index.html"), "utf8");
-  const tailwindUrl = Array.from(
-    appHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi),
-    (match) => match[1],
-  ).find((url) => /^https:\/\/cdn\.tailwindcss\.com(?:\/|$)/.test(url));
-  assert(
-    tailwindUrl,
-    "index.html must declare the official Tailwind CDN runtime",
-  );
-  try {
-    const response = await fetch(tailwindUrl, {
-      signal: AbortSignal.timeout(30000),
-    });
-    assert(response.ok, `Tailwind CDN returned HTTP ${response.status}`);
-    assert.equal(new URL(response.url).origin, "https://cdn.tailwindcss.com");
-    assert.match(
-      response.headers.get("content-type") || "",
-      /(?:java|ecma)script/i,
-    );
-    tailwind = await response.text();
-    assert(tailwind.trim(), "Tailwind CDN returned an empty runtime");
-  } catch (cause) {
-    throw new Error(
-      `Could not cache ${tailwindUrl}. Connect once, or set PORTAL_DESIGN_TAILWIND_PATH to a downloaded runtime.`,
-      { cause },
-    );
-  }
-  await fs.mkdir(path.dirname(tailwindPath), { recursive: true });
-  try {
-    await fs.writeFile(tailwindPath, tailwind, {
-      encoding: "utf8",
-      flag: "wx",
-    });
-    console.log(`Cached production Tailwind runtime: ${tailwindPath}`);
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    tailwind = await fs.readFile(tailwindPath, "utf8");
-  }
-}
+const tailwind = await tailwindFixtureRuntime();
 const html =
   '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>';
 const server = http.createServer((request, response) => {
@@ -946,7 +901,7 @@ try {
         layouts,
         failure,
         limitations:
-          "Synthetic identities/server responses; real dialog, normalization, focus management and toast provider. All browser external network blocked. Cached Tailwind runtime; local font fallback. No production reads or writes.",
+          "Synthetic identities/server responses; real dialog, normalization, focus management and toast provider. All browser external network blocked. Build Tailwind stylesheet; local font fallback. No production reads or writes.",
       },
       null,
       2,

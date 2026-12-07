@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_MODULE_PATH || path.join(os.homedir(), ".cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright"));
 const evidence = process.env.QUIZ_REVIEW_NOTES_EVIDENCE_DIR || await fs.mkdtemp(path.join(os.tmpdir(), "westory-review-notes-"));
@@ -29,7 +30,7 @@ const built = await build({ stdin: { contents: entry, loader: "tsx", resolveDir:
 assert(!Object.keys(built.metafile.inputs).some(name => /node_modules[\\/](@firebase|firebase)[\\/]/.test(name)), "Type-only note API imports keep component fixtures free of Firebase");
 const js = built.outputFiles.find(file => file.path.endsWith(".js")).text;
 const css = built.outputFiles.find(file => file.path.endsWith(".css")).text;
-const tailwind = await fs.readFile(process.env.PORTAL_DESIGN_TAILWIND_PATH || path.join(os.tmpdir(), "westory-qa-tailwind.js"), "utf8");
+const tailwind = await tailwindFixtureRuntime();
 const server = http.createServer((request, response) => {
   const resources = { "/fixture.js": ["text/javascript", js], "/fixture.css": ["text/css", css], "/tailwind.js": ["text/javascript", tailwind] };
   const [type, body] = resources[request.url] || ["text/html", '<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>:root{--ws-text:#111827;--ws-text-muted:#64748b;--ws-border:#e2e8f0;--ws-primary:#2563eb;--ws-surface:#fff;--ws-primary-soft:#eff6ff}body{margin:0;padding:16px}#root{max-width:900px;margin:auto}</style><div id="root"></div><script src="/fixture.js"></script></html>'];

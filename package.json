@@ -13,7 +13,7 @@
     "verify:yongmo-browser": "node scripts/verify-yongmo-browser.mjs",
     "verify:jumak": "node scripts/verify-jumak-core.mjs",
     "test:jumak": "firebase emulators:exec --only firestore --config firebase.jumak-test.json --project demo-westory-session-jumak \"node functions/scripts/verify-jumak.cjs\"",
-    "prebuild": "node scripts/generate-rhythm-ranking-core.mjs --check && node scripts/generate-jumak-core.mjs --check && node scripts/verify-jumak-core.mjs && npm run verify:wispi-client && npm run verify:wis-investments && npm run security:check-supply-chain && node scripts/verify-security-config.mjs && npm run typecheck && npm run verify:auth-recovery && npm run verify:device-session && node scripts/verify-student-developer-log-layout.mjs && npm run verify:developer-log-likers && node scripts/verify-point-ranks.mjs && node scripts/verify-student-profile-emoji.mjs && node scripts/verify-semester-archive.mjs && node scripts/verify-neis-performance-import.mjs && node scripts/verify-grading-performance-import.mjs && npm run verify:score-requests && npm run verify:lesson-text-selection && npm run verify:entry-map-motion && npm run verify:history-dictionary && npm run verify:history-atlas && npm run verify:avatar-previews && npm run verify:achievement-analysis && npm run verify:communication && npm run verify:written-exam-analysis",
+    "prebuild": "node scripts/generate-rhythm-ranking-core.mjs --check && node scripts/generate-jumak-core.mjs --check && node scripts/verify-jumak-core.mjs && npm run verify:wispi-client && npm run verify:wis-investments && npm run security:check-supply-chain && npm run verify:tailwind-build && node scripts/verify-security-config.mjs && npm run typecheck && npm run verify:auth-recovery && npm run verify:device-session && node scripts/verify-student-developer-log-layout.mjs && npm run verify:developer-log-likers && node scripts/verify-point-ranks.mjs && node scripts/verify-student-profile-emoji.mjs && node scripts/verify-semester-archive.mjs && node scripts/verify-neis-performance-import.mjs && node scripts/verify-grading-performance-import.mjs && npm run verify:score-requests && npm run verify:lesson-text-selection && npm run verify:entry-map-motion && npm run verify:history-dictionary && npm run verify:history-atlas && npm run verify:avatar-previews && npm run verify:achievement-analysis && npm run verify:communication && npm run verify:written-exam-analysis",
     "verify:auth-recovery": "node scripts/verify-auth-deadline.mjs && node scripts/verify-auth-startup-session-integration.mjs && node scripts/verify-session-endpoint.mjs && node scripts/verify-direct-google-sign-in.mjs && node scripts/verify-login-redirect-recovery.mjs && node scripts/verify-login-acquisition.mjs",
     "verify:device-session": "node scripts/verify-device-session.mjs && node scripts/verify-device-session-storage.mjs",
     "verify:entry-map-motion": "node scripts/verify-entry-map-motion.mjs",
@@ -43,6 +43,7 @@
     "verify:quiz-score-comparison": "node scripts/verify-quiz-score-comparison.mjs",
     "verify:think-cloud-lifecycle": "node scripts/verify-think-cloud-lifecycle.mjs",
     "verify:teacher-nav": "node scripts/verify-teacher-nav.mjs",
+    "verify:tailwind-build": "node scripts/verify-tailwind-build.mjs",
     "verify:portal-design": "node scripts/verify-portal-design.mjs",
     "verify:interface-controls": "node scripts/verify-interface-controls-browser.mjs && node scripts/verify-interface-visibility-browser.mjs",
     "verify:page-scroll-lock": "node scripts/verify-page-scroll-lock.mjs",
@@ -108,7 +109,11 @@
     "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^4.2.1",
     "@xmldom/xmldom": "0.9.12",
+    "autoprefixer": "10.4.20",
+    "postcss": "8.5.32",
+    "postcss-selector-parser": "6.1.6",
     "prettier": "^3.8.1",
+    "tailwindcss": "3.4.17",
     "typescript": "^5.2.2",
     "vite": "^6.2.0"
   }

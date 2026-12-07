@@ -25,7 +25,12 @@ source = source
     `const root = ${JSON.stringify(root)};`,
   )
   .replaceAll("4192", "4197")
-  .replaceAll("westory-assessment-qa-tailwind.js", "westory-qa-tailwind.js")
+  .replace(
+    '"./lib/tailwind-build.mjs"',
+    JSON.stringify(
+      pathToFileURL(path.join(root, "scripts/lib/tailwind-build.mjs")).href,
+    ),
+  )
   .replace(
     "위스토리 · 마이페이지 가상 기록 검증</header>",
     '위스토리 · 마이페이지 가상 기록 검증<button data-testid="outside-my-page" onClick={(event)=>{const next=Number(event.currentTarget.dataset.count||0)+1;event.currentTarget.dataset.count=String(next);event.currentTarget.textContent="외부 메뉴 "+next;}}>외부 메뉴 0</button></header>',

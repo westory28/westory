@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 // Exercise the real manager and LoadingProvider with synthetic read-only data.
 const root = path
@@ -141,10 +142,7 @@ const css = (
   .join("\n")
   .replace(/@import[^;]+;/g, "")
   .replace(/@tailwind[^;]+;/g, "");
-const tailwind = await fs.readFile(
-  process.env.SCORE_QA_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-);
+const tailwind = await tailwindFixtureRuntime();
 const html = `<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><style>${css}\n#qa-page{padding-top:80px}#qa-sidebar{position:fixed;left:0;top:0;width:64px;height:100vh;z-index:30;background:#cbd5e1}#qa-header{position:fixed;inset:0 0 auto;height:64px;z-index:40;background:#fff}#qa-sidebar{transform:translateX(-100%)}body.qa-test-navigation #qa-sidebar{transform:none}@media(min-width:1024px){#qa-page{padding-left:88px}#qa-sidebar{transform:none}}</style><div id="root"></div><div id="qa-toast" role="status"></div><script type="module" src="/fixture.js"></script></html>`;
 const server = http.createServer((req, res) => {
   const js = req.url === "/fixture.js" || req.url === "/tailwind.js";

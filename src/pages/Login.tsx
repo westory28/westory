@@ -2353,7 +2353,7 @@ const Login: React.FC = () => {
     <div
       className={
         classicEntry
-          ? "relative flex min-h-screen min-h-[100dvh] flex-col bg-gray-50"
+          ? "relative flex min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex-col bg-gray-50"
           : ""
       }
     >

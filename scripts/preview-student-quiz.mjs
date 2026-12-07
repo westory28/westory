@@ -2,19 +2,15 @@ import { build } from "esbuild";
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const learning = createRequire(import.meta.url)(
   "../functions/productionGateway/assessmentLearning.js",
 );
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const tailwind = await fs.readFile(
-  process.env.ASSESSMENT_QA_TAILWIND ||
-    path.join(os.tmpdir(), "westory-assessment-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const image =
   "data:image/svg+xml," +
   encodeURIComponent(

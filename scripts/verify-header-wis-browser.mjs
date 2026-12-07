@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -55,7 +56,7 @@ plugin.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:service,loader:'t
 }}]});
 const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text;
 const css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
-const tailwind=await fs.readFile(path.join(os.tmpdir(),'westory-qa-tailwind.js'),'utf8');
+const tailwind = await tailwindFixtureRuntime();
 const html='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/qa.css"><div id="root"></div><script type="module" src="/qa.js"></script></html>';
 const server=http.createServer((req,res)=>{const files={'/qa.js':['text/javascript',js],'/qa.css':['text/css',css],'/tailwind.js':['text/javascript',tailwind]};const [type,data]=files[new URL(req.url,'http://localhost').pathname]||['text/html',html];res.setHeader('Content-Type',type+';charset=utf-8');res.end(data);});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

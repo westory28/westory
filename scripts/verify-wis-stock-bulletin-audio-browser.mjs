@@ -6,6 +6,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || path.join(os.homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
 const root = process.cwd();
@@ -34,7 +35,7 @@ const bundle = await build({ stdin: { contents: entry, loader: 'tsx', resolveDir
 } }] });
 const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
 const css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text.replace(/@import\s+(?:url\(["']?https?:[^)]*\)|["']https?:[^"']*["'])\s*;/g, '');
-const tailwind = await fs.readFile(process.env.WIS_WALLET_QA_TAILWIND || path.join(os.tmpdir(), 'westory-qa-tailwind.js'), 'utf8');
+const tailwind = await tailwindFixtureRuntime();
 const server = http.createServer((req, res) => {
   const content = { '/fixture.js': ['text/javascript', js], '/fixture.css': ['text/css', css], '/tailwind.js': ['text/javascript', tailwind] }[req.url] || ['text/html', '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>'];
   res.setHeader('Content-Type', content[0] + ';charset=utf-8');res.end(content[1]);

@@ -1202,11 +1202,7 @@ const MyPage: React.FC = () => {
                         </div>
                         <div className="mt-4 flex flex-wrap gap-2">
                           {currentRank ? (
-                            <PointRankBadge
-                              rank={currentRank}
-                              size="md"
-                              className="border-blue-100 bg-blue-50 text-blue-700"
-                            />
+                            <PointRankBadge rank={currentRank} size="md" />
                           ) : (
                             <span className="inline-flex whitespace-nowrap rounded-full bg-blue-50 px-3 py-1 text-sm font-extrabold text-blue-700">
                               등급 계산 중

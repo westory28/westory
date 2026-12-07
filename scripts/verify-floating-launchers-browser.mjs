@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -97,11 +98,7 @@ assert(
 );
 const js = bundle.outputFiles.find((file) => file.path.endsWith(".js")).text;
 const css = bundle.outputFiles.find((file) => file.path.endsWith(".css")).text;
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const html = `<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><style>body{margin:0;min-height:2600px}.student-fixture #root{transform:translateZ(0);min-height:1800px}#action{position:fixed;z-index:1;right:16px;bottom:16px;width:56px;height:56px;background:orange}#action.off{right:160px}#overlay{position:fixed;inset:0;background:#fff;z-index:50}#overlay[hidden]{display:none}#save{position:absolute;right:16px;bottom:16px;width:56px;height:56px}</style><button id="action" class="off">동작</button><div id="root"></div><div id="overlay" role="dialog" aria-modal="true" hidden><button id="save">저장</button></div><script>window.clicks=0;document.getElementById('action').onclick=()=>window.clicks++;document.getElementById('save').onclick=()=>window.clicks++</script><script type="module" src="/fixture.js"></script>`;
 const server = http.createServer((req, res) => {
   const asset =

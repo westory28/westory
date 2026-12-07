@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -31,17 +32,7 @@ const evidence = path.resolve(
     path.join(root, "..", "evidence", "auth-startup-browser"),
 );
 await fs.mkdir(evidence, { recursive: true });
-const tailwindPath =
-  process.env.AUTH_BROWSER_TAILWIND_PATH ||
-  path.join(os.tmpdir(), "westory-qa-tailwind.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(tailwindPath);
-} catch {
-  throw new Error(
-    "A local copy of the app's Tailwind CDN runtime is required. Set AUTH_BROWSER_TAILWIND_PATH; this fixture never downloads or contacts a CDN.",
-  );
-}
+const tailwind = await tailwindFixtureRuntime();
 const normalize = (value) => value.replaceAll("\\", "/");
 const source = (name) =>
   JSON.stringify(normalize(path.join(root, "src", name)));
@@ -247,7 +238,7 @@ const report = {
   kind: "isolated-real-browser-synthetic-auth-ui",
   limitations: [
     "Synthetic AuthContext and Firebase services; this does not verify real account login, Firebase, production latency, redirects, Safari persistence, or production access settings.",
-    "The Tailwind CDN runtime is served from an existing local copy. Remote font and icon assets are blocked; screenshots use system font fallback.",
+    "Tailwind is the build stylesheet. Remote font and icon assets are blocked; screenshots use system font fallback.",
   ],
   viewports: [390, 768, 1280],
   screenshots: [],

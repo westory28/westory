@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 // Real runner, history, review UI and client wrappers; only authenticated server
 // boundaries are synthetic. No Firebase runtime or production data is loaded.
@@ -64,7 +65,7 @@ const built = await build({ stdin:{contents:entry,loader:"tsx",resolveDir:root},
   builder.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:stubs,loader:"js"}));
 }}] });
 assert(!Object.keys(built.metafile.inputs).some(name=>/node_modules[\\/](@firebase|firebase)[\\/]/.test(name)),"Firebase must not enter this fixture");
-const tailwind=await fs.readFile(process.env.ASSESSMENT_QA_TAILWIND||path.join(os.tmpdir(),"westory-qa-tailwind.js"),"utf8");
+const tailwind = await tailwindFixtureRuntime();
 const css=((await fs.readFile(path.join(root,"assets/css/style.css"),"utf8"))+(await fs.readFile(path.join(root,"src/assets/index.css"),"utf8"))+built.outputFiles.find(file=>file.path.endsWith(".css")).text).replace(/@import\s+url\([^;]+;/g,"");
 const js=built.outputFiles.find(file=>file.path.endsWith(".js")).text;
 const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><style>${css}body{margin:0}#root{min-height:100dvh}</style><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;

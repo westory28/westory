@@ -129,7 +129,7 @@
 - 페이지 공통 틀은 `ws-page`(본문 폭 1536px), 읽기 중심은 `ws-page ws-page--reading`(1152px), 제목 행은 `ws-page-header`를 사용한다. 단순 탐색은 `teacher-sub-workspace--tabs`가 자체 여백을 제공하므로 바깥 `ws-page`와 중첩하지 않는다.
 - 공통 화면·탐색·지도 변경은 `npm run verify:portal-design`으로 두 포털의 반응형·메뉴 접힘·키보드·지도 높이를 회귀 확인한다. 이 검사는 합성 계정과 읽기 응답을 사용하며 운영 데이터에 쓰지 않는다. 실제 변경 페이지의 브라우저 확인도 별도로 수행한다.
 - 검증 실행 전 프로젝트 의존성, Playwright, Microsoft Edge를 준비한다. Playwright를 프로젝트나 Codex 기본 런타임에서 찾지 못하면 `PLAYWRIGHT_MODULE_PATH`에 설치된 `playwright` 폴더의 절대 경로를 지정한다. 다른 설치 브라우저는 `PLAYWRIGHT_BROWSER_CHANNEL`로 선택한다.
-- Tailwind 검증 캐시가 없으면 `index.html`의 공식 CDN 런타임을 최초 한 번 내려받아 임시 폴더에 저장한다. 오프라인 환경에서는 `PORTAL_DESIGN_TAILWIND_PATH`로 기존 런타임 파일을 지정한다. 다운로드는 검사 준비 단계에서만 수행하고 검증 브라우저는 localhost 외 요청을 차단한다.
+- 검증 화면의 Tailwind는 운영과 같은 설정으로 만든 빌드 CSS를 쓴다(`scripts/lib/tailwind-build.mjs`의 `tailwindFixtureRuntime`). 외부에서 내려받는 파일이 없고 검증 브라우저는 localhost 외 요청을 차단한다.
 - 같은 패턴이 두 화면 이상에서 반복되면 `src/components/common/*` 재사용을 먼저 검토한다.
 - teacher 폴더에서 student 컴포넌트를 더 깊게 끌어다 쓰는 방식은 우선 해법이 아니다.
 - 교사와 학생 모두에 필요한 패턴은 공용 레이어로 올린다.
@@ -138,7 +138,9 @@
 ## 로컬 스타일 남발 금지
 - 새 대형 `<style>` 블록 추가는 원칙적으로 금지한다.
 - 페이지 로컬 스타일이 반복되면 `src/assets/index.css`, `assets/css/style.css`, 또는 공용 컴포넌트 기준으로 옮긴다.
-- 현재 Tailwind CDN과 `@tailwind`가 섞여 있다. 새 styling 체계를 더 추가하지 않는다.
+- Tailwind는 빌드 때 만든 정적 CSS다(3.4.17 고정, `tailwind.config.js`, `src/assets/tailwind.css`). 브라우저에서 CSS를 만들지 않으므로 클래스 이름은 소스에 완성된 문자열로 적는다. 조각을 이어 붙이거나 저장 데이터에서 가져온 이름에는 CSS가 생기지 않는다. 꼭 필요하면 `tailwind.config.js`의 `safelist`에 적는다.
+- 한 요소에 같은 속성을 정하는 Tailwind 클래스 둘을 함께 두지 않는다(`bg-white`와 조건부 `bg-blue-50` 등). 순위가 같으면 className에 적은 순서와 무관하게 이름순으로 뒤의 것이 이기므로 조건 분기로 나눈다. `npm run verify:tailwind-build`가 빌드 전에 두 경우를 검사한다. 충돌 검사는 소스에서 따라갈 수 있는 범위(상수, 객체 속성, 함수 반환값, 다른 컴포넌트로 넘긴 `className`)까지이며 저장 데이터에서 온 이름은 보지 못한다.
+- 새 styling 체계를 더 추가하지 않는다.
 - 스타일 문제를 해결할 때 기존 혼용 상태를 더 키우지 않는다.
 
 ## 점진 개선 원칙

@@ -6,6 +6,7 @@ import path from "node:path";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = process.cwd();
 const require = createRequire(import.meta.url);
@@ -99,18 +100,7 @@ assert(
   ),
   "Preview grading must not add a Firebase boundary",
 );
-let tailwind;
-for (const candidate of [
-  process.env.TAILWIND_RUNTIME_PATH,
-  path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  path.join(os.tmpdir(), "westory-assessment-qa-tailwind.js"),
-].filter(Boolean)) {
-  try {
-    tailwind = await fs.readFile(candidate, "utf8");
-    break;
-  } catch {}
-}
-assert(tailwind, "The existing portal QA Tailwind cache is required");
+const tailwind = await tailwindFixtureRuntime();
 const css = (
   (await fs.readFile("assets/css/style.css", "utf8")) +
   bundle.outputFiles.find((f) => f.path.endsWith(".css")).text

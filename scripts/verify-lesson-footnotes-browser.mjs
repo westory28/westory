@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -24,16 +25,7 @@ try {
 }
 const evidence = path.join(root, "output/lesson-footnotes-browser");
 await fs.mkdir(evidence, { recursive: true });
-const tailwindCache = path.join(os.tmpdir(), "westory-tailwind-fixture.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(tailwindCache, "utf8");
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com/3.4.17");
-  assert(response.ok, "Tailwind runtime download failed");
-  tailwind = await response.text();
-  await fs.writeFile(tailwindCache, tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const stagePath = JSON.stringify(
   path
     .join(root, "src/components/common/LessonWorksheetStage.tsx")

@@ -23,46 +23,6 @@ try {
 }
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "westory-mobile-glass-"));
 console.log("Mobile glass screenshots:", dir);
-async function readTailwind() {
-  if (process.env.PORTAL_DESIGN_TAILWIND_PATH)
-    return fs.readFile(process.env.PORTAL_DESIGN_TAILWIND_PATH);
-  const cache = path.join(os.tmpdir(), "westory-qa-tailwind.js");
-  for (const candidate of [
-    cache,
-    path.join(os.tmpdir(), "westory-tailwind-fixture.js"),
-  ]) {
-    try {
-      return await fs.readFile(candidate);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-  }
-  const appHtml = await fs.readFile(path.join(root, "index.html"), "utf8");
-  const productionRuntime = appHtml.match(
-    /<script\s+src="(https:\/\/cdn\.tailwindcss\.com(?:\/[^"]*)?)"/,
-  )?.[1];
-  assert(
-    productionRuntime,
-    "Set PORTAL_DESIGN_TAILWIND_PATH to the local production Tailwind runtime.",
-  );
-  // Like verify:portal-design, prepare the app's public runtime once. Fixture browsers stay offline.
-  const response = await fetch(productionRuntime, {
-    signal: AbortSignal.timeout(30000),
-  });
-  assert(
-    response.ok &&
-      new URL(response.url).origin === "https://cdn.tailwindcss.com" &&
-      /(?:java|ecma)script/i.test(response.headers.get("content-type") || ""),
-    "Cannot prepare Tailwind. For offline QA set PORTAL_DESIGN_TAILWIND_PATH.",
-  );
-  const runtime = Buffer.from(await response.arrayBuffer());
-  assert(runtime.length > 0);
-  await fs.writeFile(cache, runtime, { flag: "wx" }).catch((error) => {
-    if (error.code !== "EEXIST") throw error;
-  });
-  return runtime;
-}
-const localTailwind = await readTailwind();
 const auth = `
   import { MENUS } from "/src/constants/menus.ts";
   import { currentUser } from "/src/lib/firebase.ts";
@@ -388,11 +348,6 @@ async function scenario(browser, width, iosHome) {
     );
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.hostname === "cdn.tailwindcss.com")
-      return route.fulfill({
-        contentType: "text/javascript",
-        body: localTailwind,
-      });
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/api/korean-holidays")
       return route.fulfill({ json: { holidays: [] } });

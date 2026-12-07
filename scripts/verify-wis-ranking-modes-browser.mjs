@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -64,7 +65,7 @@ const bundle = await build({stdin:{contents:entry,loader:'tsx',resolveDir:root},
   }]});
 const js=bundle.outputFiles.find(file=>file.path.endsWith('.js')).text;
 const css=bundle.outputFiles.find(file=>file.path.endsWith('.css')).text;
-const tailwind=await fs.readFile(path.join(os.tmpdir(),'westory-qa-tailwind.js'),'utf8');
+const tailwind = await tailwindFixtureRuntime();
 const neutral=await fs.readFile(path.join(root,'public/avatar/minimi-v2/neutral.svg'),'utf8');
 const html='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/qa.css"><div id="root"></div><script type="module" src="/qa.js"></script></html>';
 const server=http.createServer((req,res)=>{const files={'/qa.js':['text/javascript',js],'/qa.css':['text/css',css],'/tailwind.js':['text/javascript',tailwind],'/avatar/minimi-v2/neutral.svg':['image/svg+xml',neutral]};

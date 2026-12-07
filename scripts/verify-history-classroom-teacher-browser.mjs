@@ -13,6 +13,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -40,17 +41,7 @@ const evidence = path.join(
   ".superloopy/sessions/history-classroom-followup/evidence",
 );
 if (!serveOnly) await fs.mkdir(evidence, { recursive: true });
-const cache = process.env.TAILWIND_FIXTURE_PATH || path.join(os.tmpdir(), "westory-tailwind-fixture.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(cache, "utf8");
-} catch {
-  if (serveOnly) throw new Error(`Offline fixture requires a local Tailwind script: ${cache}. Set TAILWIND_FIXTURE_PATH to an existing local file.`);
-  const response = await fetch("https://cdn.tailwindcss.com/3.4.17");
-  assert(response.ok);
-  tailwind = await response.text();
-  await fs.writeFile(cache, tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const scope = "years/2026/semesters/2";
 const longTitle =
   "고대 국가의 성립과 발전 및 한반도와 동아시아의 교류를 살펴보는 긴 수업 자료 목차";
@@ -520,7 +511,7 @@ const server = http.createServer((req, res) => {
   const route = req.url.split("?")[0];
   res.setHeader("Cache-Control", "no-store");
   // Block external fonts, images, frames and network calls in server-only QA.
-  // Tailwind's local browser compiler requires inline styles/scripts and eval.
+  // The fixture adds the Tailwind stylesheet from a script, as an inline style.
   if (serveOnly) res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:");
   res.setHeader(
     "Content-Type",

@@ -11,6 +11,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -137,7 +138,7 @@ const harness = `
   }
   createRoot(document.getElementById("root")).render(<HashRouter>
     {isSemesterArchive ? <SemesterArchiveBoundary><Content /></SemesterArchiveBoundary> :
-      <div className="min-h-screen bg-gray-50 p-4 sm:p-8"><Launcher /></div>}
+      <div className="min-h-screen bg-gray-50 p-4 sm:p-6"><Launcher /></div>}
   </HashRouter>);
 `;
 const result = await build({
@@ -178,7 +179,8 @@ const result = await build({
   ],
 });
 const bundle = result.outputFiles[0].text;
-const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>위스토리 검증</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="/style.css"></head><body><div id="root"></div><script type="module" src="/qa.js"></script></body></html>`;
+const tailwind = await tailwindFixtureRuntime();
+const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>위스토리 검증</title><script>${tailwind}</script><link rel="stylesheet" href="/style.css"></head><body><div id="root"></div><script type="module" src="/qa.js"></script></body></html>`;
 const server = http.createServer((request, response) => {
   const pathname = new URL(request.url, "http://127.0.0.1").pathname;
   response.setHeader(
@@ -214,11 +216,7 @@ await context.route("**/*", async (route) => {
   if (url.origin === new URL(base).origin) return route.continue();
   if (
     request.method() === "GET" &&
-    [
-      "cdn.tailwindcss.com",
-      "fonts.googleapis.com",
-      "fonts.gstatic.com",
-    ].includes(url.hostname)
+    ["fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname)
   )
     return route.continue();
   unexpectedNetwork.push(`${request.method()} ${url.origin}${url.pathname}`);

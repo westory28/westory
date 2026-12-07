@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path
   .resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
   .replaceAll("\\", "/");
@@ -345,10 +346,7 @@ const css = (
   .replace(/@import[^;]+;/g, "")
   .replace(/@tailwind[^;]+;/g, "");
 const html = `<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><style>${css}</style><div id="root"></div><div id="qa-toast" role="status"></div><script type="module" src="/fixture.js"></script></html>`;
-const tailwind = await fs.readFile(
-  process.env.SCORE_QA_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-);
+const tailwind = await tailwindFixtureRuntime();
 const template = await fs.readFile(
   root + "/public/templates/performance-score-class-sheet-template.xlsx",
 );

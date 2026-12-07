@@ -1,0 +1,95 @@
+{
+  "assembledNotClassNames": [],
+  "equalRankRivals": [
+    {
+      "file": "src/components/common/SegmentedAchievementChart.tsx",
+      "pair": "bg-blue-600 ~ bg-blue-700",
+      "winner": "bg-blue-700",
+      "note": "The active segment is the darker one."
+    },
+    {
+      "file": "src/pages/student/History.tsx",
+      "pair": "border ~ border-2",
+      "winner": "border-2",
+      "note": "A missed answer gets the thicker ring."
+    },
+    {
+      "file": "src/pages/teacher/components/ExamOmrConfig.tsx",
+      "pair": "border-gray-300 ~ border-red-500",
+      "winner": "border-red-500",
+      "note": "The chosen answer is red."
+    },
+    {
+      "file": "src/pages/student/score/PerformanceScoreView.tsx",
+      "pair": "border ~ border-0",
+      "winner": "border-0",
+      "note": "The answer card sits inside another frame and drops its own border."
+    },
+    {
+      "file": "src/pages/teacher/components/PerformanceScoreManager.tsx",
+      "pair": "border ~ border-0",
+      "winner": "border-0",
+      "note": "The answer card sits inside another frame and drops its own border."
+    },
+    {
+      "file": "src/components/common/StudentRankPromotionPopup.tsx",
+      "pair": "shadow-[0_10px_24px_rgba(148,163,184,0.16)] ~ shadow-inner",
+      "winner": "shadow-inner",
+      "note": "Kept as the popup has looked: both names first reached the page together, so the runtime also put shadow-inner last."
+    },
+    {
+      "file": "src/components/common/StudentRankPromotionPopup.tsx",
+      "pair": "shadow-[0_18px_32px_rgba(245,158,11,0.18)] ~ shadow-inner",
+      "winner": "shadow-inner",
+      "note": "Same as above."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "shadow-[0_14px_26px_rgba(15,23,42,0.16)] ~ shadow-[0_20px_38px_rgba(217,119,6,0.3)]",
+      "winner": "shadow-[0_20px_38px_rgba(217,119,6,0.3)]",
+      "note": "Each place has its own shadow over the shared one. The shared name is on every badge, so it never reached the page after a place's own, and the runtime also put the place's shadow last."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "shadow-[0_14px_26px_rgba(15,23,42,0.16)] ~ shadow-[0_16px_30px_rgba(71,85,105,0.24)]",
+      "winner": "shadow-[0_16px_30px_rgba(71,85,105,0.24)]",
+      "note": "Same as above."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "shadow-[0_14px_26px_rgba(15,23,42,0.16)] ~ shadow-[0_16px_30px_rgba(194,120,3,0.24)]",
+      "winner": "shadow-[0_16px_30px_rgba(194,120,3,0.24)]",
+      "note": "Same as above."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "shadow-[0_14px_30px_rgba(15,23,42,0.2)] ~ shadow-[0_18px_34px_rgba(15,23,42,0.28)]",
+      "winner": "shadow-[0_18px_34px_rgba(15,23,42,0.28)]",
+      "note": "Same as above, for the score chip."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "shadow-[0_14px_30px_rgba(15,23,42,0.2)] ~ shadow-[0_16px_30px_rgba(15,23,42,0.26)]",
+      "winner": "shadow-[0_16px_30px_rgba(15,23,42,0.26)]",
+      "note": "Same as above, for the score chip."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "shadow-[0_14px_30px_rgba(15,23,42,0.2)] ~ shadow-[0_16px_30px_rgba(15,23,42,0.24)]",
+      "winner": "shadow-[0_16px_30px_rgba(15,23,42,0.24)]",
+      "note": "Same as above, for the score chip."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "ring-1 ~ ring-4",
+      "winner": "ring-4",
+      "note": "The badge being moved in the position editor gets the thick ring."
+    },
+    {
+      "file": "src/components/common/WisHallOfFamePodium.tsx",
+      "pair": "ring-2 ~ ring-4",
+      "winner": "ring-4",
+      "note": "Same as above, for first place."
+    }
+  ]
+}

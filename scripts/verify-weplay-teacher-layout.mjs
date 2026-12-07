@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const require=createRequire(import.meta.url),{build}=require('esbuild');
 let playwright;try{playwright=require('playwright')}catch{playwright=require(process.env.PLAYWRIGHT_MODULE_PATH||path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'))}
@@ -49,7 +50,7 @@ plugin.onResolve({filter:/^firebase\/firestore$/},()=>({path:'firestore',namespa
 plugin.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='service'?service:firestore,loader:'tsx',resolveDir:root}));
 }}]});
 const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text.replace(/@import\s+[^;]+;/g,'');
-const tailwind=await fs.readFile(path.join(os.tmpdir(),'westory-qa-tailwind.js'),'utf8');
+const tailwind = await tailwindFixtureRuntime();
 const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;if(pathname==='/qa.js'){res.setHeader('Content-Type','text/javascript');return res.end(js)}if(pathname==='/qa.css'){res.setHeader('Content-Type','text/css');return res.end(css)}if(pathname==='/tailwind.js'){res.setHeader('Content-Type','text/javascript');return res.end(tailwind)}if(pathname.startsWith('/assets/')){const file=path.resolve(root,'public','.'+pathname);if(!file.startsWith(path.join(root,'public')+path.sep))throw Error('Bad asset');res.setHeader('Content-Type',file.endsWith('.webp')?'image/webp':file.endsWith('.json')?'application/json':'application/octet-stream');return res.end(await fs.readFile(file))}res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/qa.css"><body><div id="root"></div><script type="module" src="/qa.js"></script></body></html>')}catch(error){res.statusCode=404;res.end(error.message)}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
 const browser=await playwright.chromium.launch({channel:process.env.PLAYWRIGHT_BROWSER_CHANNEL||'msedge',headless:true});

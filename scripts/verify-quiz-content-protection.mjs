@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const require = createRequire(import.meta.url);
 const playwright = require(
   process.env.PLAYWRIGHT_MODULE_PATH ||
@@ -42,11 +43,7 @@ assert(
 );
 const js = built.outputFiles.find((file) => file.path.endsWith(".js")).text;
 const css = built.outputFiles.find((file) => file.path.endsWith(".css")).text;
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const server = http.createServer((request, response) => {
   const [type, body] = {
     "/fixture.js": ["text/javascript", js],

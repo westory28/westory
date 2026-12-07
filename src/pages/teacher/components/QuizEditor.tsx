@@ -2644,10 +2644,10 @@ const QuizEditor: React.FC<QuizEditorProps> = ({
                                       key={`${q.id}-option-${optionIndex}`}
                                       className={
                                         hasChoiceOptionImages
-                                          ? `group flex h-full min-h-0 flex-col rounded-lg border-2 bg-white p-1.5 text-left ${
+                                          ? `group flex h-full min-h-0 flex-col rounded-lg border-2 p-1.5 text-left ${
                                               isCorrectOption
                                                 ? "border-blue-500 bg-blue-50 text-blue-800 shadow-sm"
-                                                : "border-gray-200"
+                                                : "border-gray-200 bg-white"
                                             }`
                                           : `flex min-w-0 items-start gap-1.5 rounded-lg border-2 px-2.5 py-1.5 text-left text-[13px] leading-5 md:text-sm md:leading-5 ${
                                               isCorrectOption
@@ -3680,10 +3680,10 @@ const QuizEditor: React.FC<QuizEditorProps> = ({
                                       }
                                       className={
                                         hasPreviewChoiceOptionImages
-                                          ? `group flex h-full min-h-0 flex-col rounded-xl border-2 bg-white p-2 text-left transition ${
+                                          ? `group flex h-full min-h-0 flex-col rounded-xl border-2 p-2 text-left transition ${
                                               selected
                                                 ? "border-blue-500 bg-blue-50 text-blue-800 shadow-sm"
-                                                : "border-gray-200 hover:border-blue-300 hover:bg-blue-50"
+                                                : "border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50"
                                             }`
                                           : `flex w-full items-start gap-2 rounded-lg border-2 p-3 text-left transition ${
                                               selected

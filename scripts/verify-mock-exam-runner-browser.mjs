@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -16,8 +17,7 @@ try { playwright = require("playwright"); } catch {
 }
 const evidence = process.env.MOCK_EXAM_RUNNER_EVIDENCE_DIR || await fs.mkdtemp(path.join(os.tmpdir(), "westory-mock-runner-"));
 await fs.mkdir(evidence, { recursive: true });
-const tailwindPath = process.env.ASSESSMENT_QA_TAILWIND || process.env.PORTAL_DESIGN_TAILWIND_PATH || path.join(os.tmpdir(), "westory-qa-tailwind.js");
-const tailwind = await fs.readFile(tailwindPath, "utf8");
+const tailwind = await tailwindFixtureRuntime();
 const common = { unitId: "exam_prep", category: "exam_prep", examRound: "round_2", concepts: ["조선의 성립"], explanation: "저장 당시 해설: 조선은 한양을 도읍으로 삼았다.", hintEnabled: true, hint: "모의고사에서 숨겨야 하는 기존 힌트" };
 const passageSet = { id: 'fixture-set', instruction: '다음 자료를 읽고 물음에 답하시오.', passage: '1392년 새로운 나라가 세워졌고, 1394년 도읍을 옮겼다.', image: '/qa-set-material.svg' };
 const questions = [

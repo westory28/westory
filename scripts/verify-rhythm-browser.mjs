@@ -1181,9 +1181,6 @@ if (process.argv.includes("--dense-touch-only")) {
     const page = await pageFor(width, height, true, true, deviceScaleFactor);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto(`${base}/?open`);
-    if (process.env.RHYTHM_QA_TAILWIND) {
-      await page.addScriptTag({ path: process.env.RHYTHM_QA_TAILWIND });
-    }
     await phase(page, "ready");
     await page.locator(".rhythm-difficulty button").nth(2).tap();
     const session = await page.context().newCDPSession(page);
@@ -1277,7 +1274,7 @@ if (process.argv.includes("--dense-touch-only")) {
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       };
     });
-    measured.profile = { width, height, deviceScaleFactor, cpuRate: rate, maxFrameP95, tailwind: Boolean(process.env.RHYTHM_QA_TAILWIND) };
+    measured.profile = { width, height, deviceScaleFactor, cpuRate: rate, maxFrameP95 };
     measured.combo = await combo(page);
     measured.score = await score(page);
     console.log(JSON.stringify(measured, null, 2));

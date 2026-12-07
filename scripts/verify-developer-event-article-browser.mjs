@@ -5,6 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const file = await fs.readFile(
@@ -140,7 +141,8 @@ const result = await build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 const fixture = result.outputFiles[0].text;
-const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>공지 본문 편집·반응형 검증</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><style>
+const tailwind = await tailwindFixtureRuntime();
+const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>공지 본문 편집·반응형 검증</title><script>${tailwind}</script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><style>
 *{box-sizing:border-box}body{margin:0;padding:16px;font:16px/1.6 'Noto Sans KR',sans-serif;color:#1f2937;word-break:keep-all;overflow-wrap:anywhere;background:#f9fafb}main{max-width:1152px;margin:auto;background:white}nav{display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;padding:8px 16px;min-height:44px}h1{font-size:28px}img{max-width:100%}[hidden]{display:none!important}.min-w-0{min-width:0}.py-8{padding-block:32px}.grid{display:grid;gap:32px}.p-5{padding:20px}.flex{display:flex}.flex-col{flex-direction:column}.gap-4{gap:16px}.gap-3{gap:12px}.gap-2{gap:8px}.flex-wrap{flex-wrap:wrap}.border-b{border-bottom:1px solid #e5e7eb}.pb-6{padding-bottom:24px}.mb-3{margin-bottom:12px}.mt-3{margin-top:12px}.mt-4{margin-top:16px}.rounded-2xl{border-radius:16px}.text-center{text-align:center}.border-dashed{border-style:dashed}.border{border-width:1px;border-color:#e5e7eb}.px-5{padding-inline:20px}.py-8{padding-block:32px}.text-gray-400{color:#9ca3af}.bg-gray-50{background:#f9fafb}.hidden{display:none}.shrink-0{flex-shrink:0}@media(min-width:1024px){.lg\\:grid-cols-\\[minmax\\(0\\,1fr\\)_minmax\\(280px\\,420px\\)\\]{grid-template-columns:minmax(0,1fr) minmax(280px,420px)}}
 ${builtCss}\n${portalCss}\n${articleCss}\nbody{padding:0}main{background:white}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}</style><link rel="stylesheet" href="/developerEventArticles.css"><div id="root"></div><script type="module" src="/fixture.js"></script></html>`;
 if (process.argv.includes("--check")) {

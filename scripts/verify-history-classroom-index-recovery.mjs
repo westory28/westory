@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import http from "node:http";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
 const { build } = require("esbuild");
@@ -26,16 +27,7 @@ const evidence = path.join(
   ".superloopy/sessions/history-classroom-followup/evidence",
 );
 await fs.mkdir(evidence, { recursive: true });
-const tailwindCache = path.join(os.tmpdir(), "westory-tailwind-fixture.js");
-let tailwind;
-try {
-  tailwind = await fs.readFile(tailwindCache, "utf8");
-} catch {
-  const response = await fetch("https://cdn.tailwindcss.com/3.4.17");
-  assert(response.ok);
-  tailwind = await response.text();
-  await fs.writeFile(tailwindCache, tailwind);
-}
+const tailwind = await tailwindFixtureRuntime();
 const mock = `export const db={};export const config={year:'2026',semester:'2'};export const useAuth=()=>({config,currentUser:{uid:'student-1'},userData:{uid:'student-1',role:'student'}});export const collection=(_db,path)=>({path});export const doc=(_db,...parts)=>({path:parts.join('/')});export const where=(key,op,value)=>({key,op,value});export const query=(ref,...constraints)=>({...ref,constraints});
 export const readCanonicalHistoryResults=async()=>window.__data.canonicalResults||[];
 export const executeStudentAssessmentCommand=async(commandType,input)=>{window.__exemptionCalls=(window.__exemptionCalls||[]).concat([{name:commandType,input}]);return {};};

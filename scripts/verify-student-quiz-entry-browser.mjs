@@ -6,6 +6,7 @@ import path from "node:path";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = process.cwd();
 const require = createRequire(import.meta.url);
@@ -55,9 +56,7 @@ export const getMockExamOverview=async input=>{window.entryReads.push(input);awa
 const entry = `import React from 'react';import{createRoot}from'react-dom/client';import{MemoryRouter,Routes,Route,useLocation}from'react-router-dom';import QuizIndex from './src/pages/student/quiz/QuizIndex';import NoticeBoard from './src/pages/student/components/NoticeBoard';import './src/components/common/portalPage.css';import './src/pages/student/studentDashboard.css';import {getNoticeDestination} from './src/lib/noticeDestination';import {normalizeAssessmentConfigEntry} from './src/lib/assessmentConfig';const metadata=normalizeAssessmentConfigEntry({questionCount:20,timeLimit:1800});window.metadataQA={count:metadata.hasExplicitQuestionCount,time:metadata.hasExplicitTimeLimit,spread:{...metadata},serialized:JSON.parse(JSON.stringify(metadata)),missing:normalizeAssessmentConfigEntry({active:true}).hasExplicitQuestionCount};window.noticeDestinationQA=getNoticeDestination;window.scheduleConfigQA=normalizeAssessmentConfigEntry({active:true,opensAt:'2026-11-11T15:00:00+09:00',lockPaper:true,questionCount:23,questionOrder:'created',randomOrder:false,timeLimit:2100,allowRetake:false});const Destination=()=>{const location=useLocation();window.fixtureDestinationState=location.state;return <p role="status">{location.pathname+location.search}</p>};const initialPath=new URLSearchParams(location.search).has('notice')?'/student/dashboard':'/student/quiz';createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={[initialPath+location.search]}><Routes><Route path="/student/dashboard" element={<div className="student-portal-dashboard"><NoticeBoard/></div>}/><Route path="/student/quiz" element={<QuizIndex/>}/><Route path="/student/quiz/run" element={<Destination/>}/><Route path="/student/mypage" element={<Destination/>}/></Routes></MemoryRouter>);`;
 const built = await build({ stdin: { contents:entry,loader:'tsx',resolveDir:root },bundle:true,write:false,metafile:true,outdir:'fixture',assetNames:'assets/[name]-[hash]',loader:{'.webp':'file'},format:'esm',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'synthetic',setup(p){p.onResolve({filter:/(?:contexts\/AuthContext|lib\/(?:assessmentLifecycle|semesterScope|studentLessonReadCache|firebase|visibleSchedule)|\.\/(?:firebase|semesterScope|siteSettings|historyDictionarySession)|firebase\/firestore)$/},()=>({path:'stub',namespace:'synthetic'}));p.onLoad({filter:/.*/,namespace:'synthetic'},()=>({contents:stub,loader:'tsx',resolveDir:root}));}}]});
 assert(!Object.keys(built.metafile.inputs).some(name=>/node_modules[\\/](@firebase|firebase)[\\/]/.test(name)),'No live Firebase runtime in the entry/notice fixture');
-let tailwind;
-for(const candidate of [process.env.PORTAL_DESIGN_TAILWIND_PATH,path.join(os.tmpdir(),'westory-qa-tailwind.js'),path.join(os.tmpdir(),'westory-assessment-qa-tailwind.js')].filter(Boolean)){try{tailwind=await fs.readFile(candidate,'utf8');break;}catch{}}
-assert(tailwind,'Existing browser QA Tailwind cache is required');
+const tailwind = await tailwindFixtureRuntime();
 const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text;
 const css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
 const imageAssets=new Map(built.outputFiles.filter(f=>f.path.endsWith('.webp')).map(f=>['/assets/'+path.basename(f.path),f.contents]));

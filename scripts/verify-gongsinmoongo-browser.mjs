@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const require = createRequire(import.meta.url);
 const root = process.cwd();
@@ -184,11 +185,7 @@ const css = bundle.outputFiles
   .map((file) => file.text)
   .join("\n")
   .replace(/^@import[^\r\n]*;/gm, "");
-const tailwind = await fs.readFile(
-  process.env.PORTAL_DESIGN_TAILWIND_PATH ||
-    path.join(os.tmpdir(), "westory-qa-tailwind.js"),
-  "utf8",
-);
+const tailwind = await tailwindFixtureRuntime();
 const html =
   '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/tailwind.js"></script><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script type="module" src="/fixture.js"></script></html>';
 const server = http.createServer(async (req, res) => {
@@ -856,6 +853,10 @@ try {
   await eventSettings.waitForFunction(
     () => window.gongsinLiveQa.settings.avatarEvent?.rewardWis === 250,
   );
+  // The button turns off on the render that follows the save.
+  await eventSettings
+    .getByRole("button", { name: "변경사항 저장", exact: true, disabled: true })
+    .waitFor();
   assert.equal(await eventSave.isEnabled(), false);
   assert.deepEqual(
     await eventSettings.evaluate(() => {

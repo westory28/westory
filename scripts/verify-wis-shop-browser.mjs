@@ -5,18 +5,15 @@
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { tailwindFixtureRuntime } from "./lib/tailwind-build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const { build } = require("esbuild");
-const tailwindPath =
-  process.env.WIS_SHOP_QA_TAILWIND ||
-  path.join(os.tmpdir(), "westory-assessment-qa-tailwind.js");
-const tailwind = await fs.readFile(tailwindPath, "utf8");
+const tailwind = await tailwindFixtureRuntime();
 
 const entry = String.raw`
 import React, {useEffect,useRef,useState} from 'react';
