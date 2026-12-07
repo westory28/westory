@@ -51,6 +51,13 @@ export interface YongmoSeat {
   idle?: number;
   /** At night, to the living of the bandits' side only: their whispers this game. */
   den?: YongmoWhisper[];
+  /** At the end, to a student of the winning side: the WIS paid for the win. */
+  prize?: number;
+}
+/** WIS a teacher sets: each winner of a room game, and the week's 1st–3rd. */
+export interface YongmoRewards {
+  win: number;
+  weekly: [number, number, number];
 }
 export interface YongmoOpenRoom {
   id: string;
@@ -72,6 +79,7 @@ export type YongmoCommand =
   | { action: "lobby" | "rooms" | "settings" }
   | { action: "pace"; pace: YongmoPace }
   | { action: "rules"; guardSelf: boolean; guardSelfUntil: number }
+  | ({ action: "rewards" } & YongmoRewards)
   | { action: "create"; size: number }
   | {
       action: "join" | "start" | "again" | "leave" | "close" | "here" | "back";
@@ -105,6 +113,8 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   pace?: YongmoPace;
   /** The semester's room rules a teacher set (의관 자힐). */
   rules?: YongmoTableRules;
+  /** The semester's WIS rewards a teacher set. */
+  rewards?: YongmoRewards;
 }
 
 /** Every room request goes through the one command beside the database. */

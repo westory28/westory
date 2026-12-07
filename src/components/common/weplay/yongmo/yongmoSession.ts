@@ -56,6 +56,8 @@ export interface YongmoSession {
   hurry?: { sent: boolean; send(): void } | null;
   /** Rooms only, at night for the living: write first, then choose. */
   night?: YongmoNightTalk | null;
+  /** Rooms only, at the end, for a student of the winning side: WIS paid for the win. */
+  prize?: number;
   busy: boolean;
   error: string;
   /** The seed every player of this game draws the same faces from. */

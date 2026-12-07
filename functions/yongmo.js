@@ -18,11 +18,16 @@
 // Room games also make the week's ranking by wins less losses (`ranking`, below): one
 // small server-only document per week, added to once as a game ends. Solo
 // games never reach the server, so they are never counted.
+//
+// Room games pay WIS (`settle`, below): each student on the winning side who saw
+// the game out, and the week's top three once the week is over. The amounts are
+// a teacher's setting. Payments go through the school's trusted wallet.
 const { createHash } = require('node:crypto');
-const { FieldValue } = require('firebase-admin/firestore');
+const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { assertStudentMenuVisible } = require('./studentMenuVisibility');
+const { createStudentWisWallet } = require('./studentWisWallet');
 const { LIMIT, weekAt, studentLabel } = require('./weplayRankingStore');
 
 const ADMIN_EMAIL = 'westoria28@gmail.com';
@@ -46,6 +51,24 @@ const AWAY_STRIKES = 3, KEPT_OUT_MS = 30 * 60_000, CHECK_MARGIN_MS = 3_000;
 // The ranking is read from its document at most once a minute per server,
 // or at once for a player whose own game has just ended.
 const RANKING_MS = 60_000;
+// WIS a teacher may set: each winner of a room game, and the week's first,
+// second and third. 0 pays nothing. A game pays what was set when it began; a
+// week pays what is set when it is settled.
+const REWARDS = { win: 100, weekly: [1000, 800, 500] };
+const WIN_MAX = 10_000, WEEKLY_MAX = 100_000;
+const amountOf = (value, max, fallback) => (Number.isSafeInteger(value) && value >= 0 && value <= max ? value : fallback);
+const rewardsOf = (settings) => {
+  const stored = settings?.schemaVersion === 1 ? settings.rewards : null;
+  return { win: amountOf(stored?.win, WIN_MAX, REWARDS.win),
+    weekly: REWARDS.weekly.map((fallback, index) => amountOf(stored?.weekly?.[index], WEEKLY_MAX, fallback)) };
+};
+// A payment order (`yongmo_payouts`) is written with a game's end for its
+// winners, and for the game's week. A game's winners are paid at once by the call that
+// ended it; whatever is left (an order cut short, a week just over) is looked
+// for at most every few minutes per server, after a lobby, a new room, a look
+// at the ranking, or at once when a teacher opens the management screen.
+const PAYOUT_LATER_MS = 2 * 60_000, PAYOUT_RETRY_MS = 15 * 60_000, PAYOUT_KEEP_MS = 7 * 86_400_000;
+const WEEK_GRACE_MS = 10 * 60_000, SETTLE_CHECK_MS = 5 * 60_000, SETTLE_BUDGET_MS = 4_000;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const text = (value, max) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 // The class as the other rankings print it ("1학년 2반").
@@ -183,8 +206,15 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const settingsRef = (scope) => collection(scope, 'yongmo_settings').doc(GAME_ID);
   // Server-only too: the week's games and wins of each student who played in a room.
   const rankingRef = (scope, weekId) => collection(scope, 'yongmo_rankings').doc(weekId);
+  // Server-only: the WIS orders of games and weeks (`settle`, below).
+  const payoutRef = (scope, id) => collection(scope, 'yongmo_payouts').doc(id);
   // The last read of each week's ranking, kept on this server for a minute.
   const boards = new Map();
+  const wallet = createStudentWisWallet({ db, actorUid: 'system:yongmo' });
+  // The orders a command's transaction wrote, to be paid once it is in.
+  const orders = new WeakMap();
+  // When this server next looks for unfinished orders, by semester.
+  const checks = new Map();
 
   // The same account, semester, menu and enrollment gates as the other games,
   // plus this game's own publication. Teachers and permitted staff pass the
@@ -233,8 +263,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     // `den`: the side's whispers, only at night and only to the side.
     const den = state.game.phase === 'night' && inDen(state.game, seat) ? state.den || [] : null;
     // `idle`: how long this seat had already gone without movement when the phase opened.
+    // `prize`: at the end, the WIS this seat is paid for the win.
     return { seat, round: room.round, rested: !!state.rested[seat], me: plain(core.yongmoPrivateView(state.game, seat)),
-      ...(idle ? { idle } : {}), ...(den ? { den } : {}) };
+      ...(idle ? { idle } : {}), ...(den ? { den } : {}), ...(state.prized?.includes(seat) ? { prize: state.prize } : {}) };
   };
   const snapshot = (core, room, state) => ({
     pub: JSON.stringify(core.yongmoPublicView(state.game)),
@@ -296,20 +327,26 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   };
   // A game has ended: each student seated at its start adds a game to the
   // week's ranking, and a win if their side won. A win is kept only by those
-  // who saw the game out; whoever left or was sent away has lost it. One write,
-  // no read: the counts are added on the server.
+  // who saw the game out; whoever left or was sent away has lost it. No read:
+  // the counts are added on the server, and the week's order is kept open for
+  // its top three. Returns the seats that won.
   const record = (transaction, scope, core, room, state, atMs) => {
-    const G = state.game, players = {};
+    const G = state.game, players = {}, won = [];
     for (const [seat, entry] of Object.entries(state.roster || {})) {
       const stayed = room.participantUids.includes(entry.uid) && !G.seats[seat]?.gone;
-      const won = stayed && !!G.winner && core.yongmoTeam(G.roles[seat]) === G.winner;
+      const wins = stayed && !!G.winner && core.yongmoTeam(G.roles[seat]) === G.winner;
       players[entry.uid] = { label: entry.label, classId: entry.classId, classLabel: entry.classLabel,
-        games: FieldValue.increment(1), wins: FieldValue.increment(won ? 1 : 0), atMs };
+        games: FieldValue.increment(1), wins: FieldValue.increment(wins ? 1 : 0), atMs };
+      if (wins) won.push(Number(seat));
     }
-    if (!Object.keys(players).length) return;
+    if (!Object.keys(players).length) return won;
     const week = weekAt(atMs);
     transaction.set(rankingRef(scope, week.id), { schemaVersion: 1, week, updatedAtMs: atMs, players }, { merge: true });
+    transaction.set(payoutRef(scope, `week_${week.id}`), { schemaVersion: 1, kind: 'week', status: 'open', week,
+      activityType: 'weplay_rank_reward', source: `yongmo_week_${week.id}`, label: `용모파기 ${week.id} 주간`,
+      dueAtMs: week.endsAtMs + WEEK_GRACE_MS }, { merge: true });
     boards.delete(`${scope.id}/${week.id}`);
+    return won;
   };
   // Writes only what changed: the public record, each seat's own view, the vault.
   // `extra` carries changes to the room's membership made in the same step.
@@ -323,6 +360,19 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       update.expiresAtMs = atMs + (G.phase === 'end' ? FINISHED_MS : PLAYING_MS);
       if (state.watch) update.awayChecks = opened(core, G, state, atMs, deadlineMs);
     }
+    if (G.phase === 'end' && !before.stage.startsWith('end/')) {
+      const won = record(transaction, scope, core, room, state, atMs);
+      // The winners are paid what the game began with, once this transaction is in.
+      if (state.prize > 0 && won.length) {
+        state.prized = won;
+        const id = `win_${room.id}_${room.round}`;
+        transaction.set(payoutRef(scope, id), { schemaVersion: 1, kind: 'win', status: 'settling', roomId: room.id, round: room.round,
+          activityType: 'weplay_reward', source: `yongmo_${room.id}_${room.round}`, label: '용모파기 방 대전 승리',
+          winners: won.map((seat) => ({ uid: state.roster[seat].uid, amount: state.prize })),
+          createdAtMs: atMs, dueAtMs: atMs + PAYOUT_LATER_MS });
+        orders.get(transaction)?.push(id);
+      }
+    }
     const after = snapshot(core, room, state);
     if (after.pub !== before.pub) update.game = JSON.parse(after.pub);
     for (const uid of seatsOf(room)) {
@@ -331,8 +381,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G), rested: state.rested,
       ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}),
       ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}), ...(state.den?.length ? { den: state.den } : {}),
-      ...(state.roster ? { roster: state.roster } : {}) });
-    if (G.phase === 'end' && !before.stage.startsWith('end/')) record(transaction, scope, core, room, state, atMs);
+      ...(state.roster ? { roster: state.roster } : {}), ...(state.prize ? { prize: state.prize } : {}),
+      ...(state.prized ? { prized: state.prized } : {}) });
     if (!Object.keys(update).length) return room;
     Object.assign(update, { revision: room.revision + 1, updatedAtMs: atMs });
     transaction.update(roomRef(scope, room.id), update);
@@ -383,6 +433,95 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       }
     } catch (error) {
       console.warn('yongmo sweep skipped', error?.code || error?.message);
+    }
+  };
+
+  // One winner of an order, in a transaction of their own: the trusted wallet
+  // posts one balance per transaction. The receipt makes it once only; an
+  // account that is gone is noted as skipped, never paid to anyone else.
+  const pay = (scope, order, winner) => db.runTransaction(async (transaction) => {
+    const atMs = now(), activityType = order.activityType, sourceId = `${order.source}_${winner.uid}`;
+    if (!['weplay_reward', 'weplay_rank_reward'].includes(activityType) || !identifier(winner.uid)
+      || !Number.isSafeInteger(winner.amount) || winner.amount <= 0 || winner.amount > WEEKLY_MAX) fail('failed-precondition', '지급 내용을 확인해 주세요.');
+    const receiptRef = collection(scope, 'point_transactions').doc(`${activityType}_${sourceId}`);
+    const [receipt, profileSnap] = await transaction.getAll(receiptRef, db.doc(`users/${winner.uid}`));
+    if (receipt.exists) return receipt.data().status === 'skipped' ? 'skipped' : 'paid';
+    const profile = profileSnap.data();
+    if (!profile || profile.role !== 'student' || profile.isDeleted || profile.deletedAt || profile.weplayDeletionPending
+      || (profile.registrationApprovalStatus !== undefined && profile.registrationApprovalStatus !== 'APPROVED')) {
+      transaction.create(receiptRef, { status: 'skipped', reason: 'inactive-account', amount: 0, sourceId, createdBy: 'system:yongmo', createdAtMs: atMs });
+      return 'skipped';
+    }
+    const loaded = await wallet.read(transaction, scope, winner.uid);
+    const reason = order.kind === 'week' ? `${order.label} ${winner.rank}위` : order.label;
+    const balance = wallet.write(transaction, scope, winner.uid, winner.amount, activityType, sourceId, reason, loaded, receiptRef.path);
+    const day = new Date(atMs + 9 * 3600000).toISOString().slice(0, 10);
+    transaction.create(receiptRef, { uid: winner.uid, type: activityType, activityType, delta: winner.amount, balanceAfter: balance,
+      sourceId, sourceLabel: reason, policyId: 'yongmo:1', createdBy: 'system:yongmo', targetDate: day, targetMonth: day.slice(0, 7),
+      createdAt: Timestamp.fromMillis(atMs), canonical: true, settledAtMs: atMs,
+      ...(order.kind === 'week' ? { weekId: order.week.id, rank: winner.rank } : { roomId: order.roomId, round: order.round }) });
+    return 'paid';
+  });
+  // Pays an order to the end. A week's order first fixes its top three, as the
+  // ranking stands once the week is over, at the amounts set then. A payment
+  // that fails leaves the order to be tried again later, for a week at most.
+  // `early` pays a game's order at once, before it falls due.
+  const settle = async (scope, id, early = false) => {
+    const ref = payoutRef(scope, id);
+    const order = await db.runTransaction(async (transaction) => {
+      const atMs = now(), stored = (await transaction.get(ref)).data();
+      if (!stored || !['open', 'settling'].includes(stored.status)) return null;
+      if (!early && !(stored.dueAtMs <= atMs)) return null;
+      if (stored.status === 'settling') return stored;
+      const [settingsSnap, rankingSnap] = await transaction.getAll(settingsRef(scope), rankingRef(scope, stored.week.id));
+      const amounts = rewardsOf(settingsSnap.data()).weekly;
+      const winners = standings(rankingSnap.data()?.players).rows.slice(0, amounts.length)
+        .map((row, index) => ({ uid: row.uid, rank: index + 1, amount: amounts[index] })).filter((winner) => winner.amount > 0);
+      if (!winners.length) {
+        transaction.update(ref, { status: 'paid', winners, paid: 0, skipped: 0, settledAtMs: atMs, dueAtMs: FieldValue.delete() });
+        return null;
+      }
+      transaction.update(ref, { status: 'settling', winners, frozenAtMs: atMs });
+      return { ...stored, status: 'settling', winners };
+    });
+    if (!order) return;
+    let paid = 0, skipped = 0, failed = 0;
+    for (const winner of order.winners) {
+      try {
+        if ((await pay(scope, order, winner)) === 'paid') paid += 1;
+        else skipped += 1;
+      } catch (error) {
+        failed += 1;
+        console.warn('yongmo payout deferred', id, error?.code || error?.message);
+      }
+    }
+    // A refusal is tried again for a week from the first one, however late that came.
+    await db.runTransaction(async (transaction) => {
+      const atMs = now(), latest = (await transaction.get(ref)).data();
+      if (latest?.status !== 'settling') return;
+      const failingSinceMs = Number.isSafeInteger(latest.failingSinceMs) ? latest.failingSinceMs : atMs;
+      if (!failed) transaction.update(ref, { status: 'paid', paid, skipped, settledAtMs: atMs, dueAtMs: FieldValue.delete() });
+      else if (atMs - failingSinceMs >= PAYOUT_KEEP_MS) transaction.update(ref, { status: 'failed', paid, skipped, failed, settledAtMs: atMs, dueAtMs: FieldValue.delete() });
+      else transaction.update(ref, { dueAtMs: atMs + PAYOUT_RETRY_MS, failed, failingSinceMs });
+    });
+  };
+  // Finds orders that are due, at most every few minutes per server and
+  // semester (or at once for a teacher's management screen): one indexed read
+  // when there is nothing to do. A failure never fails the player's command.
+  const settleDue = async (scope, force = false) => {
+    const atMs = now();
+    if (!force && (checks.get(scope.id) || 0) > atMs) return;
+    checks.set(scope.id, atMs + SETTLE_CHECK_MS);
+    let due = [];
+    try {
+      due = (await collection(scope, 'yongmo_payouts').where('dueAtMs', '<=', atMs).orderBy('dueAtMs').limit(3).get()).docs;
+    } catch (error) {
+      console.warn('yongmo payouts unchecked', error?.code || error?.message);
+    }
+    for (const entry of due) {
+      // The caller is waiting: what does not fit in a few seconds is left for the next check.
+      if (now() - atMs > SETTLE_BUDGET_MS) break;
+      await settle(scope, entry.id).catch((error) => console.warn('yongmo payouts deferred', entry.id, error?.code || error?.message));
     }
   };
 
@@ -448,7 +587,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       // at the table (teachers and staff are not ranked): all read once, here.
       const students = room.members.filter((member) => !member.staff);
       const [settingsSnap, ...pointerSnaps] = await transaction.getAll(settingsRef(scope), ...students.map((member) => playerRef(scope, member.uid)));
-      const settings = settingsSnap.data(), pace = paceOf(core, settings);
+      const settings = settingsSnap.data(), pace = paceOf(core, settings), prize = rewardsOf(settings).win;
       const ranks = new Map(students.map((member, index) => [member.uid, rankOf(pointerSnaps[index].data(), room.id)]));
       const taken = room.members.map((member) => member.name);
       const bots = shuffled(core.YONGMO_BOT_NAMES.filter((name) => !taken.includes(name)), random)
@@ -459,7 +598,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const roster = Object.fromEntries(seats.flatMap((seat, index) => (seat.uid && ranks.get(seat.uid) ? [[index, { uid: seat.uid, ...ranks.get(seat.uid) }]] : [])));
       const state = { game: core.createYongmoGame({ seats, rng: random, rules: core.yongmoTableRules(settings) }), rested: {}, pace,
         watch: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[index, { idle: 0, since: atMs, base: 0 }]] : []))),
-        ...(Object.keys(roster).length ? { roster } : {}) };
+        ...(Object.keys(roster).length ? { roster } : {}), ...(Object.keys(roster).length && prize ? { prize } : {}) };
       const started = { ...room, status: 'playing', round: room.round + 1,
         seatOf: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[seat.uid, index]] : []))) };
       const deadlineMs = atMs + phaseMs(core, state.game, state);
@@ -469,7 +608,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       transaction.update(roomRef(scope, room.id), update);
       for (const uid of seatsOf(started)) transaction.set(seatRef(scope, room.id, uid), seatView(core, started, state, uid));
       transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), rested: {}, pace, watch: state.watch,
-        ...(state.roster ? { roster: state.roster } : {}) });
+        ...(state.roster ? { roster: state.roster } : {}), ...(state.prize ? { prize: state.prize } : {}) });
       return result({ ...started, ...update });
     },
 
@@ -550,7 +689,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const core = await loadCore();
       if (!actor.manager) fail('permission-denied', '게임 관리 권한이 필요합니다.');
       const stored = (await transaction.get(settingsRef(scope))).data();
-      return result(null, { pace: paceOf(core, stored), rules: core.yongmoTableRules(stored) });
+      return result(null, { pace: paceOf(core, stored), rules: core.yongmoTableRules(stored), rewards: rewardsOf(stored) });
     },
     // Each setting is saved on its own and keeps the other.
     async pace(transaction, scope, actor, data) {
@@ -572,6 +711,17 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (stored?.schemaVersion === 1 && stored.guardSelf === rules.guardSelf && stored.guardSelfUntil === rules.guardSelfUntil) return result(null, { rules });
       transaction.set(settingsRef(scope), { schemaVersion: 1, ...rules, updatedAtMs: now(), updatedBy: actor.uid }, { merge: true });
       return result(null, { rules });
+    },
+    // WIS for each winner of a room game, and for the week's first to third.
+    async rewards(transaction, scope, actor, data) {
+      if (!actor.canWrite) fail('permission-denied', '위스 보상을 바꿀 권한이 없습니다.');
+      if (!Number.isSafeInteger(data.win) || data.win < 0 || data.win > WIN_MAX || !Array.isArray(data.weekly) || data.weekly.length !== REWARDS.weekly.length
+        || data.weekly.some((value) => !Number.isSafeInteger(value) || value < 0 || value > WEEKLY_MAX)) fail('invalid-argument', '승리 보상은 0~10,000위스, 주간 보상은 0~100,000위스로 적어 주세요.');
+      const rewards = { win: data.win, weekly: [...data.weekly] };
+      const stored = (await transaction.get(settingsRef(scope))).data();
+      if (stored?.schemaVersion === 1 && stored.rewards && JSON.stringify(rewardsOf(stored)) === JSON.stringify(rewards)) return result(null, { rewards });
+      transaction.set(settingsRef(scope), { schemaVersion: 1, rewards, updatedAtMs: now(), updatedBy: actor.uid }, { merge: true });
+      return result(null, { rewards });
     },
 
     // The week's room games by wins less losses, for the whole school or one class.
@@ -713,11 +863,18 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     const command = Object.hasOwn(commands, action) ? commands[action] : Object.hasOwn(moves, action) ? play : null;
     if (!command) fail('invalid-argument', '알 수 없는 요청입니다.');
     const readOnly = action === 'lobby' || action === 'rooms' || action === 'settings' || action === 'ranking';
+    // The orders of the attempt that went in (a retried transaction starts its list again).
+    let written = [];
     const response = await db.runTransaction(async (transaction) => {
+      written = [];
+      orders.set(transaction, written);
       const actor = await authority(transaction, request, scope);
       return command(transaction, scope, actor, data);
     }, readOnly ? { readOnly: true } : undefined);
+    // A game just ended: its winners are paid now. Nothing here fails the command.
+    for (const id of written) await settle(scope, id, true).catch((error) => console.warn('yongmo payouts deferred', id, error?.code || error?.message));
     if (action === 'create') await sweep(scope);
+    if (['lobby', 'create', 'ranking', 'settings'].includes(action)) await settleDue(scope, action === 'settings');
     return response;
   };
 

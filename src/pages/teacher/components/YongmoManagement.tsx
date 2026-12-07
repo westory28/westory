@@ -19,6 +19,7 @@ import {
   commandYongmoRoom,
   yongmoErrorMessage,
   type YongmoManagedRoom,
+  type YongmoRewards,
 } from "../../../lib/yongmoRoom";
 import { yongmoDayName } from "../../../lib/yongmoText";
 import {
@@ -63,6 +64,40 @@ const untilLabel = (night: number) =>
   night ? `${yongmoDayName(night)} 밤` : "끝까지";
 const sameRules = (a: YongmoTableRules, b: YongmoTableRules) =>
   a.guardSelf === b.guardSelf && a.guardSelfUntil === b.guardSelfUntil;
+// WIS rewards as typed: digits only, checked against the server's limits.
+const WIN_MAX = 10_000;
+const WEEKLY_MAX = 100_000;
+const RANKS = [0, 1, 2] as const;
+type RewardDraft = { win: string; weekly: [string, string, string] };
+const rewardDraft = (rewards: YongmoRewards): RewardDraft => ({
+  win: String(rewards.win),
+  weekly: [
+    String(rewards.weekly[0]),
+    String(rewards.weekly[1]),
+    String(rewards.weekly[2]),
+  ],
+});
+const amountOf = (value: string, max: number) =>
+  /^\d{1,6}$/.test(value) && Number(value) <= max ? Number(value) : null;
+const rewardsOf = (draft: RewardDraft): YongmoRewards | null => {
+  const win = amountOf(draft.win, WIN_MAX);
+  const weekly = draft.weekly.map((value) => amountOf(value, WEEKLY_MAX));
+  return win === null || weekly.some((value) => value === null)
+    ? null
+    : { win, weekly: weekly as [number, number, number] };
+};
+const storedRewards = (value?: YongmoRewards): YongmoRewards | null =>
+  value &&
+  Number.isSafeInteger(value.win) &&
+  Array.isArray(value.weekly) &&
+  value.weekly.length === 3 &&
+  value.weekly.every(Number.isSafeInteger)
+    ? { win: value.win, weekly: [...value.weekly] as [number, number, number] }
+    : null;
+const sameRewards = (a: YongmoRewards, b: YongmoRewards) =>
+  a.win === b.win &&
+  a.weekly.every((value, index) => value === b.weekly[index]);
+const digits = (value: string) => value.replace(/\D/g, "").slice(0, 6);
 const nothing = () => {};
 
 export default function YongmoManagement() {
@@ -87,15 +122,17 @@ export default function YongmoManagement() {
     publication.status === "open" || publication.status === "closed";
   const publicationDirty = ready && draft !== publication.enabled;
 
-  // The semester's pace and table rules, read once when this screen opens.
+  // The semester's pace, table rules and WIS rewards, read once when this screen opens.
   const [pace, setPace] = useState<{
     scope: string;
     value: YongmoPace | null;
     rules: YongmoTableRules | null;
+    rewards: YongmoRewards | null;
     error: string;
-  }>({ scope: "", value: null, rules: null, error: "" });
+  }>({ scope: "", value: null, rules: null, rewards: null, error: "" });
   const [draftPace, setDraftPace] = useState<YongmoPace | null>(null);
   const [draftRules, setDraftRules] = useState<YongmoTableRules | null>(null);
+  const [draftRewards, setDraftRewards] = useState<RewardDraft | null>(null);
   const storedPace = pace.scope === publication.scope ? pace : null;
   const paceDirty =
     !!storedPace?.value && !!draftPace && draftPace !== storedPace.value;
@@ -104,26 +141,43 @@ export default function YongmoManagement() {
     !!draftRules &&
     !sameRules(draftRules, storedPace.rules);
   const shownRules = draftRules || storedPace?.rules || null;
-  const dirty = publicationDirty || paceDirty || rulesDirty;
+  // Typed amounts count only once this semester's stored ones have arrived.
+  const shownRewards = storedPace?.rewards ? draftRewards : null;
+  const typedRewards = shownRewards ? rewardsOf(shownRewards) : null;
+  const rewardsInvalid = !!shownRewards && !typedRewards;
+  const rewardsDirty =
+    !!storedPace?.rewards &&
+    !!shownRewards &&
+    (!typedRewards || !sameRewards(typedRewards, storedPace.rewards));
+  const dirty = publicationDirty || paceDirty || rulesDirty || rewardsDirty;
   const loadPace = useCallback(async () => {
     if (!config) return;
     const scope = scopeRef.current;
-    setPace({ scope, value: null, rules: null, error: "" });
+    setPace({ scope, value: null, rules: null, rewards: null, error: "" });
     try {
       const answer = await withWeplayRequestTimeout(
         commandYongmoRoom(config, { action: "settings" }),
       );
       if (scopeRef.current !== scope) return;
       const rules = yongmoTableRules(answer.rules);
-      setPace({ scope, value: answer.pace || "normal", rules, error: "" });
+      const rewards = storedRewards(answer.rewards);
+      setPace({
+        scope,
+        value: answer.pace || "normal",
+        rules,
+        rewards,
+        error: "",
+      });
       setDraftPace(answer.pace || "normal");
       setDraftRules(rules);
+      setDraftRewards(rewards ? rewardDraft(rewards) : null);
     } catch (failure) {
       if (scopeRef.current === scope)
         setPace({
           scope,
           value: null,
           rules: null,
+          rewards: null,
           error: yongmoErrorMessage(failure),
         });
     }
@@ -141,11 +195,13 @@ export default function YongmoManagement() {
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canWrite || !config || !dirty || savingRef.current) return;
+    if (!canWrite || !config || !dirty || rewardsInvalid || savingRef.current)
+      return;
     const scope = publication.scope;
     const desired = draft;
     const desiredPace = draftPace;
     const desiredRules = draftRules;
+    const desiredRewards = typedRewards;
     savingRef.current = true;
     setSaving(true);
     setError("");
@@ -215,6 +271,25 @@ export default function YongmoManagement() {
             showToast({
               tone: "error",
               title: "의관 자힐 설정 저장 실패",
+              message: yongmoErrorMessage(failure),
+            });
+        }
+      }
+      if (rewardsDirty && desiredRewards) {
+        try {
+          const answer = await withWeplayRequestTimeout(
+            commandYongmoRoom(config, { action: "rewards", ...desiredRewards }),
+          );
+          if (scopeRef.current !== scope) return;
+          const rewards = storedRewards(answer.rewards) || desiredRewards;
+          setPace((value) => ({ ...value, scope, rewards, error: "" }));
+          setDraftRewards(rewardDraft(rewards));
+          showToast({ title: "위스 보상을 저장했습니다.", tone: "success" });
+        } catch (failure) {
+          if (scopeRef.current === scope)
+            showToast({
+              tone: "error",
+              title: "위스 보상 저장 실패",
               message: yongmoErrorMessage(failure),
             });
         }
@@ -371,7 +446,7 @@ export default function YongmoManagement() {
                     <button
                       className="yut-management-button is-primary"
                       type="submit"
-                      disabled={!dirty || saving}
+                      disabled={!dirty || rewardsInvalid || saving}
                     >
                       {saving ? "저장 중…" : "게임 설정 저장"}
                     </button>
@@ -530,6 +605,95 @@ export default function YongmoManagement() {
                   ))}
                 </div>
               </div>
+              <div className="yongmo-management-pace">
+                <span className="yongmo-management-pace-label">
+                  승리 보상
+                  <InfoHelp
+                    label="승리 보상 안내"
+                    sections={[
+                      {
+                        text: "여럿이 하기에서 이긴 편 학생에게 각자 주는 위스입니다. 판이 끝날 때까지 남은 학생만 받고, 교사와 봇은 받지 않습니다. 새로 시작하는 판부터 적용되며 0이면 주지 않습니다.",
+                      },
+                    ]}
+                  />
+                </span>
+                <span className="yongmo-management-reward">
+                  <input
+                    aria-label="승리 보상 위스"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={shownRewards?.win ?? ""}
+                    aria-invalid={
+                      !!shownRewards &&
+                      amountOf(shownRewards.win, WIN_MAX) === null
+                    }
+                    disabled={!canWrite || saving || !shownRewards}
+                    onChange={(event) => {
+                      const win = digits(event.target.value);
+                      setDraftRewards((value) =>
+                        value ? { ...value, win } : value,
+                      );
+                    }}
+                  />
+                  위스
+                </span>
+              </div>
+              <div className="yongmo-management-pace">
+                <span
+                  className="yongmo-management-pace-label"
+                  id="yongmo-reward-week-label"
+                >
+                  주간 1~3위
+                  <InfoHelp
+                    label="주간 보상 안내"
+                    sections={[
+                      {
+                        text: "월요일부터 일요일까지 한 주가 끝나면 그 주 방 대전 랭킹 1·2·3위에게 주는 위스입니다. 정산할 때 적힌 금액으로 주며 0인 순위는 주지 않습니다.",
+                      },
+                    ]}
+                  />
+                </span>
+                <span
+                  className="yongmo-management-reward"
+                  role="group"
+                  aria-labelledby="yongmo-reward-week-label"
+                >
+                  {RANKS.map((rank) => (
+                    <input
+                      key={rank}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      aria-label={`${rank + 1}위 위스`}
+                      value={shownRewards?.weekly[rank] ?? ""}
+                      aria-invalid={
+                        !!shownRewards &&
+                        amountOf(shownRewards.weekly[rank], WEEKLY_MAX) === null
+                      }
+                      disabled={!canWrite || saving || !shownRewards}
+                      onChange={(event) => {
+                        const amount = digits(event.target.value);
+                        setDraftRewards((value) => {
+                          if (!value) return value;
+                          const weekly = [
+                            ...value.weekly,
+                          ] as RewardDraft["weekly"];
+                          weekly[rank] = amount;
+                          return { ...value, weekly };
+                        });
+                      }}
+                    />
+                  ))}
+                  위스
+                </span>
+              </div>
+              {rewardsInvalid && (
+                <p className="yut-management-field-error" role="alert">
+                  승리 보상은 0~10,000위스, 주간 보상은 0~100,000위스로 적어
+                  주세요.
+                </p>
+              )}
               {publication.status === "error" && (
                 <p className="yut-management-error" role="alert">
                   {error || "공개 상태를 확인하지 못했습니다."}{" "}

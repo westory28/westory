@@ -14,6 +14,7 @@ process.env.WESTORY_APP_CHECK_MODE = 'DISABLED';
 const deployed = require('../index');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { weekAt } = require('../weplayRankingStore');
+const { accountIdFor } = require('../studentWisWallet');
 const db = getFirestore(), base = 'years/2026/semesters/2';
 const authTime = Math.floor(Date.now() / 1000) - 10;
 const proof = { authorityGeneration: 'w1r2-2026-08-09', protocolVersion: 2, revision: 'a'.repeat(64) };
@@ -38,6 +39,14 @@ const rankingPath = () => `${base}/yongmo_rankings/${weekAt(Date.now()).id}`;
 const ranked = async () => (await db.doc(rankingPath()).get()).data()?.players || {};
 const publish = (enabled, revision) => db.doc(`${base}/yongmo_publication/yongmo-pagi`).set({ schemaVersion: 1, enabled, revision, updatedAt: Timestamp.now() });
 const students = ['a', 'b', 'c', 'd', 'e', 'outsider'];
+// WIS, as the school's wallet keeps it: every student starts with 100.
+const accountPath = (label) => `semester_wis_accounts/${accountIdFor('2026-2', uid(label))}`;
+const balance = async (label) => (await db.doc(accountPath(label)).get()).data().balance;
+const balances = (labels) => Promise.all(labels.map(balance));
+const ledgerCount = async () => (await db.collection('semester_wis_ledger').get()).size;
+const payout = async (id) => (await db.doc(`${base}/yongmo_payouts/${id}`).get()).data();
+const receipt = async (id) => (await db.doc(`${base}/point_transactions/${id}`).get()).data();
+const side = (role) => (['bandit', 'mole'].includes(role) ? 'bandits' : 'village');
 
 const seen = { plea: 0, botPlea: 0, jailed: 0, released: 0 };
 /** Plays a started room to its end as its people, answering whatever each seat is asked. */
@@ -130,7 +139,8 @@ async function main() {
     },
     'site_settings/semester_active': { semesterId: '2026-2', revision: 1 },
     'semester_manifests/2026-2': { semesterId: '2026-2', status: 'ACTIVE', revision: 1 },
-    'semester_classes/class_one': { semesterId: '2026-2', status: 'ACTIVE', grade: '1', classNumber: '1', displayName: '1학년 1반' },
+    'semester_classes/class_one': { classId: 'class_one', semesterId: '2026-2', status: 'ACTIVE', grade: '1', classNumber: '1', displayName: '1학년 1반' },
+    'semester_wis_economies/2026-2': { semesterId: '2026-2', status: 'ACTIVE_OPEN', revision: 1, ledgerEntryCount: 0 },
   };
   for (const label of [...students, 'teacher', 'admin', 'staff']) {
     const role = ['teacher', 'admin'].includes(label) ? 'teacher' : label === 'staff' ? 'staff' : 'student';
@@ -139,8 +149,11 @@ async function main() {
     if (role !== 'student') continue;
     const slotId = 'slot_' + createHash('sha256').update(`2026-2\n${uid(label)}`).digest('hex').slice(0, 40);
     seed[`semester_enrollment_slots/${slotId}`] = { studentUid: uid(label), semesterId: '2026-2', activeEnrollmentId: `enrollment_${label}`, status: 'ACTIVE' };
-    seed[`semester_enrollments/enrollment_${label}`] = { studentUid: uid(label), semesterId: '2026-2', enrollmentStatus: 'ACTIVE', classId: 'class_one', studentName: `학생${label}`,
+    seed[`semester_enrollments/enrollment_${label}`] = { enrollmentId: `enrollment_${label}`, studentUid: uid(label), semesterId: '2026-2', enrollmentStatus: 'ACTIVE', classId: 'class_one', studentName: `학생${label}`,
       studentNumber: String(students.indexOf(label) + 1) };
+    seed[`student_identities/${uid(label)}`] = { studentUid: uid(label), accountStatus: 'ACTIVE' };
+    seed[accountPath(label)] = { schemaVersion: 1, policyVersion: 'w7-v1', accountId: accountIdFor('2026-2', uid(label)), semesterId: '2026-2', studentUid: uid(label),
+      classId: 'class_one', enrollmentId: `enrollment_${label}`, status: 'ACTIVE', revision: 1, balance: 100, earnedTotal: 0, rankEarnedTotal: 0, spentTotal: 0, adjustedTotal: 0, recentLedgerEntries: [] };
   }
   const batch = db.batch();
   for (const [path, data] of Object.entries(seed)) batch.set(db.doc(path), data);
@@ -256,6 +269,20 @@ async function main() {
       wins: (['bandit', 'mole'].includes(role) ? 'bandits' : 'village') === finished.game.winner ? 1 : 0, atMs: firstCount[uid(label)].atMs });
   }
   assert.equal(await rest('a', rankingPath()), 403, 'the ranking record is read through the command only');
+  // The winners are paid 100 WIS each (the amount until a teacher sets one) by the call that ended the game.
+  const firstWon = ['a', 'b', 'c'].filter((label) => side(finished.game.roles[finished.seatOf[uid(label)]]) === finished.game.winner);
+  assert.deepEqual(await balances(['a', 'b', 'c']), ['a', 'b', 'c'].map((label) => (firstWon.includes(label) ? 200 : 100)), `the winners ${firstWon} are paid once`);
+  for (const label of ['a', 'b', 'c']) assert.equal((await seatDoc(created.id, label)).prize, firstWon.includes(label) ? 100 : undefined, 'each winner is told the prize, nobody else');
+  assert.equal(await ledgerCount(), firstWon.length);
+  const firstOrder = await payout(`win_${created.id}_${started.round}`);
+  if (firstWon.length) {
+    assert.deepEqual([firstOrder.status, firstOrder.paid, firstOrder.skipped, 'dueAtMs' in firstOrder], ['paid', firstWon.length, 0, false]);
+    const paid = await receipt(`weplay_reward_yongmo_${created.id}_${started.round}_${uid(firstWon[0])}`);
+    assert.deepEqual([paid.uid, paid.delta, paid.activityType, paid.sourceLabel, paid.createdBy, paid.canonical], [uid(firstWon[0]), 100, 'weplay_reward', '용모파기 방 대전 승리', 'system:yongmo', true]);
+    assert.equal(await rest('a', `${base}/yongmo_payouts/win_${created.id}_${started.round}`), 403, 'payment orders are for the server alone');
+  } else assert.equal(firstOrder, undefined, 'a game nobody at the table won pays nothing');
+  const weekOrder = await payout(`week_${weekAt(Date.now()).id}`);
+  assert.deepEqual([weekOrder.status, weekOrder.dueAtMs], ['open', weekAt(Date.now()).endsAtMs + 600_000], 'the week is kept open for its top three');
   await denied(command('b', 'again', { roomId: created.id }));
   const reopened = (await command('a', 'again', { roomId: created.id })).room;
   assert.equal(reopened.status, 'waiting');
@@ -312,6 +339,23 @@ async function main() {
   await command('teacher', 'pace', { pace: 'slow' });
   assert.deepEqual((await command('admin', 'settings')).rules, { guardSelf: true, guardSelfUntil: 2 }, 'saving the pace keeps the rules');
   await command('teacher', 'pace', { pace: 'fast' });
+  // The WIS rewards: 100 a win and 1,000 / 800 / 500 a week until a teacher sets them.
+  assert.deepEqual((await command('staff', 'settings')).rewards, { win: 100, weekly: [1000, 800, 500] });
+  for (const label of ['a', 'staff']) await denied(command(label, 'rewards', { win: 30, weekly: [300, 200, 0] }));
+  for (const bad of [{ win: -1, weekly: [1, 1, 1] }, { win: 10_001, weekly: [1, 1, 1] }, { win: 1.5, weekly: [1, 1, 1] }, { win: '1', weekly: [1, 1, 1] },
+    { win: 1, weekly: [1, 1] }, { win: 1, weekly: [1, 1, 100_001] }, { win: 1, weekly: [1, '2', 1] }, { win: 1, weekly: 'x' }]) {
+    await denied(command('teacher', 'rewards', bad), ['invalid-argument']);
+  }
+  assert.deepEqual((await command('teacher', 'rewards', { win: 30, weekly: [300, 200, 0] })).rewards, { win: 30, weekly: [300, 200, 0] });
+  const savedRewards = await command('admin', 'settings');
+  assert.deepEqual([savedRewards.pace, savedRewards.rules, savedRewards.rewards], ['fast', { guardSelf: true, guardSelfUntil: 2 }, { win: 30, weekly: [300, 200, 0] }],
+    'saving the rewards keeps the pace and rules');
+  const rewardsStamp = (await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).updateTime;
+  await command('teacher', 'rewards', { win: 30, weekly: [300, 200, 0] });
+  assert.equal((await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).updateTime.isEqual(rewardsStamp), true, 'saving the same rewards writes nothing');
+  await command('teacher', 'rules', { guardSelf: true, guardSelfUntil: 3 });
+  await command('teacher', 'rules', { guardSelf: true, guardSelfUntil: 2 });
+  assert.deepEqual((await command('admin', 'settings')).rewards, { win: 30, weekly: [300, 200, 0] }, 'saving the rules keeps the rewards');
 
   // --- teachers play too, also while the game is closed to students
   await publish(false, 5);
@@ -323,6 +367,7 @@ async function main() {
   assert.deepEqual([(await vault(preview.id)).game.rules, previewStarted.game.rules], [{ guardSelf: true, guardSelfUntil: 2 }, { guardSelf: true, guardSelfUntil: 2 }],
     'a game keeps the rules it began with, and the table can read them');
   assert.equal('roster' in (await vault(preview.id)), false, 'teachers are not ranked');
+  assert.equal('prize' in (await vault(preview.id)), false, 'nor paid');
   assert.equal(await rest('teacher', roomPath(preview.id)), 200);
   assert.equal(await rest('admin', `${roomPath(preview.id)}/seats/${uid('admin')}`), 200);
   // A game begun before paces and presence existed plays on with the old clock.
@@ -544,9 +589,11 @@ async function main() {
   const people = ['a', 'b', 'c'].map((label) => rankStarted.seatOf[uid(label)]);
   await db.doc(`${roomPath(rankId)}/vault/game`).update({ 'game.alive': rankStarted.game.seats.map((_, seat) => people.includes(seat)) });
   const before = await ranked();
+  assert.equal((await vault(rankId)).prize, 30, 'a game keeps the prize it began with');
   // b leaves before the bandits win: b's side wins, but b has left the game.
   await command('b', 'leave', { roomId: rankId });
   assert.deepEqual(await ranked(), before, 'nothing is counted before the end');
+  const wisBefore = await balances(['a', 'b', 'c']), ledgersBefore = await ledgerCount();
   await db.doc(roomPath(rankId)).update({ deadlineMs: Date.now() - 1 });
   const rankEnd = (await command('a', 'advance', { roomId: rankId, phase: 'night', day: 1 })).room;
   assert.deepEqual([rankEnd.status, rankEnd.game.winner], ['finished', 'bandits']);
@@ -554,6 +601,9 @@ async function main() {
   const delta = (label, key) => after[uid(label)][key] - (before[uid(label)]?.[key] || 0);
   assert.deepEqual(['a', 'b', 'c'].map((label) => [delta(label, 'games'), delta(label, 'wins')]), [[1, 1], [1, 0], [1, 0]],
     'the winner who stayed wins; the one who left and the losing side do not');
+  assert.deepEqual((await balances(['a', 'b', 'c'])).map((value, index) => value - wisBefore[index]), [30, 0, 0], 'and only the winner who stayed is paid, at the amount set');
+  assert.equal(await ledgerCount(), ledgersBefore + 1);
+  assert.deepEqual([(await seatDoc(rankId, 'a')).prize, (await seatDoc(rankId, 'c')).prize], [30, undefined]);
   // The ranking: score = wins − losses; for the same score, more wins first. Only those above even are listed.
   const atMs = Date.now();
   await db.doc(rankingPath()).set({ schemaVersion: 1, week: weekAt(atMs), updatedAtMs: atMs, players: {
@@ -583,6 +633,53 @@ async function main() {
   assert.equal((await command('teacher', 'ranking', { view: 'all' })).rows.length, 3, 'teachers see it while the game is closed');
   await publish(true, 8);
   for (const label of ['a', 'c']) await command(label, 'leave', { roomId: rankId });
+
+  // --- a week over: its top three are paid at the amounts set then (300 / 200 / 0)
+  const past = weekAt(Date.now() - 14 * 86_400_000), pastAt = past.startsAtMs + 3_600_000;
+  const entry = (label, games, wins) => ({ label: `${students.indexOf(label) + 1}번 학생${label}`, classId: 'class_one', classLabel: '1학년 1반', games, wins, atMs: pastAt });
+  await db.doc(`${base}/yongmo_rankings/${past.id}`).set({ schemaVersion: 1, week: past, updatedAtMs: pastAt, players: {
+    [uid('a')]: entry('a', 5, 4), [uid('c')]: entry('c', 3, 3), [uid('d')]: entry('d', 2, 2), [uid('e')]: entry('e', 4, 1) } });
+  const pastOrder = `${base}/yongmo_payouts/week_${past.id}`;
+  // Two weeks late on purpose: a late first look still pays (the week of retries counts from a first refusal).
+  await db.doc(pastOrder).set({ schemaVersion: 1, kind: 'week', status: 'open', week: past, activityType: 'weplay_rank_reward', source: `yongmo_week_${past.id}`,
+    label: `용모파기 ${past.id} 주간`, dueAtMs: past.endsAtMs + 600_000 });
+  const weekLabels = ['a', 'c', 'd', 'e'], weekBefore = await balances(weekLabels), weekLedgers = await ledgerCount();
+  // A teacher's management screen looks at once (a student's look, at most every few minutes per server).
+  await command('teacher', 'settings');
+  const weekPaid = (await balances(weekLabels)).map((value, index) => value - weekBefore[index]);
+  assert.deepEqual(weekPaid, [300, 200, 0, 0], 'first and second are paid; third is set to 0; a losing record is not ranked');
+  assert.equal(await ledgerCount(), weekLedgers + 2);
+  const weekSettled = (await db.doc(pastOrder).get()).data();
+  assert.deepEqual([weekSettled.status, weekSettled.paid, 'dueAtMs' in weekSettled, weekSettled.winners.map((winner) => [winner.rank, winner.amount])],
+    ['paid', 2, false, [[1, 300], [2, 200]]]);
+  const topReceipt = await receipt(`weplay_rank_reward_yongmo_week_${past.id}_${uid('a')}`);
+  assert.deepEqual([topReceipt.uid, topReceipt.delta, topReceipt.rank, topReceipt.weekId, topReceipt.sourceLabel], [uid('a'), 300, 1, past.id, `용모파기 ${past.id} 주간 1위`]);
+  // An order cut short is finished without paying anyone twice.
+  await db.doc(pastOrder).update({ status: 'settling', dueAtMs: Date.now() - 1 });
+  await command('teacher', 'settings');
+  assert.deepEqual((await balances(weekLabels)).map((value, index) => value - weekBefore[index]), [300, 200, 0, 0]);
+  assert.deepEqual([(await db.doc(pastOrder).get()).data().status, await ledgerCount()], ['paid', weekLedgers + 2]);
+
+  // --- an account that is gone is skipped; one the wallet refuses is tried again, for a week at most
+  await db.doc(`users/${uid('gone')}`).set({ role: 'student', isDeleted: true });
+  await db.doc(`users/${uid('walletless')}`).set({ role: 'student', registrationApprovalStatus: 'APPROVED' });
+  const oddOrder = `${base}/yongmo_payouts/win_odd_1`, eBefore = await balance('e');
+  await db.doc(oddOrder).set({ schemaVersion: 1, kind: 'win', status: 'settling', roomId: 'odd', round: 1, activityType: 'weplay_reward', source: 'yongmo_odd_1',
+    label: '용모파기 방 대전 승리', winners: ['gone', 'walletless', 'e'].map((label) => ({ uid: uid(label), amount: 30 })),
+    createdAtMs: Date.now() - 30 * 86_400_000, dueAtMs: Date.now() - 1 });
+  await command('teacher', 'settings');
+  const retried = (await db.doc(oddOrder).get()).data();
+  assert.deepEqual([retried.status, retried.failed, retried.dueAtMs > Date.now() + 10 * 60_000, retried.failingSinceMs <= Date.now()], ['settling', 1, true, true],
+    'the refused payment waits for a later try, even for an old order');
+  assert.equal((await receipt(`weplay_reward_yongmo_odd_1_${uid('gone')}`)).status, 'skipped');
+  assert.equal(await receipt(`weplay_reward_yongmo_odd_1_${uid('walletless')}`), undefined);
+  assert.equal(await balance('e') - eBefore, 30);
+  await db.doc(oddOrder).update({ dueAtMs: Date.now() - 1 });
+  await command('teacher', 'settings');
+  assert.equal((await db.doc(oddOrder).get()).data().status, 'settling', 'a second refusal within the week is tried again');
+  await db.doc(oddOrder).update({ dueAtMs: Date.now() - 1, failingSinceMs: Date.now() - 7 * 86_400_000 });
+  await command('teacher', 'settings');
+  assert.deepEqual([(await db.doc(oddOrder).get()).data().status, await balance('e') - eBefore], ['failed', 30], 'given up after its week, and nobody paid twice');
 
   // --- rooms past their time are removed when the next one is made
   await db.doc(roomPath('stale-room')).set({ id: 'stale-room', status: 'closed', expiresAtMs: Date.now() - 60_000, participantUids: [], members: [] });

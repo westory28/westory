@@ -51,6 +51,35 @@
   font-weight: 700;
   white-space: nowrap;
 }
+/* 위스 보상: short amounts and their unit stay on the row. */
+.yongmo-management-reward {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.yongmo-management-reward input {
+  width: 64px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text, #1f2937);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.yongmo-management-reward input:disabled {
+  background: var(--ws-surface-muted, #f8fafc);
+  color: var(--ws-text-muted, #6b7280);
+}
+.yongmo-management-reward input[aria-invalid="true"] {
+  border-color: var(--ws-danger-text, #b91c1c);
+}
 .yongmo-management-pace-options button:focus-visible {
   outline: 2px solid var(--ws-ring, #2563eb);
   outline-offset: 2px;
@@ -58,5 +87,8 @@
 @media (max-width: 380px) {
   .yongmo-management-pace-options button {
     padding-inline: 10px;
+  }
+  .yongmo-management-reward input {
+    width: 56px;
   }
 }

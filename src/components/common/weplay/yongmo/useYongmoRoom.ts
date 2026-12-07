@@ -575,6 +575,7 @@ export default function useYongmoRoom(
           }
         : null,
       night,
+      ...(view.seat.prize ? { prize: view.seat.prize } : {}),
       busy,
       error: state.error,
       seed: yongmoSeed(`${id}/${round}`),

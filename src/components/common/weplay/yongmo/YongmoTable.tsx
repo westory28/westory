@@ -860,6 +860,11 @@ export default function YongmoTable({
         (pub.winner === "bandits")
           ? "이겼소!"
           : "졌소."}
+        {!!session.prize && (
+          <strong className="yongmo-prize">
+            +{session.prize.toLocaleString()} 위스
+          </strong>
+        )}
       </p>
     );
     rows = (
