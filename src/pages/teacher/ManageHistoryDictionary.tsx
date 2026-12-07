@@ -1135,11 +1135,7 @@ const ManageHistoryDictionary: React.FC = () => {
             <div className="ws-page-header">
               <h1>역사 사전</h1>
             </div>
-            <div
-              className="ws-page-tabs mt-4"
-              role="group"
-              aria-label="사전 보기"
-            >
+            <div className="ws-page-tabs" role="group" aria-label="사전 보기">
               {(
                 [
                   { id: "catalog", label: "기본 사전" },

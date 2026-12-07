@@ -165,7 +165,7 @@ const StudentExamAnswer: React.FC = () => {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col">
         <main className="ws-page ws-page--reading flex-1">
-          <header className="ws-page-header mb-6">
+          <header className="ws-page-header">
             <h1>{pageTitle}</h1>
           </header>
           <p className="text-gray-500">아직 등록된 답안이 없습니다.</p>
@@ -177,7 +177,7 @@ const StudentExamAnswer: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <main className="ws-page ws-page--reading flex-1">
-        <div className="ws-page-header mb-6">
+        <div className="ws-page-header">
           <h1 className="text-xl md:text-2xl font-bold text-gray-800 flex items-center gap-2">
             <i className="fas fa-clipboard-check text-blue-500"></i>
             {pageTitle}

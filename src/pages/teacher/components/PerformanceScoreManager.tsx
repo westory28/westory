@@ -9,7 +9,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./performance-score-list.css";
 import "./written-score-upload.css";
-import "../../../components/common/portalPage.css";
 import { useSearchParams } from "react-router-dom";
 import {
   collection,

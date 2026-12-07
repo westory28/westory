@@ -1480,7 +1480,7 @@ const DeveloperLog: React.FC = () => {
 
   return (
     <div className="ws-page developer-log-page">
-      <header className="ws-page-header mb-5">
+      <header className="ws-page-header">
         <h1>개발자 일지</h1>
         {canManage && mode !== "write" && mode !== "edit" && (
           <button

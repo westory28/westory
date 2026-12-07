@@ -16,7 +16,6 @@ import { RHYTHM_HELP } from "./rhythmHelp";
 import RhythmChallengeSettings from "../RhythmChallengeSettings";
 import WeplayWeeklyRewards from "../WeplayWeeklyRewards";
 import "./rhythm.css";
-import "../../portalPage.css";
 
 export default function RhythmGameEntry({
   portal,

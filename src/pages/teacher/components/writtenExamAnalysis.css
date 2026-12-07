@@ -11,6 +11,10 @@
   font-size: 20px;
   font-weight: 800;
 }
+/* The 20px above is for report headings; the page title keeps the shared size. */
+.written-exam-analysis .ws-page-header h2 {
+  font-size: var(--ws-type-page-title, 1.75rem);
+}
 .written-exam-actions,
 .written-exam-dialog-actions {
   display: flex;

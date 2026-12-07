@@ -34,6 +34,7 @@ const treePanel = panels.slice(
 const imp = (file) =>
   JSON.stringify(path.join(root, file).replaceAll("\\", "/"));
 const harness = `import React,{useState} from 'react'; import {createRoot} from 'react-dom/client';
+import ${imp("src/components/common/portalPage.css")};
 import TeacherSubNavigation from ${imp("src/pages/teacher/components/TeacherSubNavigation.tsx")};
 import QuizUnitTree from ${imp("src/pages/teacher/components/QuizUnitTree.tsx")};
 ${treePanel}

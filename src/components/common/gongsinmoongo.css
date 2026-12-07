@@ -66,6 +66,10 @@
   margin: 0;
   min-width: 0;
 }
+/* The workspace font reset also clears the shared tab weight. */
+.gsm-page-header :where(.ws-page-tabs) > button {
+  font-weight: 500;
+}
 .gsm-refresh {
   margin-left: auto;
 }

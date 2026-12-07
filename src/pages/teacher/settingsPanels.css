@@ -204,6 +204,10 @@ h4.teacher-sitemap-name {
   outline: 2px solid var(--ws-ring, #3b82f6);
   outline-offset: -2px;
 }
+/* The portal tabs keep the shared tab ring. */
+.teacher-sitemap .ws-page-tabs > button:focus-visible {
+  outline-offset: -3px;
+}
 
 .teacher-sitemap-empty {
   margin: 0;

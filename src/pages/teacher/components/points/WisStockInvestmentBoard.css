@@ -31,7 +31,9 @@
 .wis-investment-board__identity small, .wis-investment-board__student-values small { font-size: 12px; line-height: 1.5; color: var(--ws-text-muted, #6b7280); }
 .wis-investment-board__chart-controls { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px 12px; margin-bottom: 16px; }
 .wis-investment-board__chart-controls .ws-page-tabs { margin: 0; }
-.wis-investment-board__chart-controls .ws-page-tabs > button { min-height: 44px; padding: 8px 12px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ws-text-muted, #6b7280); }
+.wis-investment-board__chart-controls .ws-page-tabs > button { min-height: 44px; padding: 8px 12px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ws-text-muted, #6b7280); font-weight: 500; }
+.wis-investment-board__chart-controls .ws-page-tabs > button:hover { color: var(--ws-primary, #2563eb); }
+.wis-investment-board__chart-controls .ws-page-tabs > button:focus-visible { outline: 2px solid var(--ws-ring, #3b82f6); outline-offset: -3px; }
 .wis-investment-board__chart-controls .ws-page-tabs > button[aria-pressed="true"] { border-bottom-color: var(--ws-primary, #2563eb); color: var(--ws-primary, #2563eb); font-weight: 700; }
 .wis-investment-board__detail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 16px; margin: 24px 0 0; padding-top: 20px; border-top: 1px solid var(--ws-border, #e5e7eb); }
 .wis-investment-board__detail > div { min-width: 0; }

@@ -25,7 +25,6 @@ import { invalidateSiteSettingDocCache } from "../../../lib/siteSettings";
 import { normalizeInstagramUrl } from "../../../lib/socialLinks";
 import { WEPLAY_STUDENT_URL } from "../../../lib/weplayTitle";
 import "../settingsPanels.css";
-import "../../../components/common/portalPage.css";
 
 type InterfaceTab = "landing" | "sitemap";
 

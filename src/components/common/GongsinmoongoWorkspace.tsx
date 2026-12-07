@@ -37,7 +37,6 @@ import {
   type GongsinRestriction,
   type GongsinMutation,
 } from "../../lib/gongsinmoongo";
-import "./portalPage.css";
 import "./gongsinmoongo.css";
 
 const DURATIONS = [

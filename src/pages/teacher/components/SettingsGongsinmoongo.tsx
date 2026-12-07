@@ -18,7 +18,6 @@ import {
   type DraftSourceId,
   type DraftStory,
 } from "./gongsinmoongoDraftData";
-import "../../../components/common/portalPage.css";
 import "./gongsinmoongoDraft.css";
 
 type View = "inbox" | "operation";

@@ -44,7 +44,6 @@
   gap: 4px;
   margin: 0;
   color: var(--ws-text-strong, #111827);
-  font-size: 24px;
   font-weight: 800;
 }
 
@@ -897,9 +896,6 @@
   .teacher-wis-shop__heading {
     align-items: flex-start;
     margin-bottom: 16px;
-  }
-  .teacher-wis-shop__heading h2 {
-    font-size: 20px;
   }
   .teacher-wis-shop__toolbar > .teacher-wis-shop__search {
     width: 100%;

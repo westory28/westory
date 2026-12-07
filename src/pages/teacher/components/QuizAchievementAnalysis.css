@@ -571,6 +571,20 @@
 .qaa-detail-tabs {
   margin-bottom: 16px;
 }
+/* The analysis button reset would shrink these; they keep the shared tab size. */
+.quiz-class-analysis .qaa-detail-tabs > button {
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.quiz-class-analysis .qaa-detail-tabs > button[aria-pressed="true"] {
+  font-weight: 700;
+}
+.quiz-class-analysis .qaa-detail-tabs > button:focus-visible {
+  outline: 2px solid var(--ws-ring, #3b82f6);
+  outline-offset: -3px;
+}
 .quiz-achievement-analysis :is(button, select, input):focus-visible,
 .qaa-question:focus-visible {
   outline: 2px solid var(--ws-primary, #2563eb);

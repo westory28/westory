@@ -48,7 +48,6 @@ import {
 } from "../../../features/avatar/service";
 import { acquirePageScrollLock } from "../../../lib/pageScrollLock";
 import { isAdminUser } from "../../../lib/permissions";
-import "../../../components/common/portalPage.css";
 import "./settingsAvatarPricing.css";
 
 const MAX_PRICE = 1_000_000;

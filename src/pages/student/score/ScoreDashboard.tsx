@@ -659,7 +659,7 @@ const ScoreDashboard: React.FC = () => {
       )}
 
       {/* Controls */}
-      <div className="ws-filter-bar mb-6">
+      <div className="ws-filter-bar">
         <label className="flex items-center gap-2">
           <span className="text-sm font-bold text-gray-600">학기</span>
           <select

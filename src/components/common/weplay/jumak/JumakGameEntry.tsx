@@ -5,7 +5,6 @@ import JumakOpening from "./JumakOpening";
 import { JUMAK_HELP } from "./jumakHelp";
 import useJumakState from "./useJumakState";
 import "./jumak.css";
-import "../../portalPage.css";
 
 export default function JumakGameEntry() {
   const access = useJumakState("student");

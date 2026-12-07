@@ -24,7 +24,6 @@ import {
   submitThinkCloudResponse,
   type CanonicalThinkCloudSession as SessionWithId,
 } from "../../../lib/thinkCloudLifecycle";
-import "../../../components/common/portalPage.css";
 import "../../../components/common/thinkCloudWorkspace.css";
 import "./thinkCloud.css";
 

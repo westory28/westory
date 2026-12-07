@@ -107,6 +107,8 @@
 }
 .history-atlas__subjects button {
   min-width: 96px;
+  /* .history-atlas button resets font; the shared tab weight stays. */
+  font-weight: 500;
 }
 .history-atlas__filters {
   display: grid;

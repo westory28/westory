@@ -1,5 +1,3 @@
-@import "./portalPage.css";
-
 .teacher-settings-workspace {
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr);

@@ -348,7 +348,7 @@ const QuizIndex: React.FC = () => {
           </button>
         </div>
       )}
-      <header className="ws-page-header mb-5">
+      <header className="ws-page-header">
         <div className="flex items-center gap-1">
           <h1>{pageTitle === "퀴즈" ? "문제 풀이" : pageTitle}</h1>
           <InfoHelp label="풀이 기록 수집 안내">

@@ -55,6 +55,7 @@
   - `DeveloperLog.tsx:778` 모바일 글 여백, `LessonContent.tsx:1579` 복습 팝업 쪽 목록, `QuizRunner.tsx:2584·2682` 순서·연결형 보기 글자, `PerformanceScoreManager.tsx:11801·11908·13471` 정기시험 업로드 영역·학급 표 높이, `QuizEditor.tsx:2317·2375·2445·2866` 모바일 여백, `TeacherCalendarSection.tsx:796` 모바일 일정 분류 말줄임, `ManageHistoryDictionary.tsx:1139` 탭 줄 위 여백(`ws-page-tabs mt-4`, 운영과 같은 0px).
   - 값이 실제로 같은 자리(`gap-2`와 `8px` 등)는 제외했다. `Login.tsx:2289·2318`은 두 클래스가 삼항 분기라 같이 붙지 않는다.
 - 이번 변경과 무관하게 남아 있는 것: `portalPage.css`는 진입 CSS(Tailwind 앞)에도 들어 있고 화면별 CSS 3개(`portalPage-*`, `teacherSettings-*`, `HistoryDictionaryCatalogBrowser-*`)에도 복사되어 있다. 그래서 `ws-*` 클래스와 Tailwind 클래스가 같은 속성을 주는 요소(`StudentList.tsx:701`의 `ws-filter-bar … items-center`, `History.tsx:168·180`의 `ws-page-header mb-6` 등)는 그 셋 중 하나를 불러왔는지에 따라 이기는 쪽이 바뀐다. 변경 전에도 같았다. 후속 작업 후보다.
+  - 2026-12-08에 중복을 없앴다: `docs/reviews/css-load-order-20261208.md`.
 
 ## 빠진 클래스가 없다는 근거
 

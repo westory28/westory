@@ -41,6 +41,7 @@ const entry = `
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MemoryRouter} from 'react-router-dom';
+import './src/components/common/portalPage.css';
 import MainLayout from './src/components/layout/MainLayout';
 import TeacherAvatarShopPage from './src/pages/teacher/components/points/TeacherAvatarShopPage';
 import SettingsMyPage from './src/pages/teacher/components/SettingsMyPage';

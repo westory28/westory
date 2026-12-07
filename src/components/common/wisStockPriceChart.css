@@ -19,7 +19,18 @@
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
+  /* Shared tab colour and weight, which the wispi button rules would replace. */
+  color: var(--ws-text-muted, #6b7280);
   font-size: 14px;
+  font-weight: 500;
+}
+.wispi-price-chart__controls .ws-page-tabs button:hover {
+  color: var(--ws-primary, #2563eb);
+}
+/* Inside the tab row, as the shared tabs draw it: an outer ring is cut off by the scrolling row. */
+.wispi-price-chart__controls .ws-page-tabs button:focus-visible {
+  outline: 2px solid var(--ws-ring, #3b82f6);
+  outline-offset: -3px;
 }
 .wispi-price-chart__controls .ws-page-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--ws-primary, #2563eb);

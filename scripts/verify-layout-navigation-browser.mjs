@@ -109,6 +109,7 @@ const tool = (name) =>
   `import React from 'react';export default function Tool(){React.useEffect(()=>{const probe=window.layoutQa.${name};probe.mounts++;return()=>{probe.unmounts++;};},[]);return <i data-testid="shell-tool" data-tool="${name}"/>;}`;
 const entry = `
 import React from 'react';import {createRoot} from 'react-dom/client';import {HashRouter,useLocation} from 'react-router-dom';
+import ${imp("src/components/common/portalPage.css")};
 import {AuthProvider,useAuth} from ${imp("src/contexts/AuthContext.tsx")};
 import MainLayout from ${imp("src/components/layout/MainLayout.tsx")};
 function Body(){const location=useLocation();const {config,menuConfig,interfaceConfig}=useAuth();const marker=location.pathname+location.search;const instance=React.useRef(0);if(!instance.current)instance.current=++window.layoutQa.bodySeq;

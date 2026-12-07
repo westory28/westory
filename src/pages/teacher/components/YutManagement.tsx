@@ -43,7 +43,6 @@ import {
   setWeplayAudioMuted,
 } from "../../../components/common/weplay/weplayAudioPreference";
 import { prepareWeplayIntroAudio } from "../../../components/common/weplay/weplayIntroAudio";
-import "../../../components/common/portalPage.css";
 import "./YutManagement.css";
 
 const timeLabel = (value: number) =>

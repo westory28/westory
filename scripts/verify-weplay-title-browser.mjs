@@ -46,6 +46,7 @@ export const runTransaction=async(_db,callback)=>{
 const harness = `
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import ${modulePath('src/components/common/portalPage.css')};
 import Editor from ${modulePath('src/pages/teacher/components/WeplayTitleEditor.tsx')};
 import SettingsInterface from ${modulePath('src/pages/teacher/components/SettingsInterface.tsx')};
 import {cloneDefaultMenus,sanitizeMenuConfig} from ${modulePath('src/constants/menus.ts')};

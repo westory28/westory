@@ -5,7 +5,6 @@ import NumericInput from "../../components/common/NumericInput";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { acquirePageScrollLock } from "../../lib/pageScrollLock";
-import "../../components/common/portalPage.css";
 import "../../components/common/thinkCloudWorkspace.css";
 import "./manageThinkCloud.css";
 import { doc, getDoc } from "firebase/firestore";
