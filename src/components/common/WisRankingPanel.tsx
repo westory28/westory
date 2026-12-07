@@ -15,6 +15,7 @@ import {
 import { subscribePointsUpdated } from "../../lib/appEvents";
 import { subscribeAvatarUpdated } from "../../features/avatar/events";
 import AvatarPlaceholder from "../../features/avatar/AvatarPlaceholder";
+import AvatarThumbnailBackdrop from "../../features/avatar/AvatarThumbnailBackdrop";
 import { isCurrentAvatar } from "../../features/avatar/catalog";
 import "./wisRankingAvatar.css";
 import {
@@ -74,6 +75,7 @@ const buildRankWallet = (entry: WisHallOfFameEntry): PointWallet => ({
 
 const RankingAvatar: React.FC<{ entry: WisHallOfFameEntry }> = ({ entry }) => {
   const [failedUrl, setFailedUrl] = useState<string>();
+  const image = useRef<HTMLImageElement>(null);
   const name = entry.displayName || entry.studentName;
   const url = isCurrentAvatar(entry.avatar)
     ? entry.avatar?.thumbnailUrl
@@ -85,14 +87,22 @@ const RankingAvatar: React.FC<{ entry: WisHallOfFameEntry }> = ({ entry }) => {
         {!url || failedUrl === url ? (
           <AvatarPlaceholder />
         ) : (
-          <img
-            className="wis-ranking-avatar__image"
-            src={url}
-            alt={`${name} 학생의 아바타`}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailedUrl(url)}
-          />
+          <>
+            <AvatarThumbnailBackdrop
+              className="wis-ranking-avatar__backdrop"
+              background={entry.avatar?.look?.background}
+              image={image}
+            />
+            <img
+              ref={image}
+              className="wis-ranking-avatar__image"
+              src={url}
+              alt={`${name} 학생의 아바타`}
+              loading="lazy"
+              decoding="async"
+              onError={() => setFailedUrl(url)}
+            />
+          </>
         )}
       </div>
     </div>

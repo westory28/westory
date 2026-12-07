@@ -63,6 +63,82 @@
   margin-left: auto;
 }
 
+/* Phones keep one row: title, 누적/현재, the class picker (which gives way first) and 더보기. */
+@container wis-ranking (max-width: 400px) {
+  .wis-ranking-controls {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .wis-ranking-controls .wis-ranking-title {
+    flex: none;
+    font-size: 16px;
+  }
+
+  .wis-ranking-controls .wis-ranking-title i {
+    margin-right: 6px;
+  }
+
+  .wis-ranking-controls .wis-ranking-metric {
+    min-width: 36px;
+  }
+
+  .wis-ranking-controls .wis-ranking-metric span {
+    padding-inline: 6px;
+  }
+
+  .wis-ranking-controls .wis-ranking-class-select {
+    flex: 0 1 104px;
+    width: auto;
+    min-width: 56px;
+    padding-inline: 6px;
+  }
+
+  .wis-ranking-controls .wis-ranking-more-button {
+    flex: none;
+    gap: 2px;
+    padding-inline: 8px;
+  }
+}
+
+/* 360px phones: the picker keeps room for "3학년 10반"; the trophy goes first, then the chevron. */
+@container wis-ranking (max-width: 316px) {
+  .wis-ranking-controls .wis-ranking-title i {
+    display: none;
+  }
+}
+
+@container wis-ranking (max-width: 300px) {
+  .wis-ranking-controls .wis-ranking-title {
+    font-size: 15px;
+  }
+
+  .wis-ranking-controls .wis-ranking-metric {
+    min-width: 32px;
+  }
+
+  .wis-ranking-controls .wis-ranking-metric span {
+    padding-inline: 4px;
+  }
+
+  /* A small drawn arrow instead of the wide native one. */
+  .wis-ranking-controls .wis-ranking-class-select {
+    appearance: none;
+    padding-inline: 6px 16px;
+    background: transparent
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat right 5px center / 8px 5px;
+  }
+
+  .wis-ranking-controls .wis-ranking-more-button {
+    padding-inline: 6px;
+  }
+
+  .wis-ranking-controls .wis-ranking-more-button i {
+    display: none;
+  }
+}
+
 .wis-ranking-controls :is(button, select):focus-visible {
   outline: 2px solid var(--ws-primary, #2563eb);
   outline-offset: 2px;
@@ -75,7 +151,7 @@
     5 * var(--wis-ranking-row-height) + 4 * var(--wis-ranking-row-gap) + 8px
   );
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 16px;
   flex: 1;
   min-width: 0;
@@ -219,6 +295,7 @@
   background: var(--ws-surface-subtle, #f8fafc);
 }
 
+.wis-ranking-avatar__backdrop,
 .wis-ranking-avatar__image {
   position: absolute;
   inset: 0;
@@ -256,6 +333,31 @@
 @container wis-ranking (max-width: 390px) {
   .wis-ranking-with-avatar .wis-ranking-avatar-layout {
     gap: 8px;
+  }
+}
+
+@media (max-width: 767px) {
+  /* The avatar widens only past 212px of list (a name, grade and five-digit amount); never less list than 2/3 (after the 16/8/4px gap). */
+  .wis-ranking-with-avatar .wis-ranking-avatar-layout {
+    grid-template-columns:
+      minmax(min(212px, calc((100% - 16px) * 2 / 3)), 3fr)
+      minmax(0, 2fr);
+  }
+
+  @container wis-ranking (max-width: 440px) {
+    .wis-ranking-with-avatar .wis-ranking-avatar-layout {
+      grid-template-columns:
+        minmax(min(212px, calc((100% - 8px) * 2 / 3)), 3fr)
+        minmax(0, 2fr);
+    }
+  }
+
+  @container wis-ranking (max-width: 320px) {
+    .wis-ranking-with-avatar .wis-ranking-avatar-layout {
+      grid-template-columns:
+        minmax(min(212px, calc((100% - 4px) * 2 / 3)), 3fr)
+        minmax(0, 2fr);
+    }
   }
 }
 
@@ -378,6 +480,13 @@
 }
 
 @media (min-width: 768px) {
+  /* The avatar takes up to 2/5 once the list keeps 366px (a four-letter name, grade, class and amount); never less list than 2/3. */
+  .wis-ranking-with-avatar .wis-ranking-avatar-layout {
+    grid-template-columns:
+      minmax(min(366px, calc((100% - 16px) * 2 / 3)), 3fr)
+      minmax(0, 2fr);
+  }
+
   .wis-ranking-with-avatar .wis-ranking-row {
     --classroom-size: clamp(13px, 2.1cqi, 15px);
     grid-template-columns:
@@ -433,7 +542,7 @@
     height: 1em;
   }
 
-  @container wis-ranking (min-width: 650px) {
+  @container wis-ranking (min-width: 760px) {
     .wis-ranking-with-avatar .wis-ranking-row {
       grid-template-columns: 24px repeat(3, minmax(0, 1fr));
     }

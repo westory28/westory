@@ -514,10 +514,18 @@ if (checkRankingLayout) {
             const avatar = node
               .querySelector(".wis-ranking-avatar__frame")
               .getBoundingClientRect();
+            const panel = node.closest(".wis-ranking-panel");
+            const panelStyle = getComputedStyle(panel);
             return {
               listWidth: list.width,
               avatarWidth: avatar.width,
               overlap: list.right > avatar.left,
+              gridWidth: node.clientWidth,
+              gap: parseFloat(getComputedStyle(node).columnGap),
+              contentWidth:
+                panel.clientWidth -
+                parseFloat(panelStyle.paddingLeft) -
+                parseFloat(panelStyle.paddingRight),
             };
           });
         assert(!layout.overlap && layout.avatarWidth >= 48);
@@ -533,9 +541,20 @@ if (checkRankingLayout) {
             .locator('[data-avatar-student="qa-1"] .wis-ranking-avatar__image')
             .waitFor({ state: "visible" });
         } else if (cardWidth >= 500 || viewport < 768) {
+          // 2026-12-07: the avatar takes up to 2/5 once the list keeps a
+          // readable width (366px PC, 212px phone), never less list than 2/3.
+          const share = layout.gridWidth - layout.gap;
+          const narrowDesktop = viewport >= 768 && layout.contentWidth <= 550;
+          const expectedList = narrowDesktop
+            ? Math.max((share * 2) / 3, Math.min(316, layout.gridWidth - 52))
+            : Math.max(
+                share * 0.6,
+                Math.min(viewport >= 768 ? 366 : 212, (share * 2) / 3),
+              );
           assert(
-            Math.abs(layout.listWidth - 2 * layout.avatarWidth) < 1,
-            "Regular panels keep their 2:1 split",
+            Math.abs(layout.listWidth - expectedList) < 1 &&
+              layout.avatarWidth >= layout.listWidth / 2 - 1,
+            `Regular panels widen the avatar without narrowing the list: ${JSON.stringify({ viewport, cardWidth, layout, expectedList })}`,
           );
         }
         if (viewport >= 768) {
@@ -561,7 +580,7 @@ if (checkRankingLayout) {
             `${role} ${viewport}/${cardWidth}px ordinary amounts: ${JSON.stringify(geometry[2])}`,
           );
           assert(
-            large.titleAmount === large.fullAmount + " 위스" &&
+            large.titleAmount === "누적 " + large.fullAmount + " 위스" &&
               large.spokenAmount === large.titleAmount &&
               large.scoreVisible &&
               !large.overflow,
@@ -618,7 +637,8 @@ if (checkRankingLayout) {
             ),
             `${role} ${viewport}/${cardWidth}px desktop columns: ${JSON.stringify(geometry[0])}`,
           );
-          if (cardWidth >= 694) {
+          // 2026-12-07: equal columns once the narrower list has room (card content 760px+).
+          if (layout.contentWidth >= 760) {
             assert(
               geometry.every(
                 (r) =>
