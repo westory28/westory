@@ -35,6 +35,7 @@ import Opening from ${modulePath("src/components/common/weplay/yongmo/YongmoOpen
 import ${modulePath("src/assets/index.css")};import ${modulePath("assets/css/style.css")};
 import ${modulePath("src/components/common/portalPage.css")};
 import ${modulePath("src/components/common/weplay/weplay-catalog.css")};
+import ${modulePath("src/components/common/weplay/weplay-ranking.css")};
 import ${modulePath("src/pages/teacher/components/YutManagement.css")};import ${modulePath("src/pages/teacher/ManageWeplay.css")};
 const query=new URLSearchParams(location.search);
 const qa=window.yongmoQA={calls:[]};
@@ -47,7 +48,8 @@ function Multi(){
     resize(size){qa.calls.push('size:'+size);setState(value=>({...value,waiting:{...value.waiting,size}}))},
     start(){qa.calls.push('start')},
     leave(){qa.calls.push('leave');setState(value=>({...value,waiting:null}))}};
-  return <Game playerName='나' multi={api}/>;
+  // The real ranking button needs an account; this one has its shape and place.
+  return <Game playerName='나' multi={api} ranking={<button type='button' className='weplay-ranking-launch weplay-ranking--yongmo'><svg viewBox='0 0 32 32' aria-hidden='true'/><span>랭킹</span></button>}/>;
 }
 // A room's table on its own: a timed night or day of eight seats, with the
 // seat's away and nudge states set from the address.
@@ -1121,9 +1123,37 @@ const roomTable = async () => {
     "room table at 1280x900/390x844/844x390/700x900/320x640: night disc black and day disc ochre on hanji, shrinking clockwise from twelve, seconds spoken; no night skip; a room's night writing (a guess only I see, or the side's whispers) in the record's place, the night's choice and seats closed until one line is written, the empty field's prompt whole, the line sent trimmed with the field cleared and still focused, then the record and the writing taking turns from a one-line heading; 비움 on kept seats; nudge line; away notice with 돌아온다 → back(); day question sent as a suspicion; after speaking one 넘어가자 that turns into a disabled 넘어가자 했소 and calls hurry(); ten seats with two lines of tags under the shaman's claim stay in the yard as 44px targets; stepped disc under reduced motion",
   );
 };
+/** The week's ranking sits at the lobby's bottom left, clear of everything else, on every screen. */
+const rankingPlace = async () => {
+  for (const [width, height] of [[1280, 800], [390, 844], [844, 390], [320, 640]]) {
+    const page = await open(width, height, "?multi");
+    for (const mode of ["혼자 하기", "여럿이 하기"]) {
+      await page.getByRole("button", { name: mode, exact: true }).click();
+      await page.waitForTimeout(150);
+      const placed = await page.evaluate(() => {
+        const button = document.querySelector(".yongmo-lobby .weplay-ranking-launch");
+        // A lobby taller than the screen is scrolled to its corner, as a player would.
+        button.scrollIntoView({ block: "nearest" });
+        const lobby = document.querySelector(".yongmo-lobby").getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        const overlaps = [...document.querySelectorAll(".yongmo-lobby button, .yongmo-lobby-card, .yongmo-lobby h1, .yongmo-lobby h2, .yongmo-lobby p")]
+          .filter((node) => node !== button && !button.contains(node))
+          .filter((node) => { const r = node.getBoundingClientRect(); return r.width && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top; })
+          .map((node) => node.className || node.tagName);
+        return { left: Math.round(box.left - lobby.left), bottom: Math.round(lobby.bottom - box.bottom), size: [Math.round(box.width), Math.round(box.height)],
+          inView: box.top >= 0 && box.bottom <= innerHeight + 0.5 && box.left >= 0 && box.right <= innerWidth + 0.5, overlaps };
+      });
+      await shot(page, `multi-ranking-${width}x${height}-${mode === "혼자 하기" ? "solo" : "multi"}`);
+      assert.equal(placed.inView && placed.left <= 24 && placed.bottom >= 0 && placed.bottom <= 24, true, `${width}x${height} ${mode}: the ranking sits bottom left ${JSON.stringify(placed)}`);
+      assert.deepEqual(placed.overlaps, [], `${width}x${height} ${mode}: the ranking covers nothing`);
+      checks.push(`ranking ${width}x${height} ${mode}: ${JSON.stringify(placed)}`);
+    }
+    await page.close();
+  }
+};
 // YONGMO_ONLY=320x640,568x320 plays just those screens, for a quick look;
 // YONGMO_ONLY=cover checks only the covers, YONGMO_ONLY=opening only the intro,
-// YONGMO_ONLY=table only a room's table.
+// YONGMO_ONLY=table only a room's table, YONGMO_ONLY=ranking only the ranking's place.
 const only = (process.env.YONGMO_ONLY || "").split(",").filter(Boolean);
 try {
   const phases = new Set();
@@ -1156,6 +1186,7 @@ try {
     if (only.includes("cover")) await covers();
     if (only.includes("opening")) await opening();
     if (only.includes("table")) await roomTable();
+    if (only.includes("ranking")) await rankingPlace();
     console.log(checks.join("\n"));
     console.log("일부 화면만 검사했습니다 (YONGMO_ONLY).");
     await browser.close();
@@ -1312,6 +1343,7 @@ try {
     ]);
     await page.close();
   }
+  await rankingPlace();
   assert.ok([...sentences].some((line) => /(습격하|염탐하|기찰하|지키|점치)겠소/.test(line)), "a night's action is asked");
   checks.push(`questions: ${[...sentences].join(" · ")}`);
   await roomTable();

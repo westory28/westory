@@ -9,6 +9,7 @@ import type {
   YongmoPrivate,
   YongmoPublic,
   YongmoSpeechInput,
+  YongmoTableRules,
 } from "../../functions/yongmoCore.mjs";
 
 /** A room as its participants read it: the public record only. */
@@ -70,6 +71,7 @@ export interface YongmoManagedRoom {
 export type YongmoCommand =
   | { action: "lobby" | "rooms" | "settings" }
   | { action: "pace"; pace: YongmoPace }
+  | { action: "rules"; guardSelf: boolean; guardSelfUntil: number }
   | { action: "create"; size: number }
   | {
       action: "join" | "start" | "again" | "leave" | "close" | "here" | "back";
@@ -101,6 +103,8 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   /** A whisper was kept for the bandits' side. */
   whispered?: boolean;
   pace?: YongmoPace;
+  /** The semester's room rules a teacher set (의관 자힐). */
+  rules?: YongmoTableRules;
 }
 
 /** Every room request goes through the one command beside the database. */

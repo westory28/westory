@@ -4,9 +4,6 @@
   src: url("../../../../assets/fonts/rhythm/Dokdo-Regular.woff2") format("woff2");
   font-display: swap;
 }
-.yongmo-management-rooms {
-  padding: 16px 0 0;
-}
 .yongmo-management-members {
   margin: 12px 0 0;
   overflow-wrap: anywhere;
@@ -1440,6 +1437,12 @@ ul.yongmo-rules {
 }
 .yongmo-hero::after {
   background: linear-gradient(90deg, #0c171ce6, #0c171c8c 36%, #0c171c00 64%);
+}
+/* The week's ranking keeps the bottom left corner; the lobby's content stays
+   above it, in the page and in fullscreen alike. */
+.yongmo-lobby.has-ranking,
+.yongmo-shell.is-full > .yongmo-lobby.has-ranking {
+  padding-bottom: 76px;
 }
 .yongmo-lobby-tools {
   position: absolute;

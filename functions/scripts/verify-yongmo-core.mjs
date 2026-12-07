@@ -8,6 +8,7 @@ import {
   yongmoVote, yongmoVoteReady, resolveYongmoVote,
   yongmoPlead, yongmoBotPlea, yongmoPleaReady, endYongmoPlea, yongmoJudge, yongmoJudgeReady, resolveYongmoJudge,
   yongmoPublicView, yongmoPrivateView, yongmoRoleList, yongmoTeam, playYongmoToEnd,
+  yongmoTableRules, yongmoGuardsSelf,
 } from '../yongmoCore.mjs';
 
 const random = (seed) => () => {
@@ -150,6 +151,51 @@ test('the physician saves the attacked, may not tend the same person twice runni
   resolveYongmoVote(G, random(9));
   assert.deepEqual(yongmoNightAction(G, 4), { kind: 'divine', targets: [5] });
   assert.equal(yongmoNightAction(G, 5), null);
+});
+
+test('a room may keep the physician from tending themself, always or after a night', () => {
+  const roles = ['bandit', 'bandit', 'constable', 'physician', 'shaman', 'commoner', 'commoner'];
+  // Seven people who do nothing, so every day passes and nobody falls.
+  const nextNight = (G, seed) => {
+    if (G.phase === 'night') resolveYongmoNight(G, random(seed));
+    endYongmoTalk(G, random(seed));
+    for (const seat of roles.keys()) yongmoVote(G, seat, -1);
+    resolveYongmoVote(G, random(seed));
+    assert.equal(G.phase, 'night');
+    return G;
+  };
+  const dealt = (rules) => {
+    const G = createYongmoGame({ seats: seats(7, 7), rng: () => 0.999999, roles, ...(rules ? { rules } : {}) });
+    G.deck = [...roles];
+    roles.forEach((_, seat) => pickYongmoCard(G, seat, seat));
+    return nextNight(finishYongmoDraw(G, random(1)), 2);
+  };
+  const tendsSelf = (G) => yongmoNightAction(G, 3).targets.includes(3);
+  // A solo game keeps the default: always.
+  const solo = dealt();
+  assert.equal('rules' in solo, false);
+  assert.deepEqual([solo.day, tendsSelf(solo), yongmoGuardsSelf(solo)], [2, true, true]);
+  assert.equal('rules' in yongmoPublicView(solo), false);
+  const never = dealt({ guardSelf: false, guardSelfUntil: 0 });
+  assert.deepEqual(yongmoPublicView(never).rules, { guardSelf: false, guardSelfUntil: 0 }, 'the table can read its rules');
+  assert.equal(tendsSelf(never), false);
+  assert.equal(code(() => yongmoAct(never, 3, 3)), 'target');
+  yongmoAct(never, 3, 2);
+  // Until a night: allowed through it, refused after it.
+  for (const until of [2, 3, 4]) {
+    const G = dealt({ guardSelf: true, guardSelfUntil: until });
+    for (let night = 2; night <= 5; night += 1) {
+      assert.equal(G.day, night);
+      assert.equal(tendsSelf(G), night <= until, `until night ${until}, on night ${night}`);
+      nextNight(G, night);
+    }
+  }
+  const always = dealt({ guardSelf: true, guardSelfUntil: 0 });
+  for (let night = 2; night <= 5; night += 1, nextNight(always, night)) assert.equal(tendsSelf(always), true);
+  // Anything else stored is read as the default.
+  assert.deepEqual(yongmoTableRules({ guardSelf: 'no', guardSelfUntil: 9 }), { guardSelf: true, guardSelfUntil: 0 });
+  assert.deepEqual(yongmoTableRules(undefined), { guardSelf: true, guardSelfUntil: 0 });
+  assert.deepEqual(createYongmoGame({ seats: seats(5), rng: random(1), rules: { guardSelf: false, guardSelfUntil: 7 } }).rules, { guardSelf: false, guardSelfUntil: 0 });
 });
 
 test('statements are checked, once a day, and may be false', () => {

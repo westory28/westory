@@ -18,6 +18,11 @@ export type YongmoTimedPhase = Exclude<YongmoPhase, 'end'>;
 export const YONGMO_PACES: Record<YongmoPace, Record<YongmoTimedPhase, number>>;
 export const YONGMO_DEFAULT_PACE: YongmoPace;
 export const YONGMO_AWAY_MS: number;
+/** A room's rules a teacher may set. `guardSelfUntil`: the last night the physician may tend themself, 0 to the end. */
+export interface YongmoTableRules { guardSelf: boolean; guardSelfUntil: number }
+export const YONGMO_GUARD_SELF_UNTIL: number[];
+export function yongmoTableRules(value: unknown): YongmoTableRules;
+export function yongmoGuardsSelf(game: YongmoGame): boolean;
 
 /**
  * A seat at the table. In a room, `away` counts the times a bot took over
@@ -60,6 +65,8 @@ export interface YongmoGame {
   speeches: YongmoSpeech[]; spoke: Record<string, number>; order: number[]; votes: Record<string, number>;
   accused: number; pleaded: boolean; judges: Record<string, boolean>;
   history: YongmoDay[]; winner: YongmoTeam | '';
+  /** Set in rooms; absent means the defaults of YONGMO_RULES. */
+  rules?: YongmoTableRules;
 }
 export interface YongmoPublic {
   v: number; size: number; seats: YongmoSeat[]; alive: boolean[]; phase: YongmoPhase; day: number;
@@ -69,6 +76,7 @@ export interface YongmoPublic {
   /** The seat answering for itself during 'plea' and 'judge', else -1. */
   accused: number; pleaded: boolean;
   history: YongmoDay[]; winner: YongmoTeam | ''; roles: YongmoRole[];
+  rules?: YongmoTableRules;
 }
 export interface YongmoPrivate {
   seat: number; role: YongmoRole | ''; pick: number; mates: { seat: number; role: YongmoRole }[];
@@ -84,7 +92,7 @@ export type YongmoRandom = () => number;
 
 export function yongmoTeam(role: YongmoRole | ''): YongmoTeam;
 export function yongmoRoleList(size: number): YongmoRole[];
-export function createYongmoGame(options: { seats: { name: string; bot?: boolean }[]; rng: YongmoRandom; roles?: YongmoRole[] }): YongmoGame;
+export function createYongmoGame(options: { seats: { name: string; bot?: boolean }[]; rng: YongmoRandom; roles?: YongmoRole[]; rules?: Partial<YongmoTableRules> }): YongmoGame;
 export function pickYongmoCard(game: YongmoGame, seat: number, slot: number): YongmoGame;
 export function yongmoBotDraw(game: YongmoGame, rng: YongmoRandom): number;
 export function yongmoDrawReady(game: YongmoGame): boolean;

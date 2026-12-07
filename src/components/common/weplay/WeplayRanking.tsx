@@ -11,11 +11,9 @@ import {
   getWeplayRankingWeek,
   invalidateWeplayRanking,
   type WeplayRanking as RankingData,
+  type WeplayRankingGameId,
 } from "../../../lib/weplayRanking";
-import {
-  WEPLAY_DIFFICULTY_LABELS,
-  type WeplayGameId,
-} from "../../../lib/weplay";
+import { WEPLAY_DIFFICULTY_LABELS } from "../../../lib/weplay";
 import { RHYTHM_SONGS } from "./rhythm/rhythmSongs";
 import { JUMAK_DISHES } from "./jumak/jumakRecipes";
 import "./weplay-ranking.css";
@@ -29,15 +27,17 @@ const themes = {
   "joseon-yut": "yut",
   "gungdeok-rock": "rhythm",
   "bbang-jumak": "jumak",
+  "yongmo-pagi": "yongmo",
 };
 const titles = {
   "history-rain": "해전 전적장",
   "joseon-yut": "윷놀이 명예방",
   "gungdeok-rock": "신명나는 명인록",
   "bbang-jumak": "주막 장사 명부",
+  "yongmo-pagi": "용모파기 전적부",
 };
 
-function RankIcon({ gameId }: { gameId: WeplayGameId }) {
+function RankIcon({ gameId }: { gameId: WeplayRankingGameId }) {
   return (
     <svg
       viewBox="0 0 32 32"
@@ -57,6 +57,12 @@ function RankIcon({ gameId }: { gameId: WeplayGameId }) {
         <>
           <path d="M4 15h24Q27 26 16 26Q5 26 4 15Z" />
           <path d="M11 26l-1 3h12l-1-3M11 11q-2-3 0-6M16 11q-2-3 0-6M21 11q-2-3 0-6" />
+        </>
+      ) : gameId === "yongmo-pagi" ? (
+        <>
+          <rect x="7" y="3" width="18" height="26" rx="1" />
+          <circle cx="16" cy="12" r="4" />
+          <path d="M10 21h12M10 25h8" />
         </>
       ) : gameId === "joseon-yut" ? (
         <>
@@ -96,7 +102,7 @@ export default function WeplayRanking({
   onOpen,
   portal = "student",
 }: {
-  gameId: WeplayGameId;
+  gameId: WeplayRankingGameId;
   initialCategory?: string;
   disabled?: boolean;
   onOpen?: () => void;
@@ -105,6 +111,9 @@ export default function WeplayRanking({
   const auth = useAuth();
   const { currentUser, config, userData, authGeneration, authPhase } = auth;
   const teacher = portal === "teacher";
+  // 용모파기 scores the week's room games as wins less losses, beside the record.
+  const record = gameId === "yongmo-pagi";
+  const columns = record ? 5 : 4;
   const teacherAllowed =
     isAdminUser(userData, currentUser?.email) ||
     (userData?.role === "staff" &&
@@ -134,9 +143,11 @@ export default function WeplayRanking({
         ? "mild"
         : gameId === "joseon-yut"
           ? "wins"
-          : gameId === "bbang-jumak"
-            ? "mixed"
-            : `${RHYTHM_SONGS[0].id}:normal`),
+          : record
+            ? "net"
+            : gameId === "bbang-jumak"
+              ? "mixed"
+              : `${RHYTHM_SONGS[0].id}:normal`),
   );
   const [data, setData] = useState<RankingData | null>(null);
   const [error, setError] = useState(false);
@@ -433,13 +444,15 @@ export default function WeplayRanking({
                 )}
               </div>
               <p className="weplay-ranking-metric">
-                {gameId === "joseon-yut"
-                  ? "온라인 완주 우승"
-                  : gameId === "history-rain"
-                    ? "도전 최고 점수"
-                    : gameId === "bbang-jumak"
-                      ? "요리별 최고 점수"
-                      : "도전 곡·장단별 최고 점수"}
+                {record
+                  ? "방 대전 점수 = 승 − 패"
+                  : gameId === "joseon-yut"
+                    ? "온라인 완주 우승"
+                    : gameId === "history-rain"
+                      ? "도전 최고 점수"
+                      : gameId === "bbang-jumak"
+                        ? "요리별 최고 점수"
+                        : "도전 곡·장단별 최고 점수"}
                 {` · ${formatDate(period.startsAtMs)}–${formatDate(period.endsAtMs - 1)}`}
               </p>
               {data?.trackingSinceMs &&
@@ -455,7 +468,7 @@ export default function WeplayRanking({
                 aria-busy={!data && !error}
               >
                 <table
-                  className="weplay-ranking-table"
+                  className={`weplay-ranking-table${record ? " is-record" : ""}`}
                   aria-label="이번 주 랭킹"
                 >
                   <thead>
@@ -463,6 +476,7 @@ export default function WeplayRanking({
                       <th scope="col">순위</th>
                       <th scope="col">학번</th>
                       <th scope="col">이름</th>
+                      {record && <th scope="col">전적</th>}
                       <th scope="col">
                         {gameId === "joseon-yut" ? "승수" : "점수"}
                       </th>
@@ -471,7 +485,7 @@ export default function WeplayRanking({
                   <tbody className="weplay-ranking-rows">
                     {error ? (
                       <tr>
-                        <td colSpan={4} className="weplay-ranking-state">
+                        <td colSpan={columns} className="weplay-ranking-state">
                           <div role="alert">
                             <p>랭킹을 불러오지 못했습니다.</p>
                             <button
@@ -485,13 +499,13 @@ export default function WeplayRanking({
                       </tr>
                     ) : !data ? (
                       <tr>
-                        <td colSpan={4} className="weplay-ranking-state">
+                        <td colSpan={columns} className="weplay-ranking-state">
                           <p role="status">랭킹을 불러오고 있습니다.</p>
                         </td>
                       </tr>
                     ) : !data.rows.length ? (
                       <tr>
-                        <td colSpan={4} className="weplay-ranking-state">
+                        <td colSpan={columns} className="weplay-ranking-state">
                           <p>이번 주 기록이 없습니다.</p>
                         </td>
                       </tr>
@@ -510,7 +524,14 @@ export default function WeplayRanking({
                             {row.studentName || row.studentLabel}
                             {row.isMe && <em>나</em>}
                           </td>
+                          {record && (
+                            <td>
+                              {row.wins ?? 0}승{" "}
+                              {(row.games ?? 0) - (row.wins ?? 0)}패
+                            </td>
+                          )}
                           <td>
+                            {record && row.score > 0 ? "+" : ""}
                             {row.score.toLocaleString()}
                             <small>
                               {gameId === "joseon-yut" ? "승" : "점"}

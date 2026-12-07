@@ -1,4 +1,5 @@
 import { useAuth } from "../../../../contexts/AuthContext";
+import WeplayRanking from "../WeplayRanking";
 import YongmoGame from "./YongmoGame";
 import useYongmoRoom from "./useYongmoRoom";
 
@@ -31,6 +32,8 @@ export default function YongmoPlay({
       multi={multi}
       active={active}
       onSoloStart={onSoloStart}
+      // The week's room games by wins less losses; solo games are not counted.
+      ranking={<WeplayRanking gameId="yongmo-pagi" portal={portal} />}
     />
   );
 }

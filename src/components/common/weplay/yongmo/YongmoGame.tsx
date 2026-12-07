@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   YONGMO_MAX_PLAYERS,
   YONGMO_MIN_PLAYERS,
@@ -161,6 +161,7 @@ export default function YongmoGame({
   multi,
   active = true,
   onSoloStart,
+  ranking,
 }: {
   playerName: string;
   multi: YongmoRoomApi | null;
@@ -168,6 +169,8 @@ export default function YongmoGame({
   active?: boolean;
   /** A game against the bots is being dealt. */
   onSoloStart?: () => void;
+  /** The ranking button, at the lobby's bottom left. */
+  ranking?: ReactNode;
 }) {
   const [solo, setSolo] = useState(0);
   const [size, setSize] = useState(7);
@@ -213,6 +216,7 @@ export default function YongmoGame({
         ) : (
           <Lobby
             multi={multi}
+            ranking={ranking}
             size={size}
             onSize={setSize}
             onSolo={() => {
@@ -228,11 +232,13 @@ export default function YongmoGame({
 
 function Lobby({
   multi,
+  ranking,
   size,
   onSize,
   onSolo,
 }: {
   multi: YongmoRoomApi | null;
+  ranking?: ReactNode;
   size: number;
   onSize: (size: number) => void;
   onSolo: () => void;
@@ -244,7 +250,7 @@ function Lobby({
   const waiting = multi?.waiting;
   const keptOut = useKeptOutMinutes(multi?.keptOutUntilMs || 0);
   return (
-    <div className="yongmo-lobby">
+    <div className={`yongmo-lobby${multi && ranking ? " has-ranking" : ""}`}>
       <div className="yongmo-hero" aria-hidden="true">
         <YongmoKeyArt moving />
       </div>
@@ -391,6 +397,7 @@ function Lobby({
           )}
         </div>
       )}
+      {multi && ranking}
     </div>
   );
 }

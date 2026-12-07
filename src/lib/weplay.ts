@@ -199,8 +199,8 @@ export const getWeplayNormalWordCount = (durationSeconds: number) =>
   Math.round((durationSeconds * 2) / 3);
 export type WeplayGameId = (typeof WEPLAY_GAMES)[number]["id"];
 /**
- * Every game on the 위플레이 list. 용모파기 keeps its own rooms and has no
- * ranking or weekly reward, so it is listed here without being a WeplayGameId.
+ * Every game on the 위플레이 list. 용모파기 keeps its own rooms and ranking and
+ * has no weekly reward, so it is listed here without being a WeplayGameId.
  */
 export const WEPLAY_CATALOG_GAMES = [
   ...WEPLAY_GAMES,

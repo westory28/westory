@@ -17,6 +17,7 @@ import {
   type YongmoRoom,
   type YongmoSeat,
 } from "../../../../lib/yongmoRoom";
+import { invalidateWeplayRanking } from "../../../../lib/weplayRanking";
 import { withWeplayRequestTimeout } from "../requestTimeout";
 import type { YongmoRoomApi } from "./YongmoGame";
 import {
@@ -276,6 +277,13 @@ export default function useYongmoRoom(
   }, [roomId, seated, config?.year, config?.semester, uid, update]);
 
   const { room, seat } = state;
+  // A room game that has just ended changes the week's ranking: the next look
+  // at it asks the server afresh instead of showing what was kept.
+  const finishedRound =
+    room?.status === "finished" && seated ? `${room.id}/${room.round}` : "";
+  useEffect(() => {
+    if (finishedRound) invalidateWeplayRanking("yongmo-pagi");
+  }, [finishedRound]);
   const playing =
     !!room && !!room.game && room.status !== "waiting" && seated && !!seat;
   // The two documents arrive one after the other. A pair that cannot belong

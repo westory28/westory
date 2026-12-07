@@ -1185,7 +1185,9 @@ export default function YongmoTable({
               ]}
             />
           )}
-          <YongmoGuideButton />
+          <YongmoGuideButton
+            selfGuard={solo || !pub.rules ? "solo" : pub.rules}
+          />
           <YongmoSoundButton />
           <button type="button" className="yongmo-leave" onClick={askLeave}>
             나가기

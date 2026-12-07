@@ -14,10 +14,16 @@
 // and shown in those seats' own views, never in the room's public record.
 // Everyone else writes a guess at night that never leaves their own screen,
 // so typing at night gives nobody away (docs/reviews/yongmo-pagi-20261206.md).
+//
+// Room games also make the week's ranking by wins less losses (`ranking`, below): one
+// small server-only document per week, added to once as a game ends. Solo
+// games never reach the server, so they are never counted.
 const { createHash } = require('node:crypto');
+const { FieldValue } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { assertStudentMenuVisible } = require('./studentMenuVisibility');
+const { LIMIT, weekAt, studentLabel } = require('./weplayRankingStore');
 
 const ADMIN_EMAIL = 'westoria28@gmail.com';
 const GAME_ID = 'yongmo-pagi';
@@ -35,12 +41,48 @@ const MIN_HUMANS = 2;
 // of its player is played by a bot. Its player may take it back; the third
 // time it is the bot's for good, and the account is kept out of rooms a while.
 const AWAY_STRIKES = 3, KEPT_OUT_MS = 30 * 60_000, CHECK_MARGIN_MS = 3_000;
+// The week's room games score wins less losses, so more games raise only those
+// who win more than they lose, and only those above even are listed.
+// The ranking is read from its document at most once a minute per server,
+// or at once for a player whose own game has just ended.
+const RANKING_MS = 60_000;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const text = (value, max) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
+// The class as the other rankings print it ("1학년 2반").
+const classLabelOf = (classroom) => {
+  const grade = String(classroom.grade || '').replace(/학년$/, '').trim(), number = String(classroom.classNumber || '').replace(/반$/, '').trim();
+  return /^\d{1,3}$/.test(grade) && /^\d{1,3}$/.test(number) ? `${Number(grade)}학년 ${Number(number)}반` : text(classroom.displayName, 60) || '학급';
+};
 const fail = (code, message) => { throw new HttpsError(code, message); };
 const identifier = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 const range = (size) => Array.from({ length: size }, (_, index) => index);
 const plain = (value) => JSON.parse(JSON.stringify(value));
+// How the ranking names a student, as their room pointer carries it.
+const rankOf = (pointer, roomId) => {
+  const rank = pointer?.roomId === roomId ? pointer.rank : null;
+  return rank && typeof rank.label === 'string' && identifier(rank.classId) && typeof rank.classLabel === 'string'
+    ? { label: text(rank.label, 40), classId: rank.classId, classLabel: text(rank.classLabel, 60) } : null;
+};
+// The week's players above even, best score (wins − losses) first; for the same
+// score, more wins (so more games). `classes` are those the listed players belong to.
+const standings = (players) => {
+  const rows = [], classes = new Map();
+  let updatedAtMs = 0;
+  for (const [uid, entry] of Object.entries(players || {})) {
+    const games = Number(entry?.games), wins = Math.min(games, Number(entry?.wins) || 0);
+    if (!identifier(uid) || !Number.isSafeInteger(games) || !Number.isSafeInteger(wins) || wins * 2 <= games || !identifier(entry.classId)) continue;
+    const [, number = '', name = ''] = /^(?:(\d+)번\s+)?(.*)$/.exec(text(entry.label, 40)) || [];
+    const classLabel = text(entry.classLabel, 60), parts = /^(\d+)학년\s+(\d+)반$/.exec(classLabel);
+    rows.push({ uid, classId: entry.classId, classLabel, name: name || '학생', number, games, wins,
+      studentId: parts && number ? `${parts[1]}${parts[2].padStart(2, '0')}${number.padStart(2, '0')}` : number,
+      score: wins * 2 - games });
+    classes.set(entry.classId, classLabel);
+    updatedAtMs = Math.max(updatedAtMs, Number(entry.atMs) || 0);
+  }
+  rows.sort((a, b) => b.score - a.score || b.wins - a.wins || a.uid.localeCompare(b.uid));
+  return { rows, updatedAtMs, classes: [...classes].map(([id, label]) => ({ id, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'ko', { numeric: true }) || a.id.localeCompare(b.id)) };
+};
 // An even shuffle: sorting on a random comparison favours some orders.
 const shuffled = (list, random) => {
   const copy = [...list];
@@ -139,6 +181,10 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const playerRef = (scope, uid) => collection(scope, 'yongmo_players').doc(uid);
   // Server-only: no rule opens it. Read once when a game begins, and by the management screen.
   const settingsRef = (scope) => collection(scope, 'yongmo_settings').doc(GAME_ID);
+  // Server-only too: the week's games and wins of each student who played in a room.
+  const rankingRef = (scope, weekId) => collection(scope, 'yongmo_rankings').doc(weekId);
+  // The last read of each week's ranking, kept on this server for a minute.
+  const boards = new Map();
 
   // The same account, semester, menu and enrollment gates as the other games,
   // plus this game's own publication. Teachers and permitted staff pass the
@@ -172,8 +218,13 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     if (enrollment.studentUid !== uid || enrollment.semesterId !== scope.id || enrollment.enrollmentStatus !== 'ACTIVE' || enrollment.readOnly === true || !identifier(enrollment.classId)) fail('permission-denied', '현재 학기의 수강 정보를 확인해 주세요.');
     const classroom = (await reader.get(db.doc(`semester_classes/${enrollment.classId}`))).data();
     if (!classroom || classroom.semesterId !== scope.id || classroom.status !== 'ACTIVE' || classroom.readOnly === true) fail('permission-denied', '현재 학급 정보를 확인해 주세요.');
-    return { uid, manager: false, canWrite: false, name: text(enrollment.studentName || profile.name || profile.studentName, 12) || '학생' };
+    return { uid, manager: false, canWrite: false, name: text(enrollment.studentName || profile.name || profile.studentName, 12) || '학생',
+      rank: { label: text(studentLabel(profile, enrollment), 40), classId: enrollment.classId, classLabel: classLabelOf(classroom) } };
   };
+  // The small server-only document that says which room an account is in. A
+  // student's also carries how the ranking names them, so a game's start reads
+  // its people from these alone.
+  const pointerOf = (actor, roomId, atMs) => ({ roomId, updatedAtMs: atMs, ...(actor.rank ? { rank: actor.rank } : {}) });
 
   const summary = (room) => ({ id: room.id, host: text(room.members.find((member) => member.uid === room.hostUid)?.name, 12), count: room.members.length, size: room.size });
   const seatsOf = (room) => room.participantUids.filter((uid) => Number.isInteger(room.seatOf?.[uid]));
@@ -243,6 +294,23 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     }
     return taken;
   };
+  // A game has ended: each student seated at its start adds a game to the
+  // week's ranking, and a win if their side won. A win is kept only by those
+  // who saw the game out; whoever left or was sent away has lost it. One write,
+  // no read: the counts are added on the server.
+  const record = (transaction, scope, core, room, state, atMs) => {
+    const G = state.game, players = {};
+    for (const [seat, entry] of Object.entries(state.roster || {})) {
+      const stayed = room.participantUids.includes(entry.uid) && !G.seats[seat]?.gone;
+      const won = stayed && !!G.winner && core.yongmoTeam(G.roles[seat]) === G.winner;
+      players[entry.uid] = { label: entry.label, classId: entry.classId, classLabel: entry.classLabel,
+        games: FieldValue.increment(1), wins: FieldValue.increment(won ? 1 : 0), atMs };
+    }
+    if (!Object.keys(players).length) return;
+    const week = weekAt(atMs);
+    transaction.set(rankingRef(scope, week.id), { schemaVersion: 1, week, updatedAtMs: atMs, players }, { merge: true });
+    boards.delete(`${scope.id}/${week.id}`);
+  };
   // Writes only what changed: the public record, each seat's own view, the vault.
   // `extra` carries changes to the room's membership made in the same step.
   const commit = (transaction, scope, core, room, state, before, extra = {}) => {
@@ -262,7 +330,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     }
     transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G), rested: state.rested,
       ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}),
-      ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}), ...(state.den?.length ? { den: state.den } : {}) });
+      ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}), ...(state.den?.length ? { den: state.den } : {}),
+      ...(state.roster ? { roster: state.roster } : {}) });
+    if (G.phase === 'end' && !before.stage.startsWith('end/')) record(transaction, scope, core, room, state, atMs);
     if (!Object.keys(update).length) return room;
     Object.assign(update, { revision: room.revision + 1, updatedAtMs: atMs });
     transaction.update(roomRef(scope, room.id), update);
@@ -332,7 +402,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         participantUids: [actor.uid], members: [member(actor)], seatOf: {}, game: null,
         deadlineMs: 0, revision: 1, createdAtMs: atMs, updatedAtMs: atMs, expiresAtMs: atMs + WAITING_MS };
       transaction.set(reference, room);
-      transaction.set(playerRef(scope, actor.uid), { roomId: reference.id, updatedAtMs: atMs });
+      transaction.set(playerRef(scope, actor.uid), pointerOf(actor, reference.id, atMs));
       return result(room);
     },
 
@@ -341,7 +411,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (existing?.id === room.id) return result(existing);
       if (room.participantUids.includes(actor.uid)) {
         // Already seated here with a lost pointer: put it back rather than seat the account twice.
-        transaction.set(playerRef(scope, actor.uid), { roomId: room.id, updatedAtMs: now() });
+        transaction.set(playerRef(scope, actor.uid), pointerOf(actor, room.id, now()));
         return result(room);
       }
       if (existing) fail('failed-precondition', '이미 다른 방에 있습니다. 그 방에서 나온 뒤 들어가 주세요.');
@@ -352,7 +422,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const update = { participantUids: [...room.participantUids, actor.uid], members: [...room.members, member(actor)],
         revision: room.revision + 1, updatedAtMs: atMs, expiresAtMs: atMs + WAITING_MS };
       transaction.update(roomRef(scope, room.id), update);
-      transaction.set(playerRef(scope, actor.uid), { roomId: room.id, updatedAtMs: atMs });
+      transaction.set(playerRef(scope, actor.uid), pointerOf(actor, room.id, atMs));
       return result({ ...room, ...update });
     },
 
@@ -374,15 +444,22 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (room.status === 'playing') return result(room);
       if (room.hostUid !== actor.uid || room.status !== 'waiting') fail('permission-denied', '방을 만든 사람만 판을 시작할 수 있습니다.');
       if (room.members.length < MIN_HUMANS) fail('failed-precondition', '두 사람 이상 모여야 시작할 수 있습니다.');
-      const pace = paceOf(core, (await transaction.get(settingsRef(scope))).data());
+      // The semester's pace and rules, and how the ranking names each student
+      // at the table (teachers and staff are not ranked): all read once, here.
+      const students = room.members.filter((member) => !member.staff);
+      const [settingsSnap, ...pointerSnaps] = await transaction.getAll(settingsRef(scope), ...students.map((member) => playerRef(scope, member.uid)));
+      const settings = settingsSnap.data(), pace = paceOf(core, settings);
+      const ranks = new Map(students.map((member, index) => [member.uid, rankOf(pointerSnaps[index].data(), room.id)]));
       const taken = room.members.map((member) => member.name);
       const bots = shuffled(core.YONGMO_BOT_NAMES.filter((name) => !taken.includes(name)), random)
         .slice(0, room.size - room.members.length).map((name) => ({ name, bot: true }));
       // Seats are shuffled so the order people joined in says nothing.
       const seats = shuffled([...room.members.map((member) => ({ name: member.name, bot: false, uid: member.uid })), ...bots], random);
       const atMs = now();
-      const state = { game: core.createYongmoGame({ seats, rng: random }), rested: {}, pace,
-        watch: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[index, { idle: 0, since: atMs, base: 0 }]] : []))) };
+      const roster = Object.fromEntries(seats.flatMap((seat, index) => (seat.uid && ranks.get(seat.uid) ? [[index, { uid: seat.uid, ...ranks.get(seat.uid) }]] : [])));
+      const state = { game: core.createYongmoGame({ seats, rng: random, rules: core.yongmoTableRules(settings) }), rested: {}, pace,
+        watch: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[index, { idle: 0, since: atMs, base: 0 }]] : []))),
+        ...(Object.keys(roster).length ? { roster } : {}) };
       const started = { ...room, status: 'playing', round: room.round + 1,
         seatOf: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[seat.uid, index]] : []))) };
       const deadlineMs = atMs + phaseMs(core, state.game, state);
@@ -391,7 +468,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         revision: room.revision + 1, updatedAtMs: atMs, expiresAtMs: atMs + PLAYING_MS };
       transaction.update(roomRef(scope, room.id), update);
       for (const uid of seatsOf(started)) transaction.set(seatRef(scope, room.id, uid), seatView(core, started, state, uid));
-      transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), rested: {}, pace, watch: state.watch });
+      transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), rested: {}, pace, watch: state.watch,
+        ...(state.roster ? { roster: state.roster } : {}) });
       return result({ ...started, ...update });
     },
 
@@ -426,6 +504,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         ...(room.hostUid === actor.uid && members.length ? { hostUid: members[0].uid } : {}) };
       if (!members.length) {
         transaction.update(roomRef(scope, room.id), { ...base, status: 'closed', deadlineMs: 0, expiresAtMs: atMs });
+        // The last one out closes a game in play: everyone it started with has lost it.
+        if (state?.game) record(transaction, scope, core, { participantUids: [] }, state, atMs);
         return result(null);
       }
       if (room.status !== 'playing' || !state?.game) {
@@ -464,12 +544,15 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       return result(null);
     },
 
-    // The semester's pace: how long each phase may take. Games already begun keep theirs.
+    // The semester's pace (how long each phase may take) and rules (whether and
+    // until which night the physician may tend themself). Games already begun keep theirs.
     async settings(transaction, scope, actor) {
       const core = await loadCore();
       if (!actor.manager) fail('permission-denied', '게임 관리 권한이 필요합니다.');
-      return result(null, { pace: paceOf(core, (await transaction.get(settingsRef(scope))).data()) });
+      const stored = (await transaction.get(settingsRef(scope))).data();
+      return result(null, { pace: paceOf(core, stored), rules: core.yongmoTableRules(stored) });
     },
+    // Each setting is saved on its own and keeps the other.
     async pace(transaction, scope, actor, data) {
       const core = await loadCore();
       if (!actor.canWrite) fail('permission-denied', '진행 속도를 바꿀 권한이 없습니다.');
@@ -477,8 +560,41 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const stored = (await transaction.get(settingsRef(scope))).data();
       // Saving the pace already stored writes nothing.
       if (stored?.schemaVersion === 1 && stored.pace === data.pace) return result(null, { pace: data.pace });
-      transaction.set(settingsRef(scope), { schemaVersion: 1, pace: data.pace, updatedAtMs: now(), updatedBy: actor.uid });
+      transaction.set(settingsRef(scope), { schemaVersion: 1, pace: data.pace, updatedAtMs: now(), updatedBy: actor.uid }, { merge: true });
       return result(null, { pace: data.pace });
+    },
+    async rules(transaction, scope, actor, data) {
+      const core = await loadCore();
+      if (!actor.canWrite) fail('permission-denied', '의관 자힐 설정을 바꿀 권한이 없습니다.');
+      if (typeof data.guardSelf !== 'boolean' || !core.YONGMO_GUARD_SELF_UNTIL.includes(data.guardSelfUntil)) fail('invalid-argument', '의관 자힐 설정을 다시 골라 주세요.');
+      const rules = { guardSelf: data.guardSelf, guardSelfUntil: data.guardSelfUntil };
+      const stored = (await transaction.get(settingsRef(scope))).data();
+      if (stored?.schemaVersion === 1 && stored.guardSelf === rules.guardSelf && stored.guardSelfUntil === rules.guardSelfUntil) return result(null, { rules });
+      transaction.set(settingsRef(scope), { schemaVersion: 1, ...rules, updatedAtMs: now(), updatedBy: actor.uid }, { merge: true });
+      return result(null, { rules });
+    },
+
+    // The week's room games by wins less losses, for the whole school or one class.
+    // Anyone who may play may look; nothing is written.
+    async ranking(transaction, scope, actor, data) {
+      const view = data.view ?? (data.classId === undefined ? 'all' : 'class');
+      if (!['all', 'class'].includes(view) || (data.classId !== undefined && (view !== 'class' || !identifier(data.classId)))) fail('invalid-argument', '전체 또는 학급을 다시 선택해 주세요.');
+      const atMs = now(), week = weekAt(atMs), key = `${scope.id}/${week.id}`;
+      let board = boards.get(key);
+      if (!board || board.expiresAtMs <= atMs || data.refresh === true) {
+        board = { expiresAtMs: atMs + RANKING_MS, ...standings((await transaction.get(rankingRef(scope, week.id))).data()?.players) };
+        boards.delete(key);
+        if (boards.size >= 16) boards.delete(boards.keys().next().value);
+        boards.set(key, board);
+      }
+      const classId = view === 'class' ? data.classId ?? board.classes[0]?.id ?? '' : '';
+      const rows = (view === 'class' ? board.rows.filter((row) => row.classId === classId) : board.rows).slice(0, LIMIT);
+      return { gameId: GAME_ID, category: 'net', week, period: { startsAtMs: week.startsAtMs, endsAtMs: week.endsAtMs }, view,
+        limit: LIMIT, scoreLabel: '점', updatedAtMs: board.updatedAtMs || atMs, selectedClassId: classId,
+        cacheTtlMs: Math.min(RANKING_MS, Math.max(0, week.endsAtMs - atMs)), ...(data.includeClasses === true ? { classes: board.classes } : {}),
+        rows: rows.map((row, index) => ({ rank: index + 1, studentLabel: row.name, studentName: row.name, studentNumber: row.number,
+          studentId: row.studentId, classLabel: row.classLabel, score: row.score, wins: row.wins, games: row.games,
+          isMe: !actor.manager && row.uid === actor.uid })) };
     },
   };
 
@@ -580,6 +696,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     if (!membership) {
       transaction.update(roomRef(scope, room.id), { members: [], participantUids: [], status: 'closed', deadlineMs: 0,
         expiresAtMs: atMs, revision: room.revision + 1, updatedAtMs: atMs });
+      // Everyone was sent away: the game counts, and as lost, for all it started with.
+      record(transaction, scope, core, { participantUids: [] }, state, atMs);
       return result(null, left);
     }
     const next = commit(transaction, scope, core, { ...room, ...membership }, state, before, membership);
@@ -594,7 +712,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     const scope = scopeFrom(request.data), data = request.data || {}, action = data.action;
     const command = Object.hasOwn(commands, action) ? commands[action] : Object.hasOwn(moves, action) ? play : null;
     if (!command) fail('invalid-argument', '알 수 없는 요청입니다.');
-    const readOnly = action === 'lobby' || action === 'rooms' || action === 'settings';
+    const readOnly = action === 'lobby' || action === 'rooms' || action === 'settings' || action === 'ranking';
     const response = await db.runTransaction(async (transaction) => {
       const actor = await authority(transaction, request, scope);
       return command(transaction, scope, actor, data);

@@ -41,6 +41,16 @@
   cursor: default;
   opacity: 0.6;
 }
+/* 의관 자힐: the deadline's label stays with its choices when the row wraps. */
+.yongmo-management-until {
+  align-items: center;
+}
+.yongmo-management-until > span {
+  margin-right: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .yongmo-management-pace-options button:focus-visible {
   outline: 2px solid var(--ws-ring, #2563eb);
   outline-offset: 2px;

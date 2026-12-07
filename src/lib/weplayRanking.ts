@@ -2,8 +2,11 @@ import { getHistoryDictionaryCallable } from "./historyDictionarySession";
 import { getYearSemester } from "./semesterScope";
 import type { WeplayConfig, WeplayGameId } from "./weplay";
 
+/** 용모파기 keeps its own rooms but ranks its room games here too. */
+export type WeplayRankingGameId = WeplayGameId | "yongmo-pagi";
+
 export interface WeplayRanking {
-  gameId: WeplayGameId;
+  gameId: WeplayRankingGameId;
   category: string;
   rows: {
     rank: number;
@@ -12,7 +15,10 @@ export interface WeplayRanking {
     studentName?: string;
     studentNumber?: string;
     studentId?: string;
+    /** 용모파기: wins less losses, with the wins and games it is made of. */
     score: number;
+    wins?: number;
+    games?: number;
     isMe: boolean;
   }[];
   updatedAtMs: number;
@@ -49,7 +55,7 @@ const CACHE_MS = 60_000;
 const MAX_CACHED_RANKINGS = 48;
 const cache = new Map<string, { value: WeplayRanking; expires: number }>();
 const pending = new Map<string, Promise<WeplayRanking>>();
-const invalidated = new Set<WeplayGameId>();
+const invalidated = new Set<WeplayRankingGameId>();
 let activeScope = "";
 let generation = 0;
 
@@ -72,7 +78,7 @@ async function call<T>(
 export function getWeplayRanking(
   config: WeplayConfig,
   scope: string,
-  gameId: WeplayGameId,
+  gameId: WeplayRankingGameId,
   category: string,
   selection: WeplayRankingSelection = { view: "all" },
 ) {
@@ -94,10 +100,16 @@ export function getWeplayRanking(
   const existing = pending.get(key);
   if (existing) return existing;
   const startedGeneration = generation;
-  // 빵주모의 주막 keeps its boards behind its own callable (functions/jumak.js).
+  // 빵주모의 주막 keeps its boards behind its own callable (functions/jumak.js),
+  // and 용모파기 behind its room command (functions/yongmo.js).
   const endpoint =
-    gameId === "bbang-jumak" ? "getJumakRanking" : "getWeplayRanking";
+    gameId === "bbang-jumak"
+      ? "getJumakRanking"
+      : gameId === "yongmo-pagi"
+        ? "commandYongmoRoom"
+        : "getWeplayRanking";
   const request = call<WeplayRanking>(endpoint, config, {
+    ...(gameId === "yongmo-pagi" ? { action: "ranking" } : {}),
     gameId,
     category,
     ...selection,
@@ -127,7 +139,7 @@ export function getWeplayRanking(
 }
 
 export function invalidateWeplayRanking(
-  gameId: WeplayGameId,
+  gameId: WeplayRankingGameId,
   refreshServer = true,
 ) {
   generation++;

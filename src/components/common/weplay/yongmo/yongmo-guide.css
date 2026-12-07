@@ -102,6 +102,21 @@
   height: 22px;
 }
 
+/* --------------------------------------------- 게임 방식 · 역할 설명
+   Two halves of one row; the part on show is inked. */
+.yongmo-buttons.yongmo-guide-parts {
+  flex: none;
+  gap: 6px;
+}
+.yongmo-buttons.yongmo-guide-parts button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.yongmo-buttons.yongmo-guide-parts button[aria-pressed="true"] {
+  background: var(--gd-ink);
+  color: var(--gd-paper);
+}
+
 /* --------------------------------------------------------------- a page
    All pages share one cell; only the one on show is visible. */
 .yongmo-guide-pages {
@@ -318,6 +333,55 @@
   line-height: 1.4;
 }
 
+/* One role: its portrait, face up, with its side on the corner. */
+.yongmo-guide-art.is-portrait {
+  outline: 3px solid var(--gd-green);
+  outline-offset: -5px;
+}
+.yongmo-guide-art.is-portrait.is-bad {
+  outline-color: var(--gd-red);
+}
+.yongmo-guide-art.is-portrait img {
+  object-position: 50% 14%;
+}
+.yongmo-guide-art.is-portrait .yongmo-guide-side {
+  top: 0;
+  left: 0;
+  font-size: 14px;
+}
+.is-bad > .yongmo-guide-side {
+  background: var(--gd-red);
+}
+
+/* A role's aim and work: the word on the left, what it means beside it. */
+.yongmo-guide-items.is-duties {
+  gap: 6px;
+}
+.yongmo-guide-items.is-duties li {
+  display: grid;
+  grid-template-columns: 5.6em minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
+  line-height: 1.45;
+}
+.yongmo-guide-items.is-duties b {
+  padding: 1px 0;
+  border: 2px solid var(--gd-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+}
+.yongmo-guide-items.is-duties .is-night b {
+  background: var(--gd-ink);
+  color: var(--gd-paper);
+}
+.yongmo-guide-items.is-duties .is-day b {
+  background: var(--gd-gold);
+}
+
 /* Jail or release: two pictures, each stamped like the verdict at the table. */
 .yongmo-guide-art.is-pair {
   display: grid;
@@ -446,6 +510,19 @@
   .yongmo-guide-items.is-says span {
     font-size: 14px;
   }
+  /* The word sits at the start of its lines, so the words get the width. */
+  .yongmo-guide-items.is-duties li {
+    display: block;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .yongmo-guide-items.is-duties b {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 0 6px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
   .yongmo-guide-stamp {
     bottom: 6px;
     padding: 0 6px;
@@ -485,12 +562,16 @@
   .yongmo-guide[open] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     gap: 6px 14px;
   }
   .yongmo-guide-head {
     grid-column: 2;
     grid-row: 1;
+  }
+  .yongmo-guide-parts {
+    grid-column: 2;
+    grid-row: 2;
   }
   .yongmo-guide-head h2 {
     font-size: 30px;
@@ -504,14 +585,14 @@
   }
   .yongmo-guide-art {
     grid-column: 1;
-    grid-row: 1 / 4;
+    grid-row: 1 / 5;
     align-self: stretch;
     min-height: 0;
     aspect-ratio: auto;
   }
   .yongmo-guide-text {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 3;
     align-content: start;
     gap: 6px;
     min-height: 0;
@@ -521,7 +602,19 @@
   }
   .yongmo-guide-nav {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
+  }
+  .yongmo-guide-items.is-duties {
+    gap: 4px;
+  }
+  .yongmo-guide-items.is-duties li {
+    grid-template-columns: 5.2em minmax(0, 1fr);
+    column-gap: 8px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .yongmo-guide-items.is-duties b {
+    font-size: 12px;
   }
   .yongmo-guide-items.is-sides li {
     padding: 4px 8px;

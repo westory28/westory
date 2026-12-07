@@ -20,15 +20,20 @@ import {
   yongmoErrorMessage,
   type YongmoManagedRoom,
 } from "../../../lib/yongmoRoom";
+import { yongmoDayName } from "../../../lib/yongmoText";
 import {
+  YONGMO_GUARD_SELF_UNTIL,
   YONGMO_PACES,
+  yongmoTableRules,
   type YongmoPace,
+  type YongmoTableRules,
 } from "../../../../functions/yongmoCore.mjs";
 import PortalWorkspace from "../../../components/common/PortalWorkspace";
 import { InfoHelp } from "../../../components/common/InfoHelp";
 import RefreshButton from "../../../components/common/RefreshButton";
 import { useAppToast } from "../../../components/common/AppToastProvider";
 import { InlineLoading } from "../../../components/common/LoadingState";
+import { acquirePageScrollLock } from "../../../lib/pageScrollLock";
 import { withWeplayRequestTimeout } from "../../../components/common/weplay/requestTimeout";
 import { prepareWeplayIntroAudio } from "../../../components/common/weplay/weplayIntroAudio";
 import YongmoOpening from "../../../components/common/weplay/yongmo/YongmoOpening";
@@ -37,7 +42,6 @@ import { YongmoCover } from "../../../components/common/weplay/yongmo/YongmoArt"
 import "../../../components/common/weplay/yongmo/yongmo.css";
 import "./YutManagement.css";
 import "./YongmoManagement.css";
-import "./points/WeplayPolicyPanel.css";
 
 const PHASE: Record<string, string> = {
   draw: "투전",
@@ -54,6 +58,11 @@ const PACE_LABEL: Record<YongmoPace, string> = {
   slow: "느긋하게",
 };
 const PACE_ORDER: YongmoPace[] = ["fast", "normal", "slow"];
+// 0: to the end of the game; otherwise the last night a physician may tend themself.
+const untilLabel = (night: number) =>
+  night ? `${yongmoDayName(night)} 밤` : "끝까지";
+const sameRules = (a: YongmoTableRules, b: YongmoTableRules) =>
+  a.guardSelf === b.guardSelf && a.guardSelfUntil === b.guardSelfUntil;
 const nothing = () => {};
 
 export default function YongmoManagement() {
@@ -78,31 +87,45 @@ export default function YongmoManagement() {
     publication.status === "open" || publication.status === "closed";
   const publicationDirty = ready && draft !== publication.enabled;
 
-  // The semester's pace, read once when this screen opens.
+  // The semester's pace and table rules, read once when this screen opens.
   const [pace, setPace] = useState<{
     scope: string;
     value: YongmoPace | null;
+    rules: YongmoTableRules | null;
     error: string;
-  }>({ scope: "", value: null, error: "" });
+  }>({ scope: "", value: null, rules: null, error: "" });
   const [draftPace, setDraftPace] = useState<YongmoPace | null>(null);
+  const [draftRules, setDraftRules] = useState<YongmoTableRules | null>(null);
   const storedPace = pace.scope === publication.scope ? pace : null;
   const paceDirty =
     !!storedPace?.value && !!draftPace && draftPace !== storedPace.value;
-  const dirty = publicationDirty || paceDirty;
+  const rulesDirty =
+    !!storedPace?.rules &&
+    !!draftRules &&
+    !sameRules(draftRules, storedPace.rules);
+  const shownRules = draftRules || storedPace?.rules || null;
+  const dirty = publicationDirty || paceDirty || rulesDirty;
   const loadPace = useCallback(async () => {
     if (!config) return;
     const scope = scopeRef.current;
-    setPace({ scope, value: null, error: "" });
+    setPace({ scope, value: null, rules: null, error: "" });
     try {
       const answer = await withWeplayRequestTimeout(
         commandYongmoRoom(config, { action: "settings" }),
       );
       if (scopeRef.current !== scope) return;
-      setPace({ scope, value: answer.pace || "normal", error: "" });
+      const rules = yongmoTableRules(answer.rules);
+      setPace({ scope, value: answer.pace || "normal", rules, error: "" });
       setDraftPace(answer.pace || "normal");
+      setDraftRules(rules);
     } catch (failure) {
       if (scopeRef.current === scope)
-        setPace({ scope, value: null, error: yongmoErrorMessage(failure) });
+        setPace({
+          scope,
+          value: null,
+          rules: null,
+          error: yongmoErrorMessage(failure),
+        });
     }
   }, [config?.year, config?.semester]);
   useEffect(() => {
@@ -122,6 +145,7 @@ export default function YongmoManagement() {
     const scope = publication.scope;
     const desired = draft;
     const desiredPace = draftPace;
+    const desiredRules = draftRules;
     savingRef.current = true;
     setSaving(true);
     setError("");
@@ -157,13 +181,40 @@ export default function YongmoManagement() {
             commandYongmoRoom(config, { action: "pace", pace: desiredPace }),
           );
           if (scopeRef.current !== scope) return;
-          setPace({ scope, value: answer.pace || desiredPace, error: "" });
+          setPace((value) => ({
+            ...value,
+            scope,
+            value: answer.pace || desiredPace,
+            error: "",
+          }));
           showToast({ title: "진행 속도를 저장했습니다.", tone: "success" });
         } catch (failure) {
           if (scopeRef.current === scope)
             showToast({
               tone: "error",
               title: "진행 속도 저장 실패",
+              message: yongmoErrorMessage(failure),
+            });
+        }
+      }
+      if (rulesDirty && desiredRules) {
+        try {
+          const answer = await withWeplayRequestTimeout(
+            commandYongmoRoom(config, { action: "rules", ...desiredRules }),
+          );
+          if (scopeRef.current !== scope) return;
+          const rules = yongmoTableRules(answer.rules);
+          setPace((value) => ({ ...value, scope, rules, error: "" }));
+          setDraftRules(rules);
+          showToast({
+            title: "의관 자힐 설정을 저장했습니다.",
+            tone: "success",
+          });
+        } catch (failure) {
+          if (scopeRef.current === scope)
+            showToast({
+              tone: "error",
+              title: "의관 자힐 설정 저장 실패",
               message: yongmoErrorMessage(failure),
             });
         }
@@ -176,8 +227,13 @@ export default function YongmoManagement() {
     }
   };
 
-  // Rooms are read only when the teacher opens the list or refreshes it.
-  const [roomsOpen, setRoomsOpen] = useState(false);
+  // Rooms are read only when the teacher opens the monitor or refreshes it.
+  // The popup belongs to the semester (and mode) it was opened in: another
+  // closes it in the same render, before any read for the new one.
+  const monitorKey = `${publication.scope}|${preview ? "preview" : "manage"}`;
+  const [monitorAt, setMonitorAt] = useState("");
+  const monitorOpen = monitorAt === monitorKey;
+  const monitorRef = useRef<HTMLDialogElement>(null);
   const [rooms, setRooms] = useState<{
     scope: string;
     list: YongmoManagedRoom[] | null;
@@ -212,8 +268,26 @@ export default function YongmoManagement() {
     }
   }, [config?.year, config?.semester]);
   useEffect(() => {
-    if (roomsOpen && canRead && !preview) void loadRooms();
-  }, [roomsOpen, canRead, preview, publication.scope, loadRooms]);
+    if (monitorOpen && canRead && !preview) void loadRooms();
+  }, [monitorOpen, canRead, preview, loadRooms]);
+  useEffect(() => {
+    if (!monitorOpen) setPendingClose("");
+  }, [monitorOpen]);
+  // The monitor is a modal popup over the page, as in 윷놀이's management.
+  useEffect(() => {
+    if (!monitorOpen) return;
+    const dialog = monitorRef.current;
+    if (!dialog) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const releaseScrollLock = acquirePageScrollLock();
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      releaseScrollLock();
+      opener?.focus();
+    };
+  }, [monitorOpen]);
+  const closeMonitor = () => setMonitorAt("");
   const closeRoom = async (room: YongmoManagedRoom) => {
     if (!canWrite || !config || closing || pendingClose !== room.id) return;
     const scope = publication.scope;
@@ -388,6 +462,74 @@ export default function YongmoManagement() {
                   !storedPace?.value && <InlineLoading />
                 )}
               </div>
+              <div className="yongmo-management-pace">
+                <span
+                  className="yongmo-management-pace-label"
+                  id="yongmo-guard-label"
+                >
+                  의관 자힐
+                  <InfoHelp
+                    label="의관 자힐 안내"
+                    sections={[
+                      {
+                        text: "의관이 밤에 자기 자신을 지킬 수 있는지와 그 기한입니다. 첫째 밤에는 습격이 없어 의관은 둘째 밤부터 지킵니다. 같은 사람을 이틀 밤 연달아 지킬 수 없는 규칙은 그대로입니다. 여럿이 하기에서 새로 시작하는 판부터 적용되고, 혼자 하기는 늘 끝까지 허용입니다.",
+                      },
+                    ]}
+                  />
+                </span>
+                <div
+                  className="yongmo-management-pace-options"
+                  role="group"
+                  aria-labelledby="yongmo-guard-label"
+                >
+                  {[true, false].map((allowed) => (
+                    <button
+                      key={String(allowed)}
+                      type="button"
+                      aria-pressed={shownRules?.guardSelf === allowed}
+                      disabled={!canWrite || saving || !shownRules}
+                      onClick={() =>
+                        setDraftRules((value) =>
+                          yongmoTableRules({
+                            ...(value || storedPace?.rules),
+                            guardSelf: allowed,
+                          }),
+                        )
+                      }
+                    >
+                      {allowed ? "허용" : "금지"}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  className="yongmo-management-pace-options yongmo-management-until"
+                  role="group"
+                  aria-labelledby="yongmo-guard-until-label"
+                >
+                  <span id="yongmo-guard-until-label">기한</span>
+                  {YONGMO_GUARD_SELF_UNTIL.map((night) => (
+                    <button
+                      key={night}
+                      type="button"
+                      aria-pressed={
+                        !!shownRules?.guardSelf &&
+                        shownRules.guardSelfUntil === night
+                      }
+                      disabled={!canWrite || saving || !shownRules?.guardSelf}
+                      onClick={() =>
+                        setDraftRules((value) =>
+                          yongmoTableRules({
+                            ...(value || storedPace?.rules),
+                            guardSelfUntil: night,
+                          }),
+                        )
+                      }
+                    >
+                      {untilLabel(night)}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {publication.status === "error" && (
                 <p className="yut-management-error" role="alert">
                   {error || "공개 상태를 확인하지 못했습니다."}{" "}
@@ -425,39 +567,82 @@ export default function YongmoManagement() {
                 >
                   체험하기
                 </button>
+                <button
+                  className="yut-management-button"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={monitorOpen}
+                  onClick={() => setMonitorAt(monitorKey)}
+                >
+                  플레이 모니터링
+                </button>
               </div>
             </section>
           </div>
-          <details
-            className="weplay-policy"
-            onToggle={(event) => setRoomsOpen(event.currentTarget.open)}
-          >
-            <summary
-              className="weplay-policy__header"
-              aria-expanded={roomsOpen}
+          {monitorOpen && (
+            <dialog
+              ref={monitorRef}
+              className="yut-management-monitor"
+              aria-labelledby="yongmo-monitor-title"
+              onKeyDown={(event) => {
+                if (event.key !== "Tab" || event.defaultPrevented) return;
+                // Focus goes round inside the popup.
+                const controls = Array.from(
+                  event.currentTarget.querySelectorAll<HTMLElement>(
+                    "button, [href], input, select, textarea, [tabindex]",
+                  ),
+                ).filter(
+                  (element) =>
+                    element.tabIndex >= 0 &&
+                    !element.matches(":disabled") &&
+                    element.getClientRects().length > 0,
+                );
+                const first = controls[0];
+                const last = controls[controls.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                  event.preventDefault();
+                  last?.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                  event.preventDefault();
+                  first?.focus();
+                }
+              }}
+              onCancel={(event) => {
+                event.preventDefault();
+                closeMonitor();
+              }}
+              onClick={(event) => {
+                if (event.target !== event.currentTarget) return;
+                const bounds = event.currentTarget.getBoundingClientRect();
+                if (
+                  event.clientX < bounds.left ||
+                  event.clientX > bounds.right ||
+                  event.clientY < bounds.top ||
+                  event.clientY > bounds.bottom
+                )
+                  closeMonitor();
+              }}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-                className="weplay-policy__chevron"
-              >
-                <path d="m6 3 5 5-5 5" />
-              </svg>
-              <span className="weplay-policy__title">방 현황</span>
-            </summary>
-            {roomsOpen && (
-              <div className="yongmo-management-rooms">
-                <div className="yut-management-row">
+              <div className="yut-management-monitor-header yut-management-row">
+                <div className="yut-management-monitor-heading">
+                  <h2 id="yongmo-monitor-title">방 현황</h2>
                   <span className="yut-management-muted" role="status">
                     {monitor.list ? `열린 방 ${monitor.list.length}` : ""}
                   </span>
-                  <RefreshButton onClick={loadRooms} label="방 현황 새로고침" />
                 </div>
+                <div className="yut-management-actions">
+                  <RefreshButton onClick={loadRooms} label="방 현황 새로고침" />
+                  <button
+                    type="button"
+                    className="yut-management-button"
+                    autoFocus
+                    onClick={closeMonitor}
+                  >
+                    모니터링 닫기
+                  </button>
+                </div>
+              </div>
+              <div className="yut-management-monitor-body">
                 {monitor.error && (
                   <p className="yut-management-error" role="alert">
                     {monitor.error}
@@ -529,8 +714,8 @@ export default function YongmoManagement() {
                   </ul>
                 )}
               </div>
-            )}
-          </details>
+            </dialog>
+          )}
         </>
       )}
     </PortalWorkspace>

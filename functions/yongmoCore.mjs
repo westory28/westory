@@ -44,6 +44,23 @@ export const YONGMO_RULES = {
   firstNightRaid: false,
 };
 
+// What a teacher may set for the semester's rooms, kept in each game as
+// `G.rules` (solo games and games begun before keep the defaults above).
+// `guardSelfUntil` is the last night on which the physician may tend themself;
+// 0 is to the end. The physician first acts on the second night.
+export const YONGMO_GUARD_SELF_UNTIL = [2, 3, 4, 0];
+export function yongmoTableRules(value) {
+  const guardSelf = typeof value?.guardSelf === 'boolean' ? value.guardSelf : YONGMO_RULES.guardSelf;
+  const guardSelfUntil = YONGMO_GUARD_SELF_UNTIL.includes(value?.guardSelfUntil) ? value.guardSelfUntil : 0;
+  return { guardSelf, guardSelfUntil };
+}
+/** Whether the physician may tend themself tonight. */
+export function yongmoGuardsSelf(G) {
+  if (!G.rules) return YONGMO_RULES.guardSelf;
+  const { guardSelf, guardSelfUntil } = yongmoTableRules(G.rules);
+  return guardSelf && (!guardSelfUntil || G.day <= guardSelfUntil);
+}
+
 // Names for bot seats: plain given names of the period, no historical figures.
 export const YONGMO_BOT_NAMES = ['돌쇠', '막동', '개똥', '삼월', '언년', '끝순', '칠복', '만득', '덕배',
   '판돌', '분이', '옥분', '간난', '업동', '바우', '차돌', '순돌', '오월'];
@@ -116,7 +133,7 @@ export const yongmoRoleList = (size) => {
 };
 
 /** A new game waiting for every seat to draw a tujeon strip. */
-export function createYongmoGame({ seats, rng, roles }) {
+export function createYongmoGame({ seats, rng, roles, rules }) {
   const size = seats.length;
   if (size < YONGMO_MIN_PLAYERS || size > YONGMO_MAX_PLAYERS) fail('size');
   const deck = shuffle(roles ? [...roles] : yongmoRoleList(size), rng);
@@ -124,6 +141,7 @@ export function createYongmoGame({ seats, rng, roles }) {
   return {
     v: 1,
     size,
+    ...(rules ? { rules: yongmoTableRules(rules) } : {}),
     seats: seats.map((seat) => ({ name: String(seat.name || ''), bot: seat.bot === true })),
     deck,
     picks: new Array(size).fill(-1),
@@ -226,7 +244,8 @@ export function yongmoNightAction(G, seat) {
     targets = alive.filter((other) => other !== seat && !seen.includes(other));
   } else if (role === 'physician') {
     kind = 'guard';
-    targets = alive.filter((other) => (YONGMO_RULES.guardSelf || other !== seat)
+    const self = yongmoGuardsSelf(G);
+    targets = alive.filter((other) => (self || other !== seat)
       && (YONGMO_RULES.guardRepeat || other !== G.lastGuard));
   } else if (role === 'shaman') {
     const seen = factTargets(G, seat, 'divine');
@@ -513,6 +532,8 @@ export function yongmoPublicView(G) {
     history: G.history,
     winner: G.winner,
     roles: G.phase === 'end' ? G.roles : [],
+    // The table's own rules, so everyone can read what this game allows.
+    ...(G.rules ? { rules: G.rules } : {}),
   };
 }
 

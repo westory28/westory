@@ -1,41 +1,63 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import type { YongmoRole } from "../../../../../functions/yongmoCore.mjs";
+import type {
+  YongmoRole,
+  YongmoTableRules,
+} from "../../../../../functions/yongmoCore.mjs";
 import { acquirePageScrollLock } from "../../../../lib/pageScrollLock";
-import { YONGMO_ROLE_TEXT } from "../../../../lib/yongmoText";
+import { YONGMO_ROLE_TEXT, yongmoDayName } from "../../../../lib/yongmoText";
 import { YongmoEmblem, yongmoArt } from "./YongmoArt";
 import "./yongmo-guide.css";
 
 /**
- * 길잡이: how 용모파기 is played, one picture to a page. The pictures are
- * original works in public/assets/weplay/yongmo (VISUALS.md there) and load
- * only once the guide is opened.
+ * 길잡이: how 용모파기 is played, one picture to a page, in two parts: the
+ * course of a game, and each role's side, aim and work by night and by day.
+ * The pictures are original works in public/assets/weplay/yongmo (VISUALS.md
+ * there) and load only once the guide is opened.
+ *
+ * It always opens on the course of the game: opening on one's own role would
+ * show it to whoever sits beside.
  *
  * The dialog is modal, so it sits in the top layer: it shows above the game
  * frame in native fullscreen as well, and stays a child of the button here.
  */
 
 type Side = "village" | "bandits";
+type Part = "play" | "roles";
+/** What the physician may do for themself at this table: a room's rules, a solo game, or unknown (the lobby). */
+export type YongmoSelfGuard = YongmoTableRules | "solo";
 interface Item {
   label: string;
   text: string;
   side?: Side;
+  /** A role's work by night or by day. */
+  time?: "night" | "day";
 }
 interface Page {
   title: string;
-  /** A scene in guide-*.webp, or one of the two composed pictures. */
-  art: { scene: string; alt: string } | "roles" | "verdict";
+  /** A scene in guide-*.webp, a role's portrait, or one of the two composed pictures. */
+  art:
+    | { scene: string; alt: string }
+    | { role: YongmoRole }
+    | "roles"
+    | "verdict";
   lines?: string[];
   items?: Item[];
-  /** "sides" lists the two sides with their faces; "says" the day's statements. */
-  itemKind?: "sides" | "says";
+  /** "sides" lists the two sides with their faces; "says" the day's
+   * statements; "duties" a role's aim and work. */
+  itemKind?: "sides" | "says" | "duties";
 }
 
+const PARTS: { id: Part; label: string }[] = [
+  { id: "play", label: "게임 방식" },
+  { id: "roles", label: "역할 설명" },
+];
 const SIDE_ROLES: Record<Side, YongmoRole[]> = {
   village: ["constable", "physician", "shaman", "commoner"],
   bandits: ["bandit", "mole"],
@@ -57,7 +79,7 @@ const ROLE_DOES: Record<YongmoRole, string> = {
   commoner: "말과 표로 도적을 찾소.",
 };
 
-const PAGES: Page[] = [
+const PLAY_PAGES: Page[] = [
   {
     title: "판의 목표",
     art: {
@@ -85,11 +107,6 @@ const PAGES: Page[] = [
       "저마다 투전 한 장을 뽑소. 그 패가 내 역할이오.",
       "내 역할은 나만 아오. 남에게 들키지 마오!",
     ],
-  },
-  {
-    title: "여섯 역할",
-    art: "roles",
-    lines: ["도적끼리는 서로를 아오. 다른 사람의 역할은 아무도 모르오."],
   },
   {
     title: "밤",
@@ -166,6 +183,111 @@ const PAGES: Page[] = [
   },
 ];
 
+const VILLAGE_WINS =
+  "도적을 모두 옥에 가두면 이기오. 살아 있는 도적이 나머지 사람 수만큼 되면 지오.";
+
+/** Whether the physician may tend themself, as this table allows it. */
+const selfGuardText = (rules?: YongmoSelfGuard) =>
+  rules === "solo"
+    ? "자기 자신도 지킬 수 있소."
+    : !rules
+      ? "여럿이 할 때는 선생님이 정한 대로 따르오. 혼자 하기에서는 자기 자신도 지킬 수 있소."
+      : !rules.guardSelf
+        ? "이 판에서는 자기 자신을 지킬 수 없소."
+        : rules.guardSelfUntil
+          ? `이 판에서는 ${yongmoDayName(rules.guardSelfUntil)} 밤까지만 자기 자신을 지킬 수 있소.`
+          : "이 판에서는 자기 자신도 지킬 수 있소.";
+
+/** Each role's side, how it wins, and what it does by night and by day. */
+const rolePages = (rules?: YongmoSelfGuard): Page[] => [
+  {
+    title: "여섯 역할",
+    art: "roles",
+    lines: [
+      "도적끼리는 서로를 아오. 다른 사람의 역할은 아무도 모르오.",
+      "도적은 여섯 명 판까지 하나, 일곱 명 판부터 둘이오. 다섯 명 판에는 무당이, 일곱 명 판에는 끄나풀과 무당이 없소.",
+    ],
+  },
+  ...(
+    [
+      [
+        "bandit",
+        "살아 있는 도적이 나머지 사람 수만큼 되면 이기오. 도적이 모두 옥에 가면 지오.",
+        "둘째 밤부터 마을 사람 하나를 골라 습격하오. 도적끼리 고른 사람이 갈리면 더 많이 고른 사람을, 같으면 앞자리 도적이 고른 사람을 치오. 여럿이 할 때는 한패와 귓속말을 나누오.",
+        "마을 사람인 척 공론에 끼오. 포졸·의관·무당·평민이라고 거짓으로 밝혀도 되오. 마을 사람이 옥에 가도록 지목과 판결을 이끄오.",
+        [
+          [
+            "알아 둘 것",
+            "도적끼리는 처음부터 서로를 아오. 끄나풀은 도적을 찾아낸 뒤에야 한패로 보이오.",
+          ],
+        ],
+      ],
+      [
+        "mole",
+        "도적 편이오. 도적이 이기면 함께 이기오. 도적이 모두 옥에 가면 끄나풀이 남아도 지오.",
+        "한 사람을 염탐해 도적인지 알아보오. 도적을 찾으면 한패가 되어 더는 염탐하지 않고, 여럿이 할 때는 귓속말에 끼오. 도적이 하나인 판은 첫째 밤부터, 둘인 판은 둘째 밤부터 움직이오.",
+        "도적을 찾기 전부터 마을을 헷갈리게 하오. 거짓으로 역할을 밝히거나 마을 사람을 지목해 도적을 돕소.",
+        [
+          [
+            "알아 둘 것",
+            "포졸이 기찰해도 끄나풀은 도적으로 나오지 않소. 한패가 되기 전에는 도적도 끄나풀을 모르니 습격당할 수 있소.",
+          ],
+        ],
+      ],
+      [
+        "constable",
+        VILLAGE_WINS,
+        "첫째 밤부터 한 사람을 기찰해 도적인지 알아내오. 한 번 기찰한 사람은 다시 고를 수 없소.",
+        "‘신분 밝히기’로 포졸임을 밝히고 기찰한 결과를 알릴 수 있소. 밝히면 도적에게 노려지기 쉽소.",
+        [
+          [
+            "알아 둘 것",
+            "끄나풀은 기찰해도 도적이 아니라고 나오오. 도적 편도 포졸이라고 속일 수 있소.",
+          ],
+        ],
+      ],
+      [
+        "physician",
+        VILLAGE_WINS,
+        "둘째 밤부터 한 사람을 골라 지키오. 그 사람이 습격당하면 살려 내오. 이틀 밤 잇달아 같은 사람은 지킬 수 없소.",
+        "지킨 사람이 습격을 받고 살아났다면 그 사람은 도적이 아니오. 의관이라고 밝히면 도적의 표적이 되기 쉽소.",
+        [["자기 지키기", selfGuardText(rules)]],
+      ],
+      [
+        "shaman",
+        VILLAGE_WINS,
+        "습격당하거나 옥에 간 사람 하나를 골라 역할을 점치오. 아직 떠난 사람이 없으면 쉬오.",
+        "‘신분 밝히기’로 점괘를 알려 옥에 간 이가 도적이었는지 마을에 알리오.",
+        [
+          [
+            "알아 둘 것",
+            "도적 편도 무당이라고 속일 수 있소. 점괘가 엇갈리면 누구 말이 참인지 따져 보오.",
+          ],
+        ],
+      ],
+      [
+        "commoner",
+        VILLAGE_WINS,
+        "할 일이 없소. 여럿이 할 때는 나만 보는 짐작을 한 줄 쓰오.",
+        "누구 말이 앞뒤가 맞는지 살펴 공론·지목·판결로 도적을 가려내오.",
+        [["알아 둘 것", "평민이 가장 많소. 평민의 표가 판을 가르오."]],
+      ],
+    ] as [YongmoRole, string, string, string, [string, string][]][]
+  ).map(
+    ([role, wins, night, day, notes]): Page => ({
+      title: YONGMO_ROLE_TEXT[role].name,
+      art: { role },
+      itemKind: "duties",
+      items: [
+        { label: "이기는 길", text: wins },
+        { label: "밤", text: night, time: "night" },
+        { label: "낮", text: day, time: "day" },
+        ...notes.map(([label, text]) => ({ label, text })),
+      ],
+    }),
+  ),
+];
+
 /** The pictures a page shows, so the next page can be fetched ahead. */
 const picturesOf = (page: Page | undefined): string[] =>
   !page
@@ -174,12 +296,17 @@ const picturesOf = (page: Page | undefined): string[] =>
       ? ROLE_ORDER.map((role) => `role-${role}`)
       : page.art === "verdict"
         ? ["guide-jail", "guide-free"]
-        : [page.art.scene];
+        : "role" in page.art
+          ? [`role-${page.art.role}`]
+          : [page.art.scene];
 
 /** The page read aloud as one piece when it changes. */
-const spoken = (page: Page, index: number) =>
+const spoken = (page: Page, index: number, count: number) =>
   [
-    `${PAGES.length}쪽 가운데 ${index + 1}쪽, ${page.title}.`,
+    `${count}쪽 가운데 ${index + 1}쪽, ${page.title}.`,
+    ...(typeof page.art === "object" && "role" in page.art
+      ? [`${YONGMO_ROLE_TEXT[page.art.role].side}.`]
+      : []),
     ...(page.art === "roles"
       ? ROLE_ORDER.map(
           (role) =>
@@ -263,6 +390,25 @@ function PageArt({ page, shown }: { page: Page; shown: boolean }) {
         ))}
       </div>
     );
+  if ("role" in page.art) {
+    const { role } = page.art;
+    return (
+      <figure
+        className={`yongmo-guide-art is-portrait${SIDE_ROLES.bandits.includes(role) ? " is-bad" : ""}`}
+      >
+        <Picture
+          shown={shown}
+          name={`role-${role}`}
+          alt={`${YONGMO_ROLE_TEXT[role].name}의 모습`}
+          width={640}
+          height={960}
+        />
+        <figcaption className="yongmo-guide-side">
+          {YONGMO_ROLE_TEXT[role].side}
+        </figcaption>
+      </figure>
+    );
+  }
   return (
     <figure className="yongmo-guide-art">
       <Picture shown={shown} name={page.art.scene} alt={page.art.alt} />
@@ -285,7 +431,13 @@ function PageText({ page }: { page: Page }) {
           {page.items.map((item) => (
             <li
               key={item.label}
-              className={item.side ? `is-${item.side}` : undefined}
+              className={
+                item.side
+                  ? `is-${item.side}`
+                  : item.time
+                    ? `is-${item.time}`
+                    : undefined
+              }
             >
               {item.side && (
                 <span className="yongmo-guide-faces">
@@ -304,14 +456,28 @@ function PageText({ page }: { page: Page }) {
   );
 }
 
-function GuideDialog({ onClose }: { onClose: () => void }) {
+function GuideDialog({
+  selfGuard,
+  onClose,
+}: {
+  selfGuard?: YongmoSelfGuard;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const forward = useRef<HTMLButtonElement>(null);
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [part, setPart] = useState<Part>("play");
   const [index, setIndex] = useState(0);
-  const page = PAGES[index];
-  const last = PAGES.length - 1;
+  const roles = useMemo(() => rolePages(selfGuard), [selfGuard]);
+  const pages = part === "play" ? PLAY_PAGES : roles;
+  const page = pages[index] ?? pages[0];
+  const last = pages.length - 1;
   const go = (to: number) => setIndex(Math.max(0, Math.min(last, to)));
+  const choose = (next: Part) => {
+    if (next === part) return;
+    setPart(next);
+    setIndex(0);
+  };
   const close = () => {
     if (dialog.current?.open) dialog.current.close();
     onClose();
@@ -331,12 +497,12 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
 
   // The next page's pictures are on their way while this one is read.
   useEffect(() => {
-    for (const name of picturesOf(PAGES[index + 1])) {
+    for (const name of picturesOf(pages[index + 1])) {
       const image = new Image();
       image.decoding = "async";
       image.src = yongmoArt(name);
     }
-  }, [index]);
+  }, [pages, index]);
 
   const keys = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -381,6 +547,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
       ref={dialog}
       className="yongmo-guide"
       aria-label="용모파기 길잡이"
+      data-part={part}
       data-page={index + 1}
       onCancel={(event) => {
         event.preventDefault();
@@ -409,15 +576,33 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
           </svg>
         </button>
       </div>
-      {/* Every page is laid in the same place, so the guide keeps the height
-          of its longest page and the buttons stay put as the pages turn. */}
       <div
+        className="yongmo-buttons is-choice yongmo-guide-parts"
+        role="group"
+        aria-label="길잡이 갈래"
+      >
+        {PARTS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={part === item.id}
+            onClick={() => choose(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {/* Every page of a part is laid in the same place, so the guide keeps
+          the height of the part's longest page and the buttons stay put as
+          the pages turn. */}
+      <div
+        key={part}
         className="yongmo-guide-pages"
         onPointerDown={swipeStart}
         onPointerUp={swipeEnd}
         onPointerCancel={() => (swipe.current = null)}
       >
-        {PAGES.map((item, at) => (
+        {pages.map((item, at) => (
           <div
             key={item.title}
             className={`yongmo-guide-page${at === index ? " is-on" : ""}`}
@@ -429,7 +614,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <p className="yongmo-guide-spoken" aria-live="polite">
-        {spoken(page, index)}
+        {spoken(page, index, pages.length)}
       </p>
       <div className="yongmo-buttons yongmo-guide-nav">
         <button
@@ -442,9 +627,9 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
         <span
           className="yongmo-guide-dots"
           role="img"
-          aria-label={`${PAGES.length}쪽 가운데 ${index + 1}쪽`}
+          aria-label={`${pages.length}쪽 가운데 ${index + 1}쪽`}
         >
-          {PAGES.map((item, at) => (
+          {pages.map((item, at) => (
             <i key={item.title} className={at === index ? "is-on" : ""} />
           ))}
         </span>
@@ -463,9 +648,14 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
 
 /**
  * 길잡이: how 용모파기 is played, in pictures. The button sits just left of
- * the sound button in the lobby and at the table.
+ * the sound button in the lobby and at the table. `selfGuard` tells the
+ * physician's page what this table allows; the lobby gives none.
  */
-export function YongmoGuideButton() {
+export function YongmoGuideButton({
+  selfGuard,
+}: {
+  selfGuard?: YongmoSelfGuard;
+}) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -482,6 +672,7 @@ export function YongmoGuideButton() {
       </button>
       {open && (
         <GuideDialog
+          selfGuard={selfGuard}
           onClose={() => {
             setOpen(false);
             button.current?.focus({ preventScroll: true });

@@ -13,6 +13,7 @@ process.env.WESTORY_SESSION_IDLE_MODE = 'ENFORCE';
 process.env.WESTORY_APP_CHECK_MODE = 'DISABLED';
 const deployed = require('../index');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { weekAt } = require('../weplayRankingStore');
 const db = getFirestore(), base = 'years/2026/semesters/2';
 const authTime = Math.floor(Date.now() / 1000) - 10;
 const proof = { authorityGeneration: 'w1r2-2026-08-09', protocolVersion: 2, revision: 'a'.repeat(64) };
@@ -32,6 +33,9 @@ const rest = async (label, path) => (await fetch(`http://${process.env.FIRESTORE
 const roomPath = (id) => `${base}/yongmo_rooms/${id}`;
 const vault = async (id) => (await db.doc(`${roomPath(id)}/vault/game`).get()).data();
 const seatDoc = async (id, label) => (await db.doc(`${roomPath(id)}/seats/${uid(label)}`).get()).data();
+// The week's ranking record, as the server keeps it.
+const rankingPath = () => `${base}/yongmo_rankings/${weekAt(Date.now()).id}`;
+const ranked = async () => (await db.doc(rankingPath()).get()).data()?.players || {};
 const publish = (enabled, revision) => db.doc(`${base}/yongmo_publication/yongmo-pagi`).set({ schemaVersion: 1, enabled, revision, updatedAt: Timestamp.now() });
 const students = ['a', 'b', 'c', 'd', 'e', 'outsider'];
 
@@ -135,7 +139,8 @@ async function main() {
     if (role !== 'student') continue;
     const slotId = 'slot_' + createHash('sha256').update(`2026-2\n${uid(label)}`).digest('hex').slice(0, 40);
     seed[`semester_enrollment_slots/${slotId}`] = { studentUid: uid(label), semesterId: '2026-2', activeEnrollmentId: `enrollment_${label}`, status: 'ACTIVE' };
-    seed[`semester_enrollments/enrollment_${label}`] = { studentUid: uid(label), semesterId: '2026-2', enrollmentStatus: 'ACTIVE', classId: 'class_one', studentName: `학생${label}` };
+    seed[`semester_enrollments/enrollment_${label}`] = { studentUid: uid(label), semesterId: '2026-2', enrollmentStatus: 'ACTIVE', classId: 'class_one', studentName: `학생${label}`,
+      studentNumber: String(students.indexOf(label) + 1) };
   }
   const batch = db.batch();
   for (const [path, data] of Object.entries(seed)) batch.set(db.doc(path), data);
@@ -242,6 +247,15 @@ async function main() {
   assert.equal(finished.game.roles.length, 5, 'roles are shown when the game is over');
   assert.match(finished.game.winner, /^(village|bandits)$/);
   assert.equal(finished.deadlineMs, 0);
+  // The end of a room game is counted in the week's ranking: a game each, a win for the winning side.
+  const firstCount = await ranked();
+  assert.deepEqual(Object.keys(firstCount).sort(), ['a', 'b', 'c'].map(uid).sort(), 'only the students at the table are counted');
+  for (const [index, label] of ['a', 'b', 'c'].entries()) {
+    const role = finished.game.roles[finished.seatOf[uid(label)]];
+    assert.deepEqual(firstCount[uid(label)], { label: `${index + 1}번 학생${label}`, classId: 'class_one', classLabel: '1학년 1반', games: 1,
+      wins: (['bandit', 'mole'].includes(role) ? 'bandits' : 'village') === finished.game.winner ? 1 : 0, atMs: firstCount[uid(label)].atMs });
+  }
+  assert.equal(await rest('a', rankingPath()), 403, 'the ranking record is read through the command only');
   await denied(command('b', 'again', { roomId: created.id }));
   const reopened = (await command('a', 'again', { roomId: created.id })).room;
   assert.equal(reopened.status, 'waiting');
@@ -284,6 +298,20 @@ async function main() {
   assert.equal((await command('admin', 'settings')).pace, 'fast');
   assert.equal((await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).data().updatedBy, uid('teacher'));
   assert.equal(await rest('teacher', `${base}/yongmo_settings/yongmo-pagi`), 403, 'the setting is read through the command only');
+  // The physician's self-tending is set beside the pace, and saving either keeps the other.
+  assert.deepEqual((await command('staff', 'settings')).rules, { guardSelf: true, guardSelfUntil: 0 }, 'the physician may tend themself until a teacher says otherwise');
+  for (const label of ['a', 'staff']) await denied(command(label, 'rules', { guardSelf: false, guardSelfUntil: 0 }));
+  await denied(command('teacher', 'rules', { guardSelf: 'no', guardSelfUntil: 0 }), ['invalid-argument']);
+  await denied(command('teacher', 'rules', { guardSelf: true, guardSelfUntil: 9 }), ['invalid-argument']);
+  assert.deepEqual((await command('teacher', 'rules', { guardSelf: true, guardSelfUntil: 2 })).rules, { guardSelf: true, guardSelfUntil: 2 });
+  const savedRules = await command('admin', 'settings');
+  assert.deepEqual([savedRules.pace, savedRules.rules], ['fast', { guardSelf: true, guardSelfUntil: 2 }], 'saving the rules keeps the pace');
+  const rulesStamp = (await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).updateTime;
+  await command('teacher', 'rules', { guardSelf: true, guardSelfUntil: 2 });
+  assert.equal((await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).updateTime.isEqual(rulesStamp), true, 'saving the same rules writes nothing');
+  await command('teacher', 'pace', { pace: 'slow' });
+  assert.deepEqual((await command('admin', 'settings')).rules, { guardSelf: true, guardSelfUntil: 2 }, 'saving the pace keeps the rules');
+  await command('teacher', 'pace', { pace: 'fast' });
 
   // --- teachers play too, also while the game is closed to students
   await publish(false, 5);
@@ -292,6 +320,9 @@ async function main() {
   const previewStarted = (await command('teacher', 'start', { roomId: preview.id })).room;
   assert.equal(previewStarted.deadlineMs - previewStarted.phaseAtMs, 20_000, 'a game begins at the pace chosen');
   assert.equal((await vault(preview.id)).pace, 'fast');
+  assert.deepEqual([(await vault(preview.id)).game.rules, previewStarted.game.rules], [{ guardSelf: true, guardSelfUntil: 2 }, { guardSelf: true, guardSelfUntil: 2 }],
+    'a game keeps the rules it began with, and the table can read them');
+  assert.equal('roster' in (await vault(preview.id)), false, 'teachers are not ranked');
   assert.equal(await rest('teacher', roomPath(preview.id)), 200);
   assert.equal(await rest('admin', `${roomPath(preview.id)}/seats/${uid('admin')}`), 200);
   // A game begun before paces and presence existed plays on with the old clock.
@@ -301,6 +332,7 @@ async function main() {
   assert.equal(previewNight.deadlineMs - previewNight.phaseAtMs, 50_000);
   assert.equal(previewNight.awayChecks, undefined);
   assert.equal((await playOut({ ...previewStarted, ...previewNight }, ['teacher', 'admin'])).status, 'finished');
+  assert.deepEqual(Object.keys(await ranked()).sort(), ['a', 'b', 'c'].map(uid).sort(), 'a teachers\' game adds nothing to the ranking');
   await publish(true, 6);
 
   // --- absence: a person who goes a minute owing a choice is played by a bot
@@ -357,7 +389,12 @@ async function main() {
   const elsewhere = (await command('e', 'create', { size: 5 })).room;
   await denied(command('d', 'join', { roomId: elsewhere.id }), ['failed-precondition']);
   await command('e', 'leave', { roomId: elsewhere.id });
+  // The last one out closes the game in play: it counts as lost for all it started with.
+  const beforeClose = await ranked();
   await command('c', 'leave', { roomId: absent.id });
+  const afterClose = await ranked();
+  assert.deepEqual(['c', 'd'].map((label) => ['games', 'wins'].map((key) => (afterClose[uid(label)]?.[key] ?? NaN) - (beforeClose[uid(label)]?.[key] || 0))),
+    [[1, 0], [1, 0]], 'the last one out and the one sent away each add a lost game');
   // Teachers and staff leave the room the same way but are not kept out.
   for (const label of ['teacher', 'admin']) await command(label, 'leave', { roomId: preview.id });
   const staffRoom = (await command('teacher', 'create', { size: 5 })).room;
@@ -495,6 +532,57 @@ async function main() {
   assert.deepEqual(['den' in daylight.a, 'den' in daylight.b], [false, false], 'the whispers are off the screen by day');
   assert.equal((await vault(denId)).den.length, 7, 'and kept for the next night');
   for (const label of denPeople) await command(label, 'leave', { roomId: denId });
+
+  // --- the week's ranking: a win is kept by those who saw the game out
+  const rankId = (await command('a', 'create', { size: 5 })).room.id;
+  for (const label of ['b', 'c']) await command(label, 'join', { roomId: rankId });
+  const rankStarted = (await command('a', 'start', { roomId: rankId })).room;
+  assert.deepEqual(Object.values((await vault(rankId)).roster).map((entry) => entry.uid).sort(), ['a', 'b', 'c'].map(uid).sort());
+  // a and b draw the two bandits, c a commoner; the bots have already fallen.
+  await db.doc(`${roomPath(rankId)}/vault/game`).update({ 'game.deck': ['bandit', 'bandit', 'commoner', 'constable', 'physician'] });
+  for (const [index, label] of ['a', 'b', 'c'].entries()) await command(label, 'pick', { roomId: rankId, slot: index });
+  const people = ['a', 'b', 'c'].map((label) => rankStarted.seatOf[uid(label)]);
+  await db.doc(`${roomPath(rankId)}/vault/game`).update({ 'game.alive': rankStarted.game.seats.map((_, seat) => people.includes(seat)) });
+  const before = await ranked();
+  // b leaves before the bandits win: b's side wins, but b has left the game.
+  await command('b', 'leave', { roomId: rankId });
+  assert.deepEqual(await ranked(), before, 'nothing is counted before the end');
+  await db.doc(roomPath(rankId)).update({ deadlineMs: Date.now() - 1 });
+  const rankEnd = (await command('a', 'advance', { roomId: rankId, phase: 'night', day: 1 })).room;
+  assert.deepEqual([rankEnd.status, rankEnd.game.winner], ['finished', 'bandits']);
+  const after = await ranked();
+  const delta = (label, key) => after[uid(label)][key] - (before[uid(label)]?.[key] || 0);
+  assert.deepEqual(['a', 'b', 'c'].map((label) => [delta(label, 'games'), delta(label, 'wins')]), [[1, 1], [1, 0], [1, 0]],
+    'the winner who stayed wins; the one who left and the losing side do not');
+  // The ranking: score = wins − losses; for the same score, more wins first. Only those above even are listed.
+  const atMs = Date.now();
+  await db.doc(rankingPath()).set({ schemaVersion: 1, week: weekAt(atMs), updatedAtMs: atMs, players: {
+    [uid('a')]: { label: '1번 학생a', classId: 'class_one', classLabel: '1학년 1반', games: 9, wins: 6, atMs },
+    [uid('b')]: { label: '2번 학생b', classId: 'class_one', classLabel: '1학년 1반', games: 2, wins: 2, atMs },
+    [uid('c')]: { label: '3번 학생c', classId: 'class_one', classLabel: '1학년 1반', games: 3, wins: 3, atMs },
+    'yongmo-x': { label: '7번 학생x', classId: 'class_two', classLabel: '1학년 2반', games: 12, wins: 8, atMs },
+    'yongmo-y': { label: '8번 학생y', classId: 'class_three', classLabel: '1학년 3반', games: 6, wins: 3, atMs },
+    'yongmo-z': { label: '9번 학생z', classId: 'class_three', classLabel: '1학년 3반', games: 5, wins: 1, atMs },
+  } });
+  const board = await command('a', 'ranking', { view: 'all', includeClasses: true, refresh: true });
+  assert.deepEqual(board.rows.map((row) => [row.rank, row.studentId, row.studentName, row.wins, row.games, row.score, row.isMe]),
+    [[1, '10207', '학생x', 8, 12, 4, false], [2, '10101', '학생a', 6, 9, 3, true], [3, '10103', '학생c', 3, 3, 3, false], [4, '10102', '학생b', 2, 2, 2, false]],
+    'wins less losses decides, then the wins; even and losing records are not listed');
+  assert.deepEqual([board.category, board.scoreLabel, board.limit, board.classes], ['net', '점', 50, [{ id: 'class_one', label: '1학년 1반' }, { id: 'class_two', label: '1학년 2반' }]],
+    'only the classes of listed players are offered');
+  assert.equal(/yongmo-[abcxyz]\b/.test(JSON.stringify(board)), false, 'no account id leaves the server');
+  assert.deepEqual((await command('teacher', 'ranking', { view: 'class', classId: 'class_two' })).rows.map((row) => [row.rank, row.studentName, row.isMe]), [[1, '학생x', false]]);
+  await denied(command('a', 'ranking', { view: 'all', classId: 'class_two' }), ['invalid-argument']);
+  await denied(command('a', 'ranking', { view: 'class', classId: '../x' }), ['invalid-argument']);
+  // Read at most once a minute on a server, unless a player's own game has just ended.
+  await db.doc(rankingPath()).update({ [`players.${uid('b')}.games`]: 4 });
+  assert.equal((await command('b', 'ranking', { view: 'all' })).rows.length, 4, 'a second look within the minute is served from memory');
+  assert.equal((await command('b', 'ranking', { view: 'all', refresh: true })).rows.length, 3, 'a look after one\'s own game reads afresh (b is now even)');
+  await publish(false, 7);
+  await denied(command('a', 'ranking', { view: 'all' }));
+  assert.equal((await command('teacher', 'ranking', { view: 'all' })).rows.length, 3, 'teachers see it while the game is closed');
+  await publish(true, 8);
+  for (const label of ['a', 'c']) await command(label, 'leave', { roomId: rankId });
 
   // --- rooms past their time are removed when the next one is made
   await db.doc(roomPath('stale-room')).set({ id: 'stale-room', status: 'closed', expiresAtMs: Date.now() - 60_000, participantUids: [], members: [] });
