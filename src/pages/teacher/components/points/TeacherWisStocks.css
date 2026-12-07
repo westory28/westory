@@ -9,6 +9,8 @@
 .wis-stocks button.wis-stocks__primary { background: var(--ws-primary, #2563eb); border-color: var(--ws-primary, #2563eb); color: #fff; font-weight: 700; }
 .wis-stocks button:disabled { opacity: .5; cursor: default; }
 .wis-stocks :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--ws-ring, #3b82f6); outline-offset: 2px; }
+/* Inside the tab row, as the shared tabs draw it: an outer ring is cut off by the scrolling row. */
+.wis-stocks .ws-page-tabs > button:focus-visible { outline-offset: -3px; }
 .wis-stocks__summary { margin: 16px 0; font-size: 14px; color: var(--ws-text-muted, #6b7280); }
 .wis-stocks__schedule label { display: inline-flex; align-items: center; gap: 8px; }
 .wis-stocks__schedule input { min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--ws-border, #e5e7eb); border-radius: 8px; background: var(--ws-surface, #fff); color: inherit; font: inherit; }

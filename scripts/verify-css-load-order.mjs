@@ -45,6 +45,17 @@ const KNOWN_REPEATED_SOURCES = new Map([
 const KNOWN_REPEATED_BUILT = [
   ["Weplay-", "yongmoHelp-", "src/components/common/weplay/weplay.css"],
 ];
+/**
+ * Probe elements (marked data-known-order="<key>") whose styles still depend
+ * on the visit order for a reason other than a repeated shared stylesheet.
+ * They are reported, not failed; a key that no longer differs fails the check.
+ */
+const KNOWN_ORDER_DEPENDENT = new Map([
+  [
+    "teacher-settings-vs-gsm",
+    "teacherSettings.css holds teacher-wide sub navigation rules (.teacher-layout …) but loads only with the settings, lesson, quiz and Wis management screens; appended after the question board's stylesheet it wins the ties and narrows that sidebar (docs/reviews/css-load-order-20261208.md, '남은 것')",
+  ],
+]);
 /** Fewer identical rules than this between two built files is coincidence. */
 const SHARED_RULE_LIMIT = 4;
 
@@ -63,20 +74,31 @@ function sourceFiles(folder, out = []) {
 function stylesheetIncludes() {
   const includes = new Map();
   const add = (from, specifier, how) => {
-    if (!specifier.startsWith(".")) return;
-    const target = relative(
-      path.resolve(path.dirname(from), specifier.replace(/[?#].*$/, "")),
-    );
+    const [name, query = ""] = specifier.split(/(?=[?#])/);
+    // These hand the text or a URL to the module; nothing is appended.
+    if (/[?&](?:inline|raw|url)\b/.test(query)) return;
+    let file;
+    if (name.startsWith(".")) file = path.resolve(path.dirname(from), name);
+    // Vite reads a path that starts with "/" from the project root.
+    else if (name.startsWith("/")) file = path.join(root, name);
+    else {
+      // A bare name is a package, except that an @import looks beside the
+      // stylesheet first: `@import "portalPage.css"` is the file next to it.
+      file = path.resolve(path.dirname(from), name);
+      if (how !== "@import" || !fs.existsSync(file)) return;
+    }
+    const target = relative(file);
     if (!includes.has(target)) includes.set(target, []);
     includes.get(target).push({ from: relative(from), how });
   };
   for (const file of sourceFiles(path.join(root, "src"))) {
     const text = fs.readFileSync(file, "utf8");
     if (file.endsWith(".css")) {
-      // A comment can quote an include without making one.
+      // A comment can quote an include without making one. CSS at-rule
+      // names are case-insensitive.
       for (const match of text
         .replace(/\/\*[\s\S]*?\*\//g, "")
-        .matchAll(/@import\s*(?:url\(\s*)?["']?([^"')\s;]+)/g))
+        .matchAll(/@import\s*(?:url\(\s*)?["']?([^"')\s;]+)/gi))
         add(file, match[1], "@import");
     } else {
       // Whole-line comments only: a string may hold "//" or "/*".
@@ -84,7 +106,7 @@ function stylesheetIncludes() {
         .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "")
         .replace(/^[ \t]*\/\/.*$/gm, "")
         .matchAll(
-          /\bimport\s*(?:[\w$*{},\s]+?\bfrom\s*)?(?:\(\s*(?:\/\*[\s\S]*?\*\/\s*)?)?["']([^"'?]+\.css)(?:\?[^"']*)?["']/g,
+          /\bimport\s*(?:[\w$*{},\s]+?\bfrom\s*)?(?:\(\s*(?:\/\*[\s\S]*?\*\/\s*)?)?["']([^"'?]+\.css(?:\?[^"']*)?)["']/g,
         ))
         add(file, match[1], "import");
     }
@@ -329,24 +351,27 @@ function shuffled(list, seed) {
  */
 const PROBES = `
 <div class="teacher-layout">
-  <div class="teacher-sub-workspace teacher-sub-workspace--tabs history-atlas-page">
+  <main class="history-atlas-page">
     <div class="history-atlas">
       <div class="ws-page-tabs history-atlas__subjects"><button aria-pressed="true">한국사</button><button aria-pressed="false">세계사</button></div>
     </div>
     <div class="teacher-sub-workspace-footer">footer</div>
-  </div>
-  <section class="teacher-sub-workspace gsm-workspace gsm-teacher">
+  </main>
+  <section class="teacher-sub-workspace teacher-sub-workspace--page gsm-workspace gsm-teacher">
+    <aside class="teacher-settings-navigation teacher-sub-navigation gsm-sidebar" data-known-order="teacher-settings-vs-gsm"><div class="teacher-settings-navigation-inner"><div class="teacher-settings-heading"><h2>질문함</h2></div><button type="button" class="teacher-settings-menu-toggle" aria-expanded="true">질문 목록</button><nav class="teacher-settings-sections is-open"><div class="gsm-question-list">질문</div></nav></div></aside>
     <div class="teacher-sub-content gsm-content">
       <header class="ws-page-header gsm-page-header"><div class="gsm-title-line"><h1>문고</h1></div><div class="gsm-tabs-row"><nav class="ws-page-tabs"><button aria-pressed="true">질문함</button><button aria-pressed="false">운영 설정</button></nav></div></header>
     </div>
   </section>
   <section class="wis-stocks">
+    <aside class="teacher-settings-navigation teacher-sub-navigation teacher-sub-navigation--tabs"><div class="teacher-settings-navigation-inner"><div class="teacher-settings-heading"><h1>위스피</h1></div><nav class="teacher-settings-sections ws-page-tabs"><button class="teacher-settings-section is-active" aria-pressed="true">종목 관리</button><button class="teacher-settings-section" aria-pressed="false">환전소</button></nav></div></aside>
     <div class="wispi-price-chart__controls"><div class="ws-page-tabs"><button aria-pressed="true">일</button><button aria-pressed="false">주</button></div></div>
     <div class="wis-investment-board__chart-controls"><div class="ws-page-tabs"><button aria-pressed="true">1주</button><button aria-pressed="false">1달</button></div></div>
   </section>
   <section class="teacher-wis-shop"><header class="ws-page-header teacher-wis-shop__heading"><div><span class="teacher-wis-shop__eyebrow">위스 상점</span><h2>상품과 재고</h2></div></header></section>
   <section class="written-exam-analysis">
     <div class="ws-page-header"><h2>정기시험 점수 관리</h2></div>
+    <aside class="teacher-settings-navigation teacher-sub-navigation teacher-sub-navigation--tabs written-exam-navigation"><div class="teacher-settings-navigation-inner"><div class="teacher-settings-heading"><h1>정기시험</h1></div><nav class="teacher-settings-sections ws-page-tabs"><button>점수 등록 및 확인</button><button class="is-active" aria-current="page">평가 분석</button></nav></div></aside>
     <div class="written-exam-tab-toolbar"><div class="ws-page-tabs written-exam-kind-tabs"><button aria-selected="true">선택형</button><button>논술형</button></div></div>
     <h2>보고서</h2>
   </section>
@@ -371,13 +396,14 @@ const PROBES = `
   </main>
 </div>
 <div class="student-layout">
-  <div class="teacher-sub-workspace teacher-sub-workspace--tabs history-atlas-page">
+  <main class="history-atlas-page">
     <div class="history-atlas">
       <div class="ws-page-tabs history-atlas__subjects"><button aria-pressed="true">한국사</button><button aria-pressed="false">세계사</button></div>
     </div>
     <div class="teacher-sub-workspace-footer">footer</div>
-  </div>
-  <section class="teacher-sub-workspace gsm-workspace gsm-student">
+  </main>
+  <section class="teacher-sub-workspace teacher-sub-workspace--page gsm-workspace gsm-student">
+    <aside class="teacher-settings-navigation teacher-sub-navigation gsm-sidebar"><div class="teacher-settings-navigation-inner"><div class="teacher-settings-heading"><h2>질문함</h2></div><button type="button" class="teacher-settings-menu-toggle" aria-expanded="true">질문 목록</button><nav class="teacher-settings-sections is-open"><div class="gsm-question-list">질문</div></nav></div></aside>
     <div class="teacher-sub-content gsm-content">
       <header class="ws-page-header gsm-page-header"><div class="gsm-title-line"><h1>문고</h1></div><div class="gsm-tabs-row"><nav class="ws-page-tabs"><button aria-pressed="true">질문함</button><button aria-pressed="false">운영 설정</button></nav></div></header>
     </div>
@@ -496,6 +522,7 @@ async function checkBrowser(build) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await launch();
   const failures = [];
+  const knownSeen = new Set();
   let compared = 0;
   try {
     for (const width of [1280, 390]) {
@@ -587,10 +614,11 @@ async function checkBrowser(build) {
                 pseudo: entry.pseudo,
                 values: entry.values,
               }));
-              return { count: snapshot.length, differences: [] };
+              return { count: snapshot.length, differences: [], known: [] };
             }
             const first = window.__loadOrderBaseline;
             const differences = [];
+            const known = [];
             if (first.length !== snapshot.length)
               differences.push(
                 `the page has ${snapshot.length} styled boxes, the first order had ${first.length}`,
@@ -612,19 +640,22 @@ async function checkBrowser(build) {
                       `${entry.style[at]}: ${before.values[at]} -> ${value}`,
                     );
                 });
-                if (changed.length)
+                const host = entry.node.closest("[data-known-order]");
+                if (changed.length && host) known.push(host.dataset.knownOrder);
+                else if (changed.length)
                   differences.push(
                     `<${entry.node.tagName.toLowerCase()} class="${entry.node.getAttribute("class") || ""}">${entry.pseudo || ""} ${changed.slice(0, 4).join("; ")}${changed.length > 4 ? ` (+${changed.length - 4})` : ""}`,
                   );
               });
-            return { count: snapshot.length, differences };
+            return { count: snapshot.length, differences, known };
           }, baseline);
         const first = await read(true);
         assert(first.count > 20, `${name} at ${width}px did not render`);
         for (const { name: orderName, order } of orders.slice(1)) {
           await apply(order);
           await page.waitForTimeout(50);
-          const { differences } = await read(false);
+          const { differences, known } = await read(false);
+          for (const key of known) knownSeen.add(key);
           compared += 1;
           if (differences.length)
             failures.push(
@@ -644,8 +675,22 @@ async function checkBrowser(build) {
     0,
     `Computed styles depend on the order the stylesheets were appended:\n  ${failures.join("\n  ")}`,
   );
+  for (const key of knownSeen)
+    assert(
+      KNOWN_ORDER_DEPENDENT.has(key),
+      `a probe is marked data-known-order="${key}" without a KNOWN_ORDER_DEPENDENT entry`,
+    );
+  for (const [key, reason] of KNOWN_ORDER_DEPENDENT) {
+    assert(
+      knownSeen.has(key),
+      `the probes marked "${key}" no longer depend on the visit order; remove the KNOWN_ORDER_DEPENDENT entry and the mark`,
+    );
+    console.log(
+      `KNOWN order dependence, not from a repeated stylesheet: ${reason}`,
+    );
+  }
   console.log(
-    `PASS load order: ${screens.length} screens at 2 widths, ${orders.length} stylesheet orders, ${compared} comparisons without a difference`,
+    `PASS load order: ${screens.length} screens at 2 widths, ${orders.length} stylesheet orders, ${compared} comparisons without a difference outside the ${KNOWN_ORDER_DEPENDENT.size} known place`,
   );
 }
 
