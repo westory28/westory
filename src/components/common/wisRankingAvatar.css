@@ -139,6 +139,13 @@
   }
 }
 
+/* The one row needs about 238px: narrower cards (280px screens) wrap instead of overflowing. */
+@container wis-ranking (max-width: 240px) {
+  .wis-ranking-controls {
+    flex-wrap: wrap;
+  }
+}
+
 .wis-ranking-controls :is(button, select):focus-visible {
   outline: 2px solid var(--ws-primary, #2563eb);
   outline-offset: 2px;
