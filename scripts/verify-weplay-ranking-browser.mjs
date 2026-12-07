@@ -401,6 +401,11 @@ try {
           "1",
         );
         await page.evaluate(() => window.rankingQA.disable(true));
+        // React applies an update made outside its events a moment later;
+        // the open ranking must close within that moment, not at once.
+        await page
+          .locator('[role="dialog"]')
+          .waitFor({ state: "detached", timeout: 2000 });
         assert.equal(await page.locator('[role="dialog"]').count(), 0);
         assert.equal(
           await page.locator(".weplay-ranking-launch").isDisabled(),
