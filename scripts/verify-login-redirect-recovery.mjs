@@ -147,6 +147,9 @@ function harness({
   pending = null,
   user = null,
   redirect,
+  directReturn = null,
+  directPending = false,
+  direct,
   persistence = Promise.resolve(),
   finishError = null,
   blockedLocal = false,
@@ -191,6 +194,9 @@ function harness({
     notice: "",
     flow: 1,
     redirectCalls: 0,
+    directCalls: 0,
+    directOutcomes: [],
+    classicFailures: 0,
     forwarded: [],
     failures: [],
   };
@@ -200,6 +206,7 @@ function harness({
     resumeFlowRef: { current: 1 },
     activeActionFlowRef: { current: null },
     redirectResultRef: { current: null },
+    directReturnRef: { current: directReturn },
   };
   const exports = {};
   const auth = { currentUser: user };
@@ -221,6 +228,22 @@ function harness({
       state.redirectCalls++;
       return redirect ? redirect() : Promise.resolve(null);
     },
+    hasPendingDirectGoogleRequest: () => directPending,
+    completeDirectGoogleReturn: (captured) => {
+      state.directCalls++;
+      assert.equal(captured, directReturn);
+      return direct ? direct() : Promise.resolve(null);
+    },
+    noteDirectGoogleOutcome: (outcome) => {
+      state.directOutcomes.push(outcome);
+    },
+    noteClassicGoogleFailure: () => {
+      state.classicFailures++;
+    },
+    getDirectGoogleFailureMessage: (error) =>
+      String(error?.code || "").startsWith("auth/direct-")
+        ? "direct:" + error.code
+        : null,
     getPendingLoginMode: () => exports.readPendingLoginMode(),
     clearPendingLoginMode: () =>
       storeApi.removeStorage(exports.PENDING_LOGIN_MODE_KEY),
@@ -479,6 +502,207 @@ await check(
     await flush();
     assert.equal(h.state.forwarded.length, 0);
     assert.equal(h.state.recovery, false);
+  },
+);
+const directAnswer = { idToken: "synthetic.id.token", state: "s", error: "" };
+for (const mode of ["student", "teacher"]) {
+  await check(
+    "Direct Google answer enters the existing bootstrap in " + mode + " mode",
+    async () => {
+      const h = harness({
+        ua: ANDROID,
+        marker: mode,
+        pending: mode,
+        directReturn: directAnswer,
+        direct: async () => ({ user: account }),
+      });
+      h.runEffect();
+      await flush();
+      assert.equal(h.state.directCalls, 1);
+      assert.equal(h.state.redirectCalls, 0);
+      assert.deepEqual(h.state.directOutcomes, ["success"]);
+      assert.equal(h.state.forwarded.length, 1);
+      assert.equal(h.state.forwarded[0].account, account);
+      assert.equal(h.state.forwarded[0].mode, mode);
+      assert.equal(h.refs.directReturnRef.current, null);
+      assert.equal(h.state.classicFailures, 0);
+      assert.equal(h.state.recovery, false);
+      assert.equal(h.state.busy, false);
+      assert.equal(h.storeApi.readLocalOnly(h.REDIRECT_ATTEMPT_KEY), null);
+      assert.equal(h.timer.size, 0);
+    },
+  );
+}
+await check(
+  "Direct answer after the short-lived markers expired keeps the chosen portal",
+  async () => {
+    // A slow Google step outlives the mode markers; the request does not.
+    for (const marker of [null, "student"]) {
+      const h = harness({
+        ua: ANDROID,
+        marker,
+        directReturn: directAnswer,
+        direct: async () => ({ user: account, directMode: "teacher" }),
+      });
+      h.runEffect();
+      await flush();
+      assert.equal(h.state.forwarded.length, 1);
+      assert.equal(h.state.forwarded[0].mode, "teacher");
+      assert.deepEqual(h.state.directOutcomes, ["success"]);
+    }
+    assert.match(
+      source,
+      /const \{ idToken, mode \} = resolveDirectGoogleReturn\(captured\);[\s\S]{0,400}directMode: mode/,
+    );
+  },
+);
+await check("Direct Google answer waits for persistence", async () => {
+  const gate = deferred(),
+    h = harness({
+      ua: ANDROID,
+      marker: "student",
+      pending: "student",
+      directReturn: directAnswer,
+      direct: async () => ({ user: account }),
+      persistence: gate.promise,
+    });
+  h.runEffect();
+  await flush();
+  assert.equal(h.state.directCalls, 0);
+  gate.resolve();
+  await flush();
+  assert.equal(h.state.directCalls, 1);
+  assert.equal(h.state.forwarded.length, 1);
+});
+await check(
+  "StrictMode effect replay consumes the direct answer once",
+  async () => {
+    const gate = deferred(),
+      h = harness({
+        ua: ANDROID,
+        marker: "student",
+        pending: "student",
+        directReturn: directAnswer,
+        direct: () => gate.promise,
+      });
+    const stop = h.runEffect();
+    await flush();
+    stop();
+    h.runEffect();
+    gate.resolve({ user: account });
+    await flush();
+    assert.equal(h.state.directCalls, 1);
+    assert.equal(h.state.forwarded.length, 1);
+    assert.deepEqual(h.state.directOutcomes, ["success"]);
+  },
+);
+await check(
+  "Rejected direct answer never signs in and sends the device back to classic",
+  async () => {
+    const h = harness({
+      ua: ANDROID,
+      marker: "student",
+      pending: "student",
+      // A restored account must not be mistaken for the rejected answer.
+      user: account,
+      directReturn: directAnswer,
+      direct: async () => {
+        throw Object.assign(new Error("Synthetic mismatch"), {
+          code: "auth/direct-state-mismatch",
+        });
+      },
+    });
+    h.runEffect();
+    await flush();
+    assert.equal(h.state.forwarded.length, 0);
+    assert.equal(h.state.failures.length, 0);
+    assert.deepEqual(h.state.directOutcomes, ["failure"]);
+    assert.equal(h.state.notice, "direct:auth/direct-state-mismatch");
+    assert.equal(h.refs.directReturnRef.current, null);
+    assert.equal(h.readPendingLoginMode(), null);
+    assert.equal(h.storeApi.readLocalOnly(h.REDIRECT_ATTEMPT_KEY), null);
+    assert.equal(h.state.recovery, false);
+    assert.equal(h.state.busy, false);
+  },
+);
+await check(
+  "Firebase rejection of a direct token is reported with its own code",
+  async () => {
+    const h = harness({
+      ua: ANDROID,
+      marker: "student",
+      pending: "student",
+      directReturn: directAnswer,
+      direct: async () => {
+        throw Object.assign(new Error("Synthetic rejection"), {
+          code: "auth/invalid-credential",
+        });
+      },
+    });
+    h.runEffect();
+    await flush();
+    assert.equal(h.state.forwarded.length, 0);
+    assert.deepEqual(h.state.directOutcomes, ["failure"]);
+    assert.match(h.state.notice, /auth\/invalid-credential/);
+  },
+);
+await check(
+  "Server bootstrap denial after a direct answer is not a direct failure",
+  async () => {
+    const h = harness({
+      ua: ANDROID,
+      marker: "student",
+      pending: "student",
+      directReturn: directAnswer,
+      direct: async () => ({ user: account }),
+      finishError: Object.assign(new Error("Synthetic denial"), {
+        code: "functions/unauthenticated",
+      }),
+    });
+    h.runEffect();
+    await flush();
+    assert.deepEqual(h.state.directOutcomes, ["success"]);
+    assert.equal(h.state.failures.length, 1);
+    assert.equal(h.state.directCalls, 1);
+  },
+);
+await check(
+  "Unanswered direct request is counted once and falls back to classic",
+  async () => {
+    const h = harness({
+      ua: ANDROID,
+      marker: "student",
+      pending: "student",
+      directPending: true,
+    });
+    h.runEffect();
+    await flush();
+    assert.equal(h.state.directCalls, 0);
+    assert.equal(h.state.redirectCalls, 1);
+    assert.deepEqual(h.state.directOutcomes, ["no-return"]);
+    assert.equal(h.state.classicFailures, 0);
+    assert.match(h.state.notice, /취소/);
+    assert.equal(h.state.forwarded.length, 0);
+  },
+);
+await check(
+  "Empty classic return lets the direct path try again",
+  async () => {
+    const h = harness({ ua: ANDROID, marker: "student", pending: "student" });
+    h.runEffect();
+    await flush();
+    assert.equal(h.state.classicFailures, 1);
+    assert.deepEqual(h.state.directOutcomes, []);
+  },
+);
+await check(
+  "Ordinary boot without a login attempt records nothing",
+  async () => {
+    const h = harness();
+    h.runEffect();
+    await flush();
+    assert.equal(h.state.classicFailures, 0);
+    assert.deepEqual(h.state.directOutcomes, []);
   },
 );
 await check("Expired local redirect marker is removed", () => {

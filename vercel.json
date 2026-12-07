@@ -23,6 +23,25 @@
       ]
     },
     {
+      "source": "/__/auth/handler",
+      "missing": [
+        { "type": "query", "key": "apiKey" },
+        { "type": "query", "key": "authType" },
+        { "type": "query", "key": "state" },
+        { "type": "query", "key": "code" },
+        { "type": "query", "key": "error" },
+        { "type": "query", "key": "scope" },
+        { "type": "query", "key": "redirectUrl" },
+        { "type": "query", "key": "eventId" },
+        { "type": "query", "key": "providerId" }
+      ],
+      "headers": [
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Content-Security-Policy", "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self'" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
+    {
       "source": "/avatar/minimi-v2/:file*",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
@@ -54,6 +73,21 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/__/auth/handler",
+      "missing": [
+        { "type": "query", "key": "apiKey" },
+        { "type": "query", "key": "authType" },
+        { "type": "query", "key": "state" },
+        { "type": "query", "key": "code" },
+        { "type": "query", "key": "error" },
+        { "type": "query", "key": "scope" },
+        { "type": "query", "key": "redirectUrl" },
+        { "type": "query", "key": "eventId" },
+        { "type": "query", "key": "providerId" }
+      ],
+      "destination": "/index.html"
+    },
     {
       "source": "/__/auth/:path*",
       "destination": "https://history-quiz-yongsin.firebaseapp.com/__/auth/:path*"

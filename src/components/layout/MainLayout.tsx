@@ -34,6 +34,9 @@ import {
 
 const ROLE_SESSION_KEY = "westoryPortalRole";
 const VISIBILITY_SETTINGS_FRESH_MS = 5000;
+// While a page waits because the server could not be reached, ask again on
+// this interval, when the network returns and when the tab is shown again.
+const VISIBILITY_RETRY_INTERVAL_MS = 6000;
 // Empty on purpose: every path and every query change of a student page waits
 // for the server re-check behind the page-area gate, and only the shell stays
 // mounted. A path listed here would keep its verified page mounted through a
@@ -171,6 +174,11 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     studentVisibilityCheckedRouteKey,
     setStudentVisibilityCheckedRouteKey,
   ] = React.useState("");
+  // The address whose server re-check could not be answered. Nothing is
+  // removed for it: the confirmed settings and the shell stay, the page waits.
+  const [studentVisibilityFailedRouteKey, setStudentVisibilityFailedRouteKey] =
+    React.useState("");
+  const [studentVisibilityRetry, setStudentVisibilityRetry] = React.useState(0);
   const [studentEnhancementsReady, setStudentEnhancementsReady] =
     React.useState(false);
   const [teacherEnhancementsReady, setTeacherEnhancementsReady] =
@@ -231,6 +239,7 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
   const settingsLoadedAtRef = React.useRef(settingsLoadedAt);
   settingsLoadedAtRef.current = settingsLoadedAt;
+  const studentVisibilityCheckingRef = React.useRef(false);
 
   useEffect(() => {
     if (
@@ -249,21 +258,40 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
     if (loadedAt > 0 && Date.now() - loadedAt <= VISIBILITY_SETTINGS_FRESH_MS) {
       setStudentVisibilityCheckedRouteKey(routeKey);
+      setStudentVisibilityFailedRouteKey("");
       setStudentVisibilityRefreshing(false);
       return undefined;
     }
 
     setStudentVisibilityRefreshing(true);
+    studentVisibilityCheckingRef.current = true;
 
-    void Promise.all([refreshConfig(), refreshMenuConfig()]).finally(() => {
-      if (!cancelled) {
-        setStudentVisibilityCheckedRouteKey(routeKey);
+    void Promise.all([refreshConfig(), refreshMenuConfig()])
+      .then(
+        (answers) => answers.every((answer) => answer !== false),
+        () => false,
+      )
+      .then((confirmed) => {
+        if (cancelled) return;
+        studentVisibilityCheckingRef.current = false;
+        // Only a server answer opens the page. Without one the page keeps
+        // waiting and is asked for again; it is neither opened nor torn down.
+        if (confirmed) {
+          setStudentVisibilityCheckedRouteKey(routeKey);
+          setStudentVisibilityFailedRouteKey("");
+        } else {
+          // Forget the address confirmed before this one too. Kept, it would
+          // open that page with no server answer when the person goes back to
+          // it, and hide the notice and the retries if its check fails as well.
+          setStudentVisibilityCheckedRouteKey("");
+          setStudentVisibilityFailedRouteKey(routeKey);
+        }
         setStudentVisibilityRefreshing(false);
-      }
-    });
+      });
 
     return () => {
       cancelled = true;
+      studentVisibilityCheckingRef.current = false;
       // The page that asked for this check is gone. Leaving the flag set would
       // keep a later page that needs no check behind the loader.
       setStudentVisibilityRefreshing(false);
@@ -282,8 +310,35 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     portalAllowed,
     refreshConfig,
     refreshMenuConfig,
+    studentVisibilityRetry,
     studentVisibilityRouteKey,
   ]);
+
+  const studentVisibilityCheckFailed =
+    isStudentRoute &&
+    isVisibilityControlledStudentRoute &&
+    !studentVisibilityRouteVerified &&
+    studentVisibilityFailedRouteKey === studentVisibilityRouteKey;
+
+  useEffect(() => {
+    if (!studentVisibilityCheckFailed) return undefined;
+    const ask = () => setStudentVisibilityRetry((value) => value + 1);
+    const askWhenIdle = () => {
+      if (
+        document.visibilityState !== "hidden" &&
+        !studentVisibilityCheckingRef.current
+      )
+        ask();
+    };
+    const timer = window.setInterval(askWhenIdle, VISIBILITY_RETRY_INTERVAL_MS);
+    window.addEventListener("online", ask);
+    document.addEventListener("visibilitychange", askWhenIdle);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", ask);
+      document.removeEventListener("visibilitychange", askWhenIdle);
+    };
+  }, [studentVisibilityCheckFailed]);
 
   useEffect(() => {
     if (
@@ -352,8 +407,9 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     studentAccessReady &&
     studentRouteAccess.allowed;
   // While a student page or tab waits for its server re-check, keep the shell
-  // this account already sees and gate only the page area. The first entry,
-  // a failed or pending settings load and a denied page still replace it all.
+  // this account already sees and gate only the page area: also when that
+  // re-check could not reach the server. The first entry, a failed or pending
+  // first settings load and a denied page still replace it all.
   const keepStudentShell =
     portalAllowed &&
     isStudentRoute &&
@@ -426,25 +482,27 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   if (!profileReady) return <Navigate to="/" replace />;
   if (permissionRedirect) return <Navigate to={permissionRedirect} replace />;
 
+  const studentSettingsRetry = (onRetry: () => void) => (
+    <div className="ws-page" role="alert">
+      <p>화면 설정을 확인하지 못했습니다.</p>
+      <button type="button" className="btn-primary" onClick={onRetry}>
+        다시 시도
+      </button>
+    </div>
+  );
+  const studentVisibilityRetryNotice = studentSettingsRetry(() => {
+    setStudentVisibilityFailedRouteKey("");
+    setStudentVisibilityRetry((value) => value + 1);
+  });
+
   if (studentSettingsFailed) {
-    return (
-      <div className="ws-page" role="alert">
-        <p>화면 설정을 확인하지 못했습니다.</p>
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={() => {
-            void Promise.all([
-              refreshConfig(),
-              refreshMenuConfig(),
-              refreshInterfaceConfig(),
-            ]);
-          }}
-        >
-          다시 시도
-        </button>
-      </div>
-    );
+    return studentSettingsRetry(() => {
+      void Promise.all([
+        refreshConfig(),
+        refreshMenuConfig(),
+        refreshInterfaceConfig(),
+      ]);
+    });
   }
 
   if (
@@ -453,6 +511,7 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     !studentAccessReady &&
     !keepStudentShell
   ) {
+    if (studentVisibilityCheckFailed) return studentVisibilityRetryNotice;
     return (
       <PageLoading
         scope="screen"
@@ -504,10 +563,14 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           }`}
         >
           {keepStudentShell ? (
-            <PageLoading
-              scope="screen"
-              message="학생 공개 설정을 확인하는 중입니다."
-            />
+            studentVisibilityCheckFailed ? (
+              studentVisibilityRetryNotice
+            ) : (
+              <PageLoading
+                scope="screen"
+                message="학생 공개 설정을 확인하는 중입니다."
+              />
+            )
           ) : isArchiveUnavailableRoute(location.pathname) ? (
             <SemesterArchiveUnavailable />
           ) : (

@@ -1,3 +1,6 @@
+// First on purpose: a Google sign-in answer in the URL is taken out of the
+// address bar before any other module reads the location.
+import "./lib/directGoogleSignIn";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";

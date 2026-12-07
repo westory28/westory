@@ -8,6 +8,9 @@
  * - a tab (query) change is gated exactly like a path change: the page area
  *   waits for the server answer, so a tab hidden meanwhile never renders;
  * - a path change, a first entry and a failed check never show the page early;
+ * - a check the server does not answer is asked again, and when it still fails
+ *   the confirmed settings and the shell stay: only the page area waits, and a
+ *   retry, the network coming back or the next interval opens it;
  * - settings listeners are attached once and equal snapshots change nothing.
  */
 import assert from "node:assert/strict";
@@ -48,6 +51,13 @@ const system = {
   showQuiz: true,
   showScore: true,
 };
+// How often a refused settings read is asked again before the check fails.
+const settingsReadRetries = JSON.parse(
+  (
+    await fs.readFile(path.join(root, "src/contexts/AuthContext.tsx"), "utf8")
+  ).match(/SETTINGS_READ_RETRY_DELAYS_MS = (\[[\d, _]+\]);/)[1],
+).length;
+assert(settingsReadRetries >= 1, "a refused settings read is asked again");
 const defaults = () => policy.cloneDefaultMenus();
 const hiddenChild = (url) => {
   const menus = defaults();
@@ -534,31 +544,197 @@ try {
     );
     checks.push(`${width}: live hiding still closes an open tab`);
 
-    // 9. A failed tab re-check never showed the tab; retry opens it.
+    // 9. A re-check the server does not answer never shows the tab and removes
+    // nothing: the confirmed settings and the shell stay, the page area waits.
+    // Refuse one settings read until the layout gives up asking for it.
+    const refuse = async (id) => {
+      for (let refused = 1; ; refused++) {
+        await qa((target) => window.layoutQa.reject(target), id);
+        const outcome = await (
+          await page.waitForFunction(
+            (target) =>
+              document.querySelector('[role="alert"]')
+                ? "failed"
+                : window.layoutQa.pendingCount(target) > 0
+                  ? "asked"
+                  : false,
+            id,
+          )
+        ).jsonValue();
+        if (outcome === "failed") return refused;
+      }
+    };
     await go("/student/points");
     await settle();
     await body("/student/points").waitFor();
     mountsBefore = (await state()).mounts.length;
+    const shellBefore = (await state()).header_;
     await go("/student/points?tab=shop");
     check((await state()).body === null, "shop tab waits for its re-check");
-    await qa(() => {
-      window.layoutQa.reject("config");
-      window.layoutQa.resolve("menu_config");
-    });
-    await page.getByRole("alert").waitFor();
+    await qa(() => window.layoutQa.resolve("menu_config"));
+    check(
+      (await refuse("config")) === settingsReadRetries + 1,
+      "a refused settings read is asked again before the check fails",
+    );
     now = await state();
     check(
-      now.body === null && now.header === 0,
-      "failed re-check closes page and shell",
+      now.alert && now.body === null && !now.loader,
+      "an unanswered re-check shows the notice instead of the tab",
+    );
+    check(
+      now.header === 1 &&
+        now.header_.mounts === shellBefore.mounts &&
+        now.header_.unmounts === shellBefore.unmounts &&
+        now.tools === 2,
+      "an unanswered re-check keeps the shell and the confirmed settings",
     );
     check(
       !now.mounts.slice(mountsBefore).includes("/student/points?tab=shop"),
       "the tab was never rendered before its re-check failed",
     );
-    await page.getByRole("button", { name: "다시 시도", exact: true }).click();
+    // The network coming back asks again without a tap, behind the notice.
+    readsBefore = now.reads.length;
+    await qa(() => window.dispatchEvent(new Event("online")));
+    await page.waitForFunction(
+      (count) =>
+        window.layoutQa.reads.length >= count + 2 &&
+        window.layoutQa.pendingCount("config") > 0 &&
+        window.layoutQa.pendingCount("menu_config") > 0,
+      readsBefore,
+    );
+    now = await state();
+    check(
+      now.alert && now.body === null,
+      "the notice stays while the layout asks again",
+    );
     await settle();
     await body("/student/points?tab=shop").waitFor();
-    checks.push(`${width}: failed re-check stays closed until retry`);
+    now = await state();
+    check(
+      !now.alert &&
+        now.header_.mounts === shellBefore.mounts &&
+        now.header_.unmounts === shellBefore.unmounts,
+      "a later server answer opens the tab without a tap",
+    );
+    checks.push(`${width}: an unanswered re-check waits and recovers`);
+
+    // 9b. The retry button asks again behind the loader; the interval asks
+    // again by itself. A menu the server hid meanwhile still never renders.
+    mountsBefore = now.mounts.length;
+    await go("/student/quiz");
+    await qa(() => window.layoutQa.resolve("config"));
+    await refuse("menu_config");
+    now = await state();
+    check(
+      now.header === 1 && now.header_.unmounts === shellBefore.unmounts,
+      "second failure keeps the shell",
+    );
+    readsBefore = (await state()).reads.length;
+    await page.getByRole("button", { name: "다시 시도", exact: true }).click();
+    await page.waitForFunction(
+      (count) =>
+        window.layoutQa.reads.length >= count + 2 &&
+        window.layoutQa.pendingCount("config") > 0 &&
+        window.layoutQa.pendingCount("menu_config") > 0,
+      readsBefore,
+    );
+    now = await state();
+    check(
+      now.loader && !now.alert && now.body === null,
+      "retry waits behind the loader again",
+    );
+    await qa(() => window.layoutQa.resolve("config"));
+    await refuse("menu_config");
+    readsBefore = (await state()).reads.length;
+    await page.waitForFunction(
+      (count) =>
+        window.layoutQa.reads.length >= count + 2 &&
+        window.layoutQa.pendingCount("config") > 0 &&
+        window.layoutQa.pendingCount("menu_config") > 0,
+      readsBefore,
+      { timeout: 15000 },
+    );
+    check((await state()).alert, "the interval asks again behind the notice");
+    const toastsAtRetry = (await state()).toasts;
+    await qa((menus) => {
+      window.layoutQa.resolve("config");
+      window.layoutQa.resolve("menu_config", menus);
+    }, hiddenParent("/student/quiz"));
+    await page.waitForURL(/#\/student\/dashboard$/);
+    await body("/student/dashboard").waitFor();
+    now = await state();
+    check(
+      !now.mounts.slice(mountsBefore).includes("/student/quiz"),
+      "a menu hidden while its check kept failing is never rendered",
+    );
+    check(now.toasts === toastsAtRetry + 1, "the recovered check explains it");
+    await qa(
+      (menus) => window.layoutQa.update("menu_config", menus),
+      defaults(),
+    );
+    checks.push(`${width}: retry and interval recover, hidden stays hidden`);
+
+    // 9c. A failed check also forgets the page confirmed before it. Going back
+    // to that page waits for the server again, and when that check fails too
+    // the notice and the retries are there instead of the page.
+    await go("/student/points");
+    await settle();
+    await body("/student/points").waitFor();
+    await go("/student/quiz");
+    await qa(() => window.layoutQa.resolve("menu_config"));
+    await refuse("config");
+    mountsBefore = (await state()).mounts.length;
+    await qa(() => {
+      window.pagesSeen = [];
+      window.pagesSeenObserver = new MutationObserver(() => {
+        const shown = document.querySelector('[data-testid="body"]');
+        if (shown) window.pagesSeen.push(shown.getAttribute("data-route"));
+      });
+      window.pagesSeenObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+    });
+    await go("/student/points");
+    now = await state();
+    check(
+      now.body === null && now.loader && !now.alert,
+      "going back after a failed check waits for the server again",
+    );
+    check(
+      !now.mounts.slice(mountsBefore).includes("/student/points") &&
+        (await qa(() => window.pagesSeen.length)) === 0,
+      "the page confirmed earlier is not rendered before the server answers",
+    );
+    await qa(() => window.layoutQa.resolve("menu_config"));
+    await refuse("config");
+    now = await state();
+    check(
+      now.alert && now.body === null && !now.loader,
+      "when that check fails too the notice shows, not the earlier page",
+    );
+    check(
+      !now.mounts.slice(mountsBefore).includes("/student/points"),
+      "the earlier page stayed closed through both failed checks",
+    );
+    readsBefore = now.reads.length;
+    await qa(() => window.dispatchEvent(new Event("online")));
+    await page.waitForFunction(
+      (count) =>
+        window.layoutQa.reads.length >= count + 2 &&
+        window.layoutQa.pendingCount("config") > 0 &&
+        window.layoutQa.pendingCount("menu_config") > 0,
+      readsBefore,
+    );
+    check(
+      (await state()).body === null,
+      "the earlier page still waits while the layout asks again",
+    );
+    await settle();
+    await body("/student/points").waitFor();
+    check(!(await state()).alert, "the server answer opens the earlier page");
+    await qa(() => window.pagesSeenObserver.disconnect());
+    checks.push(`${width}: a failed check forgets the page confirmed before`);
 
     // 10. A lesson selection (query change) is gated the same way.
     await go("/student/lesson/note");

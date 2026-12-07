@@ -75,8 +75,10 @@ interface AuthContextType {
   ) => Promise<void>;
   retryAuth: () => Promise<void>;
   logout: () => Promise<void>;
-  refreshConfig: () => Promise<void>;
-  refreshMenuConfig: () => Promise<void>;
+  // true once a server answer arrived after the call; false when it could not
+  // be reached. A failed re-read keeps the settings already confirmed.
+  refreshConfig: () => Promise<boolean>;
+  refreshMenuConfig: () => Promise<boolean>;
   refreshInterfaceConfig: () => Promise<void>;
 }
 
@@ -104,6 +106,37 @@ const normalizeSystemConfig = (raw: SystemConfig | null): SystemConfig => {
       ? { studentMenuVisibility: raw.studentMenuVisibility }
       : {}),
   };
+};
+
+const SETTINGS_READ_RETRY_DELAYS_MS = [400, 1200, 2500, 4000];
+const SETTINGS_READ_RETRY_BUDGET_MS = 15_000;
+
+// A server read is refused at once while the SDK is still reconnecting: a tab
+// that just came back, a changed network. Ask again a few times before the
+// settings count as unreadable. A rejected permission is never asked again.
+const readSettingWithRetry = async <T,>(
+  docId: string,
+  isCurrent: () => boolean,
+): Promise<T | null> => {
+  const startedAt = Date.now();
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await readFreshSiteSettingDoc<T>(docId);
+    } catch (error) {
+      const code = String((error as { code?: string })?.code || "");
+      const delay = SETTINGS_READ_RETRY_DELAYS_MS[attempt];
+      if (
+        delay === undefined ||
+        !isCurrent() ||
+        code.includes("permission-denied") ||
+        code.includes("unauthenticated") ||
+        Date.now() - startedAt + delay > SETTINGS_READ_RETRY_BUDGET_MS
+      )
+        throw error;
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+      if (!isCurrent()) throw error;
+    }
+  }
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -137,82 +170,95 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [interfaceConfigReady, setInterfaceConfigReady] = useState(false);
   const interfaceRequestRef = useRef(0);
 
-  const systemConfigLoadRef = useRef<Promise<void> | null>(null);
-  const menuConfigLoadRef = useRef<Promise<void> | null>(null);
+  const systemConfigLoadRef = useRef<Promise<boolean> | null>(null);
+  const menuConfigLoadRef = useRef<Promise<boolean> | null>(null);
   const systemRequestRef = useRef(0);
   const menuRequestRef = useRef(0);
+  // When the server last confirmed each setting, by a read or by a listener.
+  const configConfirmedAtRef = useRef(0);
+  const menuConfirmedAtRef = useRef(0);
   const [settingsSubscriptionRevision, setSettingsSubscriptionRevision] =
     useState(0);
   const settingsListenerFailedRef = useRef(false);
 
-  const loadPublicInterfaceConfig = useCallback(async () => {
+  const loadPublicInterfaceConfig = useCallback(async (): Promise<boolean> => {
     const request = ++interfaceRequestRef.current;
     setInterfaceConfigReady(false);
     try {
-      const data =
-        await readFreshSiteSettingDoc<InterfaceConfig>("interface_config");
-      if (request !== interfaceRequestRef.current) return;
+      const data = await readSettingWithRetry<InterfaceConfig>(
+        "interface_config",
+        () => request === interfaceRequestRef.current,
+      );
+      if (request !== interfaceRequestRef.current) return false;
       const next = data || ({} as InterfaceConfig);
       setInterfaceConfig((previous) => keepSameSetting(previous, next));
       setInterfaceConfigReady(true);
       markLoginPerf("westory-interface-config-ready");
+      return true;
     } catch (e) {
-      if (request !== interfaceRequestRef.current) return;
+      if (request !== interfaceRequestRef.current) return false;
       console.error("Failed to load interface config");
       setInterfaceConfig(null);
       setInterfaceConfigReady(true);
+      return false;
     }
   }, []);
 
   const loadAuthedSystemConfig = useCallback(
-    async (user: User | null, generation = authGenerationRef.current) => {
+    async (
+      user: User | null,
+      generation = authGenerationRef.current,
+    ): Promise<boolean> => {
       if (!user) {
         systemConfigLoadRef.current = null;
+        configConfirmedAtRef.current = 0;
         setConfig(null);
         setConfigReady(false);
         setConfigLoadedAt(0);
-        return;
+        return false;
       }
 
-      if (authPhaseRef.current !== "ready") return;
+      if (authPhaseRef.current !== "ready") return false;
       if (systemConfigLoadRef.current) {
         return systemConfigLoadRef.current;
       }
 
       const request = ++systemRequestRef.current;
+      const startedAt = Date.now();
+      const current = () =>
+        request === systemRequestRef.current &&
+        auth.currentUser === user &&
+        authGenerationRef.current === generation &&
+        authPhaseRef.current === "ready";
       const promise = (async () => {
         try {
-          const data = await readFreshSiteSettingDoc<SystemConfig>("config");
-          if (
-            request !== systemRequestRef.current ||
-            auth.currentUser !== user ||
-            authGenerationRef.current !== generation ||
-            authPhaseRef.current !== "ready"
-          )
-            return;
+          const data = await readSettingWithRetry<SystemConfig>(
+            "config",
+            current,
+          );
+          // A listener that answered meanwhile is the newer server answer.
+          if (!current()) return configConfirmedAtRef.current >= startedAt;
           const next = normalizeSystemConfig(data);
           setConfig((previous) => keepSameSetting(previous, next));
           setConfigReady(true);
           setConfigLoadedAt(Date.now());
+          configConfirmedAtRef.current = Date.now();
           markLoginPerf("westory-auth-config-ready");
+          return true;
         } catch (e) {
-          if (
-            request !== systemRequestRef.current ||
-            auth.currentUser !== user ||
-            authGenerationRef.current !== generation ||
-            authPhaseRef.current !== "ready"
-          )
-            return;
+          if (!current()) return configConfirmedAtRef.current >= startedAt;
           console.error("Failed to load system config");
-          setConfig(null);
+          // Only a first load has nothing to show. A re-read that could not
+          // reach the server keeps the settings it already confirmed.
           setConfigReady(true);
-          setConfigLoadedAt(Date.now());
+          setConfigLoadedAt((previous) => previous || Date.now());
+          return false;
         }
       })();
 
       systemConfigLoadRef.current = promise;
       try {
-        await promise;
+        return await promise;
       } finally {
         if (systemConfigLoadRef.current === promise)
           systemConfigLoadRef.current = null;
@@ -222,53 +268,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const loadAuthedMenuConfig = useCallback(
-    async (user: User | null, generation = authGenerationRef.current) => {
+    async (
+      user: User | null,
+      generation = authGenerationRef.current,
+    ): Promise<boolean> => {
       if (!user) {
         menuConfigLoadRef.current = null;
+        menuConfirmedAtRef.current = 0;
         setMenuConfig(null);
         setMenuConfigReady(false);
         setMenuConfigLoadedAt(0);
-        return;
+        return false;
       }
 
-      if (authPhaseRef.current !== "ready") return;
+      if (authPhaseRef.current !== "ready") return false;
       if (menuConfigLoadRef.current) {
         return menuConfigLoadRef.current;
       }
 
       const request = ++menuRequestRef.current;
+      const startedAt = Date.now();
+      const current = () =>
+        request === menuRequestRef.current &&
+        auth.currentUser === user &&
+        authGenerationRef.current === generation &&
+        authPhaseRef.current === "ready";
       const promise = (async () => {
         try {
-          const data = await readFreshSiteSettingDoc<MenuConfig>("menu_config");
-          if (
-            request !== menuRequestRef.current ||
-            auth.currentUser !== user ||
-            authGenerationRef.current !== generation ||
-            authPhaseRef.current !== "ready"
-          )
-            return;
+          const data = await readSettingWithRetry<MenuConfig>(
+            "menu_config",
+            current,
+          );
+          if (!current()) return menuConfirmedAtRef.current >= startedAt;
           const next = data ? sanitizeMenuConfig(data) : cloneDefaultMenus();
           setMenuConfig((previous) => keepSameSetting(previous, next));
           setMenuConfigReady(true);
           setMenuConfigLoadedAt(Date.now());
+          menuConfirmedAtRef.current = Date.now();
+          return true;
         } catch (e) {
-          if (
-            request !== menuRequestRef.current ||
-            auth.currentUser !== user ||
-            authGenerationRef.current !== generation ||
-            authPhaseRef.current !== "ready"
-          )
-            return;
+          if (!current()) return menuConfirmedAtRef.current >= startedAt;
           console.error("Failed to load menu config");
-          setMenuConfig(null);
           setMenuConfigReady(true);
-          setMenuConfigLoadedAt(Date.now());
+          setMenuConfigLoadedAt((previous) => previous || Date.now());
+          return false;
         }
       })();
 
       menuConfigLoadRef.current = promise;
       try {
-        await promise;
+        return await promise;
       } finally {
         if (menuConfigLoadRef.current === promise)
           menuConfigLoadRef.current = null;
@@ -325,6 +374,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             systemConfigLoadRef.current = null;
             menuConfigLoadRef.current = null;
             if (!retainedReadyUser) {
+              configConfirmedAtRef.current = 0;
+              menuConfirmedAtRef.current = 0;
               setConfig(null);
               setConfigReady(false);
               setConfigLoadedAt(0);
@@ -469,6 +520,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           );
           setConfig((previous) => keepSameSetting(previous, next));
           setConfigLoadedAt(Date.now());
+          configConfirmedAtRef.current = Date.now();
         },
         () => {
           if (active) {
@@ -492,6 +544,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           const next = sanitizeMenuConfig(snapshot.data());
           setMenuConfig((previous) => keepSameSetting(previous, next));
           setMenuConfigLoadedAt(Date.now());
+          menuConfirmedAtRef.current = Date.now();
         },
         () => {
           if (active) {
@@ -629,13 +682,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     invalidateSiteSettingDocCache("config");
     systemConfigLoadRef.current = null;
-    await loadAuthedSystemConfig(currentUser);
+    return loadAuthedSystemConfig(currentUser);
   }, [currentUser, loadAuthedSystemConfig]);
 
   const refreshMenuConfig = useCallback(async () => {
     invalidateSiteSettingDocCache("menu_config");
     menuConfigLoadRef.current = null;
-    await loadAuthedMenuConfig(currentUser);
+    return loadAuthedMenuConfig(currentUser);
   }, [currentUser, loadAuthedMenuConfig]);
 
   const refreshInterfaceConfig = useCallback(async () => {

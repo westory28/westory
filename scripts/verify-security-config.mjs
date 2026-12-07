@@ -17,14 +17,33 @@ for (const source of ["/", "/index.html"]) {
   assert.doesNotMatch(policy, /(?:default|script|connect|worker|frame)-src|form-action/);
 }
 assert.equal(headers("/(.*)")["Content-Security-Policy"], undefined);
-assert.deepEqual(config.rewrites[0], {
+// The direct Google sign-in answer arrives on the registered helper path with
+// its token in the URL fragment and no query. Only that query-less address is
+// served by the app; every address Firebase's helper pages use has a query and
+// must keep reaching Firebase.
+const directAnswer = config.rewrites[0];
+assert.equal(directAnswer.source, "/__/auth/handler");
+assert.equal(directAnswer.destination, "/index.html");
+const directAnswerMissing = JSON.stringify(directAnswer.missing);
+for (const key of ["apiKey", "authType", "state", "code", "error"])
+  assert.ok(
+    directAnswer.missing.some((entry) => entry.type === "query" && entry.key === key && entry.value === undefined),
+    `Firebase helper query ${key} must not be served by the app`,
+  );
+const directAnswerHeaders = config.headers.find((entry) => entry.source === "/__/auth/handler");
+// Same condition: Firebase's own helper page keeps its own headers.
+assert.equal(JSON.stringify(directAnswerHeaders.missing), directAnswerMissing);
+assert.equal(headers("/__/auth/handler")["X-Frame-Options"], "SAMEORIGIN");
+assert.equal(headers("/__/auth/handler")["Content-Security-Policy"], headers("/")["Content-Security-Policy"]);
+assert.equal(headers("/__/auth/handler")["Referrer-Policy"], "no-referrer");
+assert.deepEqual(config.rewrites[1], {
   source: "/__/auth/:path*",
   destination: "https://history-quiz-yongsin.firebaseapp.com/__/auth/:path*",
 });
 // Vercel sends header rules on a missing file's 404 as well. Every long-lived
 // cache rule needs a rewrite (used only when no file matches) to a function
 // whose own no-store header wins, so browsers never keep that 404.
-const missingAssetRewrites = config.rewrites.slice(1);
+const missingAssetRewrites = config.rewrites.slice(2);
 assert.ok(missingAssetRewrites.every((entry) => entry.destination === "/api/missing-asset"));
 for (const entry of config.headers) {
   const cacheControl = entry.headers.find(({ key }) => key === "Cache-Control")?.value || "";

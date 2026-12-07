@@ -4,6 +4,7 @@ import {
   AuthError,
   getRedirectResult,
   GoogleAuthProvider,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   User,
@@ -45,6 +46,17 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 import { AUTH_STARTUP_DEADLINE_MS } from "../lib/authStartup";
 import { clearAuthDeadline, setAuthDeadline } from "../lib/authDeadline";
+import {
+  getDirectGoogleFailureMessage,
+  hasPendingDirectGoogleRequest,
+  noteClassicGoogleFailure,
+  noteDirectGoogleOutcome,
+  prepareDirectGoogleSignIn,
+  readDirectGoogleReturn,
+  resolveDirectGoogleReturn,
+  shouldUseDirectGoogleSignIn,
+  type DirectGoogleReturn,
+} from "../lib/directGoogleSignIn";
 import type { UserData } from "../types";
 import {
   canAccessTeacherPortal,
@@ -695,6 +707,19 @@ const isIgnorableRedirectError = (error: unknown): boolean => {
   ].includes(code);
 };
 
+// Google answered the direct sign-in in this page load. The stored request is
+// checked and consumed first; Firebase then verifies the token itself.
+const completeDirectGoogleReturn = async (captured: DirectGoogleReturn) => {
+  const { idToken, mode } = resolveDirectGoogleReturn(captured);
+  const credential = await signInWithCredential(
+    auth,
+    GoogleAuthProvider.credential(idToken),
+  );
+  // The request keeps the portal the person chose for longer than the
+  // short-lived markers do, so a slow Google step still ends in that portal.
+  return { ...credential, directMode: mode as LoginMode };
+};
+
 const GooglePopupPending: React.FC<{
   onCancel: () => void;
   onRedirect: () => void;
@@ -770,8 +795,9 @@ const Login: React.FC = () => {
     operation: number;
   } | null>(null);
   const [loginNotice, setLoginNotice] = useState("");
-  const [redirectRecoveryPending, setRedirectRecoveryPending] = useState(() =>
-    shouldResolveRedirectOnBoot(),
+  const directReturnRef = useRef(readDirectGoogleReturn());
+  const [redirectRecoveryPending, setRedirectRecoveryPending] = useState(
+    () => !!directReturnRef.current || shouldResolveRedirectOnBoot(),
   );
 
   const [policyOpen, setPolicyOpen] = useState(false);
@@ -1677,8 +1703,13 @@ const Login: React.FC = () => {
         // Keep the acquisition promise across StrictMode effect replay. It is
         // distinct from the server bootstrap and must only consume Firebase's
         // redirect result once.
+        const directReturn = directReturnRef.current;
+        const directAbandoned =
+          !directReturn && hasPendingDirectGoogleRequest();
         redirectResultRef.current ??= authPersistenceReady.then(() =>
-          getRedirectResult(auth),
+          directReturn
+            ? completeDirectGoogleReturn(directReturn)
+            : getRedirectResult(auth),
         );
         let result;
         try {
@@ -1699,12 +1730,22 @@ const Login: React.FC = () => {
           ]);
         } catch (error) {
           if (!ownsAction()) return;
+          if (directReturn) {
+            // The next attempt on this device uses the classic sign-in.
+            directReturnRef.current = null;
+            noteDirectGoogleOutcome("failure");
+            throw error;
+          }
           // Recovery is allowed only for redirect acquisition failure; a
           // rejected server handshake is never retried here automatically.
           if (!isIgnorableRedirectError(error)) throw error;
           result = null;
         }
         if (!ownsAction()) return;
+        if (directReturn) {
+          directReturnRef.current = null;
+          noteDirectGoogleOutcome("success");
+        }
         const savedMode = getPendingLoginMode();
         const redirectMode = readRedirectAttemptMode();
         const redirectedUser =
@@ -1713,6 +1754,8 @@ const Login: React.FC = () => {
             ? auth.currentUser
             : null);
         if (!redirectedUser) {
+          if (directAbandoned) noteDirectGoogleOutcome("no-return");
+          else if (redirectMode) noteClassicGoogleFailure();
           if (savedMode || redirectMode) {
             clearRedirectAttempt();
             clearPendingLoginMode();
@@ -1722,7 +1765,10 @@ const Login: React.FC = () => {
           }
           return;
         }
+        const directMode =
+          (result as { directMode?: LoginMode } | null)?.directMode || null;
         const mode: LoginMode =
+          directMode ||
           savedMode ||
           redirectMode ||
           (redirectedUser.email === TEACHER_EMAIL ? "teacher" : "student");
@@ -1761,7 +1807,9 @@ const Login: React.FC = () => {
           return;
         clearRedirectAttempt();
         clearPendingLoginMode();
-        setLoginNotice(getLoginFailureMessage(error));
+        setLoginNotice(
+          getDirectGoogleFailureMessage(error) || getLoginFailureMessage(error),
+        );
       } finally {
         if (timer !== undefined) clearAuthDeadline(timer);
         if (ownsAction()) {
@@ -1983,6 +2031,61 @@ const Login: React.FC = () => {
     }
   };
 
+  // Opens Google's sign-in address in this tab. False means this browser cannot
+  // keep the one-time request, so the caller continues with the classic path.
+  const startDirectGoogleLogin = (mode: LoginMode): boolean => {
+    const request = prepareDirectGoogleSignIn(mode);
+    if (!request) return false;
+    const flow = beginLoginFlow();
+    resumeFlowRef.current = flow;
+    const operation = ++actionVersionRef.current;
+    activeActionFlowRef.current = flow;
+    setPendingLoginMode(mode);
+    markRedirectAttempt(mode);
+    setLoginNotice(getRedirectStartMessage(mode));
+    setAuthBusy(true);
+    markLoginPerf("westory-login-requested", { mode });
+    console.info("[Auth] Starting direct Google login", { mode });
+    let timer: number | undefined;
+    const release = (notice: string, cancelled: boolean) => {
+      window.removeEventListener("pageshow", restored);
+      if (timer !== undefined) clearAuthDeadline(timer);
+      if (!mountedRef.current || actionVersionRef.current !== operation) return;
+      // A late answer to a request that merely stalled must still match.
+      if (cancelled) noteDirectGoogleOutcome("backed-out");
+      actionVersionRef.current += 1;
+      activeActionFlowRef.current = null;
+      resumeFlowRef.current = null;
+      abandonLoginFlow(flow);
+      clearPendingLoginMode();
+      clearRedirectAttempt();
+      authActionLockRef.current = false;
+      setAuthBusy(false);
+      setLoginNotice(notice);
+    };
+    // Going back from Google can restore this page exactly as it was left.
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted)
+        release("로그인이 취소되었습니다. 다시 로그인할 수 있습니다.", true);
+    };
+    window.addEventListener("pageshow", restored);
+    timer = setAuthDeadline(
+      () =>
+        release(
+          "Google 로그인 화면으로 이동하지 못했습니다. 다시 시도해주세요.",
+          false,
+        ),
+      AUTH_STARTUP_DEADLINE_MS,
+    );
+    window.location.assign(request.url);
+    return true;
+  };
+
+  const startPreferredLogin = async (mode: LoginMode) => {
+    if (shouldUseDirectGoogleSignIn() && startDirectGoogleLogin(mode)) return;
+    await startGoogleLogin(mode);
+  };
+
   const retryPopupWithRedirect = async () => {
     const mode = cancelPopupLogin();
     if (!mode) return;
@@ -2010,7 +2113,7 @@ const Login: React.FC = () => {
     }
 
     authActionLockRef.current = true;
-    await startGoogleLogin(mode);
+    await startPreferredLogin(mode);
   };
 
   const handleSwitchAccount = async (retryMode?: LoginMode) => {
@@ -2046,7 +2149,7 @@ const Login: React.FC = () => {
           );
           return;
         }
-        await startGoogleLogin(retryMode);
+        await startPreferredLogin(retryMode);
         return;
       }
       authActionLockRef.current = false;
