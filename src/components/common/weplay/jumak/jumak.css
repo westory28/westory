@@ -3299,6 +3299,10 @@
 .jumak-entry-heading {
   margin: 16px 0;
 }
+/* The (i) help stays right beside the title, not at the far end of the row. */
+.ws-page-header.jumak-entry-heading {
+  justify-content: flex-start;
+}
 .jumak-entry-heading h1,
 .jumak-management-title h1 {
   margin: 0;

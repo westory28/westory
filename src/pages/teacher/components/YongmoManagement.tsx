@@ -40,6 +40,7 @@ import { prepareWeplayIntroAudio } from "../../../components/common/weplay/wepla
 import YongmoOpening from "../../../components/common/weplay/yongmo/YongmoOpening";
 import useYongmoPublication from "../../../components/common/weplay/yongmo/useYongmoPublication";
 import { YongmoCover } from "../../../components/common/weplay/yongmo/YongmoArt";
+import { YONGMO_HELP } from "../../../components/common/weplay/yongmo/yongmoHelp";
 import "../../../components/common/weplay/yongmo/yongmo.css";
 import "./YutManagement.css";
 import "./YongmoManagement.css";
@@ -400,7 +401,10 @@ export default function YongmoManagement() {
       tabIndex={-1}
     >
       <header className="weplay-heading">
-        <h1 tabIndex={-1}>용모파기</h1>
+        <div className="weplay-heading-title">
+          <h1 tabIndex={-1}>용모파기</h1>
+          <InfoHelp label="용모파기 놀이 방법" sections={YONGMO_HELP} />
+        </div>
         <div className="weplay-game-navigation">
           <Link className="weplay-catalog-back" to="/teacher/weplay">
             전체 게임
