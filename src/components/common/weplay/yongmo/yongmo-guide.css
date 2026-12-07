@@ -340,44 +340,50 @@
   inset: 0;
   object-position: 50% 14%;
 }
-/* The name, on a slip of hanji at the picture's top left. */
+/* The name, written straight on the picture's top left: bold brush with an
+   ink rim behind it and a shadow under, so it reads on any part of the
+   picture. No slip or badge under it: asked for, 2026-12-07. */
 .yongmo-guide-name {
   position: absolute;
-  top: 6px;
-  left: 6px;
+  top: 4px;
+  left: 7px;
   z-index: 1;
   margin: 0;
-  /* The brush sits low in its line: more room under it than over. */
-  padding: 0.02em 0.3em 0.16em;
-  border: 2px solid var(--gd-ink);
-  border-radius: 3px;
-  background: #fbf6ea;
-  color: var(--gd-ink);
-  box-shadow: 0 2px 0 #0c171c99;
+  color: #fbf6ea;
   font:
-    400 26px/1.1 "Yongmo Brush",
+    700 32px/1.1 "Yongmo Brush",
     "Noto Serif KR",
     serif;
+  /* The brush has one weight and the guide turns synthesis off: let it bold. */
+  font-synthesis: weight;
+  -webkit-text-stroke: 0.16em var(--gd-ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 2px 0 var(--gd-ink),
+    0 0 8px #000c;
   white-space: nowrap;
 }
-/* The side, on the picture's bottom right. */
+/* The side, written the same way on the picture's bottom right. */
 .yongmo-guide-side {
   position: absolute;
   right: 0;
   bottom: 0;
   z-index: 1;
-  margin: 6px;
-  padding: 0 6px;
-  border-radius: 3px;
-  background: var(--gd-green);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.6;
+  margin: 4px 7px;
+  color: #bfe6b4;
+  font-size: 13px;
+  font-weight: 800;
+  font-synthesis: weight;
+  line-height: 1.3;
+  -webkit-text-stroke: 3px var(--gd-ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 1px 0 var(--gd-ink),
+    0 0 5px #000c;
   white-space: nowrap;
 }
 .yongmo-guide .is-bad .yongmo-guide-side {
-  background: var(--gd-red);
+  color: #ffa293;
 }
 /* The whole card turns to its role's page. */
 .yongmo-guide-pick {
@@ -423,14 +429,14 @@
   object-position: 50% 14%;
 }
 .yongmo-guide-art.is-portrait .yongmo-guide-name {
-  top: 10px;
-  left: 10px;
-  font-size: 36px;
+  top: 7px;
+  left: 14px;
+  font-size: 52px;
 }
 .yongmo-guide-art.is-portrait .yongmo-guide-side {
-  margin: 10px;
-  padding: 0 8px;
-  font-size: 15px;
+  margin: 10px 14px;
+  font-size: 18px;
+  -webkit-text-stroke-width: 4px;
 }
 
 /* A role's aim and work: the word on the left, what it means beside it. */
@@ -567,24 +573,24 @@
     font-size: 34px;
   }
   .yongmo-guide-name {
-    top: 4px;
-    left: 4px;
-    font-size: 21px;
+    top: 3px;
+    left: 5px;
+    font-size: 25px;
   }
   .yongmo-guide-side {
-    margin: 4px;
-    padding: 0 4px;
-    font-size: 11px;
+    margin: 3px 5px;
+    font-size: 12px;
+    -webkit-text-stroke-width: 2.5px;
   }
   .yongmo-guide-art.is-portrait .yongmo-guide-name {
-    top: 8px;
-    left: 8px;
-    font-size: 30px;
+    top: 6px;
+    left: 11px;
+    font-size: 40px;
   }
   .yongmo-guide-art.is-portrait .yongmo-guide-side {
-    margin: 8px;
-    padding: 0 6px;
-    font-size: 13px;
+    margin: 8px 11px;
+    font-size: 15px;
+    -webkit-text-stroke-width: 3px;
   }
   .yongmo-guide-art.is-roles {
     gap: 6px;
@@ -630,7 +636,7 @@
     font-size: 12px;
   }
   .yongmo-guide-name {
-    font-size: 18px;
+    font-size: 22px;
   }
   .yongmo-guide-nav button {
     min-width: 52px;
@@ -755,26 +761,24 @@
     border-bottom: 0;
   }
   .yongmo-guide-name {
-    top: 3px;
-    left: 3px;
-    border-width: 1.5px;
-    font-size: 17px;
+    top: 2px;
+    left: 4px;
+    font-size: 20px;
   }
   .yongmo-guide-side {
-    margin: 3px;
-    padding: 0 3px;
-    font-size: 10px;
+    margin: 2px 4px;
+    font-size: 11px;
+    -webkit-text-stroke-width: 2.5px;
   }
   .yongmo-guide-art.is-portrait .yongmo-guide-name {
-    top: 8px;
-    left: 8px;
-    border-width: 2px;
-    font-size: 26px;
+    top: 5px;
+    left: 10px;
+    font-size: 34px;
   }
   .yongmo-guide-art.is-portrait .yongmo-guide-side {
-    margin: 8px;
-    padding: 0 5px;
-    font-size: 12px;
+    margin: 8px 10px;
+    font-size: 14px;
+    -webkit-text-stroke-width: 3px;
   }
   .yongmo-guide-art.is-roles p {
     flex: 1 1 0;
