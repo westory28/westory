@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,8 +10,10 @@ import {
 import { useAuth } from "../../../../contexts/AuthContext";
 import {
   finishJumakGame,
+  getJumakChallenge,
   jumakErrorMessage,
   startJumakGame,
+  type JumakChallenge,
   type JumakFinishResult,
 } from "../../../../lib/jumak";
 import { invalidateWeplayRanking } from "../../../../lib/weplayRanking";
@@ -311,6 +314,16 @@ export default function JumakGame({
     setPhaseState(next);
   };
   const [menuView, setMenuView] = useState<"modes" | "dishes">("modes");
+  /** 연습 plays on this device only; 도전 is recorded and ranked, free a few times a day, then for WIS. */
+  const [playMode, setPlayMode] = useState<"practice" | "challenge">("practice");
+  const [challenge, setChallenge] = useState<JumakChallenge | null>(null);
+  const [challengeLoading, setChallengeLoading] = useState(false);
+  const challengeToken = useRef(0);
+  /** The round waiting for the player to accept its WIS cost. */
+  const [paidAsk, setPaidAsk] = useState<{ mode: JumakMode; dishId?: string } | null>(null);
+  const paidCancelRef = useRef<HTMLButtonElement>(null);
+  const paidTitleId = useId();
+  const paidTextId = useId();
   const [error, setError] = useState("");
   const [count, setCount] = useState(3);
   const [seconds, setSeconds] = useState(ROUND_SECONDS);
@@ -348,6 +361,8 @@ export default function JumakGame({
   const scorched = useRef(false);
   const patienceRef = useRef(0);
   const pendingStart = useRef<object | null>(null);
+  /** A challenge start whose answer never came is sent again as the same request, so the server counts and charges it once. */
+  const unanswered = useRef<{ key: string; id: string; atMs: number } | null>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
 
   const engine = useRef<JumakState | null>(null);
@@ -533,14 +548,50 @@ export default function JumakGame({
     else void submit(current);
   };
 
-  const begin = async (mode: JumakMode, dishId?: string) => {
+  /** Today's free rounds, read again whenever 도전 is chosen or a start is refused. */
+  const loadChallenge = async (quiet = false) => {
+    if (!config) return false;
+    const token = ++challengeToken.current;
+    setChallengeLoading(true);
+    try {
+      const next = await withWeplayRequestTimeout(getJumakChallenge(config));
+      if (token !== challengeToken.current) return false;
+      setChallenge(next);
+      return true;
+    } catch (failure) {
+      if (token === challengeToken.current && !quiet)
+        setError(jumakErrorMessage(failure, "오늘의 도전을 확인하지 못했습니다. 도전을 다시 눌러 주세요."));
+      return false;
+    } finally {
+      if (token === challengeToken.current) setChallengeLoading(false);
+    }
+  };
+  const chooseMode = async (next: "practice" | "challenge") => {
+    if (phaseRef.current === "starting") return;
+    setError("");
+    setPaidAsk(null);
+    // A teacher's preview tries the challenge on this device, spending nothing.
+    if (next === "practice" || preview) setPlayMode(next);
+    else if (await loadChallenge()) setPlayMode("challenge");
+  };
+
+  const begin = async (mode: JumakMode, dishId?: string, paid = false) => {
     if (!playable || phaseRef.current === "starting") return;
+    const ranked = playMode === "challenge" && !preview;
+    if (ranked && !challenge) return;
+    // Once today's free rounds are used, each round asks before WIS is spent.
+    if (ranked && challenge!.freeRemaining === 0 && !paid) {
+      setError("");
+      setPaidAsk({ mode, dishId });
+      return;
+    }
+    setPaidAsk(null);
     lastStart.current = { mode, dishId };
     setError("");
     setSummary(null);
     setSave({ status: "local" });
     let next: Run;
-    if (preview) {
+    if (!ranked) {
       next = {
         round:
           mode === "mixed"
@@ -552,17 +603,27 @@ export default function JumakGame({
       setPhase("starting");
       const marker = {};
       pendingStart.current = marker;
+      const key = `${mode}:${dishId ?? ""}:${paid}`;
+      const held = unanswered.current;
+      // Well inside the 30-minute session the server keeps for that request.
+      if (!held || held.key !== key || Date.now() - held.atMs > 10 * 60_000)
+        unanswered.current = { key, id: requestId(), atMs: Date.now() };
       try {
         const started = await withWeplayRequestTimeout(
           startJumakGame(config, {
-            requestId: requestId(),
+            requestId: unanswered.current!.id,
             mode,
             ...(mode === "single" ? { dishId } : {}),
             rulesVersion: JUMAK_RULES_VERSION,
+            paid,
           }),
         );
         if (pendingStart.current !== marker) return;
         pendingStart.current = null;
+        unanswered.current = null;
+        setChallenge((current) =>
+          current ? { ...current, freeRemaining: started.freeRemaining } : current,
+        );
         next = {
           sessionId: started.sessionId,
           round:
@@ -577,6 +638,8 @@ export default function JumakGame({
         setError(
           jumakErrorMessage(failure, "장사를 시작하지 못했습니다. 잠시 후 다시 시도해 주세요."),
         );
+        // The count shown may be stale (a new day, another tab): read it again, quietly.
+        void loadChallenge(true);
         return;
       }
     }
@@ -660,6 +723,9 @@ export default function JumakGame({
   useEffect(() => {
     if (guideDone) guideHeading.current?.focus({ preventScroll: true });
   }, [guideDone]);
+  useEffect(() => {
+    if (paidAsk) paidCancelRef.current?.focus({ preventScroll: true });
+  }, [paidAsk]);
 
   // 3, 2, 1, then the round's clock starts at zero.
   useEffect(() => {
@@ -1107,7 +1173,7 @@ export default function JumakGame({
                   <button
                     type="button"
                     className="jumak-quit"
-                    disabled={!playable}
+                    disabled={!playable || challengeLoading}
                     onClick={startGuide}
                   >
                     길잡이
@@ -1124,7 +1190,7 @@ export default function JumakGame({
                     className={`jumak-quit${quitArmed ? " is-armed" : ""}`}
                     onClick={quit}
                   >
-                    {quitArmed ? "정말 그만두기" : "그만하기"}
+                    {quitArmed ? (run.current?.sessionId ? "기록 없이 그만두기" : "정말 그만두기") : "그만하기"}
                   </button>
                 )}
                 {soundButton}
@@ -1181,6 +1247,33 @@ export default function JumakGame({
             {(phase === "menu" || phase === "starting") && (
               <>
                 <JumakSign className="jumak-menu-sign" />
+                <div className="jumak-play-modes">
+                  <div className="jumak-play-mode-options" role="group" aria-label="장사 방식">
+                    <button
+                      type="button"
+                      aria-pressed={playMode === "practice"}
+                      disabled={phase === "starting" || challengeLoading}
+                      onClick={() => void chooseMode("practice")}
+                    >
+                      연습
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={playMode === "challenge"}
+                      disabled={!playable || phase === "starting" || challengeLoading}
+                      onClick={() => void chooseMode("challenge")}
+                    >
+                      {challengeLoading ? "확인 중…" : "도전"}
+                    </button>
+                  </div>
+                  {playMode === "challenge" && (preview || challenge) && (
+                    <p className="jumak-challenge-status" role="status">
+                      {preview
+                        ? "체험 · 횟수·위스 차감 없음"
+                        : `오늘 무료 ${challenge!.freeRemaining}/${challenge!.dailyFreeLimit}회${challenge!.freeRemaining === 0 ? ` · 한 판 ${challenge!.paidCost}위스` : ""}`}
+                    </p>
+                  )}
+                </div>
                 <div
                   ref={menuFocus}
                   className={`jumak-menu is-${menuView}`}
@@ -1191,7 +1284,7 @@ export default function JumakGame({
                       <button
                         type="button"
                         className="jumak-mode is-single"
-                        disabled={!playable || phase === "starting"}
+                        disabled={!playable || phase === "starting" || challengeLoading}
                         onClick={() => changeMenu("dishes")}
                       >
                         <span className="jumak-mode-picture" aria-hidden="true">
@@ -1206,7 +1299,7 @@ export default function JumakGame({
                       <button
                         type="button"
                         className="jumak-mode is-mixed"
-                        disabled={!playable || phase === "starting"}
+                        disabled={!playable || phase === "starting" || challengeLoading}
                         onClick={() => void begin("mixed")}
                       >
                         <span className="jumak-mode-picture" aria-hidden="true">
@@ -1238,7 +1331,7 @@ export default function JumakGame({
                             key={item.id}
                             type="button"
                             className="jumak-dish-card"
-                            disabled={!playable || phase === "starting"}
+                            disabled={!playable || phase === "starting" || challengeLoading}
                             onClick={() => void begin("single", item.id)}
                           >
                             <span className="jumak-dish-card-picture">
@@ -1314,6 +1407,8 @@ export default function JumakGame({
                   <p className={`jumak-result-save is-${save.status}`} role="status">
                     {preview
                       ? "미리보기 기록은 저장되지 않습니다."
+                      : !currentRun.sessionId
+                        ? "연습 기록은 저장되지 않습니다."
                       : save.status === "saving"
                         ? "기록 저장 중…"
                         : save.status === "error"
@@ -1361,6 +1456,48 @@ export default function JumakGame({
                   </div>
                 </section>
               </>
+            )}
+
+            {/* ------------------------------ asking before WIS is spent */}
+            {paidAsk && (phase === "menu" || phase === "result") && (
+              <div className="jumak-confirm-layer">
+                <div
+                  className="jumak-confirm"
+                  role="alertdialog"
+                  aria-modal="true"
+                  aria-labelledby={paidTitleId}
+                  aria-describedby={paidTextId}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setPaidAsk(null);
+                  }}
+                >
+                  <h2 id={paidTitleId}>{challenge?.paidCost ?? 50}위스로 도전할까요?</h2>
+                  <p id={paidTextId}>
+                    오늘 무료 도전을 모두 사용해 {challenge?.paidCost ?? 50}위스가 차감됩니다.
+                  </p>
+                  <div className="jumak-result-actions">
+                    <button
+                      type="button"
+                      className="jumak-primary"
+                      disabled={!playable}
+                      onClick={() => void begin(paidAsk.mode, paidAsk.dishId, true)}
+                    >
+                      {challenge?.paidCost ?? 50}위스 내고 시작
+                    </button>
+                    <button
+                      ref={paidCancelRef}
+                      type="button"
+                      className="jumak-secondary"
+                      onClick={() => setPaidAsk(null)}
+                    >
+                      취소
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         )}

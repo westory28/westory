@@ -8,14 +8,26 @@ import type {
 
 export const JUMAK_GAME_ID = "bbang-jumak";
 
+/** Today's challenge rounds: free ones first, then each costs `paidCost` WIS. */
+export interface JumakChallenge {
+  dailyFreeLimit: number;
+  paidCost: number;
+  freeRemaining: number;
+}
 export type JumakState =
-  | { manager: false; enabled: true; rulesVersion: number }
+  | {
+      manager: false;
+      enabled: true;
+      rulesVersion: number;
+      challenge?: JumakChallenge;
+    }
   | {
       manager: true;
       canWrite: boolean;
       enabled: boolean;
       revision: number;
       rulesVersion: number;
+      challenge?: JumakChallenge;
     };
 export interface JumakStartResult {
   sessionId: string;
@@ -24,6 +36,8 @@ export interface JumakStartResult {
   seed: number;
   rulesVersion: number;
   weekId: string;
+  chargedCost: number;
+  freeRemaining: number;
 }
 export interface JumakFinishResult {
   sessionId: string;
@@ -36,6 +50,8 @@ export interface JumakFinishResult {
   maxCombo: number;
   averageMs: number;
   rankingSkipped: boolean;
+  /** Ranked on the challenge boards; a round from before the challenge is not. */
+  challenge?: boolean;
   weeklyBest?: number;
   weeklyRank?: number;
 }
@@ -91,6 +107,16 @@ export async function saveJumakPublication(
   );
 }
 
+/** The game's menu only, never cached: today's free tries change with each round. */
+export async function getJumakChallenge(config: WeplayConfig) {
+  const state = await call<JumakState>("getJumakState", config, {
+    challenge: true,
+  });
+  if (!state.challenge) throw new Error("오늘의 도전을 확인하지 못했습니다.");
+  return state.challenge;
+}
+
+/** `paid`: the player accepted the WIS cost, needed once today's free rounds are used. */
 export const startJumakGame = (
   config: WeplayConfig,
   data: {
@@ -98,8 +124,13 @@ export const startJumakGame = (
     mode: JumakMode;
     dishId?: string;
     rulesVersion: number;
+    paid: boolean;
   },
-) => call<JumakStartResult>("startJumakGame", config, data);
+) =>
+  call<JumakStartResult>("startJumakGame", config, {
+    ...data,
+    challengeVersion: 1,
+  });
 
 export const finishJumakGame = (
   config: WeplayConfig,

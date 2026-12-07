@@ -17,6 +17,7 @@ const { JUMAK_RULES_VERSION } = require('../jumakCore/jumakRecipes');
 const { createJumakState, applyJumakEvent, jumakCurrentStep, finishJumak, replayJumakRound, JUMAK_ROUND_MS } = require('../jumakCore/jumakCore');
 const { weekAt, weeklyBoardId } = require('../weplayRankingStore');
 const { assertScoreWorkflowSession } = require('../scoreWorkflowGuard');
+const { accountIdFor } = require('../studentWisWallet');
 
 const db = getFirestore(), scope = { year: '2026', semester: '2' }, semesterId = '2026-2', base = 'years/2026/semesters/2';
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -42,6 +43,8 @@ const api = createJumakHandlers({ db: instrumented, assertSession: assertScoreWo
 const request = (uid, data = {}) => ({ auth: { uid, token: { email: uid === 'admin' ? 'westoria28@gmail.com' : `${uid}@yongshin-ms.ms.kr`, auth_time: authTime } },
   data: { ...scope, _session: proof, ...data } });
 const get = async path => (await db.doc(path).get()).data();
+const accountPath = uid => `semester_wis_accounts/${accountIdFor(semesterId, uid)}`;
+const challengeBoard = (category, classId = '') => `${base}/weplay_weekly_rankings/${weeklyBoardId('bbang-jumak', `challenge:${category}`, classId, weekAt(atMs).id)}`;
 const counts = {};
 async function measure(name, action) { metrics = { reads: 0, writes: 0 }; const result = await action(); counts[name] = { ...metrics }; return result; }
 async function deny(action, code) { await assert.rejects(action, error => error.code === code, `expected ${code}`); }
@@ -75,10 +78,11 @@ async function seed() {
     'site_settings/config': { ...scope, studentMenuVisibility: { weplay: true, jumak: true } },
     'site_settings/semester_active': { semesterId, revision: 1 },
     [`semester_manifests/${semesterId}`]: { semesterId, revision: 1, status: 'ACTIVE' },
+    [`semester_wis_economies/${semesterId}`]: { semesterId, status: 'ACTIVE_OPEN', revision: 1, ledgerEntryCount: 0 },
     'semester_classes/class-one': { classId: 'class-one', semesterId, status: 'ACTIVE', grade: '3', classNumber: '1' },
     'semester_classes/class-two': { classId: 'class-two', semesterId, status: 'ACTIVE', grade: '3', classNumber: '2' },
   };
-  for (const uid of ['a', 'b', 'c', 'teacher', 'staff', 'admin']) {
+  for (const uid of ['a', 'b', 'c', 'poor', 'teacher', 'staff', 'admin']) {
     const role = uid === 'teacher' ? 'teacher' : uid === 'staff' ? 'staff' : uid === 'admin' ? 'teacher' : 'student';
     docs[`users/${uid}`] = { role, name: `합성${uid}`, studentNumber: uid === 'b' ? '7' : '1', registrationApprovalStatus: 'APPROVED',
       ...(uid === 'staff' ? { teacherPortalEnabled: true, staffPermissions: ['lesson_read'] } : {}) };
@@ -88,13 +92,17 @@ async function seed() {
     docs[`semester_enrollment_slots/slot_${hash(semesterId + '\n' + uid).slice(0, 40)}`] = { semesterId, studentUid: uid, activeEnrollmentId: `en-${uid}`, status: 'ACTIVE' };
     docs[`semester_enrollments/en-${uid}`] = { semesterId, studentUid: uid, enrollmentId: `en-${uid}`, enrollmentStatus: 'ACTIVE',
       classId: uid === 'c' ? 'class-two' : 'class-one', studentName: `합성${uid}`, studentNumber: uid === 'b' ? '7' : '1' };
+    docs[accountPath(uid)] = { schemaVersion: 1, policyVersion: 'w7-v1', accountId: accountIdFor(semesterId, uid), semesterId, studentUid: uid,
+      enrollmentId: `en-${uid}`, classId: uid === 'c' ? 'class-two' : 'class-one', status: 'ACTIVE', revision: 1, balance: uid === 'poor' ? 49 : 200,
+      earnedTotal: 0, rankEarnedTotal: 0, spentTotal: 0, adjustedTotal: 0, recentLedgerEntries: [] };
   }
   const batch = db.batch();
   for (const [path, value] of Object.entries(docs)) batch.set(db.doc(path), value);
   await batch.commit();
 }
 
-const startData = (extra = {}) => ({ requestId: randomUUID(), mode: 'single', dishId: 'bibimbap', rulesVersion: JUMAK_RULES_VERSION, ...extra });
+const startData = (extra = {}) => ({ requestId: randomUUID(), mode: 'single', dishId: 'bibimbap', rulesVersion: JUMAK_RULES_VERSION,
+  challengeVersion: 1, paid: false, ...extra });
 
 async function main() {
   await seed();
@@ -119,6 +127,10 @@ async function main() {
   await deny(api.saveJumakPublication(request('admin', { enabled: false, expectedRevision: 0 })), 'aborted');
   assert.deepEqual(await measure('studentState', () => api.getJumakState(request('a'))), { manager: false, enabled: true, rulesVersion: JUMAK_RULES_VERSION });
   assert.equal(metrics.writes, 0);
+  const challengeState = await measure('studentChallengeState', () => api.getJumakState(request('a', { challenge: true })));
+  assert.deepEqual(challengeState.challenge, { dailyFreeLimit: 3, paidCost: 50, dayId: '2026-12-08', dailyUsed: 0, freeRemaining: 3 });
+  assert.equal(metrics.writes, 0); assert.equal(counts.studentChallengeState.reads, counts.studentState.reads + 1);
+  assert.deepEqual((await api.getJumakState(request('teacher', { challenge: true }))).challenge, { dailyFreeLimit: 3, paidCost: 50, freeRemaining: 3 });
 
   // The student menu setting closes the game too.
   await db.doc('site_settings/config').update({ 'studentMenuVisibility.jumak': false });
@@ -128,6 +140,10 @@ async function main() {
 
   // Starting a round.
   await deny(api.startJumakGame(request('a', startData({ rulesVersion: JUMAK_RULES_VERSION + 1 }))), 'failed-precondition');
+  // A screen from before the challenge sends no challenge fields: refused before anything is written.
+  await measure('staleScreen', () => deny(api.startJumakGame(request('a', startData({ challengeVersion: undefined, paid: undefined }))), 'failed-precondition'));
+  assert.equal(metrics.writes, 0);
+  await deny(api.startJumakGame(request('a', startData({ paid: 'yes' }))), 'failed-precondition');
   await deny(api.startJumakGame(request('a', startData({ dishId: 'pizza' }))), 'invalid-argument');
   await deny(api.startJumakGame(request('a', startData({ mode: 'mixed' }))), 'invalid-argument');
   await deny(api.startJumakGame(request('teacher', startData())), 'permission-denied');
@@ -135,7 +151,7 @@ async function main() {
   const first = await measure('start', () => api.startJumakGame(request('a', firstData)));
   assert.equal(metrics.writes, 2);
   assert.equal(first.mode, 'single'); assert.equal(first.dishId, 'bibimbap'); assert.ok(Number.isSafeInteger(first.seed));
-  assert.equal(first.weekId, weekAt(atMs).id);
+  assert.equal(first.weekId, weekAt(atMs).id); assert.equal(first.chargedCost, 0); assert.equal(first.freeRemaining, 2);
   assert.deepEqual(await measure('startRetry', () => api.startJumakGame(request('a', firstData))), first);
   assert.equal(metrics.writes, 0);
   await deny(api.startJumakGame(request('a', { ...firstData, dishId: 'tteokguk' })), 'invalid-argument');
@@ -160,9 +176,12 @@ async function main() {
   const again = await measure('finishRetry', () => api.finishJumakGame(request('a', { sessionId: first.sessionId, events: [] })));
   assert.equal(again.score, finished.score); assert.equal(counts.finishRetry.writes, 0);
   const week = weekAt(atMs);
-  const board = await get(`${base}/weplay_weekly_rankings/${weeklyBoardId('bbang-jumak', 'bibimbap', '', week.id)}`);
+  assert.equal(week.id, first.weekId); assert.equal(finished.challenge, true);
+  const board = await get(challengeBoard('bibimbap'));
   assert.equal(board.rows.length, 1); assert.equal(board.rows[0].uid, 'a'); assert.equal(board.rows[0].score, expected.score);
-  assert.ok(await get(`${base}/weplay_weekly_rankings/${weeklyBoardId('bbang-jumak', 'bibimbap', 'class-one', week.id)}`));
+  assert.equal(board.category, 'challenge:bibimbap');
+  assert.ok(await get(challengeBoard('bibimbap', 'class-one')));
+  assert.equal(await get(`${base}/weplay_weekly_rankings/${weeklyBoardId('bbang-jumak', 'bibimbap', '', week.id)}`), undefined);
 
   // A worse later round keeps the weekly best.
   atMs += 5000;
@@ -170,6 +189,54 @@ async function main() {
   atMs += JUMAK_ROUND_MS + 1000;
   const weak = await api.finishJumakGame(request('a', { sessionId: second.sessionId, events: [] }));
   assert.equal(weak.score, 0); assert.equal(weak.weeklyBest, expected.score);
+  assert.equal(second.freeRemaining, 1);
+
+  // The day's third round is the last free one; after it each round costs 50 WIS, accepted in advance.
+  atMs += 5000;
+  const third = await api.startJumakGame(request('a', startData()));
+  assert.equal(third.chargedCost, 0); assert.equal(third.freeRemaining, 0);
+  atMs += 5000;
+  await measure('unacceptedCharge', () => deny(api.startJumakGame(request('a', startData())), 'failed-precondition'));
+  assert.equal(metrics.writes, 0); assert.equal((await get(accountPath('a'))).balance, 200);
+  const paidData = startData({ paid: true });
+  const paid = await measure('paidStart', () => api.startJumakGame(request('a', paidData)));
+  assert.equal(paid.chargedCost, 50); assert.equal(paid.freeRemaining, 0); assert.equal(metrics.writes, 7);
+  assert.equal((await get(accountPath('a'))).balance, 150);
+  assert.deepEqual(await measure('paidRetry', () => api.startJumakGame(request('a', paidData))), paid);
+  assert.equal(metrics.writes, 0); assert.equal((await get(accountPath('a'))).balance, 150);
+  await deny(api.startJumakGame(request('a', { ...paidData, paid: false })), 'invalid-argument');
+  const ledger = (await db.collection('semester_wis_ledger').where('studentUid', '==', 'a').get()).docs.map(doc => doc.data());
+  assert.equal(ledger.length, 1); assert.equal(ledger[0].delta, -50); assert.equal(ledger[0].activityType, 'jumak_challenge_cost');
+  const paidRun = await get(ledger[0].receiptId);
+  assert.equal(paidRun.balanceAfter, 150); assert.equal(paidRun.chargedCost, 50); assert.equal(paidRun.sessionId, paid.sessionId);
+  assert.equal((await get(`${base}/jumak_players/a`)).challengeDailyUsed, 4);
+  // Two paid starts at once: one goes in, the other waits out the cooldown; WIS is taken once.
+  atMs += 5000;
+  const parallel = await Promise.allSettled([api.startJumakGame(request('a', startData({ paid: true }))), api.startJumakGame(request('a', startData({ paid: true })))]);
+  assert.equal(parallel.filter(result => result.status === 'fulfilled').length, 1); assert.equal((await get(accountPath('a'))).balance, 100);
+  // Not enough WIS: refused and nothing is used.
+  await db.doc(`${base}/jumak_players/poor`).set({ challengeDayId: '2026-12-08', challengeDailyUsed: 3 });
+  await measure('insufficientBalance', () => deny(api.startJumakGame(request('poor', startData({ paid: true }))), 'failed-precondition'));
+  assert.equal(metrics.writes, 0); assert.equal((await get(`${base}/jumak_players/poor`)).challengeDailyUsed, 3);
+  assert.equal((await get(accountPath('poor'))).balance, 49);
+  // A new day (Korea time) brings three free rounds again.
+  const nextDay = atMs;
+  atMs = Date.parse('2026-12-08T15:00:01Z');
+  assert.equal((await api.getJumakState(request('a', { challenge: true }))).challenge.freeRemaining, 3);
+  atMs = nextDay;
+
+  // A round started before the challenge still finishes, on the earlier board that is no longer shown.
+  const legacyId = hash('legacy-round');
+  const legacyRound = { mode: 'single', dishId: 'tteokguk', seed: 7 };
+  await db.doc(`${base}/jumak_sessions/${legacyId}`).set({ schemaVersion: 1, sessionId: legacyId, uid: 'b', classId: 'class-one', enrollmentId: 'en-b',
+    mode: 'single', dishId: 'tteokguk', category: 'tteokguk', seed: 7, rulesVersion: JUMAK_RULES_VERSION, weekId: weekAt(atMs).id,
+    startResult: {}, startedAtMs: atMs - JUMAK_ROUND_MS - 1000, expiresAtMs: atMs + 60_000, status: 'active' });
+  const legacyPlay = playEvents(legacyRound);
+  const legacy = await api.finishJumakGame(request('b', { sessionId: legacyId, events: legacyPlay.events }));
+  assert.equal(legacy.score, legacyPlay.summary.score); assert.equal(legacy.challenge, undefined); assert.equal(legacy.weeklyRank, undefined);
+  assert.equal((await get(`${base}/weplay_weekly_rankings/${weeklyBoardId('bbang-jumak', 'tteokguk', '', weekAt(atMs).id)}`)).rows[0].uid, 'b');
+  assert.equal(await get(challengeBoard('tteokguk')), undefined);
+  assert.equal((await api.getJumakRanking(request('teacher', { category: 'tteokguk' }))).rows.length, 0);
 
   // Mixed menu: its own board.
   const mixedStart = await api.startJumakGame(request('b', startData({ mode: 'mixed', dishId: undefined })));

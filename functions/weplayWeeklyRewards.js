@@ -4,12 +4,15 @@ const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { createStudentWisWallet } = require('./studentWisWallet');
 const { root, weekAt, weeklyBoardId } = require('./weplayRankingStore');
 const { RHYTHM_SONGS } = require('./rhythmRankingCore/rhythmSongs');
+const { validJumakCategory } = require('./jumakCore/jumakCore');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (code, message) => { throw new HttpsError(code, message); };
 const WEEK_MS = 7 * 86400000;
 const SETTLEMENT_GRACE_MS = 10 * 60000;
-const gameTitles = { 'history-rain': '내가 충무공이라고?!', 'joseon-yut': '윷놀이', 'gungdeok-rock': '덩기덕 쿵더락' };
+const gameTitles = { 'history-rain': '내가 충무공이라고?!', 'joseon-yut': '윷놀이', 'gungdeok-rock': '덩기덕 쿵더락', 'bbang-jumak': '빵주모의 주막' };
+// These games rank only their challenge rounds, on boards of their own.
+const challengeGames = ['gungdeok-rock', 'bbang-jumak'];
 const scopeFrom = data => {
   if (!/^\d{4}$/.test(data?.year) || !['1', '2'].includes(data?.semester)) fail('invalid-argument', '학기를 확인해 주세요.');
   return { year: data.year, semester: data.semester, id: `${data.year}-${data.semester}` };
@@ -19,6 +22,7 @@ function selection(data) {
   if (!Object.hasOwn(gameTitles, gameId || '')) fail('invalid-argument', '게임을 선택해 주세요.');
   const validCategory = gameId === 'joseon-yut' ? category === 'wins' : gameId === 'history-rain'
     ? ['mild', 'medium', 'spicy'].includes(category)
+    : gameId === 'bbang-jumak' ? validJumakCategory(category)
     : RHYTHM_SONGS.some(song => ['normal', 'hard'].some(level => category === `${song.id}:${level}`));
   if (!validCategory) fail('invalid-argument', '보상 랭킹을 선택해 주세요.');
   if (typeof weekId !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(weekId)) fail('invalid-argument', '주차를 선택해 주세요.');
@@ -37,7 +41,7 @@ function normalizeTiers(value) {
   });
 }
 const amountForRank = (tiers, rank) => tiers.find(tier => rank <= tier.throughRank)?.wis || 0;
-const planIdFor = ({ gameId, category, week }) => weeklyBoardId(gameId, gameId === 'gungdeok-rock' ? `challenge:${category}` : category, '', week.id);
+const planIdFor = ({ gameId, category, week }) => weeklyBoardId(gameId, challengeGames.includes(gameId) ? `challenge:${category}` : category, '', week.id);
 const policyIdFor = ({ gameId, category }) => `${gameId}_${hash(category).slice(0, 40)}`;
 const modeFrom = data => {
   const mode = data?.mode || 'week';
