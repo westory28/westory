@@ -23,13 +23,17 @@ import { root, inventory, normalize, resourceFields, resourceValue, sha, sourceU
 //                      release the committed file as it is, for one reviewed
 //                      live version; the lines that differ are recorded.
 // Both options need a single --file.
+//   --add jumakCore/jumakCore.js
+//                      a file the live function does not have yet (a new
+//                      module the change requires), added whole from HEAD.
 const option = (key) => { const index = process.argv.indexOf(`--${key}`); return index > 0 ? String(process.argv[index + 1] || '') : ''; };
 const name = option('name'), region = option('region'), baseline = option('baseline'), out = option('out');
 const changedFiles = process.argv.flatMap((value, index) => value === '--file' ? [String(process.argv[index + 1] || '')] : []);
 assert.match(name, /^[A-Za-z][A-Za-z0-9]{2,62}$/, '--name');
 assert.ok(['asia-northeast3', 'us-central1'].includes(region), '--region');
-assert.ok(changedFiles.length >= 1 && new Set(changedFiles).size === changedFiles.length, '--file');
-for (const changedFile of changedFiles) {
+const addedFiles = process.argv.flatMap((value, index) => value === '--add' ? [String(process.argv[index + 1] || '')] : []);
+assert.ok(changedFiles.length >= 1 && new Set([...changedFiles, ...addedFiles]).size === changedFiles.length + addedFiles.length, '--file');
+for (const changedFile of [...changedFiles, ...addedFiles]) {
   assert.match(changedFile, /^[A-Za-z0-9_.\/-]+\.(js|mjs|cjs|json)$/, '--file (relative to functions/)');
   assert.ok(!changedFile.includes('..'), '--file');
 }
@@ -133,6 +137,11 @@ if (mode === 'prepare') {
     return { changedFile, patched, shortened, existingDifference, addedToLive: linesOf(1), removedFromLive: linesOf(-1) };
   });
   const patchedFiles = new Map(results.map((result) => [result.changedFile, result.patched]));
+  const added = addedFiles.map((addedFile) => {
+    assert.ok(!entries.some((entry) => entry.path === addedFile), `The deployed source already contains ${addedFile}`);
+    assert.equal(git('status', '--porcelain', '--', `functions/${addedFile}`).trim(), '', 'Commit the file before preparing a release');
+    return [addedFile, normalize(git('show', `HEAD:functions/${addedFile}`))];
+  });
   const one = results.length === 1 ? results[0] : null;
   await fs.mkdir(path.dirname(release), { recursive: true });
   await fs.mkdir(release); // Refuse to overwrite an older or partial preparation.
@@ -142,11 +151,16 @@ if (mode === 'prepare') {
     await fs.mkdir(path.dirname(destination), { recursive: true });
     await fs.writeFile(destination, patchedFiles.has(entry.path) ? patchedFiles.get(entry.path) : entry.body);
   }
+  for (const [addedFile, body] of added) {
+    const destination = path.join(release, 'functions', addedFile);
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    await fs.writeFile(destination, body);
+  }
   const expected = await inventory(path.join(release, 'functions'));
   const differences = expected.filter((entry) => entry.sha256 !== entries.find((item) => item.path === entry.path)?.sha256);
-  assert.deepEqual(differences.map((entry) => entry.path).sort(), [...changedFiles].sort(), 'Only the named files may change');
-  assert.equal(expected.length, entries.length);
-  for (const changedFile of changedFiles) {
+  assert.deepEqual(differences.map((entry) => entry.path).sort(), [...changedFiles, ...addedFiles].sort(), 'Only the named files may change');
+  assert.equal(expected.length, entries.length + addedFiles.length);
+  for (const changedFile of [...changedFiles, ...addedFiles]) {
     const file = path.join(release, 'functions', changedFile);
     if (changedFile.endsWith('.json')) JSON.parse(await fs.readFile(file, 'utf8'));
     else execFileSync(process.execPath, ['--check', file]);
@@ -157,13 +171,13 @@ if (mode === 'prepare') {
   } }, null, 2) + '\n');
   await fs.writeFile(manifestPath, JSON.stringify({ name, region, source, updateTime: metadata.updateTime,
     originalRevision: metadata.serviceConfig.revision, archiveSha: sha(bytes), configuration: configuration(metadata),
-    iam, expected, changedFiles, appliedHunks: whole ? 'whole file' : chosen || 'all',
+    iam, expected, changedFiles, addedFiles, appliedHunks: whole ? 'whole file' : chosen || 'all',
     ...(one ? { hunks: plans[0].hunks.length, shortened: one.shortened, deployedLinesDifferingFromBaseline: one.existingDifference.length,
       addedToLive: one.addedToLive, removedFromLive: one.removedFromLive } : {}),
     files: results.map((result, index) => ({ file: result.changedFile, hunks: plans[index].hunks.length, shortened: result.shortened,
       deployedLinesDifferingFromBaseline: result.existingDifference.length, addedToLive: result.addedToLive, removedFromLive: result.removedFromLive })),
   }, null, 2) + '\n');
-  console.log(JSON.stringify({ name, mode, release, files: entries.length, changedFiles, appliedHunks: whole ? 'whole file' : chosen || 'all',
+  console.log(JSON.stringify({ name, mode, release, files: expected.length, changedFiles, addedFiles, appliedHunks: whole ? 'whole file' : chosen || 'all',
     perFile: results.map((result, index) => ({ file: result.changedFile, hunks: plans[index].hunks.length, shortened: result.shortened,
       deployedLinesDifferingFromBaseline: result.existingDifference.length,
       addedToLive: result.addedToLive.length, removedFromLive: result.removedFromLive.length })),

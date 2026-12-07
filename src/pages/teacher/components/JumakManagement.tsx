@@ -14,6 +14,7 @@ import JumakOpening from "../../../components/common/weplay/jumak/JumakOpening";
 import { JUMAK_HELP } from "../../../components/common/weplay/jumak/jumakHelp";
 import { JumakCover } from "../../../components/common/weplay/jumak/JumakArt";
 import useJumakState from "../../../components/common/weplay/jumak/useJumakState";
+import WeplayWeeklyRewards from "../../../components/common/weplay/WeplayWeeklyRewards";
 import "./YutManagement.css";
 import "../../../components/common/weplay/jumak/jumak.css";
 
@@ -203,10 +204,11 @@ export default function JumakManagement() {
                 </button>
               </div>
               <p className="yut-management-muted">
-                랭킹·학생 기록에 반영되지 않습니다.
+                위스·랭킹·학생 기록에 반영되지 않습니다.
               </p>
             </section>
           </div>
+          <WeplayWeeklyRewards gameId="bbang-jumak" />
         </>
       )}
     </PortalWorkspace>

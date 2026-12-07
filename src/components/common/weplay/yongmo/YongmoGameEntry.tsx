@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { InfoHelp } from "../../InfoHelp";
 import { InlineLoading } from "../../LoadingState";
 import YongmoOpening, { loadYongmoPlay } from "./YongmoOpening";
 import useYongmoPublication from "./useYongmoPublication";
+import { YONGMO_HELP } from "./yongmoHelp";
 import "../weplay.css";
 import "../weplay-catalog.css";
 import "../weplay-game-frame.css";
@@ -25,7 +27,10 @@ export default function YongmoGameEntry({
   return (
     <main className="weplay-game-page" tabIndex={-1}>
       <header className="weplay-heading">
-        <h1 tabIndex={-1}>용모파기</h1>
+        <div className="weplay-heading-title">
+          <h1 tabIndex={-1}>용모파기</h1>
+          <InfoHelp label="용모파기 놀이 방법" sections={YONGMO_HELP} />
+        </div>
         <nav
           className="weplay-game-navigation"
           aria-label={`${groupTitle} 화면 이동`}

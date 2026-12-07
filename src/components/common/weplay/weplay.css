@@ -9,6 +9,10 @@
 .weplay-heading, .weplay-game-meta, .weplay-game-footer, .weplay-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .weplay-heading { position: static; min-height: 0; height: auto; padding: 0; background: transparent; border: 0; box-shadow: none; margin-bottom: 24px; }
 .weplay-heading h1 { font-size: 24px; font-weight: 800; margin: 4px 0 0; }
+/* A game title with its (i) help. The student lobby grows the heading's first block; this one keeps its own width so the navigation stays on the same row. */
+.weplay-heading-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.weplay-heading > div.weplay-heading-title:first-child { flex: 0 1 auto; }
+.weplay-heading-title h1 { margin: 0; }
 .weplay-heading > div > span { color: var(--ws-text-muted, #6b7280); font-size: 14px; }
 .weplay-panel, .weplay-game { background: var(--ws-surface, #ffffff); border: 1px solid var(--ws-border, #e5e7eb); border-radius: var(--radius-lg, 12px); padding: 24px; margin-bottom: 24px; min-width: 0; }
 .weplay-page h2 { font-size: 18px; font-weight: 700; margin: 0 0 16px; }

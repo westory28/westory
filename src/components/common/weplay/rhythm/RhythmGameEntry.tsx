@@ -7,10 +7,12 @@ import {
 } from "../../../../lib/permissions";
 import { saveRhythmPublication } from "../../../../lib/rhythmPublication";
 import { useAppToast } from "../../AppToastProvider";
+import { InfoHelp } from "../../InfoHelp";
 import { InlineLoading } from "../../LoadingState";
 import { prepareWeplayIntroAudio } from "../weplayIntroAudio";
 import useRhythmPublication from "./useRhythmPublication";
 import RhythmOpening from "./RhythmOpening";
+import { RHYTHM_HELP } from "./rhythmHelp";
 import RhythmChallengeSettings from "../RhythmChallengeSettings";
 import WeplayWeeklyRewards from "../WeplayWeeklyRewards";
 import "./rhythm.css";
@@ -86,7 +88,10 @@ export default function RhythmGameEntry({
         ← 전체 게임
       </Link>
       <div className="ws-page-header rhythm-entry-heading">
-        <h1 tabIndex={-1}>덩기덕 쿵더Rock</h1>
+        <div className="rhythm-entry-title">
+          <h1 tabIndex={-1}>덩기덕 쿵더Rock</h1>
+          <InfoHelp label="덩기덕 쿵더Rock 하는 법" sections={RHYTHM_HELP} />
+        </div>
       </div>
       {teacher && (
         <div className="rhythm-publication">

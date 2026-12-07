@@ -12,6 +12,12 @@
   gap: 16px;
   margin: 16px 0;
 }
+.rhythm-entry-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .rhythm-entry-heading h1 {
   margin: 0;
   font-size: 24px;
@@ -1632,41 +1638,6 @@
 }
 /* User explicitly requests game feedback even with reduced motion. Local effects
    remain enabled; no full-screen flashing or camera shake is used. */
-.rhythm-help {
-  position: relative;
-  display: inline-flex;
-}
-.rhythm-help-popover {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 8px);
-  right: 0;
-  display: block;
-  width: min(360px, 70cqw);
-  max-height: 65cqh;
-  overflow-y: auto;
-  padding: 16px;
-  border: 2px solid var(--rh-green);
-  border-radius: 12px;
-  background: var(--rh-paper);
-  color: var(--rh-ink);
-  box-shadow: 0 5px 0 #352c2626;
-  text-align: left;
-  font-size: 14px;
-  font-weight: 400;
-}
-.rhythm-help-popover::before {
-  content: "";
-  position: absolute;
-  right: 15px;
-  top: -7px;
-  width: 12px;
-  height: 12px;
-  border-top: 2px solid var(--rh-green);
-  border-left: 2px solid var(--rh-green);
-  transform: rotate(45deg);
-  background: var(--rh-paper);
-}
 
 /* First-person hands and successful notes stay in the logical (rotatable) canvas. */
 .weplay-game-card .rhythm-cover img {

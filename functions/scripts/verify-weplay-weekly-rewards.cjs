@@ -12,7 +12,7 @@ const path = require('node:path');
 const sourceRoot = process.env.WEPLAY_RANKING_SOURCE_ROOT || path.resolve(__dirname, '..');
 const { createWeplayWeeklyRewardHandlers, normalizeTiers, selection, planIdFor, policyIdFor, SETTLEMENT_GRACE_MS } = require(path.join(sourceRoot, 'weplayWeeklyRewards'));
 const { accountIdFor } = require(path.join(sourceRoot, 'studentWisWallet'));
-const { weekAt } = require(path.join(sourceRoot, 'weplayRankingStore'));
+const { weekAt, weeklyBoardId } = require(path.join(sourceRoot, 'weplayRankingStore'));
 const db = getFirestore(), scope = { year: '2026', semester: '2' }, semesterId = '2026-2', base = 'years/2026/semesters/2';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const authTime = Math.floor(Date.now() / 1000) - 10;
@@ -86,8 +86,19 @@ async function main() {
   atMs = selected.week.startsAtMs + 86400000;
   for (const category of ['mild', 'medium', 'spicy']) await api.saveWeplayWeeklyRewards(req('manager', { ...data, gameId: 'history-rain', category, requestId: randomUUID() }));
   await api.saveWeplayWeeklyRewards(req('manager', { ...data, gameId: 'gungdeok-rock', category: 'arirang:normal', requestId: randomUUID() }));
+  // 빵주모의 주막 pays from its challenge boards, a dish or the mixed menu.
+  assert.throws(() => selection({ gameId: 'bbang-jumak', category: 'pizza', weekId: selected.week.id }), error => error.code === 'invalid-argument');
+  const jumak = selection({ gameId: 'bbang-jumak', category: 'mixed', weekId: selected.week.id });
+  assert.equal(planIdFor(jumak), weeklyBoardId('bbang-jumak', 'challenge:mixed', '', selected.week.id));
+  assert.equal(planIdFor(selection({ gameId: 'bbang-jumak', category: 'bibimbap', weekId: selected.week.id })), weeklyBoardId('bbang-jumak', 'challenge:bibimbap', '', selected.week.id));
+  await api.saveWeplayWeeklyRewards(req('manager', { ...data, gameId: 'bbang-jumak', category: 'mixed', requestId: randomUUID() }));
+  await db.doc(`${base}/weplay_weekly_rankings/${planIdFor(jumak)}`).set({ rows: [{ uid: 'a', score: 900 }] });
+  const jumakBefore = await balance('a');
   atMs = selected.week.endsAtMs + SETTLEMENT_GRACE_MS;
-  assert.equal((await api.settleWeplayWeeklyRewards()).completed, 4); assert.equal((await queueRef.get()).size, 0);
+  assert.equal((await api.settleWeplayWeeklyRewards()).completed, 4); assert.equal((await api.settleWeplayWeeklyRewards()).completed, 1);
+  assert.equal((await queueRef.get()).size, 0);
+  const jumakPlan = (await db.doc(`${base}/weplay_weekly_rewards/${planIdFor(jumak)}`).get()).data();
+  assert.equal(jumakPlan.status, 'paid'); assert.equal(jumakPlan.paidCount, 1); assert.equal(await balance('a'), jumakBefore + jumakPlan.paidWis);
   // Recurring changes do not rewrite elapsed weeks even after a long outage.
   atMs = Date.parse('2026-11-17T12:00:00+09:00'); await seed();
   const initialWeek = weekAt(atMs), weekly = 7 * 86400000;

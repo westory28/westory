@@ -823,41 +823,36 @@ const startVisible = (page) =>
         hit: hit?.className,
       };
     });
+// The how-to (i) sits beside the page title only, never inside the game.
+const HELP_LABEL = "덩기덕 쿵더Rock 하는 법";
 const helpCheck = async (page, label) => {
+  assert.equal(
+    await page
+      .locator(".rhythm-game .ws-info-help, .rhythm-game .ws-info-help__icon")
+      .count(),
+    0,
+    `${label}: no (i) help inside the game`,
+  );
+  assert.equal(
+    await page
+      .locator(".rhythm-entry-title")
+      .getByRole("button", { name: HELP_LABEL, exact: true })
+      .count(),
+    1,
+    `${label}: (i) help beside the page title`,
+  );
+};
+const titleHelpCheck = async (page) => {
+  await helpCheck(page, "page title");
   await page
-    .getByRole("button", { name: "리듬 게임 조작 방법", exact: true })
+    .locator(".rhythm-entry-title")
+    .getByRole("button", { name: HELP_LABEL, exact: true })
     .click();
   const help = page.getByRole("tooltip");
   await help.waitFor();
-  const placement = await help.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return {
-      inside: !!el.closest(".rhythm-canvas"),
-      x: r.x,
-      y: r.y,
-      right: r.right,
-      bottom: r.bottom,
-      width: innerWidth,
-      height: innerHeight,
-    };
-  });
-  assert(placement.inside, `${label} help stays inside fullscreen canvas`);
-  assert(
-    placement.x >= -1 &&
-      placement.y >= -1 &&
-      placement.right <= placement.width + 1 &&
-      placement.bottom <= placement.height + 1,
-    `${label} help clipped: ${JSON.stringify(placement)}`,
-  );
-  const fullscreen = await page.locator(".rhythm-game--fullscreen").count();
+  assert.match(await help.innerText(), /쿵 · 덕/, "title help shows the how-to");
   await page.keyboard.press("Escape");
   await help.waitFor({ state: "detached" });
-  assert.equal(
-    await page.locator(".rhythm-game--fullscreen").count(),
-    fullscreen,
-    "help Escape does not exit fullscreen",
-  );
-  return placement;
 };
 const assertLayout = async (page, label) => {
   const result = await page.evaluate(() => {
@@ -2581,6 +2576,7 @@ try {
   const native = await pageFor(1280, 900, false);
   await native.goto(`${base}/?open`);
   await phase(native, "ready");
+  await titleHelpCheck(native);
   await native.getByRole("button", { name: "전체 화면", exact: true }).click();
   await native.waitForFunction(() =>
     document.fullscreenElement?.classList.contains("rhythm-game"),

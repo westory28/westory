@@ -1,6 +1,10 @@
 // 빵주모의 주막: publication, rounds and weekly rankings. The browser plays the
 // three-minute round locally and sends only its taps; the score comes from the
 // trusted replay in ./jumakCore, generated from the game's own rules.
+//
+// Only challenge rounds reach the server, as in 덩기덕 쿵더Rock: three free a
+// day (Korea time), then 50 WIS each, taken from the school's trusted wallet as
+// the round starts. Practice plays on the device and is never recorded.
 const { createHash, randomBytes } = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
@@ -8,6 +12,7 @@ const { assertStudentMenuVisible } = require('./studentMenuVisibility');
 const { LIMIT, root, weeklyBoardId, weekAt, studentLabel, prepareRankingUpdate } = require('./weplayRankingStore');
 const { JUMAK_RULES_VERSION, jumakDish } = require('./jumakCore/jumakRecipes');
 const { JUMAK_ROUND_MS, jumakCategory, validJumakCategory, replayJumakRound } = require('./jumakCore/jumakCore');
+const { createStudentWisWallet } = require('./studentWisWallet');
 
 const GAME_ID = 'bbang-jumak';
 const MENU_KEYS = ['weplay', 'jumak'];
@@ -16,6 +21,19 @@ const SESSION_MS = 30 * 60_000;
 const START_COOLDOWN_MS = 3000;
 const CACHE_MS = 60_000;
 const CLASS_LIMIT = 100;
+const FREE_DAILY = 3;
+const PAID_COST = 50;
+const CHALLENGE_VERSION = 1;
+// Challenge rounds rank on boards of their own, apart from the free rounds
+// recorded before the challenge began.
+const boardCategory = category => `challenge:${category}`;
+const dayAt = atMs => new Date(atMs + 9 * 3600000).toISOString().slice(0, 10);
+const dailyUsage = (player, atMs) => {
+  const dayId = dayAt(atMs);
+  const used = player?.challengeDayId === dayId && Number.isSafeInteger(player?.challengeDailyUsed)
+    ? Math.max(0, player.challengeDailyUsed) : 0;
+  return { dayId, dailyUsed: used, freeRemaining: Math.max(0, FREE_DAILY - used) };
+};
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (code, message) => { throw new HttpsError(code, message); };
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
@@ -42,6 +60,7 @@ const summaryFields = summary => ({ score: summary.score, dishes: summary.dishes
   perfectDishes: summary.perfectDishes, maxCombo: summary.maxCombo, averageMs: summary.averageMs });
 
 function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, now = Date.now }) {
+  const wallet = createStudentWisWallet({ db, actorUid: 'system:jumak-challenge' });
   // Only ranking payloads are cached. Authorization, publication and semester
   // checks always read fresh server state, including cache hits. Never cache errors.
   const cache = new Map();
@@ -95,13 +114,22 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
       rankingLabel: studentLabel(profile, enrollment), classKey: details.classKey, classLabel: details.label, revision: publication.revision };
   };
 
+  // `challenge: true` (the game's menu only) adds today's free tries: one more
+  // read, of the student's own player record. Teachers never spend any.
   const getJumakState = async request => {
     await assertSession(request);
     const scope = scopeFrom(request.data);
     const actor = await authority(db, request, scope, true);
-    if (!actor.manager) return { manager: false, enabled: true, rulesVersion: JUMAK_RULES_VERSION };
+    const withChallenge = request.data?.challenge === true;
+    const terms = { dailyFreeLimit: FREE_DAILY, paidCost: PAID_COST };
+    if (!actor.manager) {
+      if (!withChallenge) return { manager: false, enabled: true, rulesVersion: JUMAK_RULES_VERSION };
+      const player = (await db.doc(`${root(scope)}/jumak_players/${actor.uid}`).get()).data();
+      return { manager: false, enabled: true, rulesVersion: JUMAK_RULES_VERSION, challenge: { ...terms, ...dailyUsage(player, now()) } };
+    }
     const publication = readPublication((await db.doc(publicationPath(scope)).get()).data());
-    return { manager: true, canWrite: actor.canWrite, ...publication, rulesVersion: JUMAK_RULES_VERSION };
+    return { manager: true, canWrite: actor.canWrite, ...publication, rulesVersion: JUMAK_RULES_VERSION,
+      ...(withChallenge ? { challenge: { ...terms, freeRemaining: FREE_DAILY } } : {}) };
   };
 
   // Revision conflicts never overwrite another teacher's choice; every change keeps an audit record.
@@ -130,9 +158,12 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
   const startJumakGame = async request => {
     await assertSession(request);
     const scope = scopeFrom(request.data), atMs = now();
-    const { mode, dishId, requestId, rulesVersion } = request.data || {};
+    const { mode, dishId, requestId, rulesVersion, challengeVersion, paid } = request.data || {};
     if (!identifier(requestId)) fail('invalid-argument', '새 화면에서 다시 시작해 주세요.');
     if (rulesVersion !== JUMAK_RULES_VERSION) fail('failed-precondition', '새 메뉴가 반영되었습니다. 화면을 새로 고친 뒤 다시 시작해 주세요.');
+    // A screen from before the challenge sends neither and is stopped before any round is kept.
+    if (challengeVersion !== CHALLENGE_VERSION || typeof paid !== 'boolean')
+      fail('failed-precondition', '도전 방식이 바뀌었습니다. 화면을 새로 고친 뒤 다시 시작해 주세요.');
     if (!(mode === 'mixed' ? dishId === undefined : mode === 'single' && jumakDish(dishId))) fail('invalid-argument', '요리를 다시 선택해 주세요.');
     const category = jumakCategory({ mode, dishId });
     return db.runTransaction(async transaction => {
@@ -143,18 +174,28 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
       const [runSnap, playerSnap] = await transaction.getAll(runRef, playerRef);
       const existing = runSnap.data();
       if (existing) {
-        if (existing.uid !== actor.uid || existing.category !== category) fail('invalid-argument', '같은 시작 요청의 내용은 바꿀 수 없습니다.');
+        if (existing.uid !== actor.uid || existing.category !== category || existing.paidAccepted !== paid)
+          fail('invalid-argument', '같은 시작 요청의 내용은 바꿀 수 없습니다.');
         return existing.startResult;
       }
       const player = playerSnap.data();
       if (Number.isSafeInteger(player?.startedAtMs) && atMs < player.startedAtMs + START_COOLDOWN_MS) fail('resource-exhausted', '잠시 후 다시 시작해 주세요.');
+      const usage = dailyUsage(player, atMs), chargedCost = usage.freeRemaining > 0 ? 0 : PAID_COST;
+      if (chargedCost && !paid) fail('failed-precondition', `오늘의 무료 도전을 모두 사용했습니다. ${PAID_COST}위스 도전을 선택해 주세요.`);
+      const loaded = chargedCost ? await wallet.read(transaction, scope, actor.uid) : null;
+      if (loaded && loaded.wallet.balance < chargedCost) fail('failed-precondition', '보유 위스가 부족합니다.');
       const week = weekAt(atMs);
       const startResult = { sessionId, mode, ...(mode === 'single' ? { dishId } : {}), seed: randomBytes(4).readUInt32BE(0),
-        rulesVersion: JUMAK_RULES_VERSION, weekId: week.id };
+        rulesVersion: JUMAK_RULES_VERSION, weekId: week.id, chargedCost, freeRemaining: Math.max(0, usage.freeRemaining - 1) };
+      const balanceAfter = loaded ? wallet.write(transaction, scope, actor.uid, -chargedCost, 'jumak_challenge_cost', sessionId,
+        '빵주모의 주막 추가 도전', loaded, runRef.path) : null;
       transaction.create(runRef, { schemaVersion: 1, sessionId, uid: actor.uid, classId: actor.classId, enrollmentId: actor.enrollmentId,
         mode, dishId: mode === 'single' ? dishId : null, category, seed: startResult.seed, rulesVersion: JUMAK_RULES_VERSION,
+        challengeVersion: CHALLENGE_VERSION, paidAccepted: paid, chargedCost,
+        ...(loaded ? { canonical: true, delta: -chargedCost, balanceAfter } : {}),
         weekId: week.id, startResult, startedAtMs: atMs, expiresAtMs: atMs + SESSION_MS, status: 'active' });
-      transaction.set(playerRef, { schemaVersion: 1, uid: actor.uid, startedAtMs: atMs, sessionId }, { merge: true });
+      transaction.set(playerRef, { schemaVersion: 1, uid: actor.uid, startedAtMs: atMs, sessionId,
+        challengeDayId: usage.dayId, challengeDailyUsed: usage.dailyUsed + 1 }, { merge: true });
       return startResult;
     });
   };
@@ -187,18 +228,21 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
       const summary = replayJumakRound({ mode: run.mode, ...(run.mode === 'single' ? { dishId: run.dishId } : {}), seed: run.seed }, events);
       if (!summary) fail('invalid-argument', '장사 기록을 확인하지 못했습니다. 다시 시작해 주세요.');
       const rankingSkipped = run.weekId !== weekAt(receivedAtMs).id;
+      // A round started before the challenge keeps to the earlier boards, which are no longer shown.
+      const rankedAs = run.challengeVersion === CHALLENGE_VERSION ? boardCategory(run.category) : run.category;
       const ranking = summary.score > 0 && !rankingSkipped ? await prepareRankingUpdate({ db, transaction, scope, gameId: GAME_ID,
-        category: run.category, actor, score: summary.score, atMs: receivedAtMs }) : null;
-      const value = { sessionId, category: run.category, weekId: run.weekId, ...summaryFields(summary), rankingSkipped };
+        category: rankedAs, actor, score: summary.score, atMs: receivedAtMs }) : null;
+      const value = { sessionId, category: run.category, weekId: run.weekId, ...summaryFields(summary), rankingSkipped,
+        ...(rankedAs !== run.category ? { challenge: true } : {}) };
       ranking?.apply();
       transaction.update(runRef, { status: 'finished', result: value, finishedAtMs: receivedAtMs, eventCount: events.length });
       return value;
     });
     // Updating any board clears only this bounded in-process payload cache.
     cache.clear();
-    if (result.rankingSkipped) return result;
+    if (result.rankingSkipped || !result.challenge) return result;
     try {
-      return { ...result, ...(await standing(scope, result.category, request.auth.uid, result.weekId)) };
+      return { ...result, ...(await standing(scope, boardCategory(result.category), request.auth.uid, result.weekId)) };
     } catch {
       return result;
     }
@@ -238,7 +282,7 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
     const week = weekAt(now());
     const boundary = `${scope.id}/${week.id}/${category}/${view}/${target.classId}/${actor.revision}`;
     const payload = view === 'class' && !target.classId ? { rows: [], updatedAtMs: now() } : await cached(boundary, async () => {
-      const board = (await db.doc(`${root(scope)}/weplay_weekly_rankings/${weeklyBoardId(GAME_ID, category, target.classId, week.id)}`).get()).data();
+      const board = (await db.doc(`${root(scope)}/weplay_weekly_rankings/${weeklyBoardId(GAME_ID, boardCategory(category), target.classId, week.id)}`).get()).data();
       const rows = (Array.isArray(board?.rows) ? board.rows : []).slice(0, LIMIT).map(row => {
         const parts = /^(?:(\d+)번\s+)?(.*)$/.exec(String(row.studentLabel || ''));
         const studentNumber = parts?.[1] || '', studentName = parts?.[2] || '학생';
@@ -261,4 +305,4 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
   return { getJumakState, saveJumakPublication, startJumakGame, finishJumakGame, getJumakRanking };
 }
 
-module.exports = { createJumakHandlers, GAME_ID, SESSION_MS };
+module.exports = { createJumakHandlers, GAME_ID, SESSION_MS, FREE_DAILY, PAID_COST, boardCategory };

@@ -2307,6 +2307,91 @@
 .jumak-menu-error {
   color: #b42318;
 }
+/* 연습 or 도전: under 길잡이 and the sound, clear of the sign and the cards. */
+.jumak-play-modes {
+  position: absolute;
+  z-index: 6;
+  top: 70px;
+  right: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.jumak-play-mode-options {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 4px solid var(--jk-ink);
+  border-radius: 20px;
+  background: var(--jk-cream);
+  box-shadow: 0 4px 0 #3e231288;
+}
+.jumak-game .jumak-play-mode-options button {
+  min-width: 104px;
+  min-height: 0;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--jk-dark);
+  font-family: var(--jk-title);
+  font-size: 30px;
+  line-height: 1;
+}
+.jumak-game .jumak-play-mode-options button[aria-pressed="true"] {
+  background: linear-gradient(#ffd96f, #f2a93b);
+  box-shadow: inset 0 -3px 0 #8a4a17;
+  color: #3a1f0f;
+}
+.jumak-game .jumak-challenge-status {
+  margin: 0;
+  padding: 2px 14px;
+  border: 3px solid var(--jk-ink);
+  border-radius: 12px;
+  background: var(--jk-cream);
+  color: var(--jk-dark);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+/* Asked before WIS is spent, over the menu or the result and the buttons above them. */
+.jumak-confirm-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: #2a160b66;
+}
+.jumak-confirm {
+  width: 640px;
+  padding: 26px 30px 24px;
+  border: 4px solid var(--jk-ink);
+  border-radius: 26px;
+  background:
+    radial-gradient(circle at 15% 10%, #fffdf3, transparent 50%),
+    linear-gradient(#fff6df, #f6e2bb);
+  box-shadow: 0 8px 0 #3e231288;
+  color: var(--jk-dark);
+  text-align: center;
+  animation: jumak-pop 0.3s ease-out both;
+}
+.jumak-confirm h2 {
+  margin: 0;
+  font-family: var(--jk-title);
+  font-size: 46px;
+  font-weight: 400;
+  line-height: 1.15;
+}
+.jumak-game .jumak-confirm p {
+  margin: 10px 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.5;
+}
 
 /* --------------------------------------------------------- result */
 
@@ -3298,6 +3383,10 @@
 }
 .jumak-entry-heading {
   margin: 16px 0;
+}
+/* The (i) help stays right beside the title, not at the far end of the row. */
+.ws-page-header.jumak-entry-heading {
+  justify-content: flex-start;
 }
 .jumak-entry-heading h1,
 .jumak-management-title h1 {

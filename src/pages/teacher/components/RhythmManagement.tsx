@@ -11,6 +11,8 @@ import { useAppToast } from "../../../components/common/AppToastProvider";
 import { InlineLoading } from "../../../components/common/LoadingState";
 import useRhythmPublication from "../../../components/common/weplay/rhythm/useRhythmPublication";
 import RhythmOpening from "../../../components/common/weplay/rhythm/RhythmOpening";
+import { RHYTHM_HELP } from "../../../components/common/weplay/rhythm/rhythmHelp";
+import { InfoHelp } from "../../../components/common/InfoHelp";
 import { RhythmCover } from "../../../components/common/weplay/rhythm/RhythmArt";
 import RhythmChallengeSettings from "../../../components/common/weplay/RhythmChallengeSettings";
 import WeplayWeeklyRewards from "../../../components/common/weplay/WeplayWeeklyRewards";
@@ -96,7 +98,10 @@ export default function RhythmManagement() {
       tabIndex={-1}
     >
       <header className="weplay-heading">
-        <h1 tabIndex={-1}>덩기덕 쿵더Rock</h1>
+        <div className="weplay-heading-title">
+          <h1 tabIndex={-1}>덩기덕 쿵더Rock</h1>
+          <InfoHelp label="덩기덕 쿵더Rock 하는 법" sections={RHYTHM_HELP} />
+        </div>
         <div className="weplay-game-navigation">
           <Link className="weplay-catalog-back" to="/teacher/weplay">
             전체 게임

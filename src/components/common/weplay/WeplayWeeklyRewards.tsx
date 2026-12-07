@@ -14,6 +14,7 @@ import {
 } from "../../../lib/weplay";
 import { useAppToast } from "../AppToastProvider";
 import { RHYTHM_SONGS } from "./rhythm/rhythmSongs";
+import { JUMAK_DISHES } from "./jumak/jumakRecipes";
 import "./weplay-weekly-rewards.css";
 
 type Tier = { throughRank: number; wis: number };
@@ -61,10 +62,18 @@ export default function WeplayWeeklyRewards({
             id,
             label,
           }))
-        : RHYTHM_SONGS.flatMap((song) => [
-            { id: `${song.id}:normal`, label: `${song.title} · 자진모리` },
-            { id: `${song.id}:hard`, label: `${song.title} · 휘모리` },
-          ]);
+        : gameId === "bbang-jumak"
+          ? [
+              { id: "mixed", label: "여러 가지 요리" },
+              ...JUMAK_DISHES.map((dish) => ({
+                id: dish.id,
+                label: `한 가지 요리 · ${dish.name}`,
+              })),
+            ]
+          : RHYTHM_SONGS.flatMap((song) => [
+              { id: `${song.id}:normal`, label: `${song.title} · 자진모리` },
+              { id: `${song.id}:hard`, label: `${song.title} · 휘모리` },
+            ]);
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState(categories[0].id);
   const [weekId, setWeekId] = useState(() => weekIdAt(Date.now()));

@@ -1301,11 +1301,6 @@ export default function YongmoTable({
         <div className="yongmo-brand">
           <YongmoFullscreenButton />
           <YongmoTitle />
-          <InfoHelp
-            label="용모파기 놀이 방법"
-            className="yongmo-help"
-            sections={rules}
-          />
         </div>
         <div className="yongmo-phase">
           <p role="status">
