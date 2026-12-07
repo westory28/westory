@@ -17,7 +17,8 @@ import "./yongmo-guide.css";
 
 /**
  * 길잡이: how 용모파기 is played, one picture to a page, in two parts: the
- * course of a game, and each role's side, aim and work by night and by day.
+ * course of a game, turned page by page, and the six roles on one list, each
+ * opened from its card to its side, aim and work by night and by day.
  * The pictures are original works in public/assets/weplay/yongmo (VISUALS.md
  * there) and load only once the guide is opened.
  *
@@ -306,10 +307,17 @@ const picturesOf = (page: Page | undefined): string[] =>
           ? [`role-${page.art.role}`]
           : [page.art.scene];
 
-/** The page read aloud as one piece when it changes. */
-const spoken = (page: Page, index: number, count: number) =>
+/** The role a page is about, if it is one role's page. */
+const roleOf = (page: Page): YongmoRole | null =>
+  typeof page.art === "object" && "role" in page.art ? page.art.role : null;
+
+/** The page read aloud as one piece when it changes; `count` when the pages
+ * are turned one by one. */
+const spoken = (page: Page, index: number, count?: number) =>
   [
-    `${count}쪽 가운데 ${index + 1}쪽, ${page.title}.`,
+    count
+      ? `${count}쪽 가운데 ${index + 1}쪽, ${page.title}.`
+      : `${page.title}.`,
     ...(typeof page.art === "object" && "role" in page.art
       ? [`${YONGMO_ROLE_TEXT[page.art.role].side}.`]
       : []),
@@ -360,7 +368,7 @@ function PageArt({
 }: {
   page: Page;
   shown: boolean;
-  /** A role's card was pressed: turn to that role's page. */
+  /** A role's card was pressed: show that role's page. */
   onPick?: (role: YongmoRole) => void;
 }) {
   if (page.art === "roles")
@@ -377,10 +385,12 @@ function PageArt({
                 <button
                   type="button"
                   className="yongmo-guide-pick"
+                  data-role={role}
                   aria-label={`${text.name} 설명 보기`}
                   onClick={() => onPick(role)}
                 />
               )}
+              {/* The name on the picture's top left, the side on its bottom right. */}
               <span className="yongmo-guide-face">
                 <Picture
                   shown={shown}
@@ -388,9 +398,9 @@ function PageArt({
                   width={640}
                   height={960}
                 />
-                <b>{text.name}</b>
+                <b className="yongmo-guide-name">{text.name}</b>
+                <span className="yongmo-guide-side">{text.side}</span>
               </span>
-              <span className="yongmo-guide-side">{text.side}</span>
               <p>{ROLE_DOES[role]}</p>
             </li>
           );
@@ -428,9 +438,10 @@ function PageArt({
           width={640}
           height={960}
         />
-        <figcaption className="yongmo-guide-side">
-          {YONGMO_ROLE_TEXT[role].side}
+        <figcaption className="yongmo-guide-name">
+          {YONGMO_ROLE_TEXT[role].name}
         </figcaption>
+        <span className="yongmo-guide-side">{YONGMO_ROLE_TEXT[role].side}</span>
       </figure>
     );
   }
@@ -490,18 +501,24 @@ function GuideDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const forward = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
-  // A swipe that turned the page is not also a press on a role's card.
-  const swiped = useRef(false);
+  // Where focus goes once the page asked for is on show.
+  const focusTo = useRef<"back" | YongmoRole | null>(null);
   const [part, setPart] = useState<Part>("play");
   const [index, setIndex] = useState(0);
   const roles = useMemo(() => rolePages(selfGuard), [selfGuard]);
-  const pages = part === "play" ? PLAY_PAGES : roles;
+  // 게임 방식 is turned page by page; 역할 설명 is a list of six roles, each
+  // opened from its card and left by 목록.
+  const paged = part === "play";
+  const pages = paged ? PLAY_PAGES : roles;
   const page = pages[index] ?? pages[0];
+  const role = roleOf(page);
   const last = pages.length - 1;
   const go = (to: number) => setIndex(Math.max(0, Math.min(last, to)));
+  // Pressing 역할 설명 on a role's page also goes back to the list.
   const choose = (next: Part) => {
-    if (next === part) return;
+    if (next === part && paged) return;
     setPart(next);
     setIndex(0);
   };
@@ -509,18 +526,17 @@ function GuideDialog({
     if (dialog.current?.open) dialog.current.close();
     onClose();
   };
-  const pick = (role: YongmoRole) => {
-    if (swiped.current) return;
-    const at = pages.findIndex(
-      (item) =>
-        typeof item.art === "object" &&
-        "role" in item.art &&
-        item.art.role === role,
-    );
+  const pick = (picked: YongmoRole) => {
+    const at = pages.findIndex((item) => roleOf(item) === picked);
     if (at < 0) return;
+    // The pressed card leaves with the list; focus waits on 목록.
+    focusTo.current = "back";
     setIndex(at);
-    // The pressed card leaves with its page; focus waits on 다음.
-    forward.current?.focus({ preventScroll: true });
+  };
+  const toList = () => {
+    // Back on the list, focus is on the card of the role just read.
+    focusTo.current = role;
+    setIndex(0);
   };
 
   useEffect(() => {
@@ -544,8 +560,35 @@ function GuideDialog({
     }
   }, [pages, index]);
 
+  useEffect(() => {
+    const want = focusTo.current;
+    focusTo.current = null;
+    if (!want) return;
+    (want === "back"
+      ? back.current
+      : dialog.current?.querySelector<HTMLElement>(
+          `.yongmo-guide-pick[data-role="${want}"]`,
+        )
+    )?.focus();
+  }, [part, index]);
+
+  // A page longer than a very short screen scrolls under the buttons; it is
+  // then a stop on the Tab round, so the keys can scroll it too.
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const node = dialog.current?.querySelector<HTMLElement>(
+      ".yongmo-guide-page.is-on",
+    );
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const measure = () => setScrolls(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [part, index]);
+
   const keys = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    if (paged && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
       event.preventDefault();
       go(index + (event.key === "ArrowRight" ? 1 : -1));
       return;
@@ -569,8 +612,7 @@ function GuideDialog({
   };
 
   const swipeStart = (event: PointerEvent<HTMLDivElement>) => {
-    swiped.current = false;
-    if (event.pointerType === "mouse" || !event.isPrimary) return;
+    if (!paged || event.pointerType === "mouse" || !event.isPrimary) return;
     swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
   const swipeEnd = (event: PointerEvent<HTMLDivElement>) => {
@@ -579,10 +621,8 @@ function GuideDialog({
     if (!start || start.id !== event.pointerId) return;
     const dx = event.clientX - start.x,
       dy = event.clientY - start.y;
-    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      swiped.current = true;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5)
       go(index + (dx < 0 ? 1 : -1));
-    }
   };
 
   return (
@@ -599,7 +639,29 @@ function GuideDialog({
       onKeyDown={keys}
     >
       <div className="yongmo-guide-head">
-        <h2>{page.title}</h2>
+        {/* A role's name is on its picture; here is the way back to the list. */}
+        {role && (
+          <button
+            ref={back}
+            type="button"
+            className="yongmo-guide-back"
+            onClick={toList}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+            목록
+          </button>
+        )}
+        <h2 className={role ? "is-quiet" : undefined}>{page.title}</h2>
         <button
           type="button"
           className="yongmo-guide-close"
@@ -650,6 +712,9 @@ function GuideDialog({
             key={item.title}
             className={`yongmo-guide-page${at === index ? " is-on" : ""}`}
             aria-hidden={at === index ? undefined : true}
+            {...(at === index && scrolls
+              ? { tabIndex: 0, role: "region", "aria-label": item.title }
+              : {})}
           >
             <PageArt page={item} shown={at === index} onPick={pick} />
             <PageText page={item} />
@@ -657,34 +722,36 @@ function GuideDialog({
         ))}
       </div>
       <p className="yongmo-guide-spoken" aria-live="polite">
-        {spoken(page, index, pages.length)}
+        {spoken(page, index, paged ? pages.length : undefined)}
       </p>
-      <div className="yongmo-buttons yongmo-guide-nav">
-        <button
-          type="button"
-          aria-disabled={index === 0}
-          onClick={() => go(index - 1)}
-        >
-          이전
-        </button>
-        <span
-          className="yongmo-guide-dots"
-          role="img"
-          aria-label={`${pages.length}쪽 가운데 ${index + 1}쪽`}
-        >
-          {pages.map((item, at) => (
-            <i key={item.title} className={at === index ? "is-on" : ""} />
-          ))}
-        </span>
-        <button
-          ref={forward}
-          type="button"
-          className="is-main"
-          onClick={() => (index === last ? close() : go(index + 1))}
-        >
-          {index === last ? "닫기" : "다음"}
-        </button>
-      </div>
+      {paged && (
+        <div className="yongmo-buttons yongmo-guide-nav">
+          <button
+            type="button"
+            aria-disabled={index === 0}
+            onClick={() => go(index - 1)}
+          >
+            이전
+          </button>
+          <span
+            className="yongmo-guide-dots"
+            role="img"
+            aria-label={`${pages.length}쪽 가운데 ${index + 1}쪽`}
+          >
+            {pages.map((item, at) => (
+              <i key={item.title} className={at === index ? "is-on" : ""} />
+            ))}
+          </span>
+          <button
+            ref={forward}
+            type="button"
+            className="is-main"
+            onClick={() => (index === last ? close() : go(index + 1))}
+          >
+            {index === last ? "닫기" : "다음"}
+          </button>
+        </div>
+      )}
     </dialog>
   );
 }

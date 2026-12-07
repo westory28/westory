@@ -38,6 +38,7 @@ import {
   YongmoRoleArt,
   YongmoScene,
   YongmoTitle,
+  yongmoFaceArt,
   yongmoFaces,
 } from "./YongmoArt";
 import { YongmoGuideButton } from "./YongmoGuide";
@@ -48,6 +49,7 @@ import {
 } from "./YongmoShell";
 import { YONGMO_LINE_MAX, type YongmoSession } from "./yongmoSession";
 import type { YongmoCue } from "./useYongmoMusic";
+import { playYongmoStrike, unlockYongmoSound } from "./yongmoSound";
 import "./yongmo.css";
 
 const ROLE_ORDER: YongmoRole[] = [
@@ -71,6 +73,20 @@ type Kind = "suspect" | "trust" | "vote" | "act" | "jail" | "free" | "report";
 type Armed = "" | "suspect" | "trust" | "vote" | "act";
 // How long a notice stays up in a timed room before the table shows again.
 const NOTICE_MS = { role: 9000, dawn: 7000, tally: 4500, verdict: 6500 };
+/**
+ * Where a result strip falls in the line of landings: the middle first, then
+ * outward, the left one of each pair before the right. An odd line's middle
+ * strip lands alone, so no place in the line is left empty.
+ */
+const strikeOrder = (index: number, count: number) => {
+  const middle = (count - 1) / 2;
+  const away = Math.abs(index - middle);
+  return count % 2
+    ? 2 * away - (index < middle ? 1 : 0)
+    : 2 * Math.floor(away) + (index > middle ? 1 : 0);
+};
+/** Seconds from a strip's strike starting to its touching the ground (yongmo-strike). */
+const STRIKE_LANDS = 0.19;
 
 /** The night's work, asked and answered in the table's own voice. */
 const NIGHT: Record<
@@ -128,7 +144,8 @@ const KIND_GO: Record<Kind, string> = {
   act: "",
   jail: "하옥한다",
   free: "석방한다",
-  report: "말한다",
+  // A role told, with or without a seat, as the dock's 신분 밝히기 asks.
+  report: "밝힌다",
 };
 /** A day's steps in order, shown in the dock with the one under way marked. */
 const STEPS: { phase: YongmoPhase; label: string }[] = [
@@ -325,9 +342,31 @@ function YongmoClock({
 }
 
 /**
+ * A choice and then the act that carries it out. The choice is a sunken tray
+ * of flat parts, none lit until one is pressed; the act's raised buttons stay
+ * grey and shut until then. With nothing to choose, the act stands alone.
+ */
+function YongmoFlow({
+  choose,
+  children,
+}: {
+  choose: ReactNode;
+  children: ReactNode;
+}) {
+  if (!choose) return <>{children}</>;
+  return (
+    <div className="yongmo-flow">
+      {choose}
+      {children}
+    </div>
+  );
+}
+
+/**
  * The question a tap on a seat leads to, in a whole sentence. It stays inside
  * the game's frame (which may be the fullscreen element), takes the focus,
- * keeps Tab inside, and closes with Escape or 취소.
+ * keeps Tab inside, and closes with Escape, a press outside it or 취소. Its
+ * buttons open once its choice (if any) is made (`ready`).
  */
 function YongmoAsk({
   face,
@@ -335,6 +374,7 @@ function YongmoAsk({
   choices,
   go,
   tone,
+  ready,
   busy,
   onGo,
   onCancel,
@@ -344,6 +384,7 @@ function YongmoAsk({
   choices: ReactNode;
   go: string;
   tone: "is-main" | "is-free";
+  ready: boolean;
   busy: boolean;
   onGo: () => void;
   onCancel: () => void;
@@ -391,21 +432,22 @@ function YongmoAsk({
           <YongmoFace face={face} />
         </span>
         <h2 id={id}>{title}</h2>
-        {choices}
-        <div className="yongmo-buttons">
-          <button
-            type="button"
-            className={tone}
-            autoFocus
-            disabled={busy}
-            onClick={onGo}
-          >
-            {go}
-          </button>
-          <button type="button" onClick={onCancel}>
-            취소
-          </button>
-        </div>
+        <YongmoFlow choose={choices}>
+          <div className="yongmo-buttons">
+            <button
+              type="button"
+              className={tone}
+              autoFocus
+              disabled={busy || !ready}
+              onClick={onGo}
+            >
+              {go}
+            </button>
+            <button type="button" disabled={!ready} onClick={onCancel}>
+              취소
+            </button>
+          </div>
+        </YongmoFlow>
       </div>
     </div>
   );
@@ -493,14 +535,16 @@ export default function YongmoTable({
 
   const [armed, setArmed] = useState<Armed>("");
   const [compose, setCompose] = useState<Compose>("");
+  // Nothing is chosen for the player: a choice stays empty until pressed, and
+  // the act after it waits, grey, until then.
   const [ask, setAsk] = useState<{
     seat: number;
     kinds: Kind[];
-    pick: Kind;
+    pick: Kind | "";
   } | null>(null);
-  const [claimRole, setClaimRole] = useState<YongmoRole>("commoner");
-  const [claimVerdict, setClaimVerdict] = useState<YongmoRole | "clear">(
-    "bandit",
+  const [claimRole, setClaimRole] = useState<YongmoRole | "">("");
+  const [claimVerdict, setClaimVerdict] = useState<YongmoRole | "clear" | "">(
+    "",
   );
   const stage = `${pub.phase}/${pub.day}`;
   // The line being written at night (rooms only).
@@ -603,7 +647,12 @@ export default function YongmoTable({
     );
   // A popup whose choice no longer stands (the phase moved on) is not shown.
   const asking =
-    ask && reach[ask.pick]?.includes(ask.seat) ? ask : (null as typeof ask);
+    ask &&
+    (ask.pick ? [ask.pick] : ask.kinds).some((kind) =>
+      reach[kind]?.includes(ask.seat),
+    )
+      ? ask
+      : (null as typeof ask);
   useEffect(() => {
     if (ask && !asking) setAsk(null);
   }, [ask, asking]);
@@ -774,6 +823,30 @@ export default function YongmoTable({
                       ? "vote"
                       : "plea";
   useEffect(() => onCue?.(cue), [cue, onCue]);
+  // The end's strike sounds need a press first in some browsers (Safari counts
+  // a touch only once it is lifted). The end's last notice always waits for
+  // one, so the presses are listened for only then, and the sound device is
+  // not woken by every tap and keystroke of the game.
+  const ended = pub.phase === "end";
+  useEffect(() => {
+    if (!ended) return;
+    const ready = () => unlockYongmoSound();
+    const presses = ["pointerdown", "click", "keydown"] as const;
+    for (const press of presses) document.addEventListener(press, ready, true);
+    return () => {
+      for (const press of presses)
+        document.removeEventListener(press, ready, true);
+    };
+  }, [ended]);
+  // The end's tall portraits are fetched while its last notice is read.
+  useEffect(() => {
+    if (!ended) return;
+    for (const face of faces) {
+      const image = new Image();
+      image.decoding = "async";
+      image.src = yongmoFaceArt(face, true);
+    }
+  }, [ended, faces]);
 
   const stageName =
     pub.phase === "night"
@@ -915,29 +988,20 @@ export default function YongmoTable({
   };
   const pickClaimRole = (role: YongmoRole) => {
     setClaimRole(role);
-    setClaimVerdict(role === "shaman" ? "commoner" : "bandit");
+    setClaimVerdict("");
   };
   const openClaim = () => {
-    pickClaimRole(
-      claimable.includes(me.role as YongmoRole)
-        ? (me.role as YongmoRole)
-        : "commoner",
-    );
+    setClaimRole("");
+    setClaimVerdict("");
     setArmed("");
     setCompose("claim");
   };
   const openAsk = (seat: number, kinds: Kind[], from: HTMLElement) => {
     if (!kinds.length) return;
     opener.current = from;
-    // Reporting on someone this seat really looked into starts from the truth.
-    if (kinds.includes("report") && claimRole === me.role)
-      for (const fact of me.facts) {
-        if (fact.target !== seat) continue;
-        if (fact.kind === "probe")
-          setClaimVerdict(fact.bandit ? "bandit" : "clear");
-        if (fact.kind === "divine") setClaimVerdict(fact.role);
-      }
-    setAsk({ seat, kinds, pick: kinds[0] });
+    if (kinds.includes("report")) setClaimVerdict("");
+    // With two answers to give, neither is given until one is pressed.
+    setAsk({ seat, kinds, pick: kinds.length > 1 ? "" : kinds[0] });
   };
   // Back to the seat or button that opened the question, or to the dock when
   // the answer changed what can be pressed. A notice that took the focus
@@ -954,8 +1018,11 @@ export default function YongmoTable({
       else if (answered) dock.current?.focus();
     });
   };
-  const sentence = (kind: Kind, seat: number) => {
+  // Before an answer is pressed, the question asks which (`kinds` offered).
+  const sentence = (kind: Kind | "", seat: number, kinds: Kind[] = []) => {
     const who = name(seat);
+    if (!kind)
+      return `${josa(who, "을", "를")} 어떻게 ${kinds.includes("jail") ? "판결" : "말"}하겠소?`;
     if (kind === "trust") return `${josa(who, "을", "를")} 믿는다고 말하겠소?`;
     if (kind === "suspect")
       return `${josa(who, "이", "가")} 수상하다고 말하겠소?`;
@@ -963,6 +1030,7 @@ export default function YongmoTable({
     if (kind === "jail") return `${josa(who, "을", "를")} 하옥하겠소?`;
     if (kind === "free") return `${josa(who, "을", "를")} 석방하겠소?`;
     if (kind === "report") {
+      if (!claimVerdict) return `${who}의 정체를 무엇이라 밝히겠소?`;
       const what =
         claimRole === "constable"
           ? claimVerdict === "bandit"
@@ -982,7 +1050,7 @@ export default function YongmoTable({
     else if (kind === "vote") session.vote(seat);
     else if (kind === "act") session.act(seat);
     else if (kind === "jail" || kind === "free") session.judge(kind === "jail");
-    else
+    else if (claimRole && claimVerdict)
       say({
         kind: "claim",
         role: claimRole,
@@ -1056,37 +1124,44 @@ export default function YongmoTable({
   } else if (speaking && compose === "claim") {
     heading = "무엇이라 밝히겠소?";
     rows = (
-      <>
-        <div
-          className="yongmo-buttons is-choice"
-          role="group"
-          aria-label="밝힐 신분"
-        >
-          {claimable.map((role) => (
-            <button
-              key={role}
-              type="button"
-              aria-pressed={claimRole === role}
-              onClick={() => pickClaimRole(role)}
-            >
-              {YONGMO_ROLE_TEXT[role].name}
-            </button>
-          ))}
-        </div>
+      <YongmoFlow
+        choose={
+          <div
+            className="yongmo-buttons is-choice"
+            role="group"
+            aria-label="밝힐 신분"
+          >
+            {claimable.map((role) => (
+              <button
+                key={role}
+                type="button"
+                aria-pressed={claimRole === role}
+                onClick={() => pickClaimRole(role)}
+              >
+                {YONGMO_ROLE_TEXT[role].name}
+              </button>
+            ))}
+          </div>
+        }
+      >
         <div className="yongmo-buttons">
           <button
             type="button"
             className="is-main"
-            disabled={session.busy}
-            onClick={() => say({ kind: "claim", role: claimRole })}
+            disabled={session.busy || !claimRole}
+            onClick={() => claimRole && say({ kind: "claim", role: claimRole })}
           >
-            말한다
+            {KIND_GO.report}
           </button>
-          <button type="button" onClick={() => setCompose("")}>
+          <button
+            type="button"
+            disabled={!claimRole}
+            onClick={() => setCompose("")}
+          >
             돌아간다
           </button>
         </div>
-      </>
+      </YongmoFlow>
     );
   } else if (speaking) {
     heading =
@@ -1375,8 +1450,10 @@ export default function YongmoTable({
   // colour, the rest in grey.
   // At the end every seat stands as a strip: the winning side in the middle,
   // the losing side split to either hand.
+  // It waits for the last notice: struck behind it, the strips would already
+  // stand still when the yard shows.
   const result = (() => {
-    if (pub.phase !== "end") return null;
+    if (pub.phase !== "end" || notice) return null;
     const rows = pub.seats
       .map((_, seat) => ({
         seat,
@@ -1520,7 +1597,34 @@ export default function YongmoTable({
                   <span>{pub.winner === "village" ? "마을" : "도적"}</span>
                   승리
                 </h2>
-                <ol className="yongmo-result-list">
+                <ol
+                  className="yongmo-result-list"
+                  // Each strip sounds as it lands, so the sound keeps to the
+                  // picture even when the strike starts late.
+                  onAnimationStart={(event) => {
+                    if (event.animationName !== "yongmo-strike") return;
+                    const strip = event.target as HTMLElement;
+                    // A strike already past its landing (the tab came back
+                    // after it) stays quiet, so the held ones do not all
+                    // sound together.
+                    const strike = strip
+                      .getAnimations()
+                      .find(
+                        (animation) =>
+                          (animation as CSSAnimation).animationName ===
+                          "yongmo-strike",
+                      );
+                    const late =
+                      Number(strike?.currentTime ?? 0) -
+                      Number(strike?.effect?.getTiming().delay ?? 0);
+                    if (late > 300) return;
+                    playYongmoStrike(
+                      strip.classList.contains("is-won"),
+                      Number(strip.dataset.order) || 0,
+                      STRIKE_LANDS,
+                    );
+                  }}
+                >
                   {result.map((row, index) => (
                     <li
                       key={row.seat}
@@ -1531,17 +1635,17 @@ export default function YongmoTable({
                       ]
                         .filter(Boolean)
                         .join(" ")}
-                      // Struck from the middle outward, a pair at a time.
+                      // Struck from the middle outward, left then right, one
+                      // after another.
+                      data-order={strikeOrder(index, result.length)}
                       style={
                         {
-                          "--d": Math.floor(
-                            Math.abs(index - (result.length - 1) / 2),
-                          ),
+                          "--k": strikeOrder(index, result.length),
                         } as CSSProperties
                       }
                     >
                       <span className="yongmo-result-strip">
-                        <YongmoFace face={faces[row.seat]} />
+                        <YongmoFace face={faces[row.seat]} hd />
                         <span className="yongmo-result-name">
                           {name(row.seat)}
                           {row.seat === me.seat && <em>나</em>}
@@ -1945,7 +2049,7 @@ export default function YongmoTable({
       {asking && (
         <YongmoAsk
           face={faces[asking.seat]}
-          title={sentence(asking.pick, asking.seat)}
+          title={sentence(asking.pick, asking.seat, asking.kinds)}
           choices={
             asking.kinds.length > 1 ? (
               <div
@@ -1990,15 +2094,21 @@ export default function YongmoTable({
           go={
             asking.pick === "act" && me.action
               ? NIGHT[me.action.kind].go
-              : KIND_GO[asking.pick]
+              : asking.pick
+                ? KIND_GO[asking.pick]
+                : // Unanswered: 하옥/석방 differ, 수상하다/믿는다 both say it.
+                  asking.kinds.includes("jail")
+                  ? "판결한다"
+                  : KIND_GO[asking.kinds[0]]
           }
           tone={
             asking.pick === "trust" || asking.pick === "free"
               ? "is-free"
               : "is-main"
           }
+          ready={!!asking.pick && (asking.pick !== "report" || !!claimVerdict)}
           busy={session.busy}
-          onGo={() => commit(asking.pick, asking.seat)}
+          onGo={() => asking.pick && commit(asking.pick, asking.seat)}
           onCancel={() => closeAsk(false)}
         />
       )}

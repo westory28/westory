@@ -65,14 +65,25 @@ export function yongmoFaces(seed: number, names: string[]): number[] {
   return faces.map((face) => (face >= 0 ? face : (free.pop() ?? 0)));
 }
 
-export function YongmoFace({ face }: { face: number }) {
+/** A portrait's file: 224px for the seats, 768px (`hd`) for the end's tall strips. */
+export const yongmoFaceArt = (face: number, hd = false) =>
+  yongmoArt(`face-${String(face).padStart(2, "0")}${hd ? "-hd" : ""}`);
+
+export function YongmoFace({
+  face,
+  hd = false,
+}: {
+  face: number;
+  hd?: boolean;
+}) {
+  const side = hd ? 768 : 224;
   return (
     <img
       className="yongmo-face"
-      src={yongmoArt(`face-${String(face).padStart(2, "0")}`)}
+      src={yongmoFaceArt(face, hd)}
       alt=""
-      width={224}
-      height={224}
+      width={side}
+      height={side}
       decoding="async"
       draggable={false}
     />

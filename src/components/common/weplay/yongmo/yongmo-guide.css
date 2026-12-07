@@ -101,6 +101,38 @@
   width: 22px;
   height: 22px;
 }
+/* A role's page: back to the six roles. Its name is on the picture, so the
+   title is kept for screen readers only. */
+/* Above the game's own `font: inherit` on its buttons. */
+.yongmo-guide button.yongmo-guide-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
+  border: 2px solid var(--gd-ink);
+  border-radius: 4px;
+  background: #fbf6ea;
+  color: var(--gd-ink);
+  font:
+    700 16px/1 "Noto Serif KR",
+    serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.yongmo-guide-back svg {
+  width: 20px;
+  height: 20px;
+}
+.yongmo-guide-head h2.is-quiet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 /* --------------------------------------------- 게임 방식 · 역할 설명
    Two halves of one row; the part on show is inked. */
@@ -125,6 +157,8 @@
   flex: 0 1 auto;
   min-height: 0;
 }
+/* On a short screen the pictures give way; past that the page scrolls under
+   the buttons rather than running into them. */
 .yongmo-guide-page {
   display: flex;
   flex-direction: column;
@@ -132,6 +166,12 @@
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.yongmo-guide-page:focus-visible {
+  outline: 3px solid var(--gd-gold);
+  outline-offset: -3px;
 }
 .yongmo-guide-page:not(.is-on) {
   visibility: hidden;
@@ -253,13 +293,14 @@
   font-size: 15px;
 }
 
-/* The six roles. */
+/* The six roles, a face and its words to each card. A row of cards shares
+   its two tracks, so on a short screen every face gives way alike. */
 .yongmo-guide-art.is-roles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: start;
+  grid-template-rows: repeat(2, minmax(56px, auto) auto);
   gap: 8px;
-  flex: none;
+  flex: 0 1 auto;
   min-height: 0;
   aspect-ratio: auto;
   padding: 0;
@@ -269,8 +310,11 @@
   list-style: none;
 }
 .yongmo-guide-art.is-roles li {
+  position: relative;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   min-width: 0;
   overflow: hidden;
   border: 2px solid var(--gd-ink);
@@ -284,32 +328,44 @@
 .yongmo-guide-face {
   position: relative;
   display: block;
+  place-self: stretch;
+  min-height: 0;
   aspect-ratio: 5 / 4;
   overflow: hidden;
   border-bottom: 2px solid var(--gd-ink);
   background: var(--gd-teal);
 }
-.yongmo-guide-face img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.yongmo-guide-art .yongmo-guide-face img {
+  position: absolute;
+  inset: 0;
   object-position: 50% 14%;
 }
-.yongmo-guide-face b {
+/* The name, on a slip of hanji at the picture's top left. */
+.yongmo-guide-name {
   position: absolute;
-  inset: auto 0 0;
-  padding: 18px 8px 2px;
-  background: linear-gradient(#0c171c00, #0c171cd9 70%);
-  color: var(--gd-paper);
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  margin: 0;
+  /* The brush sits low in its line: more room under it than over. */
+  padding: 0.02em 0.3em 0.16em;
+  border: 2px solid var(--gd-ink);
+  border-radius: 3px;
+  background: #fbf6ea;
+  color: var(--gd-ink);
+  box-shadow: 0 2px 0 #0c171c99;
   font:
-    400 30px/1 "Yongmo Brush",
+    400 26px/1.1 "Yongmo Brush",
     "Noto Serif KR",
     serif;
-  text-shadow: 0 2px 0 #000;
   white-space: nowrap;
 }
+/* The side, on the picture's bottom right. */
 .yongmo-guide-side {
   position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
   margin: 6px;
   padding: 0 6px;
   border-radius: 3px;
@@ -320,11 +376,8 @@
   line-height: 1.6;
   white-space: nowrap;
 }
-.is-bad > .yongmo-guide-side {
+.yongmo-guide .is-bad .yongmo-guide-side {
   background: var(--gd-red);
-}
-.yongmo-guide-art.is-roles li {
-  position: relative;
 }
 /* The whole card turns to its role's page. */
 .yongmo-guide-pick {
@@ -358,7 +411,7 @@
   line-height: 1.4;
 }
 
-/* One role: its portrait, face up, with its side on the corner. */
+/* One role: its portrait, face up, its name and side on the corners. */
 .yongmo-guide-art.is-portrait {
   outline: 3px solid var(--gd-green);
   outline-offset: -5px;
@@ -369,13 +422,15 @@
 .yongmo-guide-art.is-portrait img {
   object-position: 50% 14%;
 }
-.yongmo-guide-art.is-portrait .yongmo-guide-side {
-  top: 0;
-  left: 0;
-  font-size: 14px;
+.yongmo-guide-art.is-portrait .yongmo-guide-name {
+  top: 10px;
+  left: 10px;
+  font-size: 36px;
 }
-.is-bad > .yongmo-guide-side {
-  background: var(--gd-red);
+.yongmo-guide-art.is-portrait .yongmo-guide-side {
+  margin: 10px;
+  padding: 0 8px;
+  font-size: 15px;
 }
 
 /* A role's aim and work: the word on the left, what it means beside it. */
@@ -511,14 +566,25 @@
   .yongmo-guide-head h2 {
     font-size: 34px;
   }
-  .yongmo-guide-face b {
-    padding: 12px 6px 2px;
-    font-size: 24px;
+  .yongmo-guide-name {
+    top: 4px;
+    left: 4px;
+    font-size: 21px;
   }
   .yongmo-guide-side {
     margin: 4px;
     padding: 0 4px;
     font-size: 11px;
+  }
+  .yongmo-guide-art.is-portrait .yongmo-guide-name {
+    top: 8px;
+    left: 8px;
+    font-size: 30px;
+  }
+  .yongmo-guide-art.is-portrait .yongmo-guide-side {
+    margin: 8px;
+    padding: 0 6px;
+    font-size: 13px;
   }
   .yongmo-guide-art.is-roles {
     gap: 6px;
@@ -563,12 +629,19 @@
     padding-inline: 4px;
     font-size: 12px;
   }
-  .yongmo-guide-face b {
-    font-size: 21px;
+  .yongmo-guide-name {
+    font-size: 18px;
   }
   .yongmo-guide-nav button {
     min-width: 52px;
     padding-inline: 10px;
+  }
+}
+/* A short phone held upright: the six cards keep their size and the page
+   scrolls, rather than faces too small to read or cards over the words. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .yongmo-guide-art.is-roles {
+    flex: none;
   }
 }
 
@@ -671,25 +744,43 @@
     gap: 4px;
   }
   .yongmo-guide-art.is-roles li {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    display: flex;
+    grid-row: auto;
   }
   .yongmo-guide-face {
+    flex: 0 0 44%;
+    min-height: 0;
     aspect-ratio: auto;
     border-right: 2px solid var(--gd-ink);
     border-bottom: 0;
   }
-  .yongmo-guide-face b {
-    padding: 10px 4px 1px;
-    font-size: 20px;
+  .yongmo-guide-name {
+    top: 3px;
+    left: 3px;
+    border-width: 1.5px;
+    font-size: 17px;
   }
   .yongmo-guide-side {
     margin: 3px;
     padding: 0 3px;
     font-size: 10px;
   }
+  .yongmo-guide-art.is-portrait .yongmo-guide-name {
+    top: 8px;
+    left: 8px;
+    border-width: 2px;
+    font-size: 26px;
+  }
+  .yongmo-guide-art.is-portrait .yongmo-guide-side {
+    margin: 8px;
+    padding: 0 5px;
+    font-size: 12px;
+  }
   .yongmo-guide-art.is-roles p {
+    flex: 1 1 0;
     align-self: center;
+    min-width: 0;
+    min-height: 0;
     padding: 2px 6px;
     font-size: 12px;
     line-height: 1.3;

@@ -570,8 +570,10 @@
    the name at the head and the role in brush at the foot. The winning side
    stands in the middle in full colour on its side's colour (village green,
    bandits red); the losing side, split to either hand, in grey. The title
-   lands, then the strips strike down from above, the middle first and then
-   outward a pair at a time; the winners shine once. Always one row. */
+   lands, then the strips strike down from above one after another, the
+   middle first and then outward, left before right, each with its own sound
+   (yongmoSound.ts); the winners shine once. Always one row. It waits for the
+   game's last notice to close, so the strike is seen. */
 .yongmo-yard.is-result {
   grid-template-rows: minmax(0, 1fr);
   place-items: stretch;
@@ -637,7 +639,7 @@
   min-width: 0;
   max-width: 170px;
   animation: yongmo-strike 620ms cubic-bezier(0.25, 0.9, 0.3, 1) both;
-  animation-delay: calc(450ms + var(--d, 0) * 140ms);
+  animation-delay: calc(450ms + var(--k, 0) * 90ms);
 }
 /* The strip leans; what is inside it stands upright. */
 .yongmo-result-strip {
@@ -788,7 +790,7 @@
   background: linear-gradient(170deg, #fff0 35%, #ffffff66 50%, #fff0 65%);
   transform: translateY(-110%);
   animation: yongmo-glint 1100ms ease-in-out both;
-  animation-delay: calc(1100ms + var(--d, 0) * 140ms);
+  animation-delay: calc(1100ms + var(--k, 0) * 90ms);
   pointer-events: none;
 }
 /* Struck into place: down from above, a jolt as it lands, then still. */
@@ -1403,10 +1405,34 @@
   box-shadow: none;
 }
 .yongmo-dock .yongmo-buttons.is-choice button[aria-pressed="true"] {
-  outline: 0;
   translate: none;
   background: var(--ym-gold);
   color: var(--ym-ink);
+}
+.yongmo-dock
+  .yongmo-buttons.is-choice
+  button[aria-pressed="true"]:not(:focus-visible) {
+  outline: 0;
+}
+/* On the ink tray: a dark sunken tray, light words, and grey shut acts. */
+.yongmo-dock .yongmo-flow .yongmo-buttons:not(.is-choice) button:disabled {
+  border-color: #000;
+  background: #4a4842;
+  color: #a39e93;
+}
+.yongmo-dock .yongmo-flow .yongmo-buttons.is-choice {
+  border-color: #e2d5b699;
+  background: #00000066;
+  box-shadow: inset 0 2px 4px #000;
+}
+.yongmo-dock .yongmo-flow .yongmo-buttons.is-choice button {
+  min-height: 44px;
+}
+.yongmo-dock
+  .yongmo-flow
+  .yongmo-buttons.is-choice
+  button:not([aria-pressed="true"]) {
+  color: var(--ym-paper);
 }
 .yongmo-dock .yongmo-plea {
   color: var(--ym-ink);
@@ -1570,6 +1596,40 @@
 .yongmo-buttons.is-choice button {
   padding-inline: 14px;
   box-shadow: none;
+}
+/* A choice and then the act on it: the choice is one sunken tray whose flat
+   parts light one at a time, the act the raised buttons under it, grey and
+   shut until something is chosen. The rows line up as their holder's do. */
+.yongmo-flow {
+  display: grid;
+  justify-items: inherit;
+  gap: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.yongmo-flow .yongmo-buttons:not(.is-choice) button:disabled {
+  opacity: 1;
+  border-color: #9a958b;
+  background: #d9d4c9;
+  color: #8a857b;
+  box-shadow: none;
+}
+.yongmo-flow .yongmo-buttons.is-choice {
+  gap: 0;
+  padding: 3px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 999px;
+  background: #0c171c14;
+  box-shadow: inset 0 2px 3px #0c171c40;
+}
+.yongmo-flow .yongmo-buttons.is-choice button {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+}
+.yongmo-flow .yongmo-buttons.is-choice button:active {
+  translate: none;
 }
 
 /* --------------------------------------------------------- the notices */
@@ -2743,9 +2803,11 @@ ul.yongmo-rules {
   .yongmo-ask-card > * {
     grid-column: 2;
   }
+  /* Beside the question and the buttons under it (a choice and its act
+     together count as one). */
   .yongmo-ask-card > .yongmo-sheet {
     grid-column: 1;
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 2;
     align-self: center;
     width: 88px;
   }

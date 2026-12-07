@@ -490,6 +490,16 @@ const question = async (page, pattern, label) => {
   assert.ok(inside, `${label}: the question is inside the game frame and holds the focus`);
   return title;
 };
+/** Buttons waiting for the choice above them: shut, and grey rather than in their colour. */
+const shut = async (scope, names, label) => {
+  for (const name of names) {
+    const button = scope.getByRole("button", { name, exact: true });
+    assert.equal(await button.isDisabled(), true, `${label}: ${name} waits for a choice`);
+    const colour = await button.evaluate((node) => getComputedStyle(node).backgroundColor);
+    const [r, g, b] = colour.match(/\d+/g).map(Number);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 24, `${label}: ${name} is grey (${colour})`);
+  }
+};
 const sentences = new Set();
 const phase = (page) =>
   page.locator(".yongmo-table").getAttribute("data-phase");
@@ -612,11 +622,17 @@ async function playSolo(page, size, label, capture) {
           }
           // A portrait first: the question offers both answers in whole sentences.
           // It opens from the keyboard, keeps Tab inside, and Escape hands the
-          // focus back to the portrait.
+          // focus back to the portrait. Neither answer is given for the player:
+          // 말한다 and 취소 stay grey and shut until one is pressed.
           const seat = targets(page).first();
           await seat.focus();
           await page.keyboard.press("Enter");
-          const accuse = await question(page, /^.+(이|가) 수상하다고 말하겠소\?$/, `${label} talk`);
+          await question(page, /^.+(을|를) 어떻게 말하겠소\?$/, `${label} talk`);
+          sentences.add("X을/를 어떻게 말하겠소?");
+          await shut(asked(page), ["말한다", "취소"], `${label} talk question`);
+          await asked(page).getByRole("button", { name: "수상하다", exact: true }).click();
+          const accuse = await asked(page).locator("h2").textContent();
+          assert.match(accuse, /^.+(이|가) 수상하다고 말하겠소\?$/, `${label}: the question reads "${accuse}"`);
           sentences.add("X이/가 수상하다고 말하겠소?");
           await asked(page).getByRole("button", { name: "믿는다", exact: true }).click();
           const trust = await asked(page).locator("h2").textContent();
@@ -639,10 +655,13 @@ async function playSolo(page, size, label, capture) {
           assert.ok(await seat.evaluate((node) => node === document.activeElement), `${label}: Escape gives the focus back to the portrait`);
           assert.equal(await phase(page), "talk", `${label}: Escape leaves the table as it was`);
           await dockButton(page, "신분 밝히기").click();
+          // No role is named for the player: 밝힌다 and 돌아간다 wait for one.
+          await shut(dock(page), ["밝힌다", "돌아간다"], `${label} claim`);
           if (capture) {
             await shot(page, `${label}-7-claim`);
             await fits(page, `${label} claim`);
           }
+          await dock(page).locator(".yongmo-buttons.is-choice button").first().click();
           await dockButton(page, "돌아간다").click();
         }
         // The longest row of choices: a shaman telling what a fallen neighbour was.
@@ -657,11 +676,19 @@ async function playSolo(page, size, label, capture) {
             seen.add("shaman");
             await shaman.click();
             await targets(page).first().click();
-            await question(page, /^.+(이|가) .+(이었|였)다고 밝히겠소\?$/, `${label} shaman`);
+            await question(page, /^.+의 정체를 무엇이라 밝히겠소\?$/, `${label} shaman`);
+            sentences.add("X의 정체를 무엇이라 밝히겠소?");
+            await shut(asked(page), ["밝힌다", "취소"], `${label} shaman`);
+            await asked(page).locator(".yongmo-buttons.is-choice button").last().click();
+            assert.match(await asked(page).locator("h2").textContent(), /^.+(이|가) .+(이었|였)다고 밝히겠소\?$/, `${label}: the shaman's sentence`);
             sentences.add("X이/가 Y이었다고/였다고 밝히겠소?");
             await shot(page, `${label}-7b-shaman`);
             await fits(page, `${label} shaman claim`);
             await confirm("취소");
+          } else {
+            // No shaman in this game: 돌아간다 opens once a role is named.
+            await shut(dock(page), ["돌아간다"], `${label} claim without a shaman`);
+            await dock(page).locator(".yongmo-buttons.is-choice button").first().click();
           }
           await dockButton(page, "돌아간다").click();
         }
@@ -704,7 +731,9 @@ async function playSolo(page, size, label, capture) {
           await fits(page, `${label} my plea`);
         }
         await mine.click();
-        await dockButton(page, "말한다").click();
+        await shut(dock(page), ["밝힌다", "돌아간다"], `${label} plea claim`);
+        await dock(page).locator(".yongmo-buttons.is-choice button").first().click();
+        await dockButton(page, "밝힌다").click();
         seen.add("pleaded");
       } else {
         await main.waitFor();
@@ -956,7 +985,7 @@ const disc = async (page) => {
 const botTags = (page) =>
   page.locator(".yongmo-seats .yongmo-bot-tag").allTextContents();
 const calls = (page) => page.evaluate(() => window.yongmoQA.calls.slice());
-/** The end's strips: one row, winners in the middle, colour against grey, the middle struck first, every role whole. */
+/** The end's strips: one row, winners in the middle, colour against grey, the middle struck first, every role whole, tall portraits. */
 const checkStrips = async (page, label, size) => {
   const strips = await page.evaluate(() =>
     [...document.querySelectorAll(".yongmo-result-list > li")].map((row) => {
@@ -971,6 +1000,7 @@ const checkStrips = async (page, label, size) => {
         slant: getComputedStyle(strip).transform,
         roleWidth: role.getBoundingClientRect().width,
         room: strip.clientWidth,
+        src: row.querySelector(".yongmo-face").getAttribute("src"),
       };
     }),
   );
@@ -987,8 +1017,21 @@ const checkStrips = async (page, label, size) => {
   assert.equal(won.at(-1) - won[0] + 1, won.length, `${label}: the winners stand together`);
   const middle = (strips.length - 1) / 2, mean = won.reduce((sum, index) => sum + index, 0) / won.length;
   assert.ok(Math.abs(mean - middle) <= 0.5, `${label}: the winners stand in the middle (${mean} vs ${middle})`);
+  // One after another from the middle outward, the left of each pair first,
+  // with no place in the line left empty (an odd middle lands alone).
+  const away = (index) => Math.abs(index - middle);
+  const turns = strips.map((_, index) =>
+    strips.length % 2
+      ? 2 * away(index) - (index < middle ? 1 : 0)
+      : 2 * Math.floor(away(index)) + (index > middle ? 1 : 0));
+  assert.deepEqual([...turns].sort((a, b) => a - b), strips.map((_, index) => index), `${label}: every turn is taken once`);
   strips.forEach((strip, index) =>
-    assert.equal(strip.delay, 450 + Math.floor(Math.abs(index - middle)) * 140, `${label}: strip ${index} strikes in its turn from the middle`));
+    assert.equal(
+      strip.delay,
+      450 + turns[index] * 90,
+      `${label}: strip ${index} strikes in its turn from the middle`,
+    ));
+  assert.ok(strips.every((strip) => /-hd\.webp$/.test(strip.src)), `${label}: the strips use the tall portraits`);
   assert.ok(strips.every((strip) => strip.roleWidth <= strip.room + 6), `${label}: every role fits its strip (${strips.map((strip) => `${Math.round(strip.roleWidth)}/${strip.room}`).join(" ")})`);
 };
 const roomTable = async () => {
@@ -1196,8 +1239,13 @@ const roomTable = async () => {
       if (await targets(page).count()) {
         const seat = targets(page).first();
         await seat.click();
-        const title = await question(page, /^.+(이|가) 수상하다고 말하겠소\?$/, `room ${screen}`);
+        await question(page, /^.+(을|를) 어떻게 말하겠소\?$/, `room ${screen}`);
+        await shut(asked(page), ["말한다", "취소"], `room ${screen} question`);
         if (width === 390) await shot(page, `table-${screen}-day-ask`);
+        await asked(page).getByRole("button", { name: "수상하다", exact: true }).click();
+        const title = await asked(page).locator("h2").textContent();
+        assert.match(title, /^.+(이|가) 수상하다고 말하겠소\?$/, `room ${screen}: the question reads "${title}"`);
+        if (width === 390) await shot(page, `table-${screen}-day-ask-chosen`);
         await asked(page).getByRole("button", { name: "말한다", exact: true }).click();
         const said = (await calls(page)).filter((call) => call.startsWith("speak:"));
         assert.equal(said.length, 1, `${screen}: one answer is sent`);
@@ -1298,7 +1346,11 @@ const roomTable = async () => {
       await shot(page, `table-${screen}-crowd-claim`);
       await fits(page, `room ${screen} crowd claim`);
       await targets(page).first().click();
-      await question(page, /^.+(이|가) .+(이었|였)다고 밝히겠소\?$/, `room ${screen} crowd shaman`);
+      await question(page, /^.+의 정체를 무엇이라 밝히겠소\?$/, `room ${screen} crowd shaman`);
+      await shut(asked(page), ["밝힌다", "취소"], `room ${screen} crowd shaman`);
+      // The widest row: the second-longest role named, so the tray is lit.
+      await asked(page).getByRole("button", { name: "끄나풀", exact: true }).click();
+      assert.match(await asked(page).locator("h2").textContent(), /^.+(이|가) 끄나풀이었다고 밝히겠소\?$/, `room ${screen}: the shaman's sentence`);
       await shot(page, `table-${screen}-crowd-ask`);
       await fits(page, `room ${screen} crowd shaman`);
       await page.close();
@@ -1431,7 +1483,7 @@ try {
   for (const name of ["night", "talk", "vote", "plea", "judge", "judged"])
     assert.equal(phases.has(name), true, `a played game reached "${name}"`);
   // Every choice on a person is asked once more, in a whole sentence.
-  for (const sentence of ["X이/가 수상하다고 말하겠소?", "X을/를 믿는다고 말하겠소?", "X을/를 도적으로 지목하겠소?"])
+  for (const sentence of ["X을/를 어떻게 말하겠소?", "X이/가 수상하다고 말하겠소?", "X을/를 믿는다고 말하겠소?", "X을/를 도적으로 지목하겠소?"])
     assert.equal(sentences.has(sentence), true, `asked: ${sentence}`);
   assert.ok([...sentences].some((line) => /(하옥|석방)하겠소/.test(line)), "a verdict is asked");
 
