@@ -110,6 +110,51 @@ const normalizeSystemConfig = (raw: SystemConfig | null): SystemConfig => {
 
 const SETTINGS_READ_RETRY_DELAYS_MS = [400, 1200, 2500, 4000];
 const SETTINGS_READ_RETRY_BUDGET_MS = 15_000;
+// A settings answer fetched while the session was opening is used only this
+// long after the server gave it: shorter than the layout's freshness window.
+const SETTINGS_HEAD_START_MAX_AGE_MS = 4000;
+
+interface SettingAnswer<T> {
+  data: T | null;
+  answeredAt: number;
+}
+
+const askSettingEarly = <T,>(docId: string): Promise<SettingAnswer<T>> => {
+  const request = readFreshSiteSettingDoc<T>(docId).then((data) => ({
+    data,
+    answeredAt: Date.now(),
+  }));
+  // Nobody may be waiting for it; a refusal is simply asked again later.
+  request.catch(() => undefined);
+  return request;
+};
+
+// The early answer when it is there and recent; otherwise the usual read.
+const readSettingFrom = async <T,>(
+  early: Promise<SettingAnswer<T>> | null,
+  docId: string,
+  isCurrent: () => boolean,
+): Promise<SettingAnswer<T>> => {
+  if (early) {
+    let answer: SettingAnswer<T> | null = null;
+    let failure: unknown = null;
+    try {
+      answer = await early;
+    } catch (error) {
+      failure = error;
+    }
+    if (
+      answer &&
+      Date.now() - answer.answeredAt <= SETTINGS_HEAD_START_MAX_AGE_MS
+    )
+      return answer;
+    // The attempt it was asked for is over: read nothing more for it.
+    if (!isCurrent())
+      throw failure ?? new Error("Settings head start is no longer current.");
+  }
+  const data = await readSettingWithRetry<T>(docId, isCurrent);
+  return { data, answeredAt: Date.now() };
+};
 
 // A server read is refused at once while the SDK is still reconnecting: a tab
 // that just came back, a changed network. Ask again a few times before the
@@ -180,6 +225,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [settingsSubscriptionRevision, setSettingsSubscriptionRevision] =
     useState(0);
   const settingsListenerFailedRef = useRef(false);
+  // Settings asked for while the session of one sign-in attempt was opening.
+  const settingsHeadStartRef = useRef<{
+    user: User;
+    generation: number;
+    config: Promise<SettingAnswer<SystemConfig>> | null;
+    menu: Promise<SettingAnswer<MenuConfig>> | null;
+  } | null>(null);
+  // The sign-in attempt whose head start already asked for the public
+  // interface settings again.
+  const interfaceHeadStartRef = useRef(0);
 
   const loadPublicInterfaceConfig = useCallback(async (): Promise<boolean> => {
     const request = ++interfaceRequestRef.current;
@@ -230,9 +285,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         auth.currentUser === user &&
         authGenerationRef.current === generation &&
         authPhaseRef.current === "ready";
+      const held = settingsHeadStartRef.current;
+      const early =
+        held && held.user === user && held.generation === generation
+          ? held.config
+          : null;
+      if (early && held) held.config = null;
       const promise = (async () => {
         try {
-          const data = await readSettingWithRetry<SystemConfig>(
+          const { data, answeredAt } = await readSettingFrom<SystemConfig>(
+            early,
             "config",
             current,
           );
@@ -241,8 +303,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           const next = normalizeSystemConfig(data);
           setConfig((previous) => keepSameSetting(previous, next));
           setConfigReady(true);
-          setConfigLoadedAt(Date.now());
-          configConfirmedAtRef.current = Date.now();
+          setConfigLoadedAt(answeredAt);
+          configConfirmedAtRef.current = answeredAt;
           markLoginPerf("westory-auth-config-ready");
           return true;
         } catch (e) {
@@ -293,9 +355,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         auth.currentUser === user &&
         authGenerationRef.current === generation &&
         authPhaseRef.current === "ready";
+      const held = settingsHeadStartRef.current;
+      const early =
+        held && held.user === user && held.generation === generation
+          ? held.menu
+          : null;
+      if (early && held) held.menu = null;
       const promise = (async () => {
         try {
-          const data = await readSettingWithRetry<MenuConfig>(
+          const { data, answeredAt } = await readSettingFrom<MenuConfig>(
+            early,
             "menu_config",
             current,
           );
@@ -303,8 +372,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           const next = data ? sanitizeMenuConfig(data) : cloneDefaultMenus();
           setMenuConfig((previous) => keepSameSetting(previous, next));
           setMenuConfigReady(true);
-          setMenuConfigLoadedAt(Date.now());
-          menuConfirmedAtRef.current = Date.now();
+          setMenuConfigLoadedAt(answeredAt);
+          menuConfirmedAtRef.current = answeredAt;
           return true;
         } catch (e) {
           if (!current()) return menuConfirmedAtRef.current >= startedAt;
@@ -386,11 +455,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           }
           setStartup(state);
         },
+        // The settings may be read by any signed-in school account. Once
+        // the server has confirmed this account's approved profile, ask for
+        // them while the session is still opening instead of after it. They
+        // are applied only when this attempt is ready.
+        sessionOpening: (user, generation) => {
+          settingsHeadStartRef.current = {
+            user,
+            generation,
+            config: askSettingEarly<SystemConfig>("config"),
+            menu: askSettingEarly<MenuConfig>("menu_config"),
+          };
+          interfaceHeadStartRef.current = generation;
+          void loadPublicInterfaceConfig();
+        },
         sessionReady: (user, generation) => {
           void Promise.all([
             loadAuthedSystemConfig(user, generation),
             loadAuthedMenuConfig(user, generation),
-            loadPublicInterfaceConfig(),
+            // The head start of this attempt already asked for it again.
+            ...(interfaceHeadStartRef.current === generation
+              ? []
+              : [loadPublicInterfaceConfig()]),
           ]);
         },
         mark: (phase, generation) => {

@@ -54,6 +54,13 @@ interface Dependencies {
   ) => () => void;
   change: (state: AuthStartupState) => void;
   sessionReady: (user: User, generation: number) => void;
+  /**
+   * Optional head start: the server has confirmed an approved profile for this
+   * user and the session is still opening. Whatever it begins must be safe to
+   * throw away: it grants nothing, and nothing it fetched is shown before
+   * sessionReady.
+   */
+  sessionOpening?: (user: User, generation: number) => void;
   mark: (phase: string, generation: number) => void;
   setTimer: (callback: () => void, delay: number) => number;
   clearTimer: (timer: number) => void;
@@ -575,8 +582,30 @@ export class AuthStartupController {
       let verifiedSnapshot: ProfileSnapshot | null = null;
       let profileRetries = 0;
       let profileSubscription = 0;
+      let headStarted = false;
       const publishProfile = () => {
-        if (!current() || !sessionReady || !verifiedSnapshot) return;
+        if (!current() || !verifiedSnapshot) return;
+        if (!sessionReady) {
+          // Never for an account whose registration is not approved yet, and
+          // never while a ready view is kept through a reauthentication: its
+          // settings are live already, and an answer fetched now could replace
+          // a newer one from their listeners.
+          if (
+            !headStarted &&
+            !attempt.retainedState &&
+            verifiedSnapshot.exists &&
+            verifiedSnapshot.data &&
+            !isStudentRegistrationPending(verifiedSnapshot.data as UserData)
+          ) {
+            headStarted = true;
+            try {
+              this.deps.sessionOpening?.(user, generation);
+            } catch {
+              // A head start that could not begin changes nothing.
+            }
+          }
+          return;
+        }
         try {
           const raw = verifiedSnapshot.data;
           const profile: UserData | null =

@@ -1511,6 +1511,102 @@ for (const role of ["teacher", "student"])
     },
   );
 await check(
+  "Settings asked for while the session opens are shown only when it is ready",
+  async () => {
+    const settings = [],
+      h = providerHarness({
+        readSetting: (account, name) => {
+          const gate = deferred();
+          settings.push({ account, name, gate });
+          return gate.promise;
+        },
+      });
+    await h.render();
+    const account = user("synthetic-head-start");
+    await h.observe(account);
+    assert.deepEqual(h.reads, [`users/${account.uid}`]);
+    // A cached profile is not a server answer: nothing is asked for yet.
+    h.profile({ role: "student" }, 0, { fromCache: true });
+    await h.render();
+    assert.equal(settings.length, 0);
+    // The server confirms an approved profile while the session still opens.
+    h.profile({ role: "student" });
+    await h.render();
+    assert.deepEqual(
+      settings.map((item) => item.name),
+      ["config", "menu_config"],
+    );
+    assert.equal(h.publicReads.length, 2);
+    settings[0].gate.resolve({ year: "2026", semester: "2" });
+    settings[1].gate.resolve({ student: [] });
+    await h.render();
+    // Fetched, not shown: the session has not answered.
+    assert.equal(h.value.currentUser, null);
+    assert.equal(h.value.config, null);
+    assert.equal(h.value.configReady, false);
+    assert.equal(h.value.menuConfigReady, false);
+    h.sessions[0].gate.resolve();
+    await h.render();
+    assert.equal(h.value.authPhase, "ready");
+    assert.equal(h.value.currentUser, account);
+    assert.equal(h.value.config.semester, "2");
+    assert.equal(h.value.configReady, true);
+    assert.equal(h.value.menuConfigReady, true);
+    // The early answers were used: no second read of either setting.
+    assert.equal(settings.length, 2);
+    assert.equal(h.publicReads.length, 2);
+    h.unmount();
+  },
+);
+await check(
+  "A head start that fails or belongs to a pending account changes nothing",
+  async () => {
+    const settings = [],
+      h = providerHarness({
+        readSetting: (account, name) => {
+          const gate = deferred();
+          settings.push({ account, name, gate });
+          return gate.promise;
+        },
+      });
+    await h.render();
+    const pending = user("synthetic-head-start-pending");
+    await h.observe(pending);
+    h.profile({ role: "student", registrationApprovalStatus: "PENDING" });
+    await h.render();
+    assert.equal(settings.length, 0);
+    assert.equal(h.publicReads.length, 1);
+    const account = user("synthetic-head-start-refused");
+    await h.observe(account);
+    h.profile({ role: "teacher" });
+    await h.render();
+    assert.equal(settings.length, 2);
+    settings[0].gate.reject(new Error("synthetic unavailable"));
+    settings[1].gate.reject(new Error("synthetic unavailable"));
+    await h.render();
+    h.sessions[1].gate.resolve();
+    await h.render();
+    assert.equal(h.value.authPhase, "ready");
+    assert.equal(h.value.configReady, false);
+    // The usual read takes over once the attempt is ready.
+    assert.deepEqual(
+      settings
+        .slice(2)
+        .map((item) => item.name)
+        .sort(),
+      ["config", "menu_config"],
+    );
+    for (const item of settings.slice(2))
+      item.gate.resolve(
+        item.name === "config" ? { year: "2026", semester: "2" } : {},
+      );
+    await h.render();
+    assert.equal(h.value.config.year, "2026");
+    assert.equal(h.value.menuConfigReady, true);
+    h.unmount();
+  },
+);
+await check(
   "Provider withholds settings until registration approval and clears them on revocation",
   async () => {
     const h = providerHarness();
@@ -1942,6 +2038,39 @@ await check(
     h.sessions[1].gate.resolve();
     await h.render();
     assert.equal(h.value.authPhase, "ready");
+    h.unmount();
+  },
+);
+await check(
+  "A kept ready view gets no settings head start during reauthentication",
+  async () => {
+    const h = providerHarness();
+    await h.render();
+    const account = user("synthetic-renewal-head-start");
+    await h.observe(account);
+    h.sessions[0].gate.resolve();
+    h.profile({ role: "teacher" });
+    await h.render();
+    assert.equal(h.value.authPhase, "ready");
+    const settingReads = () =>
+      h.reads.filter((name) => name === "config" || name === "menu_config")
+        .length;
+    const before = settingReads(),
+      publicBefore = h.publicReads.length;
+    account.epoch++;
+    await h.observe(account);
+    h.profile({ role: "teacher" });
+    await h.render();
+    // Its settings are live already. An answer fetched now could replace a
+    // newer one from their listeners, so nothing is asked for meanwhile.
+    assert.equal(settingReads(), before);
+    assert.equal(h.publicReads.length, publicBefore);
+    assert.equal(h.value.authPhase, "ready");
+    assert.equal(h.value.interfaceConfigReady, true);
+    h.sessions[1].gate.resolve();
+    await h.render();
+    assert.equal(h.value.authPhase, "ready");
+    assert.equal(h.value.configReady, true);
     h.unmount();
   },
 );
