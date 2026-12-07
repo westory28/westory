@@ -55,9 +55,12 @@ type Result = {
 
 // Read immutable, owner-scoped results and submitted answers. Attempts contain
 // the private grading snapshot and are available only through the callable.
+// `kind` skips the submitted-answer read for the other kind of assessment;
+// every result is still validated before any is returned.
 export const readStudentAssessmentResults = async (
   config: ConfigLike,
   uid: string,
+  kind?: Result["assessmentKind"],
 ) => {
   const { year, semester } = getYearSemester(config);
   const scope = `${year}-${semester}`;
@@ -69,8 +72,8 @@ export const readStudentAssessmentResults = async (
       where("semesterId", "==", scope),
     ),
   );
-  return Promise.all(
-    snap.docs.map(async (item) => {
+  const results = await Promise.all(
+    snap.docs.map(async (item): Promise<Result | null> => {
       const result = { ...item.data(), id: item.id } as Result;
       if (
         result.studentUid !== uid ||
@@ -102,6 +105,7 @@ export const readStudentAssessmentResults = async (
         result.submissionRef !== `semester_assessment_submissions/${item.id}`
       )
         throw new Error("평가 결과를 확인할 수 없습니다.");
+      if (kind && result.assessmentKind !== kind) return null;
       const submitted = await getDoc(doc(db, result.submissionRef));
       const data = submitted.data();
       if (!data && result.assessmentKind === "QUIZ")
@@ -116,13 +120,17 @@ export const readStudentAssessmentResults = async (
       return { ...result, answers: data.answers || {} };
     }),
   );
+  return results.filter(
+    (item): item is Result =>
+      item !== null && (!kind || item.assessmentKind === kind),
+  );
 };
 
 export const readCanonicalQuizResults = async (
   config: ConfigLike,
   uid: string,
 ) => {
-  const results = await readStudentAssessmentResults(config, uid);
+  const results = await readStudentAssessmentResults(config, uid, "QUIZ");
   return results
     .filter((item) => item.assessmentKind === "QUIZ")
     .map((item) => {
@@ -172,9 +180,9 @@ export const readCanonicalHistoryResults = async (
   uid: string,
   assignments?: HistoryClassroomAssignment[],
 ) => {
-  const results = (await readStudentAssessmentResults(config, uid)).filter(
-    (item) => item.assessmentKind === "HISTORY_CLASSROOM",
-  );
+  const results = (
+    await readStudentAssessmentResults(config, uid, "HISTORY_CLASSROOM")
+  ).filter((item) => item.assessmentKind === "HISTORY_CLASSROOM");
   const { year, semester } = getYearSemester(config);
   const sources = new Map(
     (assignments || []).map((item) => [

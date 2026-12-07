@@ -1730,6 +1730,28 @@ const ManageHistoryClassroom: React.FC = () => {
       setDashboardLoadError("");
       void loadExemptionData();
       try {
+        // The assignment list does not depend on the roster, so it is read
+        // beside it instead of after it.
+        const assignmentRequest = (async () => {
+          let assignmentPath = getSemesterCollectionPath(
+            config,
+            "history_classrooms",
+          );
+          let assignmentSnap = await getDocsFromServer(
+            query(collection(db, assignmentPath), orderBy("updatedAt", "desc")),
+          );
+          if (assignmentSnap.empty) {
+            assignmentPath = "history_classrooms";
+            assignmentSnap = await getDocsFromServer(
+              query(
+                collection(db, "history_classrooms"),
+                orderBy("updatedAt", "desc"),
+              ),
+            );
+          }
+          return { assignmentPath, assignmentSnap };
+        })();
+        assignmentRequest.catch(() => undefined);
         const studentSnap = await getDocsFromServer(collection(db, "users"));
         const loadedStudents = studentSnap.docs
           .map((docSnap) => {
@@ -1755,22 +1777,7 @@ const ManageHistoryClassroom: React.FC = () => {
         if (cancelled) return;
         setStudents(loadedStudents);
 
-        let assignmentPath = getSemesterCollectionPath(
-          config,
-          "history_classrooms",
-        );
-        let assignmentSnap = await getDocsFromServer(
-          query(collection(db, assignmentPath), orderBy("updatedAt", "desc")),
-        );
-        if (assignmentSnap.empty) {
-          assignmentPath = "history_classrooms";
-          assignmentSnap = await getDocsFromServer(
-            query(
-              collection(db, "history_classrooms"),
-              orderBy("updatedAt", "desc"),
-            ),
-          );
-        }
+        const { assignmentPath, assignmentSnap } = await assignmentRequest;
         if (cancelled) return;
         setAssignmentReadScope(
           `${getAssessmentSemesterId(config)}:${userData?.uid || ""}`,

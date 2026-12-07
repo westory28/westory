@@ -592,26 +592,25 @@ const HistoryClassroomIndex: React.FC = () => {
           return snapshot.docs;
         };
 
-        const [resultDocs, exemptionDocs, requestDocs] = await Promise.all([
-          (async () => {
-            let docs = await readResultDocs(
-              getSemesterCollectionPath(config, "history_classroom_results"),
-            );
-            if (!docs.length) {
-              docs = await readResultDocs("history_classroom_results");
-            }
-            return docs;
-          })(),
-          loadOwnSemesterDocs("history_classroom_exemptions"),
-          loadOwnSemesterDocs("history_classroom_exemption_requests"),
-        ]);
+        // The canonical results need only the assignments already loaded, so
+        // they are read beside the other three instead of after them.
+        const [resultDocs, exemptionDocs, requestDocs, canonicalResults] =
+          await Promise.all([
+            (async () => {
+              let docs = await readResultDocs(
+                getSemesterCollectionPath(config, "history_classroom_results"),
+              );
+              if (!docs.length) {
+                docs = await readResultDocs("history_classroom_results");
+              }
+              return docs;
+            })(),
+            loadOwnSemesterDocs("history_classroom_exemptions"),
+            loadOwnSemesterDocs("history_classroom_exemption_requests"),
+            readCanonicalHistoryResults(config, studentUid, loadedAssignments),
+          ]);
 
         const grouped: Record<string, HistoryClassroomResult[]> = {};
-        const canonicalResults = await readCanonicalHistoryResults(
-          config,
-          studentUid,
-          loadedAssignments,
-        );
         resultDocs.forEach((docSnap) => {
           const item = normalizeHistoryClassroomResult(
             docSnap.id,

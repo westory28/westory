@@ -56,11 +56,9 @@ export default defineConfig(({ mode }) => {
               return "vendor-react";
             }
 
-            if (
-              includesPackage("@fullcalendar") ||
-              includesPackage("preact") ||
-              includesPackage("korean-lunar-calendar")
-            ) {
+            // The lunar calendar is not listed: the dashboards only need it
+            // for holiday names and must not download the calendar grid.
+            if (includesPackage("@fullcalendar") || includesPackage("preact")) {
               return "vendor-calendar";
             }
 

@@ -31,6 +31,7 @@ const ROUTE_CODE: Record<string, RouteCodeLoader> = {
   "/student/wispi": () => import("../pages/student/WisStocks"),
   "/student/mypage": () => import("../pages/student/MyPage"),
   "/student/calendar": () => import("../pages/student/Calendar"),
+  "/student/gongsinmoongo": () => import("../pages/student/Gongsinmoongo"),
   "/teacher/dashboard": () => import("../pages/teacher/Dashboard"),
   "/teacher/lesson": () => import("../pages/teacher/ManageLesson"),
   "/teacher/quiz": () => import("../pages/teacher/ManageQuiz"),
@@ -38,6 +39,14 @@ const ROUTE_CODE: Record<string, RouteCodeLoader> = {
   "/teacher/points": () => import("../pages/teacher/ManagePoints"),
   "/teacher/wispi": () => import("../pages/teacher/ManageWispi"),
   "/teacher/exam": () => import("../pages/teacher/ManageExam"),
+  "/teacher/schedule": () => import("../pages/teacher/ManageSchedule"),
+  "/teacher/lesson/history-dictionary": () =>
+    import("../pages/teacher/ManageHistoryDictionary"),
+  "/teacher/lesson/maps": () => import("../pages/teacher/ManageMaps"),
+  "/teacher/lesson/source-archive": () =>
+    import("../pages/teacher/ManageSourceArchive"),
+  "/teacher/lesson/think-cloud": () =>
+    import("../pages/teacher/ManageThinkCloud"),
 };
 
 export const ROUTE_CODE_PATHS = Object.keys(ROUTE_CODE);

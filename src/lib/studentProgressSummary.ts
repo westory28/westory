@@ -466,12 +466,24 @@ const readLessons = async (config: ConfigLike) => {
     });
 };
 
+type LessonCatalog = Awaited<ReturnType<typeof readLessons>>;
+
 const loadLessonSummary = async (
   config: ConfigLike,
   uid: string,
-  lessonsFromCatalog?: Awaited<ReturnType<typeof readLessons>> | null,
+  catalogRequest?: LessonCatalog | null | Promise<LessonCatalog | null>,
 ): Promise<StudentLessonProgressSummary> => {
+  // The saved progress does not depend on the lesson list, so it is read beside
+  // it instead of after it. Same documents, one round trip less to wait for.
+  const progressRequest = getDocs(
+    collection(
+      db,
+      `${getSemesterCollectionPath(config, "lesson_progress")}/${uid}/units`,
+    ),
+  );
+  progressRequest.catch(() => undefined);
   try {
+    const lessonsFromCatalog = await catalogRequest;
     if (lessonsFromCatalog === null) {
       return emptyLessonSummary(
         "수업 자료 목록을 읽을 권한이 없거나 데이터를 불러오지 못했습니다.",
@@ -481,12 +493,7 @@ const loadLessonSummary = async (
     const titleByUnitId = new Map(
       lessons.map((lesson) => [lesson.unitId, lesson.title || lesson.unitId]),
     );
-    const progressSnap = await getDocs(
-      collection(
-        db,
-        `${getSemesterCollectionPath(config, "lesson_progress")}/${uid}/units`,
-      ),
-    );
+    const progressSnap = await progressRequest;
     const progressItems = progressSnap.docs
       .map((item) => ({ id: item.id, ...(item.data() as LessonProgressDoc) }))
       .map((item) => ({
@@ -553,11 +560,14 @@ export const loadStudentLessonProgressSummary = async (
     );
   }
 
-  const lessonCatalog = await readLessons(config).catch((error) => {
-    console.warn("Failed to load lesson catalog for student summary:", error);
-    return null;
-  });
-  return loadLessonSummary(config, safeUid, lessonCatalog);
+  return loadLessonSummary(
+    config,
+    safeUid,
+    readLessons(config).catch((error) => {
+      console.warn("Failed to load lesson catalog for student summary:", error);
+      return null;
+    }),
+  );
 };
 
 export const loadStudentQuizResults = async (
@@ -567,14 +577,15 @@ export const loadStudentQuizResults = async (
   const safeUid = String(uid || "").trim();
   if (!safeUid) return [];
 
-  const resultSnap = await getDocs(
-    query(
-      collection(db, getSemesterCollectionPath(config, "quiz_results")),
-      where("uid", "==", safeUid),
+  const [resultSnap, canonical] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, getSemesterCollectionPath(config, "quiz_results")),
+        where("uid", "==", safeUid),
+      ),
     ),
-  );
-
-  const canonical = await readCanonicalQuizResults(config, safeUid);
+    readCanonicalQuizResults(config, safeUid),
+  ]);
   return [
     ...canonical,
     ...resultSnap.docs.map((item) => ({
@@ -587,19 +598,23 @@ export const loadStudentQuizResults = async (
 const loadQuizSummary = async (
   config: ConfigLike,
   uid: string,
-  lessonsFromCatalog?: Awaited<ReturnType<typeof readLessons>> | null,
+  catalogRequest?: LessonCatalog | null | Promise<LessonCatalog | null>,
   preloadedQuizResults?: StudentQuizResultDoc[],
 ): Promise<StudentQuizProgressSummary> => {
+  // Attempts are read beside the lesson list; the list only supplies titles.
+  const resultsRequest = preloadedQuizResults
+    ? Promise.resolve(preloadedQuizResults)
+    : loadStudentQuizResults(config, uid);
+  resultsRequest.catch(() => undefined);
   try {
+    const lessonsFromCatalog = await catalogRequest;
     const titleByUnitId = new Map(
       (lessonsFromCatalog || []).map((lesson) => [
         lesson.unitId,
         lesson.title || lesson.unitId,
       ]),
     );
-    const results = (
-      preloadedQuizResults ?? (await loadStudentQuizResults(config, uid))
-    )
+    const results = (await resultsRequest)
       .slice()
       .sort((a, b) => timestampMs(b.timestamp) - timestampMs(a.timestamp));
     if (!results.length) return emptyQuizSummary();
@@ -735,14 +750,17 @@ export const loadStudentQuizProgressSummary = async (
     );
   }
 
-  const lessonCatalog = await readLessons(config).catch((error) => {
-    console.warn(
-      "Failed to load lesson catalog for student quiz summary:",
-      error,
-    );
-    return null;
-  });
-  return loadQuizSummary(config, safeUid, lessonCatalog);
+  return loadQuizSummary(
+    config,
+    safeUid,
+    readLessons(config).catch((error) => {
+      console.warn(
+        "Failed to load lesson catalog for student quiz summary:",
+        error,
+      );
+      return null;
+    }),
+  );
 };
 
 const loadHistoryClassroomSummary = async (
@@ -759,13 +777,15 @@ const loadHistoryClassroomSummary = async (
         ...(item.data() as Omit<HistoryClassroomResultDoc, "id">),
       }));
     };
+    const canonicalRequest = readCanonicalHistoryResults(config, uid);
+    canonicalRequest.catch(() => undefined);
     let results = await readResults(
       getSemesterCollectionPath(config, "history_classroom_results"),
     );
     if (!results.length) {
       results = await readResults("history_classroom_results");
     }
-    const canonical = await readCanonicalHistoryResults(config, uid);
+    const canonical = await canonicalRequest;
     results = [
       ...canonical.map((item) => ({
         ...item,
@@ -884,7 +904,9 @@ export const loadStudentProgressSummary = async (
     };
   }
 
-  const lessonCatalog = await readLessons(config).catch((error) => {
+  // Started once and shared: the sections that need titles await it, the
+  // others (history classroom, WIS) no longer queue behind it.
+  const lessonCatalog = readLessons(config).catch((error) => {
     console.warn("Failed to load lesson catalog for student summary:", error);
     return null;
   });

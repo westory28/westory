@@ -391,6 +391,18 @@ const HistoryClassroomRunner: React.FC = () => {
           "HISTORY_CLASSROOM",
           assignmentId,
         );
+        // The student's own assignment documents do not depend on the attempt
+        // state, so they are read beside it. The state is still judged first.
+        const copyRequest = loadOwnHistoryClassroomAssignee(
+          config,
+          assignmentId,
+          userData.uid,
+        ).then((ownAssignee) =>
+          ownAssignee
+            ? loadStudentHistoryClassroomAssignment(config, ownAssignee)
+            : null,
+        );
+        copyRequest.catch(() => undefined);
         const state = await getAssessmentState({ definitionId });
         if (!state.definition)
           throw new Error("현재 응시할 수 없는 역사교실입니다.");
@@ -404,14 +416,7 @@ const HistoryClassroomRunner: React.FC = () => {
         // Assigned students read a roster-free copy and their own assignment
         // document. The earlier assignment document is the source only while
         // this student has no such document.
-        const ownAssignee = await loadOwnHistoryClassroomAssignee(
-          config,
-          assignmentId,
-          userData.uid,
-        );
-        const copy = ownAssignee
-          ? await loadStudentHistoryClassroomAssignment(config, ownAssignee)
-          : null;
+        const copy = await copyRequest;
         resetMarkerFromOwnAssigneeRef.current = !!copy;
         let loaded: HistoryClassroomAssignment;
         if (copy) {

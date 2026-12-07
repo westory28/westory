@@ -1,5 +1,3 @@
-import JSZip from "jszip";
-
 const cellPosition = (reference: string) => {
   const match = /^([A-Z]+)([1-9]\d*)$/.exec(reference);
   if (!match) return null;
@@ -51,6 +49,9 @@ const withoutTruncatedDimension = (xml: string) => {
 // namespace. Normalize that namespace in memory for read-excel-file, without
 // modifying the user's file, styles, values, or evaluation headers.
 export const normalizeScoreWorkbookNamespaces = async (buffer: ArrayBuffer) => {
+  // Loaded with the first workbook, so the pages that offer a score upload do
+  // not download the spreadsheet libraries before a file is chosen.
+  const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(buffer);
   let changed = false;
   const paths = Object.keys(zip.files).filter((path) =>
