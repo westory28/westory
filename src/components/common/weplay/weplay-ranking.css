@@ -89,6 +89,14 @@ button.weplay-ranking-launch.weplay-ranking--yongmo { border-radius: 4px; box-sh
 .weplay-ranking--yut .weplay-ranking-table thead { background: #536143; }
 .weplay-ranking--yut .weplay-ranking-table th { color: #fff2d2; }
 .weplay-ranking--yut .weplay-ranking-rows > tr:nth-child(even) { background: #fff3d25c; }
+/* 빵주모: the game frame is often only 300–450px tall, so the book keeps a slim head and short rows to show the ranks below the top three. */
+.weplay-ranking-overlay.weplay-ranking--jumak { padding: 8px; }
+.weplay-ranking--jumak .weplay-ranking-dialog { padding: 8px 12px; }
+.weplay-ranking--jumak .weplay-ranking-dialog .weplay-ranking-heading h2 { font-size: 20px; }
+.weplay-ranking--jumak .weplay-ranking-filters { margin-top: 4px; }
+.weplay-ranking--jumak .weplay-ranking-dialog .weplay-ranking-metric { margin: 4px 0; }
+.weplay-ranking--jumak .weplay-ranking-dialog .weplay-ranking-table :is(th, td:not(.weplay-ranking-state)) { height: 36px; padding: 4px 8px; }
+.weplay-ranking--jumak .weplay-ranking-dialog .weplay-ranking-table .weplay-ranking-place { font-size: 18px; }
 @media (max-width: 480px), (max-height: 560px) {
   button.weplay-ranking-launch.weplay-ranking-launch { left: 8px; bottom: 8px; padding: 8px; }
   .weplay-ranking-overlay { padding: 8px; }
