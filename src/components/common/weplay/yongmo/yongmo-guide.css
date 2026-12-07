@@ -326,6 +326,31 @@
 .yongmo-guide-art.is-roles li {
   position: relative;
 }
+/* The whole card turns to its role's page. */
+.yongmo-guide-pick {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+.yongmo-guide .yongmo-guide-pick:focus-visible {
+  outline-offset: -5px;
+}
+.yongmo-guide-face img {
+  transition: scale 160ms ease;
+}
+.yongmo-guide-art.is-roles li:has(> .yongmo-guide-pick:hover) .yongmo-guide-face img {
+  scale: 1.05;
+}
+.yongmo-guide-art.is-roles li:has(> .yongmo-guide-pick:active) {
+  translate: 0 1px;
+}
 .yongmo-guide-art.is-roles p {
   margin: 0;
   padding: 5px 8px 6px;

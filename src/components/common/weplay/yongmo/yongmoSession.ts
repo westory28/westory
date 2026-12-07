@@ -4,9 +4,9 @@ import type {
   YongmoSpeechInput,
 } from "../../../../../functions/yongmoCore.mjs";
 
-/** The longest line written at night, in characters (the server's DEN_TEXT). */
+/** The longest line written in a room, in characters (the server's DEN_TEXT). */
 export const YONGMO_LINE_MAX = 40;
-/** A line written at night: a whisper of the bandits' side, or this seat's own guess. */
+/** A line written in a room: a whisper of the bandits' side, a guess, or a word among the fallen. */
 export interface YongmoNightLine {
   seat: number;
   day: number;
@@ -54,8 +54,21 @@ export interface YongmoSession {
    * More than half of the living people asking ends the step at once.
    */
   hurry?: { sent: boolean; send(): void } | null;
+  /**
+   * Rooms only, by day: how many of those with a say have asked to move on
+   * from this step, out of how many. Absent until someone asks.
+   */
+  asked?: { count: number; of: number } | null;
   /** Rooms only, at night for the living: write first, then choose. */
   night?: YongmoNightTalk | null;
+  /**
+   * Rooms only, for the fallen while the game goes on: lines among
+   * themselves that the living never read.
+   */
+  ghost?: {
+    lines: YongmoNightLine[];
+    send(text: string): Promise<boolean>;
+  } | null;
   /**
    * Rooms only, for the accused during their plea: lines in their own words
    * the whole table reads, before the plea is made.

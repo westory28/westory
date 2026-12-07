@@ -32,6 +32,11 @@ export interface YongmoRoom {
    * without movement. Each screen asks the server to look once at each.
    */
   awayChecks?: number[];
+  /**
+   * How many of those with a say have asked to move on from a day step, as it
+   * was last counted. Only a count for the current round and step stands.
+   */
+  hurry?: { round: number; stage: string; count: number; of: number };
   revision: number;
   updatedAtMs?: number;
 }
@@ -51,15 +56,22 @@ export interface YongmoSeat {
   idle?: number;
   /** At night, to the living of the bandits' side only: their whispers this game. */
   den?: YongmoWhisper[];
+  /** While the game goes on, to the fallen only: what the fallen have said. */
+  ghosts?: YongmoWhisper[];
   /** At the end, to a student of the winning side: the WIS paid for the win. */
   prize?: number;
   /** At the end, to a winner left unpaid: the wins a day that are paid for, all used today. */
   capped?: number;
 }
-/** WIS a teacher sets: each winner of a room game, and the week's 1st–3rd. */
+/** One step of the week's reward: the ranks after the step before, through `throughRank`, each paid `wis`. */
+export interface YongmoRewardTier {
+  throughRank: number;
+  wis: number;
+}
+/** WIS a teacher sets: each winner of a room game, and the week's ranks (paid or stopped, by steps up to the 50th). */
 export interface YongmoRewards {
   win: number;
-  weekly: [number, number, number];
+  weekly: { enabled: boolean; tiers: YongmoRewardTier[] };
 }
 export interface YongmoOpenRoom {
   id: string;
@@ -92,7 +104,7 @@ export type YongmoCommand =
   | { action: "act" | "vote"; roomId: string; target: number }
   | { action: "speak" | "plead"; roomId: string; speech: YongmoSpeechInput }
   | { action: "judge"; roomId: string; jail: boolean }
-  | { action: "whisper" | "line"; roomId: string; text: string }
+  | { action: "whisper" | "line" | "ghost"; roomId: string; text: string }
   | {
       action: "advance" | "hurry";
       roomId: string;
@@ -114,6 +126,8 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   whispered?: boolean;
   /** The accused's line was kept for the table. */
   lined?: boolean;
+  /** A line was kept for the fallen. */
+  ghosted?: boolean;
   pace?: YongmoPace;
   /** The semester's room rules a teacher set (의관 자힐). */
   rules?: YongmoTableRules;

@@ -57,6 +57,12 @@ button.weplay-ranking-launch.weplay-ranking--yongmo { border-radius: 4px; box-sh
 .weplay-ranking--yongmo .weplay-ranking-table thead { background: #1d1b18; }
 .weplay-ranking--yongmo .weplay-ranking-table th { color: #efe6d2; }
 .weplay-ranking--yongmo .weplay-ranking-rows > tr:nth-child(even) { background: #e2d5b680; }
+/* 용모파기: the score's i right after the title; the week on the left and the scope on the right of one slim row. */
+.weplay-ranking-name { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.weplay-ranking-overlay .weplay-ranking-dialog .weplay-ranking-name .ws-info-help__button { flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: transparent; }
+.weplay-ranking-overlay .weplay-ranking-dialog .weplay-ranking-name .ws-info-help__button:is(:hover, [aria-expanded="true"]) { background: #1d1b1814; }
+.weplay-ranking--yongmo .weplay-ranking-filters { flex-wrap: nowrap; justify-content: space-between; margin: 4px 0 6px; }
+.weplay-ranking--yongmo .weplay-ranking-filters .weplay-ranking-metric { margin: 0; white-space: nowrap; }
 .weplay-ranking-dialog .weplay-ranking-table thead th { font-weight: 700; text-align: center; }
 .weplay-ranking-rows > tr.is-me { outline: 2px solid var(--rank-accent); outline-offset: -2px; }
 .weplay-ranking-dialog .weplay-ranking-table .weplay-ranking-place { color: var(--rank-accent); font-size: 20px; font-weight: 700; }

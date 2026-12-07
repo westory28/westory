@@ -65,39 +65,70 @@ const untilLabel = (night: number) =>
   night ? `${yongmoDayName(night)} 밤` : "끝까지";
 const sameRules = (a: YongmoTableRules, b: YongmoTableRules) =>
   a.guardSelf === b.guardSelf && a.guardSelfUntil === b.guardSelfUntil;
-// WIS rewards as typed: digits only, checked against the server's limits.
+// WIS rewards as typed: digits only, checked against the server's limits. The
+// week's are steps of ranks, as in the other games' weekly rewards.
 const WIN_MAX = 10_000;
 const WEEKLY_MAX = 100_000;
-const RANKS = [0, 1, 2] as const;
-type RewardDraft = { win: string; weekly: [string, string, string] };
+const RANK_MAX = 50;
+type TierDraft = { throughRank: string; wis: string };
+type RewardDraft = { win: string; enabled: boolean; tiers: TierDraft[] };
 const rewardDraft = (rewards: YongmoRewards): RewardDraft => ({
   win: String(rewards.win),
-  weekly: [
-    String(rewards.weekly[0]),
-    String(rewards.weekly[1]),
-    String(rewards.weekly[2]),
-  ],
+  enabled: rewards.weekly.enabled,
+  tiers: rewards.weekly.tiers.map((tier) => ({
+    throughRank: String(tier.throughRank),
+    wis: String(tier.wis),
+  })),
 });
 const amountOf = (value: string, max: number) =>
   /^\d{1,6}$/.test(value) && Number(value) <= max ? Number(value) : null;
+// Each step ends past the one before, by the 50th.
+const tiersOf = (tiers: TierDraft[]) => {
+  const read = tiers.map((tier) => ({
+    throughRank: amountOf(tier.throughRank, RANK_MAX),
+    wis: amountOf(tier.wis, WEEKLY_MAX),
+  }));
+  return read.every(
+    (tier, index) =>
+      tier.throughRank !== null &&
+      tier.wis !== null &&
+      tier.throughRank > (read[index - 1]?.throughRank ?? 0),
+  )
+    ? (read as YongmoRewards["weekly"]["tiers"])
+    : null;
+};
 const rewardsOf = (draft: RewardDraft): YongmoRewards | null => {
   const win = amountOf(draft.win, WIN_MAX);
-  const weekly = draft.weekly.map((value) => amountOf(value, WEEKLY_MAX));
-  return win === null || weekly.some((value) => value === null)
+  const tiers = tiersOf(draft.tiers);
+  return win === null ||
+    !tiers ||
+    (draft.enabled && !tiers.some((tier) => tier.wis > 0))
     ? null
-    : { win, weekly: weekly as [number, number, number] };
+    : { win, weekly: { enabled: draft.enabled, tiers } };
 };
 const storedRewards = (value?: YongmoRewards): YongmoRewards | null =>
   value &&
   Number.isSafeInteger(value.win) &&
-  Array.isArray(value.weekly) &&
-  value.weekly.length === 3 &&
-  value.weekly.every(Number.isSafeInteger)
-    ? { win: value.win, weekly: [...value.weekly] as [number, number, number] }
+  typeof value.weekly?.enabled === "boolean" &&
+  Array.isArray(value.weekly.tiers) &&
+  value.weekly.tiers.every(
+    (tier) =>
+      Number.isSafeInteger(tier?.throughRank) &&
+      Number.isSafeInteger(tier?.wis),
+  )
+    ? {
+        win: value.win,
+        weekly: {
+          enabled: value.weekly.enabled,
+          tiers: value.weekly.tiers.map(({ throughRank, wis }) => ({
+            throughRank,
+            wis,
+          })),
+        },
+      }
     : null;
 const sameRewards = (a: YongmoRewards, b: YongmoRewards) =>
-  a.win === b.win &&
-  a.weekly.every((value, index) => value === b.weekly[index]);
+  JSON.stringify(a) === JSON.stringify(b);
 const digits = (value: string) => value.replace(/\D/g, "").slice(0, 6);
 const nothing = () => {};
 
@@ -146,6 +177,25 @@ export default function YongmoManagement() {
   const shownRewards = storedPace?.rewards ? draftRewards : null;
   const typedRewards = shownRewards ? rewardsOf(shownRewards) : null;
   const rewardsInvalid = !!shownRewards && !typedRewards;
+  const rewardsProblem =
+    !shownRewards || typedRewards
+      ? ""
+      : amountOf(shownRewards.win, WIN_MAX) === null
+        ? "승리 보상은 0~10,000위스로 적어 주세요."
+        : !tiersOf(shownRewards.tiers)
+          ? "순위는 1~50위 오름차순, 보상은 0~100,000위스로 적어 주세요."
+          : "매주 지급할 위스를 입력해 주세요.";
+  const lastRank = shownRewards?.tiers.length
+    ? (amountOf(shownRewards.tiers.at(-1)!.throughRank, RANK_MAX) ?? RANK_MAX)
+    : 0;
+  const setTiers = (change: (tiers: TierDraft[]) => TierDraft[]) =>
+    setDraftRewards((value) =>
+      value ? { ...value, tiers: change(value.tiers) } : value,
+    );
+  const setTier = (index: number, change: Partial<TierDraft>) =>
+    setTiers((tiers) =>
+      tiers.map((tier, at) => (at === index ? { ...tier, ...change } : tier)),
+    );
   const rewardsDirty =
     !!storedPace?.rewards &&
     !!shownRewards &&
@@ -551,7 +601,7 @@ export default function YongmoManagement() {
                     label="의관 자힐 안내"
                     sections={[
                       {
-                        text: "의관이 밤에 자기 자신을 지킬 수 있는지와 그 기한입니다. 도적은 첫째 밤부터 습격하고 의관도 첫째 밤부터 지킵니다. 같은 사람을 이틀 밤 연달아 지킬 수 없는 규칙은 그대로입니다. 여럿이 하기에서 새로 시작하는 판부터 적용되고, 혼자 하기는 늘 끝까지 허용입니다.",
+                        text: "의관이 밤에 자기 자신을 지킬 수 있는지와 그 기한입니다. 도적은 첫째 밤부터 습격하고 의관도 첫째 밤부터 지킵니다. 여럿이 하기에서 새로 시작하는 판부터 적용되고, 혼자 하기는 늘 끝까지 허용입니다. 다른 사람은 같은 사람을 여러 밤 잇달아 지킬 수 있습니다.",
                       },
                     ]}
                   />
@@ -616,7 +666,7 @@ export default function YongmoManagement() {
                     label="승리 보상 안내"
                     sections={[
                       {
-                        text: "여럿이 하기에서 이긴 편 학생에게 각자 주는 위스입니다. 판이 끝날 때까지 남은 학생만 받고, 교사와 봇은 받지 않습니다. 학생마다 하루(한국 시간 0시 기준) 5판까지만 받습니다. 새로 시작하는 판부터 적용되며 0이면 주지 않습니다.",
+                        text: "여럿이 하기에서 이긴 편 학생에게 각자 주는 위스입니다. 판이 끝날 때까지 남은 학생만 받고, 교사와 허수아비는 받지 않습니다. 학생마다 하루(한국 시간 0시 기준) 5판까지만 받습니다. 새로 시작하는 판부터 적용되며 0이면 주지 않습니다.",
                       },
                     ]}
                   />
@@ -648,54 +698,127 @@ export default function YongmoManagement() {
                   className="yongmo-management-pace-label"
                   id="yongmo-reward-week-label"
                 >
-                  주간 1~3위
+                  주간 랭킹 보상
                   <InfoHelp
                     label="주간 보상 안내"
                     sections={[
                       {
-                        text: "월요일부터 일요일까지 한 주가 끝나면 그 주 방 대전 랭킹 1·2·3위에게 주는 위스입니다. 정산할 때 적힌 금액으로 주며 0인 순위는 주지 않습니다.",
+                        text: "월요일부터 일요일까지 한 주가 끝나면 그 주 방 대전 랭킹(이긴 판이 진 판보다 많은 학생) 순위대로 주는 위스입니다. 구간마다 앞 구간 다음 순위부터 적은 순위까지 같은 위스를 주며 50위까지 정할 수 있습니다. 정산할 때의 설정으로 주고, 중지하면 그 주에는 주지 않습니다.",
                       },
                     ]}
                   />
                 </span>
-                <span
-                  className="yongmo-management-reward"
+                <div
+                  className="yongmo-management-pace-options"
                   role="group"
-                  aria-labelledby="yongmo-reward-week-label"
+                  aria-label="매주 지급"
                 >
-                  {RANKS.map((rank) => (
-                    <input
-                      key={rank}
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-label={`${rank + 1}위 위스`}
-                      value={shownRewards?.weekly[rank] ?? ""}
-                      aria-invalid={
-                        !!shownRewards &&
-                        amountOf(shownRewards.weekly[rank], WEEKLY_MAX) === null
-                      }
+                  {[true, false].map((on) => (
+                    <button
+                      key={String(on)}
+                      type="button"
+                      aria-pressed={shownRewards?.enabled === on}
                       disabled={!canWrite || saving || !shownRewards}
-                      onChange={(event) => {
-                        const amount = digits(event.target.value);
-                        setDraftRewards((value) => {
-                          if (!value) return value;
-                          const weekly = [
-                            ...value.weekly,
-                          ] as RewardDraft["weekly"];
-                          weekly[rank] = amount;
-                          return { ...value, weekly };
-                        });
-                      }}
-                    />
+                      onClick={() =>
+                        setDraftRewards((value) =>
+                          value ? { ...value, enabled: on } : value,
+                        )
+                      }
+                    >
+                      {on ? "사용" : "중지"}
+                    </button>
                   ))}
-                  위스
-                </span>
+                </div>
+                {shownRewards && (
+                  <div
+                    className="yongmo-management-tiers"
+                    role="group"
+                    aria-labelledby="yongmo-reward-week-label"
+                  >
+                    {shownRewards.tiers.map((tier, index) => {
+                      // The last rank read before this step (a blank one is skipped).
+                      const after = shownRewards.tiers
+                        .slice(0, index)
+                        .reduce(
+                          (last, earlier) =>
+                            amountOf(earlier.throughRank, RANK_MAX) ?? last,
+                          0,
+                        );
+                      const rank = amountOf(tier.throughRank, RANK_MAX);
+                      return (
+                        <div className="yongmo-management-tier" key={index}>
+                          <span className="yongmo-management-reward">
+                            {after + 1}위부터
+                            <input
+                              className="is-rank"
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              aria-label={`${index + 1}구간 마지막 순위`}
+                              value={tier.throughRank}
+                              aria-invalid={rank === null || rank <= after}
+                              disabled={!canWrite || saving}
+                              onChange={(event) =>
+                                setTier(index, {
+                                  throughRank: digits(event.target.value).slice(
+                                    0,
+                                    2,
+                                  ),
+                                })
+                              }
+                            />
+                            위까지
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              aria-label={`${index + 1}구간 지급 위스`}
+                              value={tier.wis}
+                              aria-invalid={
+                                amountOf(tier.wis, WEEKLY_MAX) === null
+                              }
+                              disabled={!canWrite || saving}
+                              onChange={(event) =>
+                                setTier(index, {
+                                  wis: digits(event.target.value),
+                                })
+                              }
+                            />
+                            위스씩
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`${index + 1}구간 삭제`}
+                            disabled={!canWrite || saving}
+                            onClick={() =>
+                              setTiers((tiers) =>
+                                tiers.filter((_, at) => at !== index),
+                              )
+                            }
+                          >
+                            삭제
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      disabled={!canWrite || saving || lastRank >= RANK_MAX}
+                      onClick={() =>
+                        setTiers((tiers) => [
+                          ...tiers,
+                          { throughRank: String(lastRank + 1), wis: "0" },
+                        ])
+                      }
+                    >
+                      보상 구간 추가
+                    </button>
+                  </div>
+                )}
               </div>
-              {rewardsInvalid && (
+              {rewardsProblem && (
                 <p className="yut-management-field-error" role="alert">
-                  승리 보상은 0~10,000위스, 주간 보상은 0~100,000위스로 적어
-                  주세요.
+                  {rewardsProblem}
                 </p>
               )}
               {publication.status === "error" && (

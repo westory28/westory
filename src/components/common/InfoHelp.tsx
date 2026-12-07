@@ -310,7 +310,9 @@ export function InfoHelp({
           >
             <InfoHelpContent sections={sections}>{children}</InfoHelpContent>
           </div>,
-          button.current?.closest("dialog") || document.body,
+          // A fullscreen frame hides the body; it marks itself as the help's host.
+          button.current?.closest("dialog, [data-info-help-host]") ||
+            document.body,
         )}
     </span>
   );

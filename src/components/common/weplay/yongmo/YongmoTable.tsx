@@ -529,6 +529,15 @@ export default function YongmoTable({
     !!me.action &&
     me.act === -1 &&
     !session.rested;
+  // A bandit may change tonight's choice a few times, to settle on one person
+  // with the side (rooms only: a game alone dawns at the choice).
+  const rechoosing =
+    pub.phase === "night" &&
+    alive &&
+    me.action?.kind === "raid" &&
+    me.act >= 0 &&
+    (me.changes ?? 0) > 0 &&
+    !session.rested;
   const voting = pub.phase === "vote" && alive && me.vote === -2;
   const answering = pub.phase === "plea" || pub.phase === "judge";
   // The accused's last word is put together the same way as a day's statement.
@@ -583,9 +592,11 @@ export default function YongmoTable({
           ? { vote: living }
           : acting && !writeFirst
             ? { act: me.action!.targets }
-            : judging
-              ? { jail: [pub.accused], free: [pub.accused] }
-              : {};
+            : rechoosing && armed === "act"
+              ? { act: me.action!.targets.filter((seat) => seat !== me.act) }
+              : judging
+                ? { jail: [pub.accused], free: [pub.accused] }
+                : {};
   const offered = (seat: number) =>
     ((armed ? [armed] : Object.keys(reach)) as Kind[]).filter((kind) =>
       reach[kind]?.includes(seat),
@@ -663,12 +674,39 @@ export default function YongmoTable({
     counted?.day,
     judged?.day,
     writing,
+    !!session.asked,
   ]);
+  // The fallen talk among themselves (rooms only). The record stays in front;
+  // their own talk opens from its heading, marked when someone else has spoken.
+  const ghost = session.ghost ?? null;
+  const [mourning, setMourning] = useState(false);
+  const [ghostDraft, setGhostDraft] = useState("");
+  const [ghostSeen, setGhostSeen] = useState("");
+  const ghostOpen = !!ghost && mourning;
+  // Out of the game's play (its end, the next draw) the talk starts afresh.
+  useEffect(() => {
+    if (ghost) return;
+    setMourning(false);
+    setGhostDraft("");
+    setGhostSeen("");
+  }, [ghost]);
+  const ghostLast = ghost?.lines.at(-1);
+  const ghostMark = ghostLast
+    ? `${ghost!.lines.length}/${ghostLast.day}/${ghostLast.seat}/${ghostLast.text}`
+    : "";
+  useEffect(() => {
+    if (ghostOpen) setGhostSeen(ghostMark);
+  }, [ghostOpen, ghostMark]);
+  const ghostNew =
+    !!ghostLast &&
+    !ghostOpen &&
+    ghostMark !== ghostSeen &&
+    ghostLast.seat !== me.seat;
   const talkLog = useRef<HTMLOListElement>(null);
-  const talkLines = talk?.lines.length ?? -1;
+  const talkLines = (ghostOpen ? ghost!.lines : talk?.lines)?.length ?? -1;
   useEffect(() => {
     talkLog.current?.scrollTo({ top: talkLog.current.scrollHeight });
-  }, [talkLines, writing]);
+  }, [talkLines, writing, ghostOpen]);
   // The field keeps the focus (and a phone its keyboard) while a line goes out.
   const sendLine = (event: FormEvent) => {
     event.preventDefault();
@@ -678,6 +716,18 @@ export default function YongmoTable({
     void talk.send(text).then((kept) => {
       setSending(false);
       if (kept) setDraft((current) => (current === draft ? "" : current));
+    });
+  };
+  // A line among the fallen; its field keeps what was typed across the steps.
+  const sendGhost = (event: FormEvent) => {
+    event.preventDefault();
+    const text = ghostDraft.replace(/\s+/g, " ").trim();
+    if (!ghost || !text || sending) return;
+    setSending(true);
+    void ghost.send(text).then((kept) => {
+      setSending(false);
+      if (kept)
+        setGhostDraft((current) => (current === ghostDraft ? "" : current));
     });
   };
   // The accused's own words go out the same way, to the whole table.
@@ -1097,14 +1147,31 @@ export default function YongmoTable({
         ? "한패에게 먼저 귓속말하시오"
         : "오늘 밤 짐작을 먼저 적으시오"
       : "";
+    // A mole's look is answered at once; the side hears of it the same night.
+    const looked = me.facts.find(
+      (fact) => fact.kind === "spy" && fact.day === pub.day,
+    );
+    const joined =
+      me.role === "bandit" && me.contact === pub.day
+        ? me.mates
+            .filter((mate) => mate.role === "mole")
+            .map((mate) => (
+              <p key={`mole-${mate.seat}`} className="yongmo-secret">
+                {`끄나풀 ${josa(name(mate.seat), "이", "가")} 한패로 붙었소.`}
+              </p>
+            ))
+        : [];
     if (acting) {
       const kind = me.action!.kind;
       heading = first || NIGHT[kind].ask;
-      lines = Object.entries(me.mateActs).map(([mate, target]) => (
-        <p key={mate}>
-          {`한패 ${josa(name(Number(mate)), "은", "는")} ${josa(name(target), "을", "를")} 골랐소.`}
-        </p>
-      ));
+      lines = [
+        ...joined,
+        ...Object.entries(me.mateActs).map(([mate, target]) => (
+          <p key={mate}>
+            {`한패 ${josa(name(Number(mate)), "은", "는")} ${josa(name(target), "을", "를")} 골랐소.`}
+          </p>
+        )),
+      ];
       rows = (
         <div className="yongmo-buttons yongmo-acts">
           <button
@@ -1129,11 +1196,44 @@ export default function YongmoTable({
       // In a room the night runs its whole clock, whoever has chosen: the
       // seat waits for the dawn, shown by the disc beside the day's name.
       const chose = me.act >= 0 && me.action;
-      heading = chose
-        ? `${josa(name(me.act), "을", "를")} ${NIGHT[me.action!.kind].done}`
-        : "날이 밝기를 기다리오";
-      if (chose)
-        lines = <p className="yongmo-dock-quiet">날이 밝기를 기다리오</p>;
+      heading = looked
+        ? factLine(looked)
+        : rechoosing && armed === "act"
+          ? NIGHT.raid.ask
+          : chose
+            ? `${josa(name(me.act), "을", "를")} ${NIGHT[me.action!.kind].done}`
+            : "날이 밝기를 기다리오";
+      lines = [
+        ...joined,
+        // The side's choices stay in view, so a split can be settled.
+        ...(me.action?.kind === "raid"
+          ? Object.entries(me.mateActs).map(([mate, target]) => (
+              <p key={mate}>
+                {`한패 ${josa(name(Number(mate)), "은", "는")} ${josa(name(target), "을", "를")} 골랐소.`}
+              </p>
+            ))
+          : []),
+        ...((looked || chose) && !rechoosing
+          ? [
+              <p key="wait" className="yongmo-dock-quiet">
+                날이 밝기를 기다리오
+              </p>,
+            ]
+          : []),
+      ];
+      if (rechoosing)
+        rows = (
+          <div className="yongmo-buttons yongmo-acts">
+            <button
+              type="button"
+              aria-pressed={armed === "act"}
+              disabled={session.busy}
+              onClick={() => arm("act")}
+            >
+              바꾼다
+            </button>
+          </div>
+        );
     } else {
       heading =
         first ||
@@ -1249,7 +1349,7 @@ export default function YongmoTable({
     );
   const nudge = session.nudge && !session.away && (
     <p className="yongmo-nudge" role="alert">
-      곧 봇이 대신 두오. 화면을 누르면 이어서 두오.
+      곧 허수아비가 대신 두오. 화면을 누르면 이어서 두오.
     </p>
   );
   const showDock = pub.phase !== "draw" && !notice;
@@ -1273,22 +1373,27 @@ export default function YongmoTable({
     );
   // At the end every seat is shown with its role: the winners in their side's
   // colour, the rest in grey.
-  const result =
-    pub.phase === "end"
-      ? pub.seats
-          .map((_, seat) => ({
-            seat,
-            role: pub.roles[seat],
-            won: !!pub.roles[seat] && sideOf(pub.roles[seat]) === pub.winner,
-            out: pub.out.find((entry) => entry.seat === seat),
-          }))
-          .sort(
-            (a, b) =>
-              Number(b.won) - Number(a.won) ||
-              ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) ||
-              a.seat - b.seat,
-          )
-      : null;
+  // At the end every seat stands as a strip: the winning side in the middle,
+  // the losing side split to either hand.
+  const result = (() => {
+    if (pub.phase !== "end") return null;
+    const rows = pub.seats
+      .map((_, seat) => ({
+        seat,
+        role: pub.roles[seat],
+        won: !!pub.roles[seat] && sideOf(pub.roles[seat]) === pub.winner,
+        out: pub.out.find((entry) => entry.seat === seat),
+      }))
+      .sort(
+        (a, b) =>
+          ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) ||
+          a.seat - b.seat,
+      );
+    const won = rows.filter((row) => row.won);
+    const lost = rows.filter((row) => !row.won);
+    const left = lost.slice(0, Math.floor(lost.length / 2));
+    return [...left, ...won, ...lost.slice(left.length)];
+  })();
 
   return (
     <div
@@ -1426,22 +1531,33 @@ export default function YongmoTable({
                       ]
                         .filter(Boolean)
                         .join(" ")}
-                      style={{ "--i": index } as CSSProperties}
+                      // Struck from the middle outward, a pair at a time.
+                      style={
+                        {
+                          "--d": Math.floor(
+                            Math.abs(index - (result.length - 1) / 2),
+                          ),
+                        } as CSSProperties
+                      }
                     >
-                      <span className="yongmo-sheet">
+                      <span className="yongmo-result-strip">
                         <YongmoFace face={faces[row.seat]} />
-                      </span>
-                      <span className="yongmo-result-bar">
                         <span className="yongmo-result-name">
                           {name(row.seat)}
                           {row.seat === me.seat && <em>나</em>}
                         </span>
-                        <b>{row.role ? YONGMO_ROLE_TEXT[row.role].name : ""}</b>
                         {row.out && (
-                          <i>{row.out.by === "night" ? "피습" : "하옥"}</i>
+                          <i className="yongmo-result-out">
+                            {row.out.by === "night" ? "피습" : "하옥"}
+                          </i>
                         )}
+                        <b className="yongmo-result-role">
+                          {row.role ? YONGMO_ROLE_TEXT[row.role].name : ""}
+                        </b>
                       </span>
-                      <strong>{row.won ? "승" : "패"}</strong>
+                      <strong className="yongmo-result-mark">
+                        {row.won ? "승" : "패"}
+                      </strong>
                     </li>
                   ))}
                 </ol>
@@ -1471,15 +1587,16 @@ export default function YongmoTable({
                         {asking?.seat === index && (
                           <i className="yongmo-pick" aria-hidden="true" />
                         )}
+                        {/* On the portrait's foot, so the name keeps its one row at any size. */}
+                        {!solo && seat.bot && (
+                          <em className="yongmo-bot-tag">
+                            {seat.away && !seat.gone ? "비움" : "허수아비"}
+                          </em>
+                        )}
                       </span>
                       <span className="yongmo-name">
                         {seat.name}
                         {index === me.seat && <em>나</em>}
-                        {!solo && seat.bot && (
-                          <em className="is-bot">
-                            {seat.away && !seat.gone ? "비움" : "봇"}
-                          </em>
-                        )}
                       </span>
                       <span className="yongmo-tags">
                         {role ? (
@@ -1610,6 +1727,60 @@ export default function YongmoTable({
                 </button>
               </form>
             </aside>
+          ) : ghostOpen ? (
+            <aside className="yongmo-log is-talk" aria-label="저승 이야기">
+              <h2>
+                저승 이야기
+                <small>죽은 이만 보오</small>
+                <button
+                  type="button"
+                  className="yongmo-log-switch"
+                  aria-label="공론 기록"
+                  onClick={() => setMourning(false)}
+                >
+                  기록
+                </button>
+              </h2>
+              <ol ref={talkLog} aria-live="polite">
+                {[...new Set(ghost!.lines.map((line) => line.day))].map(
+                  (day) => (
+                    <li key={day}>
+                      <h3>{yongmoDayName(day)} 날</h3>
+                      {ghost!.lines
+                        .filter((line) => line.day === day)
+                        .map((line, index) => (
+                          <p
+                            key={index}
+                            className={
+                              line.seat === me.seat ? "is-mine" : undefined
+                            }
+                          >
+                            <b>
+                              {line.seat === me.seat ? "나" : name(line.seat)}
+                            </b>
+                            {line.text}
+                          </p>
+                        ))}
+                    </li>
+                  ),
+                )}
+              </ol>
+              <form className="yongmo-talk" onSubmit={sendGhost}>
+                <input
+                  type="text"
+                  value={ghostDraft}
+                  maxLength={YONGMO_LINE_MAX}
+                  enterKeyHint="send"
+                  autoComplete="off"
+                  aria-label="죽은 이에게 할 말"
+                  placeholder="저승에서 한마디"
+                  onChange={(event) => setGhostDraft(event.target.value)}
+                />
+                <button type="submit" disabled={!ghostDraft.trim() || sending}>
+                  보내기
+                </button>
+              </form>
+            </aside>
           ) : (
             <aside className="yongmo-log" aria-label="공론 기록">
               <h2>
@@ -1621,6 +1792,18 @@ export default function YongmoTable({
                     onClick={() => setReading(false)}
                   >
                     {talk.den ? "귓속말" : "짐작"}
+                  </button>
+                )}
+                {ghost && (
+                  <button
+                    type="button"
+                    className={`yongmo-log-switch${ghostNew ? " is-new" : ""}`}
+                    aria-label={
+                      ghostNew ? "저승 이야기, 새 말 있음" : "저승 이야기"
+                    }
+                    onClick={() => setMourning(true)}
+                  >
+                    저승
                   </button>
                 )}
               </h2>
@@ -1686,6 +1869,11 @@ export default function YongmoTable({
                     {day.verdict && (
                       <p className="yongmo-event">
                         {`하옥 ${day.verdict.jail}표, 석방 ${day.verdict.free}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
+                      </p>
+                    )}
+                    {session.asked && day.day === pub.day && (
+                      <p className="yongmo-event yongmo-asked">
+                        {`넘어가기 (${session.asked.count}/${session.asked.of})`}
                       </p>
                     )}
                   </li>
@@ -2038,7 +2226,7 @@ function YongmoAway({
     >
       <div className="yongmo-news">
         <h2 id={id}>자리를 비웠소</h2>
-        <p>봇이 대신 두고 있소.</p>
+        <p>허수아비가 대신 두고 있소.</p>
         <p className="yongmo-warn">
           {`세 번째로 비우면 이 판에서 빠지고 30분 동안 여럿이 하기를 할 수 없소. (지금 ${away.strikes}번째)`}
         </p>

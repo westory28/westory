@@ -12,7 +12,7 @@ process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
 process.env.WESTORY_SESSION_IDLE_MODE = 'ENFORCE';
 process.env.WESTORY_APP_CHECK_MODE = 'DISABLED';
 const deployed = require('../index');
-const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue, FieldPath, Timestamp } = require('firebase-admin/firestore');
 const { weekAt } = require('../weplayRankingStore');
 const { accountIdFor } = require('../studentWisWallet');
 const db = getFirestore(), base = 'years/2026/semesters/2';
@@ -355,23 +355,39 @@ async function main() {
   await command('teacher', 'pace', { pace: 'slow' });
   assert.deepEqual((await command('admin', 'settings')).rules, { guardSelf: true, guardSelfUntil: 2 }, 'saving the pace keeps the rules');
   await command('teacher', 'pace', { pace: 'fast' });
-  // The WIS rewards: 100 a win and 1,000 / 800 / 500 a week until a teacher sets them.
-  assert.deepEqual((await command('staff', 'settings')).rewards, { win: 100, weekly: [1000, 800, 500] });
-  for (const label of ['a', 'staff']) await denied(command(label, 'rewards', { win: 30, weekly: [300, 200, 0] }));
-  for (const bad of [{ win: -1, weekly: [1, 1, 1] }, { win: 10_001, weekly: [1, 1, 1] }, { win: 1.5, weekly: [1, 1, 1] }, { win: '1', weekly: [1, 1, 1] },
-    { win: 1, weekly: [1, 1] }, { win: 1, weekly: [1, 1, 100_001] }, { win: 1, weekly: [1, '2', 1] }, { win: 1, weekly: 'x' }]) {
+  // The WIS rewards: 100 a win and, every week, 1,000 / 800 / 500 to the first three until a teacher sets them.
+  const tiers = (...pairs) => pairs.map(([throughRank, wis]) => ({ throughRank, wis }));
+  const settingsPath = `${base}/yongmo_settings/yongmo-pagi`;
+  assert.deepEqual((await command('staff', 'settings')).rewards, { win: 100, weekly: { enabled: true, tiers: tiers([1, 1000], [2, 800], [3, 500]) } });
+  // A setting saved before tiers ([1st, 2nd, 3rd]) reads as those three ranks, paid.
+  await db.doc(settingsPath).set({ schemaVersion: 1, rewards: { win: 40, weekly: [700, 0, 100] } }, { merge: true });
+  assert.deepEqual((await command('staff', 'settings')).rewards, { win: 40, weekly: { enabled: true, tiers: tiers([1, 700], [2, 0], [3, 100]) } });
+  // A setting that no longer reads pays nobody, never the first amounts.
+  await db.doc(settingsPath).update({ rewards: { win: 40, weekly: { enabled: true, tiers: 'x' } } });
+  assert.deepEqual((await command('staff', 'settings')).rewards.weekly, { enabled: false, tiers: [] });
+  const week = (enabled, ...pairs) => ({ enabled, tiers: tiers(...pairs) });
+  for (const label of ['a', 'staff']) await denied(command(label, 'rewards', { win: 30, weekly: week(true, [1, 300]) }));
+  for (const bad of [{ win: -1, weekly: week(true, [1, 1]) }, { win: 10_001, weekly: week(true, [1, 1]) }, { win: 1.5, weekly: week(true, [1, 1]) },
+    { win: '1', weekly: week(true, [1, 1]) }, { win: 1, weekly: [1, 1, 1] }, { win: 1, weekly: { tiers: tiers([1, 1]) } }, { win: 1, weekly: { enabled: 'on', tiers: tiers([1, 1]) } },
+    { win: 1, weekly: week(true, [2, 1], [2, 1]) }, { win: 1, weekly: week(true, [3, 1], [1, 1]) }, { win: 1, weekly: week(true, [0, 1]) }, { win: 1, weekly: week(true, [51, 1]) },
+    { win: 1, weekly: week(true, [1, 100_001]) }, { win: 1, weekly: week(true, [1, '2']) }, { win: 1, weekly: { enabled: true, tiers: 'x' } },
+    { win: 1, weekly: week(true, [1, 0], [5, 0]) }, { win: 1, weekly: week(true) }]) {
     await denied(command('teacher', 'rewards', bad), ['invalid-argument']);
   }
-  assert.deepEqual((await command('teacher', 'rewards', { win: 30, weekly: [300, 200, 0] })).rewards, { win: 30, weekly: [300, 200, 0] });
+  // Stopped, no rank need be set.
+  assert.deepEqual((await command('teacher', 'rewards', { win: 30, weekly: week(false) })).rewards, { win: 30, weekly: week(false) });
+  const saved = week(true, [1, 300], [3, 200]);
+  assert.deepEqual((await command('teacher', 'rewards', { win: 30, weekly: saved })).rewards, { win: 30, weekly: saved });
+  assert.deepEqual((await db.doc(settingsPath).get()).data().rewards, { win: 30, weekly: saved }, 'the list saved before tiers is replaced whole');
   const savedRewards = await command('admin', 'settings');
-  assert.deepEqual([savedRewards.pace, savedRewards.rules, savedRewards.rewards], ['fast', { guardSelf: true, guardSelfUntil: 2 }, { win: 30, weekly: [300, 200, 0] }],
+  assert.deepEqual([savedRewards.pace, savedRewards.rules, savedRewards.rewards], ['fast', { guardSelf: true, guardSelfUntil: 2 }, { win: 30, weekly: saved }],
     'saving the rewards keeps the pace and rules');
-  const rewardsStamp = (await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).updateTime;
-  await command('teacher', 'rewards', { win: 30, weekly: [300, 200, 0] });
-  assert.equal((await db.doc(`${base}/yongmo_settings/yongmo-pagi`).get()).updateTime.isEqual(rewardsStamp), true, 'saving the same rewards writes nothing');
+  const rewardsStamp = (await db.doc(settingsPath).get()).updateTime;
+  await command('teacher', 'rewards', { win: 30, weekly: saved });
+  assert.equal((await db.doc(settingsPath).get()).updateTime.isEqual(rewardsStamp), true, 'saving the same rewards writes nothing');
   await command('teacher', 'rules', { guardSelf: true, guardSelfUntil: 3 });
   await command('teacher', 'rules', { guardSelf: true, guardSelfUntil: 2 });
-  assert.deepEqual((await command('admin', 'settings')).rewards, { win: 30, weekly: [300, 200, 0] }, 'saving the rules keeps the rewards');
+  assert.deepEqual((await command('admin', 'settings')).rewards, { win: 30, weekly: saved }, 'saving the rules keeps the rewards');
 
   // --- teachers play too, also while the game is closed to students
   await publish(false, 5);
@@ -497,14 +513,19 @@ async function main() {
   const spokeFirst = (await command('a', 'speak', { roomId: rushId, speech: { kind: 'pass' } })).room;
   const seatBefore = JSON.stringify(await seatDoc(rushId, 'a'));
   const firstAsk = await hurry('a', 'talk', 1);
-  assert.deepEqual([firstAsk.hurried, firstAsk.room.revision], [true, spokeFirst.revision], 'asking to move on writes nothing anyone listens to');
-  assert.equal(JSON.stringify(await seatDoc(rushId, 'a')), seatBefore);
+  // Every screen is shown how many have asked, out of the living people.
+  assert.deepEqual([firstAsk.hurried, firstAsk.room.revision, firstAsk.room.hurry], [true, spokeFirst.revision + 1,
+    { round: rushStarted.round, stage: 'talk/1', count: 1, of: 4 }], 'an ask is counted on the room record');
+  assert.equal(JSON.stringify(await seatDoc(rushId, 'a')), seatBefore, 'and no seat changes');
   assert.deepEqual((await vault(rushId)).hurry, { stage: 'talk/1', seats: [rushSeat('a')] });
-  assert.equal((await hurry('a', 'talk', 1)).hurried, true, 'an ask already counted is confirmed again');
+  const askedAgain = await hurry('a', 'talk', 1);
+  assert.deepEqual([askedAgain.hurried, askedAgain.room.revision], [true, firstAsk.room.revision], 'an ask already counted is confirmed again, writing nothing');
   assert.equal((await hurry('b', 'vote', 1)).hurried, undefined);
   assert.deepEqual((await vault(rushId)).hurry.seats, [rushSeat('a')], 'a repeated or late ask counts once, or not at all');
   await command('b', 'speak', { roomId: rushId, speech: { kind: 'pass' } });
-  assert.equal((await hurry('b', 'talk', 1)).room.game.phase, 'talk', 'half is not more than half');
+  const secondAsk = (await hurry('b', 'talk', 1)).room;
+  assert.equal(secondAsk.game.phase, 'talk', 'half is not more than half');
+  assert.deepEqual([secondAsk.hurry.count, secondAsk.hurry.of], [2, 4]);
   await command('c', 'speak', { roomId: rushId, speech: { kind: 'pass' } });
   const voteOpened = (await hurry('c', 'talk', 1)).room;
   assert.equal(voteOpened.game.phase, 'vote', 'three of four asking ends the talk at once');
@@ -550,12 +571,14 @@ async function main() {
 
   // --- by night the bandits' side whispers among itself; nobody else's screen changes
   const denPeople = ['a', 'b', 'c', 'e'];
-  const denId = (await command('a', 'create', { size: 5 })).room.id;
+  // Six seats, so the side of two (the bandit and a mole that finds it) is still
+  // fewer than the rest once one of them falls, and the game goes on.
+  const denId = (await command('a', 'create', { size: 6 })).room.id;
   for (const label of denPeople.slice(1)) await command(label, 'join', { roomId: denId });
   const denStarted = (await command('a', 'start', { roomId: denId })).room;
   const denSeat = (label) => denStarted.seatOf[uid(label)];
   // The strips are laid so that a draws the bandit, b the mole, c the constable and e the physician.
-  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'constable', 'physician', 'commoner'] });
+  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner'] });
   for (const [index, label] of denPeople.entries()) await command(label, 'pick', { roomId: denId, slot: index });
   const denNight = (await db.doc(roomPath(denId)).get()).data();
   assert.equal(denNight.game.phase, 'night');
@@ -580,20 +603,57 @@ async function main() {
   assert.equal((await vault(denId)).den.at(-1).text, 'e\u0301\u0301', 'marks stacked on a letter are kept to two');
   for (let count = 5; count <= 6; count += 1) await whisper('a', `${count}`);
   await denied(whisper('a', '한 줄 더'), ['resource-exhausted']);
-  // The mole finds the bandit: from now on it is of the side and reads what was said.
-  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.contact': 1 });
+  // The bandit means to raid b, and long ago, by its clock; then b, the mole,
+  // looks at the bandit: the look is answered at once, b is of the side that
+  // very night, and the raid on it is taken back, owed again from now.
+  await command('a', 'act', { roomId: denId, target: denSeat('b') });
+  await db.doc(`${roomPath(denId)}/vault/game`).update(new FieldPath('watch', String(denSeat('a')), 'since'), 1);
+  const looked = await command('b', 'act', { roomId: denId, target: denSeat('a') });
+  assert.equal(looked.room.revision, denNight.revision, 'a look writes nothing the whole room listens to');
+  const found = await vault(denId);
+  assert.deepEqual([found.game.contact, found.game.acts[denSeat('a')], found.game.dropped], [1, undefined, [denSeat('a')]],
+    'choosing nothing again, the bandit would be chosen for at dawn');
+  assert.ok(found.watch[denSeat('a')].since > Date.now() - 60_000, 'the bandit owes its choice again from now, not from its first pick');
+  const contacted = await denSeats();
+  assert.deepEqual([contacted.a.me.mates, contacted.a.me.act], [[{ seat: denSeat('b'), role: 'mole' }], -1], 'the bandit knows the mole at once');
+  assert.equal(contacted.a.me.action.targets.includes(denSeat('b')), false, 'and can no longer raid it');
+  assert.deepEqual(contacted.b.me.facts, [{ kind: 'spy', day: 1, target: denSeat('a'), bandit: true }]);
+  assert.deepEqual([contacted.b.me.action, contacted.b.den.length], [null, 6], 'the mole looks no more and reads the side');
+  for (const label of ['c', 'e']) assert.equal(JSON.stringify(contacted[label]), JSON.stringify(quiet[label]), `${label} is told nothing of the contact`);
   assert.equal((await whisper('b', '찾았소')).whispered, true, 'a mole that has found the bandits whispers with them');
   const joined = await denSeats();
   assert.deepEqual([joined.b.den.length, joined.b.den[0].text, joined.b.den.at(-1).text], [7, '포졸부터 치세', '찾았소'], 'and reads what was whispered before it came');
   assert.deepEqual(joined.a.den.at(-1), { seat: denSeat('b'), day: 1, text: '찾았소' });
   for (const label of ['c', 'e']) assert.equal(JSON.stringify(joined[label]), JSON.stringify(quiet[label]), `${label} never hears the side`);
   assert.equal(JSON.stringify((await db.doc(roomPath(denId)).get()).data()).includes('찾았소'), false, 'no whisper reaches the room record');
+  // Passing the night after that means it: dawn no longer chooses for the bandit.
+  await command('a', 'act', { roomId: denId, target: -1 });
+  const passed = await vault(denId);
+  assert.deepEqual([passed.rested[denSeat('a')], passed.game.dropped], [true, []], 'a bandit who passes after its raid was taken back is not chosen for');
+  // The bandit raids c after all, the constable, whom nobody guards.
+  await command('a', 'act', { roomId: denId, target: denSeat('c') });
   await db.doc(roomPath(denId)).update({ deadlineMs: Date.now() - 1 });
-  assert.equal((await command('a', 'advance', { roomId: denId, phase: 'night', day: 1 })).room.game.phase, 'talk');
+  const dawn = (await command('a', 'advance', { roomId: denId, phase: 'night', day: 1 })).room;
+  assert.deepEqual([dawn.game.phase, dawn.game.alive[denSeat('c')], dawn.game.alive[denSeat('b')]], ['talk', false, true], 'the raid falls on c, never on the new partner');
   assert.equal((await whisper('a', '낮에도?')).whispered, undefined, 'nobody whispers by day');
   const daylight = await denSeats();
   assert.deepEqual(['den' in daylight.a, 'den' in daylight.b], [false, false], 'the whispers are off the screen by day');
   assert.equal((await vault(denId)).den.length, 7, 'and kept for the next night');
+
+  // --- the fallen talk among themselves, and none of the living reads it
+  const ghost = (label, text) => command(label, 'ghost', { roomId: denId, text });
+  assert.deepEqual([daylight.c.ghosts, 'ghosts' in daylight.a, 'ghosts' in daylight.e], [[], false, false], 'only the fallen are given the talk of the fallen');
+  assert.equal((await ghost('a', '살아서도?')).ghosted, undefined, 'the living cannot speak there');
+  const spoken = await ghost('c', '  억울하오\n포졸이었소  ');
+  assert.deepEqual([spoken.ghosted, spoken.room.revision], [true, dawn.revision], 'a word among the fallen writes nothing the room listens to');
+  const mourned = await denSeats();
+  assert.deepEqual(mourned.c.ghosts, [{ seat: denSeat('c'), day: 1, text: '억울하오 포졸이었소' }], 'one plain line');
+  for (const label of ['a', 'b', 'e']) assert.equal(JSON.stringify(mourned[label]), JSON.stringify(daylight[label]), `${label} never hears the fallen`);
+  assert.equal(JSON.stringify((await db.doc(roomPath(denId)).get()).data()).includes('억울하오'), false, 'no word of the fallen reaches the room record');
+  await denied(ghost('c', ' ​ '), ['invalid-argument']);
+  for (let count = 2; count <= 8; count += 1) await ghost('c', `${count}`);
+  await denied(ghost('c', '한 줄 더'), ['resource-exhausted']);
+  assert.equal((await vault(denId)).ghosts.length, 8, 'eight lines a day');
   for (const label of denPeople) await command(label, 'leave', { roomId: denId });
 
   // --- the week's ranking: a win is kept by those who saw the game out
@@ -691,7 +751,19 @@ async function main() {
     ['daily-limit', 0, 'paid', 5]);
   for (const label of ['a', 'b', 'c']) await command(label, 'leave', { roomId: capId });
 
-  // --- a week over (the weekly prize has no daily limit: a, at five today, is still paid): its top three are paid at the amounts set then (300 / 200 / 0)
+  // --- a week over (the weekly prize has no daily limit: a, at five today, is still paid): its ranks are paid by the tiers set then
+  // (1st 300, 2nd–3rd 200 each); a week settled while the weekly reward is stopped pays nobody
+  const stoppedWeek = weekAt(Date.now() - 21 * 86_400_000), stoppedOrder = `${base}/yongmo_payouts/week_${stoppedWeek.id}`;
+  await db.doc(`${base}/yongmo_rankings/${stoppedWeek.id}`).set({ schemaVersion: 1, week: stoppedWeek, updatedAtMs: stoppedWeek.startsAtMs, players: {
+    [uid('a')]: { label: '1번 학생a', classId: 'class_one', classLabel: '1학년 1반', games: 2, wins: 2, atMs: stoppedWeek.startsAtMs } } });
+  await db.doc(stoppedOrder).set({ schemaVersion: 1, kind: 'week', status: 'open', week: stoppedWeek, activityType: 'weplay_rank_reward',
+    source: `yongmo_week_${stoppedWeek.id}`, label: `용모파기 ${stoppedWeek.id} 주간`, dueAtMs: stoppedWeek.endsAtMs + 600_000 });
+  await command('teacher', 'rewards', { win: 30, weekly: { ...saved, enabled: false } });
+  const stoppedBefore = await balance('a');
+  await command('teacher', 'settings');
+  assert.deepEqual([(await db.doc(stoppedOrder).get()).data().status, (await db.doc(stoppedOrder).get()).data().winners, await balance('a') - stoppedBefore],
+    ['paid', [], 0], 'a week settled while stopped pays nobody');
+  await command('teacher', 'rewards', { win: 30, weekly: saved });
   const past = weekAt(Date.now() - 14 * 86_400_000), pastAt = past.startsAtMs + 3_600_000;
   const entry = (label, games, wins) => ({ label: `${students.indexOf(label) + 1}번 학생${label}`, classId: 'class_one', classLabel: '1학년 1반', games, wins, atMs: pastAt });
   await db.doc(`${base}/yongmo_rankings/${past.id}`).set({ schemaVersion: 1, week: past, updatedAtMs: pastAt, players: {
@@ -704,18 +776,51 @@ async function main() {
   // A teacher's management screen looks at once (a student's look, at most every few minutes per server).
   await command('teacher', 'settings');
   const weekPaid = (await balances(weekLabels)).map((value, index) => value - weekBefore[index]);
-  assert.deepEqual(weekPaid, [300, 200, 0, 0], 'first and second are paid; third is set to 0; a losing record is not ranked');
-  assert.equal(await ledgerCount(), weekLedgers + 2);
+  assert.deepEqual(weekPaid, [300, 200, 200, 0], 'first, then second and third by one tier; a losing record is not ranked');
+  assert.equal(await ledgerCount(), weekLedgers + 3);
   const weekSettled = (await db.doc(pastOrder).get()).data();
   assert.deepEqual([weekSettled.status, weekSettled.paid, 'dueAtMs' in weekSettled, weekSettled.winners.map((winner) => [winner.rank, winner.amount])],
-    ['paid', 2, false, [[1, 300], [2, 200]]]);
+    ['paid', 3, false, [[1, 300], [2, 200], [3, 200]]]);
   const topReceipt = await receipt(`weplay_rank_reward_yongmo_week_${past.id}_${uid('a')}`);
   assert.deepEqual([topReceipt.uid, topReceipt.delta, topReceipt.rank, topReceipt.weekId, topReceipt.sourceLabel], [uid('a'), 300, 1, past.id, `용모파기 ${past.id} 주간 1위`]);
   // An order cut short is finished without paying anyone twice.
   await db.doc(pastOrder).update({ status: 'settling', dueAtMs: Date.now() - 1 });
   await command('teacher', 'settings');
-  assert.deepEqual((await balances(weekLabels)).map((value, index) => value - weekBefore[index]), [300, 200, 0, 0]);
-  assert.deepEqual([(await db.doc(pastOrder).get()).data().status, await ledgerCount()], ['paid', weekLedgers + 2]);
+  assert.deepEqual((await balances(weekLabels)).map((value, index) => value - weekBefore[index]), [300, 200, 200, 0]);
+  assert.deepEqual([(await db.doc(pastOrder).get()).data().status, await ledgerCount()], ['paid', weekLedgers + 3]);
+  // Weeks laid out like the one above, a and c (and d) above even.
+  const lay = async (weeksAgo, players) => {
+    const week = weekAt(Date.now() - weeksAgo * 7 * 86_400_000), order = `${base}/yongmo_payouts/week_${week.id}`;
+    await db.doc(`${base}/yongmo_rankings/${week.id}`).set({ schemaVersion: 1, week, updatedAtMs: week.startsAtMs,
+      players: Object.fromEntries(players.map(([label, games, wins]) => [uid(label), { ...entry(label, games, wins), atMs: week.startsAtMs }])) });
+    await db.doc(order).set({ schemaVersion: 1, kind: 'week', status: 'open', week, activityType: 'weplay_rank_reward',
+      source: `yongmo_week_${week.id}`, label: `용모파기 ${week.id} 주간`, dueAtMs: week.endsAtMs + 600_000 });
+    return order;
+  };
+  // A week settled while the setting is still the list saved before tiers pays as it did ([0, 70, 0]: the second only).
+  const legacyOrder = await lay(4, [['a', 2, 2], ['c', 1, 1]]);
+  await db.doc(settingsPath).update({ rewards: { win: 30, weekly: [0, 70, 0] } });
+  const legacyBefore = await balances(['a', 'c']);
+  await command('teacher', 'settings');
+  assert.deepEqual([(await balances(['a', 'c'])).map((value, index) => value - legacyBefore[index]),
+    (await db.doc(legacyOrder).get()).data().winners.map((winner) => [winner.rank, winner.amount])], [[0, 70], [[2, 70]]],
+    'a week settled from the list saved before tiers pays as before');
+  // A long list is paid a few seconds at a time: a run past its time still pays one, and the next goes on from the first unpaid.
+  const slow = require('../yongmo').createYongmoHandlers({ db, settleBudgetMs: 0 });
+  const slowRun = () => slow.commandYongmoRoom(request('teacher', { action: 'settings' }));
+  const slowOrder = await lay(5, [['a', 3, 3], ['c', 2, 2], ['d', 1, 1]]);
+  await command('teacher', 'rewards', { win: 30, weekly: week(true, [3, 10]) });
+  const slowLabels = ['a', 'c', 'd'], slowBefore = await balances(slowLabels), slowLedgers = await ledgerCount();
+  await slowRun();
+  const cut = (await db.doc(slowOrder).get()).data();
+  assert.deepEqual([cut.status, cut.dueAtMs <= Date.now(), await ledgerCount() - slowLedgers], ['settling', true, 1], 'one paid, the rest due again at once');
+  await slowRun();
+  assert.equal(await ledgerCount() - slowLedgers, 2, 'the next run goes on from the first unpaid');
+  await slowRun();
+  const whole = (await db.doc(slowOrder).get()).data();
+  assert.deepEqual([whole.status, whole.paid, 'dueAtMs' in whole, await ledgerCount() - slowLedgers,
+    (await balances(slowLabels)).map((value, index) => value - slowBefore[index])], ['paid', 3, false, 3, [10, 10, 10]]);
+  await command('teacher', 'rewards', { win: 30, weekly: saved });
 
   // --- an account that is gone is skipped; one the wallet refuses is tried again, for a week at most
   await db.doc(`users/${uid('gone')}`).set({ role: 'student', isDeleted: true });

@@ -10,7 +10,7 @@ export const YONGMO_MAX_PLAYERS: number;
 export const YONGMO_ROLES: YongmoRole[];
 export const YONGMO_UNIQUE_ROLES: YongmoRole[];
 export const YONGMO_ROLE_SETS: Record<number, YongmoRoleSet>;
-export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean };
+export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean; raidChanges: number };
 export const YONGMO_BOT: { earlyClaim: number; lateClaim: number; judgeBar: number; pleaTrust: number; pleaBluff: number };
 export const YONGMO_BOT_NAMES: string[];
 export type YongmoPace = 'fast' | 'normal' | 'slow';
@@ -97,6 +97,8 @@ export interface YongmoPrivate {
   contact: number; facts: YongmoFact[]; action: { kind: YongmoActionKind; targets: number[] } | null;
   /** -1 until chosen. */
   act: number; mateActs: Record<string, number>;
+  /** How many more times a bandit may change tonight's choice (0 for everyone else). */
+  changes: number;
   /** -2 until cast, -1 abstained. */
   vote: number;
   /** -1 until decided, 1 jail, 0 release. */

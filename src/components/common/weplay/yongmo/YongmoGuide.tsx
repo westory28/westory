@@ -96,7 +96,7 @@ const PLAY_PAGES: Page[] = [
       {
         side: "bandits",
         label: "도적 편",
-        text: "도적이 남은 사람의 절반이 되면 이기오.",
+        text: "도적과 한패가 된 끄나풀이 남은 사람의 절반이 되면 바로 이기오.",
       },
     ],
   },
@@ -180,16 +180,17 @@ const PLAY_PAGES: Page[] = [
       alt: "빈자리에 앉은 허수아비와 자리로 뛰어 돌아오는 아이",
     },
     lines: [
-      "낮에 살아 있는 사람 절반 넘게 ‘넘어가자’를 누르면 바로 다음으로 넘어가오.",
-      "고를 차례에 1분쯤 아무것도 누르지 않으면 봇이 대신 두오.",
+      "낮에 살아 있는 사람 절반 넘게 ‘넘어가자’를 누르면 바로 다음으로 넘어가오. 누른 수는 기록 칸에 ‘넘어가기 (2/8)’처럼 나오오.",
+      "습격당하거나 옥에 간 사람끼리는 기록 칸의 ‘저승’에서 이야기하오. 산 사람은 보지 못하오.",
+      "고를 차례에 1분쯤 아무것도 누르지 않으면 허수아비가 대신 두오.",
       "‘돌아온다’를 누르면 내 자리로 돌아오오.",
-      "세 번째에는 봇이 끝까지 두고, 30분 동안 여럿이 하기를 할 수 없소. 혼자 하기는 괜찮소.",
+      "세 번째에는 허수아비가 끝까지 두고, 30분 동안 여럿이 하기를 할 수 없소. 혼자 하기는 괜찮소.",
     ],
   },
 ];
 
 const VILLAGE_WINS =
-  "도적을 모두 옥에 가두면 이기오. 살아 있는 도적이 나머지 사람 수만큼 되면 지오.";
+  "도적을 모두 옥에 가두면 이기오. 살아 있는 도적과 한패가 된 끄나풀이 나머지 사람 수만큼 되면 지오.";
 
 /** Whether the physician may tend themself, as this table allows it. */
 const selfGuardText = (rules?: YongmoSelfGuard) =>
@@ -217,25 +218,25 @@ const rolePages = (rules?: YongmoSelfGuard): Page[] => [
     [
       [
         "bandit",
-        "살아 있는 도적이 나머지 사람 수만큼 되면 이기오. 도적이 모두 옥에 가면 지오.",
-        "첫째 밤부터 마을 사람 하나를 골라 습격하오. 도적끼리 고른 사람이 갈리면 더 많이 고른 사람을, 같으면 앞자리 도적이 고른 사람을 치오. 여럿이 할 때는 한패와 귓속말을 나누오.",
+        "살아 있는 도적과 한패가 된 끄나풀이 나머지 사람 수만큼 되면 바로 이기오. 도적이 모두 옥에 가면 지오.",
+        "첫째 밤부터 마을 사람 하나를 골라 습격하오. 도적끼리 고른 사람이 갈리면 더 많이 고른 사람을, 같으면 앞자리 도적이 고른 사람을 치오. 여럿이 할 때는 한패와 귓속말을 나누고, 고른 뒤에도 ‘바꾼다’로 그 밤 세 번까지 다시 고를 수 있소.",
         "마을 사람인 척 공론에 끼오. 포졸·의관·무당·평민이라고 거짓으로 밝혀도 되오. 마을 사람이 옥에 가도록 지목과 판결을 이끄오.",
         [
           [
             "알아 둘 것",
-            "도적끼리는 처음부터 서로를 아오. 끄나풀은 도적을 찾아낸 뒤에야 한패로 보이오.",
+            "도적끼리는 처음부터 서로를 아오. 끄나풀은 도적을 찾아낸 그 밤에 바로 한패로 보이고, 그때부터 습격할 수 없소.",
           ],
         ],
       ],
       [
         "mole",
-        "도적 편이오. 도적이 이기면 함께 이기오. 도적이 모두 옥에 가면 끄나풀이 남아도 지오.",
-        "첫째 밤부터 한 사람을 염탐해 도적인지 알아보오. 도적을 찾으면 한패가 되어 더는 염탐하지 않고, 여럿이 할 때는 귓속말에 끼오.",
+        "도적 편이오. 도적이 이기면 함께 이기오. 한패가 된 뒤에는 도적 편 수에 함께 세오. 도적이 모두 옥에 가면 끄나풀이 남아도 지오.",
+        "첫째 밤부터 한 사람을 염탐해 도적인지 알아보오. 고르자마자 결과를 알고, 도적을 찾으면 그 밤에 바로 한패가 되어 더는 염탐하지 않소. 여럿이 할 때는 귓속말에 끼오.",
         "도적을 찾기 전부터 마을을 헷갈리게 하오. 거짓으로 역할을 밝히거나 마을 사람을 지목해 도적을 돕소.",
         [
           [
             "알아 둘 것",
-            "포졸이 기찰해도 끄나풀은 도적으로 나오지 않소. 한패가 되기 전에는 도적도 끄나풀을 모르니 습격당할 수 있소.",
+            "포졸이 기찰해도 끄나풀은 도적으로 나오지 않소. 한패가 되기 전에는 도적도 끄나풀을 모르니 습격당할 수 있소. 도적을 찾은 그 밤부터는 습격당하지 않소.",
           ],
         ],
       ],
@@ -254,7 +255,7 @@ const rolePages = (rules?: YongmoSelfGuard): Page[] => [
       [
         "physician",
         VILLAGE_WINS,
-        "첫째 밤부터 한 사람을 골라 지키오. 그 사람이 습격당하면 살려 내오. 이틀 밤 잇달아 같은 사람은 지킬 수 없소.",
+        "첫째 밤부터 한 사람을 골라 지키오. 그 사람이 습격당하면 살려 내오. 같은 사람을 여러 밤 잇달아 지켜도 되오.",
         "지킨 사람이 습격을 받고 살아났다면 그 사람은 도적이 아니오. 의관이라고 밝히면 도적의 표적이 되기 쉽소.",
         [["자기 지키기", selfGuardText(rules)]],
       ],
@@ -352,7 +353,16 @@ function Picture({
   );
 }
 
-function PageArt({ page, shown }: { page: Page; shown: boolean }) {
+function PageArt({
+  page,
+  shown,
+  onPick,
+}: {
+  page: Page;
+  shown: boolean;
+  /** A role's card was pressed: turn to that role's page. */
+  onPick?: (role: YongmoRole) => void;
+}) {
   if (page.art === "roles")
     return (
       <ul className="yongmo-guide-art is-roles">
@@ -361,6 +371,16 @@ function PageArt({ page, shown }: { page: Page; shown: boolean }) {
           const bad = SIDE_ROLES.bandits.includes(role);
           return (
             <li key={role} className={bad ? "is-bad" : ""}>
+              {/* The whole card is the button; only the page on show has
+                  them, so focus never lands on a hidden page. */}
+              {shown && onPick && (
+                <button
+                  type="button"
+                  className="yongmo-guide-pick"
+                  aria-label={`${text.name} 설명 보기`}
+                  onClick={() => onPick(role)}
+                />
+              )}
               <span className="yongmo-guide-face">
                 <Picture
                   shown={shown}
@@ -471,6 +491,8 @@ function GuideDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const forward = useRef<HTMLButtonElement>(null);
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
+  // A swipe that turned the page is not also a press on a role's card.
+  const swiped = useRef(false);
   const [part, setPart] = useState<Part>("play");
   const [index, setIndex] = useState(0);
   const roles = useMemo(() => rolePages(selfGuard), [selfGuard]);
@@ -486,6 +508,19 @@ function GuideDialog({
   const close = () => {
     if (dialog.current?.open) dialog.current.close();
     onClose();
+  };
+  const pick = (role: YongmoRole) => {
+    if (swiped.current) return;
+    const at = pages.findIndex(
+      (item) =>
+        typeof item.art === "object" &&
+        "role" in item.art &&
+        item.art.role === role,
+    );
+    if (at < 0) return;
+    setIndex(at);
+    // The pressed card leaves with its page; focus waits on 다음.
+    forward.current?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
@@ -534,6 +569,7 @@ function GuideDialog({
   };
 
   const swipeStart = (event: PointerEvent<HTMLDivElement>) => {
+    swiped.current = false;
     if (event.pointerType === "mouse" || !event.isPrimary) return;
     swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
@@ -543,8 +579,10 @@ function GuideDialog({
     if (!start || start.id !== event.pointerId) return;
     const dx = event.clientX - start.x,
       dy = event.clientY - start.y;
-    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5)
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      swiped.current = true;
       go(index + (dx < 0 ? 1 : -1));
+    }
   };
 
   return (
@@ -613,7 +651,7 @@ function GuideDialog({
             className={`yongmo-guide-page${at === index ? " is-on" : ""}`}
             aria-hidden={at === index ? undefined : true}
           >
-            <PageArt page={item} shown={at === index} />
+            <PageArt page={item} shown={at === index} onPick={pick} />
             <PageText page={item} />
           </div>
         ))}

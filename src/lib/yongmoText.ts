@@ -121,7 +121,7 @@ export function yongmoSpeechText(
 /** How a game is won and judged, for the help beside the title and the menu. */
 export const YONGMO_RULE_TEXT = [
   "마을 편: 도적을 모두 하옥하면 이깁니다.",
-  "도적 편: 도적 수가 남은 사람의 절반이 되면 이깁니다.",
+  "도적 편: 도적과 한패가 된 끄나풀이 남은 사람의 절반이 되면 바로 이깁니다.",
   "지목을 가장 많이 받은 사람은 최후의 변론을 하고, 나머지가 하옥·석방을 정합니다.",
   "하옥 표가 석방 표보다 많아야 하옥됩니다. 지목이 같은 수로 갈리면 아무도 세우지 않습니다.",
   "지목과 판결은 표 수만 알리고, 누가 누구에게 던졌는지는 알리지 않습니다.",

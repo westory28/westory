@@ -16,6 +16,7 @@ import {
 import { WEPLAY_DIFFICULTY_LABELS } from "../../../lib/weplay";
 import { RHYTHM_SONGS } from "./rhythm/rhythmSongs";
 import { JUMAK_DISHES } from "./jumak/jumakRecipes";
+import InfoHelp from "../InfoHelp";
 import "./weplay-ranking.css";
 
 const rhythms = [
@@ -242,7 +243,8 @@ export default function WeplayRanking({
   useEffect(() => {
     if (open)
       panel.current
-        ?.querySelector<HTMLButtonElement>("button")
+        // The close button, not the title's i, whose focus would open its help.
+        ?.querySelector<HTMLButtonElement>(".weplay-ranking-close")
         ?.focus({ preventScroll: true });
   }, [open]);
   const [songId, difficulty] = category.split(":");
@@ -253,6 +255,7 @@ export default function WeplayRanking({
       month: "numeric",
       day: "numeric",
     });
+  const weekRange = `${formatDate(period.startsAtMs)}–${formatDate(period.endsAtMs - 1)}`;
   if (teacher && !teacherAllowed) return null;
   return (
     <>
@@ -321,7 +324,21 @@ export default function WeplayRanking({
                   )}
                   <div>
                     <span>이번 주 · 상위 {data?.limit || 50}위</span>
-                    <h2 id={titleId}>{titles[gameId]}</h2>
+                    {record ? (
+                      <div className="weplay-ranking-name">
+                        <h2 id={titleId}>{titles[gameId]}</h2>
+                        <InfoHelp
+                          label="방 대전 점수 계산"
+                          sections={[
+                            {
+                              text: "점수 = 이번 주 방 대전의 승 − 패입니다. 승이 패보다 많은 학생만 오르고, 점수가 같으면 승이 많은 학생이 앞섭니다.",
+                            },
+                          ]}
+                        />
+                      </div>
+                    ) : (
+                      <h2 id={titleId}>{titles[gameId]}</h2>
+                    )}
                   </div>
                 </div>
                 <button
@@ -347,6 +364,8 @@ export default function WeplayRanking({
                 </button>
               </div>
               <div className="weplay-ranking-filters">
+                {/* 용모파기: the week on the left, the scope on the right, one row. */}
+                {record && <p className="weplay-ranking-metric">{weekRange}</p>}
                 <div className="weplay-ranking-options">
                   <label>
                     범위
@@ -443,18 +462,18 @@ export default function WeplayRanking({
                   </div>
                 )}
               </div>
-              <p className="weplay-ranking-metric">
-                {record
-                  ? "방 대전 점수 = 승 − 패"
-                  : gameId === "joseon-yut"
+              {!record && (
+                <p className="weplay-ranking-metric">
+                  {gameId === "joseon-yut"
                     ? "온라인 완주 우승"
                     : gameId === "history-rain"
                       ? "도전 최고 점수"
                       : gameId === "bbang-jumak"
                         ? "요리별 최고 점수"
                         : "도전 곡·장단별 최고 점수"}
-                {` · ${formatDate(period.startsAtMs)}–${formatDate(period.endsAtMs - 1)}`}
-              </p>
+                  {` · ${weekRange}`}
+                </p>
+              )}
               {data?.trackingSinceMs &&
                 data.trackingSinceMs > period.startsAtMs && (
                   <p className="weplay-ranking-metric">

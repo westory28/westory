@@ -196,6 +196,7 @@ export default function YongmoGame({
         ref={stage.host}
         className={`yongmo-shell${fullscreen ? " is-full" : ""}`}
         data-floating-launcher-obstacle={fullscreen || undefined}
+        data-info-help-host={fullscreen || undefined}
       >
         {solo ? (
           <SoloGame
@@ -272,7 +273,7 @@ function Lobby({
             ))}
             {waiting.size > waiting.members.length && (
               <li className="is-empty">
-                봇 {waiting.size - waiting.members.length}
+                허수아비 {waiting.size - waiting.members.length}
               </li>
             )}
           </ul>

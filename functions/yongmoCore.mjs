@@ -29,13 +29,18 @@ export const YONGMO_ROLE_SETS = {
 };
 
 export const YONGMO_RULES = {
-  // The physician may tend the same person on consecutive nights only if true.
-  guardRepeat: false,
+  // The physician may tend the same person on consecutive nights only if true
+  // (user's instruction, 2026-12-07: they may).
+  guardRepeat: true,
   // The physician may tend themself.
   guardSelf: true,
-  // The bandits win once they are no fewer than everyone else. A living mole is
-  // counted among "everyone else" unless this is true.
+  // The bandits win once their side is no fewer than everyone else. A mole that
+  // has found them is of the side; one still looking is counted among
+  // "everyone else" unless this is true.
   moleCounts: false,
+  // How many times a bandit may change the night's choice after making it, so
+  // partners can settle on one person without endless writes.
+  raidChanges: 3,
   // The mole starts looking for the bandits on the first night only if true.
   moleFirstNight: false,
   // ...or when there is a single bandit, who cannot hold out alone for long.
@@ -205,10 +210,10 @@ export function finishYongmoDraw(G, rng) {
   for (const seat of range(G.size)) if (G.picks[seat] === -1) pickYongmoCard(G, seat, free.pop());
   G.roles = G.picks.map((slot) => G.deck[slot]);
   G.facts = Object.fromEntries(range(G.size).map((seat) => [seat, []]));
-  return startNight(G);
+  return startNight(G, rng);
 }
 
-function startNight(G) {
+function startNight(G, rng) {
   G.phase = 'night';
   G.day += 1;
   G.acts = {};
@@ -216,6 +221,10 @@ function startNight(G) {
   G.accused = -1;
   G.pleaded = false;
   G.judges = {};
+  G.changes = {};
+  G.dropped = [];
+  // A bot mole looks as the night falls, so a side it joins knows it before choosing.
+  if (rng) for (const seat of living(G)) if (G.roles[seat] === 'mole' && G.seats[seat].bot) botLooks(G, seat, rng);
   return G;
 }
 
@@ -225,6 +234,31 @@ const factTargets = (G, seat, kind) => (G.facts[seat] || []).filter((fact) => fa
 
 const moleEarly = (G) => YONGMO_RULES.moleFirstNight
   || (YONGMO_RULES.moleFirstNightAlone && G.deck.filter((role) => role === 'bandit').length === 1);
+// The bandits' side: the bandits, and a mole once it has found them.
+const ofTheSide = (G, seat) => G.roles[seat] === 'bandit' || (G.roles[seat] === 'mole' && !!G.contact);
+const lookedTonight = (G, seat) => (G.facts[seat] || []).some((fact) => fact.kind === 'spy' && fact.day === G.day);
+
+// A mole's look is answered at once. Finding a bandit, it joins the side that
+// very night: the side knows it before the raid, and whoever had chosen to
+// raid it chooses again.
+function moleLooks(G, seat, target) {
+  const bandit = G.roles[target] === 'bandit';
+  G.facts[seat].push({ kind: 'spy', day: G.day, target, bandit });
+  if (!bandit) return;
+  G.contact = G.day;
+  for (const other of range(G.size)) {
+    if (G.roles[other] !== 'bandit' || G.acts[other] !== seat) continue;
+    delete G.acts[other];
+    G.dropped = [...(G.dropped || []), other];
+  }
+}
+function botLooks(G, seat, rng) {
+  if (G.acts[seat] !== undefined) return;
+  const target = botNight(G, seat, rng);
+  if (target < 0) return;
+  G.acts[seat] = target;
+  moleLooks(G, seat, target);
+}
 
 /** What this seat may do tonight, or null (commoners, the fallen, nothing left to do). */
 export function yongmoNightAction(G, seat) {
@@ -238,8 +272,8 @@ export function yongmoNightAction(G, seat) {
   if (G.day === 1 && role === 'mole' && !moleEarly(G)) return null;
   if (role === 'bandit') {
     kind = 'raid';
-    targets = alive.filter((other) => G.roles[other] !== 'bandit');
-  } else if (role === 'mole' && !G.contact) {
+    targets = alive.filter((other) => !ofTheSide(G, other));
+  } else if (role === 'mole' && !G.contact && !lookedTonight(G, seat)) {
     const seen = factTargets(G, seat, 'spy');
     kind = 'spy';
     targets = alive.filter((other) => other !== seat && !seen.includes(other));
@@ -265,7 +299,16 @@ export function yongmoAct(G, seat, target) {
   const action = yongmoNightAction(G, seat);
   if (!action) fail('no-action');
   if (!action.targets.includes(target)) fail('target');
+  const before = G.acts[seat];
+  if (before === target) return G;
+  // Bandits may change their mind a few times, to settle on one person together.
+  if (before !== undefined && action.kind === 'raid') {
+    G.changes = G.changes || {};
+    if ((G.changes[seat] || 0) >= YONGMO_RULES.raidChanges) fail('changes');
+    G.changes[seat] = (G.changes[seat] || 0) + 1;
+  }
   G.acts[seat] = target;
+  if (action.kind === 'spy') moleLooks(G, seat, target);
   return G;
 }
 
@@ -287,7 +330,9 @@ function raidTarget(G) {
 function settle(G) {
   const alive = living(G);
   const bandits = alive.filter((seat) => G.roles[seat] === 'bandit').length;
-  const moles = YONGMO_RULES.moleCounts ? alive.filter((seat) => G.roles[seat] === 'mole').length : 0;
+  // A mole that has found the bandits votes and stands with them, so the side
+  // that is no fewer than the rest has won however the next day goes.
+  const moles = alive.filter((seat) => G.roles[seat] === 'mole' && (YONGMO_RULES.moleCounts || !!G.contact)).length;
   if (bandits === 0) G.winner = 'village';
   else if (bandits + moles >= alive.length - bandits - moles) G.winner = 'bandits';
   if (G.winner) G.phase = 'end';
@@ -296,6 +341,20 @@ function settle(G) {
 
 export function resolveYongmoNight(G, rng) {
   if (G.phase !== 'night') fail('phase');
+  // The mole is answered first: a look chosen before looks were answered at
+  // once, or one a bot now makes for a seat left to it.
+  for (const seat of living(G)) {
+    if (G.roles[seat] !== 'mole' || G.contact || lookedTonight(G, seat)) continue;
+    if (G.acts[seat] !== undefined) moleLooks(G, seat, G.acts[seat]);
+    else if (G.seats[seat].bot) botLooks(G, seat, rng);
+  }
+  // A bandit whose raid the mole's joining took back and who did not choose
+  // again strikes where a bot of the side would, so the night is not lost.
+  for (const seat of G.dropped || []) {
+    if (!G.alive[seat] || G.acts[seat] !== undefined) continue;
+    const target = botNight(G, seat, rng);
+    if (target >= 0) G.acts[seat] = target;
+  }
   for (const seat of living(G)) {
     if (!G.seats[seat].bot || G.acts[seat] !== undefined) continue;
     const target = botNight(G, seat, rng);
@@ -303,7 +362,7 @@ export function resolveYongmoNight(G, rng) {
   }
   const actor = (role) => living(G).find((seat) => G.roles[seat] === role && G.acts[seat] !== undefined);
   const raid = raidTarget(G);
-  const physician = actor('physician'), constable = actor('constable'), shaman = actor('shaman'), mole = actor('mole');
+  const physician = actor('physician'), constable = actor('constable'), shaman = actor('shaman');
   const guard = physician === undefined ? -1 : G.acts[physician];
   const saved = raid >= 0 && raid === guard;
   const victim = raid >= 0 && !saved ? raid : -1;
@@ -318,11 +377,6 @@ export function resolveYongmoNight(G, rng) {
   if (shaman !== undefined) {
     const target = G.acts[shaman];
     G.facts[shaman].push({ kind: 'divine', day: G.day, target, role: G.roles[target] });
-  }
-  if (mole !== undefined && !G.contact) {
-    const target = G.acts[mole], bandit = G.roles[target] === 'bandit';
-    G.facts[mole].push({ kind: 'spy', day: G.day, target, bandit });
-    if (bandit) G.contact = G.day;
   }
   if (victim >= 0) {
     G.alive[victim] = false;
@@ -445,7 +499,7 @@ export function resolveYongmoVote(G, rng) {
   record.tally = tally;
   record.accused = accused;
   G.votes = {};
-  if (accused < 0) return startNight(G);
+  if (accused < 0) return startNight(G, rng);
   G.accused = accused;
   G.pleaded = false;
   G.judges = {};
@@ -537,7 +591,7 @@ export function resolveYongmoJudge(G, rng) {
     G.judges = {};
     return G;
   }
-  return startNight(G);
+  return startNight(G, rng);
 }
 
 // ---------------------------------------------------------------- views
@@ -599,6 +653,9 @@ export function yongmoPrivateView(G, seat) {
     action: yongmoNightAction(G, seat),
     act: G.phase === 'night' && G.acts[seat] !== undefined ? G.acts[seat] : -1,
     mateActs,
+    // How many more times a bandit may change tonight's choice.
+    changes: role === 'bandit' && G.phase === 'night'
+      ? Math.max(0, YONGMO_RULES.raidChanges - ((G.changes || {})[seat] || 0)) : 0,
     vote: G.phase === 'vote' && G.votes[seat] !== undefined ? G.votes[seat] : -2,
     judge: G.phase === 'judge' && G.judges[seat] !== undefined ? (G.judges[seat] ? 1 : 0) : -1,
     spoke: !!G.spoke[seat],

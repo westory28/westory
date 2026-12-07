@@ -575,7 +575,30 @@ export default function useYongmoRoom(
             },
           }
         : null,
+      asked:
+        status === "playing" &&
+        DAY_PHASES.includes(game.phase) &&
+        view.room.hurry?.round === round &&
+        view.room.hurry.stage === `${game.phase}/${game.day}` &&
+        view.room.hurry.count > 0
+          ? { count: view.room.hurry.count, of: view.room.hurry.of }
+          : null,
       night,
+      // The fallen talk among themselves while the game goes on.
+      ghost:
+        still && game.phase !== "draw" && !game.alive[seatNo] && !mine?.bot
+          ? {
+              lines: view.seat.ghosts ?? [],
+              async send(text: string) {
+                const answer = await send({
+                  action: "ghost",
+                  roomId: id,
+                  text,
+                });
+                return !!answer && !!answer.ghosted;
+              },
+            }
+          : null,
       // The accused writes in their own words until the plea is made.
       plea:
         status === "playing" &&

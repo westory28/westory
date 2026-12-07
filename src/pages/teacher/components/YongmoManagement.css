@@ -80,6 +80,40 @@
 .yongmo-management-reward input[aria-invalid="true"] {
   border-color: var(--ws-danger-text, #b91c1c);
 }
+/* 주간 랭킹 보상: each step of ranks on one row under its switch. */
+.yongmo-management-tiers {
+  display: grid;
+  flex: 1 0 100%;
+  justify-items: start;
+  gap: 8px;
+}
+.yongmo-management-tier {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+.yongmo-management-reward input.is-rank {
+  width: 44px;
+}
+.yongmo-management-tiers button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text, #1f2937);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.yongmo-management-tiers button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.yongmo-management-tiers button:focus-visible,
 .yongmo-management-pace-options button:focus-visible {
   outline: 2px solid var(--ws-ring, #2563eb);
   outline-offset: 2px;
@@ -90,5 +124,14 @@
   }
   .yongmo-management-reward input {
     width: 56px;
+  }
+  .yongmo-management-reward input.is-rank {
+    width: 38px;
+  }
+  .yongmo-management-tier {
+    gap: 6px;
+  }
+  .yongmo-management-tiers button {
+    padding-inline: 8px;
   }
 }
