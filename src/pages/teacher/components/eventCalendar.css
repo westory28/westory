@@ -269,6 +269,59 @@
   color: var(--ws-danger-text);
 }
 
+@media (max-width: 767px) {
+  .teacher-event-dialog__header,
+  .teacher-event-dialog__footer {
+    padding: var(--space-2) var(--space-4);
+  }
+  .teacher-event-dialog__body {
+    padding: var(--space-3) var(--space-4);
+  }
+  /* 16px keeps iOS from zooming the page when a field gets focus. */
+  .teacher-event-dialog input:not([type="radio"]):not([type="checkbox"]),
+  .teacher-event-dialog select,
+  .teacher-event-dialog textarea {
+    font-size: 1rem;
+  }
+  .teacher-event-dialog input:not([type="radio"]):not([type="checkbox"]),
+  .teacher-event-dialog select {
+    height: var(--space-10);
+  }
+  /* iOS draws date fields wider and taller than their grid cell. */
+  .teacher-event-dialog input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    text-align: left;
+  }
+  .teacher-event-dialog input[type="date"]::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
+  }
+  .teacher-event-columns {
+    gap: var(--space-3);
+  }
+  .teacher-event-dialog textarea {
+    height: var(--space-16);
+  }
+  .teacher-event-target-selects:has(select:disabled) {
+    display: none;
+  }
+  .teacher-event-dialog .teacher-event-link {
+    margin-block: calc(var(--space-2) * -1);
+  }
+  .teacher-event-dialog__footer button {
+    white-space: nowrap;
+  }
+  .teacher-event-dialog__actions {
+    flex: 1;
+  }
+  .teacher-event-dialog__actions button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 @media (min-width: 768px) {
   .teacher-event-dates {
     grid-template-columns:

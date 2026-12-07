@@ -1247,6 +1247,7 @@ Calendar editor contract:
 - Existing category palette in `scheduleCategories.ts` also supplies optional per-event label colors; labels use dark text on a 22% tint of the chosen color.
 - Calendar label height: 24px; text: existing 12px label size, 4px horizontal padding, single-line ellipsis. FullCalendar owns the date-span width.
 - Editor controls: 40px minimum height; dialog gaps/padding use 8px, 12px, 16px, 24px. Memo height: 96px (64px on short landscape screens).
+- Below 768px (2026-12-07): 16px dialog side padding and 12px body top padding; fields stay 40px tall at 16px text so iOS does not zoom on focus; date fields drop native appearance so iOS keeps them inside their grid cell, left-aligned. Memo is 64px. Grade/class selects are hidden while `전체 공통` is chosen. Footer buttons never wrap; cancel/save share the remaining row width.
 - Category management edits one selected category at a time, without growing the dialog vertically.
 
 Font stack: `Noto Sans KR`, system sans-serif. Korean readability and school-device compatibility are more important than novelty.
