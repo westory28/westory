@@ -763,6 +763,8 @@ export default function YutGame({
   );
   const [clock, setClock] = useState(Date.now());
   const [serverOffset, setServerOffset] = useState(0);
+  const serverOffsetRef = useRef(serverOffset);
+  serverOffsetRef.current = serverOffset;
   const [toss, setToss] = useState<{
     key: string;
     sticks: boolean[];
@@ -1013,9 +1015,14 @@ export default function YutGame({
       // The sample comes after server-side authorization, which can take most
       // of a slow round trip. Advancing it by half that trip can unlock input
       // before the server opens the phase or expire a player's turn early.
+      // The server read its clock after the request left, so the offset is
+      // at most serverNowMs - sentAtMs. A larger one means this device's clock
+      // moved forward since it was measured: every turn would look over at
+      // once, without a throw button, until a better sample came by chance.
       if (
         latency <= clockSample.current.latency ||
-        receivedAtMs - clockSample.current.atMs > 60000
+        receivedAtMs - clockSample.current.atMs > 60000 ||
+        serverOffsetRef.current > serverNowMs - sentAtMs
       ) {
         clockSample.current = { latency, atMs: receivedAtMs };
         setServerOffset(serverNowMs - receivedAtMs);
@@ -1605,6 +1612,28 @@ export default function YutGame({
     return () => window.clearTimeout(timer);
   }, [local, room, uid, settling, moving, paused]);
 
+  // Measures the server clock again, at most once in five seconds. Only the
+  // time is read; the room keeps coming from its subscription.
+  const clockSyncAt = useRef(-Infinity);
+  const syncServerClock = async () => {
+    if (
+      local ||
+      !config ||
+      !mounted.current ||
+      performance.now() - clockSyncAt.current < 5000
+    )
+      return;
+    clockSyncAt.current = performance.now();
+    const scope = identityRef.current,
+      sentAtMs = Date.now();
+    try {
+      const data = await withYutTimeout(getYutLobby(config));
+      if (mounted.current && identityRef.current === scope)
+        recordServerTime(data.serverNowMs, sentAtMs);
+    } catch {
+      /* The next answer from the server measures it again. */
+    }
+  };
   const command = async (
     action: YutCommand["action"],
     extra: Partial<YutCommand> = {},
@@ -1787,11 +1816,14 @@ export default function YutGame({
       if (pendingRef.current !== data) return;
       if (!uncertainYutFailure(failure) && recoveryCommand.current === recovery)
         recoveryCommand.current = null;
-      if (
-        automatic &&
-        /failed-precondition/.test(String((failure as { code?: string })?.code))
-      )
-        return;
+      const refused = /failed-precondition/.test(
+        String((failure as { code?: string })?.code),
+      );
+      // A turn refused for its time (too early to throw, not yet over to
+      // skip) means this device's clock ran ahead of the measured one. Measure
+      // it again before this player's turns end without a throw button.
+      if (refused && isTurnCommand(action)) void syncServerClock();
+      if (automatic && refused) return;
       if (
         mounted.current &&
         identityRef.current === scope &&
