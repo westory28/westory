@@ -52,6 +52,8 @@ let dropSaveResponse = false;
 let dropGrantResponse = false;
 let failStatus = false;
 let rejectSession = false;
+let twinMissing = false;
+let twinMisses = 0;
 const reply = (response, status, payload) => {
   response.writeHead(status, { "Content-Type": "application/json" });
   response.end(JSON.stringify(payload));
@@ -91,6 +93,12 @@ const server = http.createServer(async (request, response) => {
         pathname === `/${projectId}/us-central1/openApplicationSessionFast`,
       `Unexpected path: ${pathname}`,
     );
+    if (twinMissing && name === "openApplicationSessionFast") {
+      // An endpoint that is not deployed answers 404 without a callable body.
+      twinMisses++;
+      response.writeHead(404, { "Content-Type": "text/html" });
+      return response.end("<html>Page not found</html>");
+    }
     assert.equal(request.headers.authorization, `Bearer ${idToken}`);
     assert.deepEqual(
       Object.keys(body),
@@ -110,7 +118,7 @@ const server = http.createServer(async (request, response) => {
         },
       });
     }
-    if (name === "openApplicationSessionFast") {
+    if (["openApplicationSessionFast", "openApplicationSession"].includes(name)) {
       assert.deepEqual(data, {
         authorityGeneration: generation,
         protocolVersion: 2,
@@ -449,6 +457,20 @@ try {
     "Denied command is sent once and never replayed",
   );
   assert.equal(ticketWrites, previousTicketWrites, "Revoked session cannot write tickets");
+
+  // The refusal cleared the proof. With the twin not deployed, the real SDK's
+  // 404 sends the same handshake to Seoul once and the command then proceeds.
+  rejectSession = false;
+  twinMissing = true;
+  const before = requests.length;
+  await api.grantHistoryClassroomExemptions(config, input);
+  assert.equal(twinMisses, 1, "The missing twin is asked once");
+  assert.deepEqual(
+    requests.slice(before).map(({ name }) => name),
+    ["openApplicationSession", "executeCommand"],
+    "Login finishes through Seoul when the twin is missing",
+  );
+  twinMissing = false;
   assert.deepEqual(
     forbiddenRequests,
     [],

@@ -1,5 +1,11 @@
 # 운영 배포 절차
 
+## 세션 열기 쌍둥이 함수 (2026-12-07)
+
+- `openApplicationSessionFast`(us-central1)는 서울 `openApplicationSession`의 운영 ZIP에 `functions/index.js`의 export 블록만 더해 배포한 함수다(커밋 `712bacc2`, 준비본 `output/session-fast-20261207/openApplicationSession-asia-northeast3/release`, 준비본 `functions`에서 `npm ci --omit=dev` 뒤 `release`에서 `firebase deploy --only "functions:openApplicationSessionFast" --config firebase.json --project history-quiz-yongsin`). 서울 함수는 재배포하지 않는다.
+- 쌍둥이는 서울 callable의 `.run`을 부르므로 `sessionAuthority.js`를 고쳐 로그인 함수를 배포할 때는 **쌍둥이도 같은 판으로 함께 배포**한다. 한쪽만 올리면 리전에 따라 세션 판단이 달라진다. 지금 두 함수의 `sessionAuthority.js`는 같은 판(저장소보다 `a44d8461`의 네 줄이 이전)이다.
+- 화면의 경로 선택과 서울 폴백은 `src/lib/sessionEndpoint.ts`와 `src/lib/firebase.ts`의 `getHttpsCallable`에 있고 `scripts/verify-session-endpoint.mjs`가 고정한다. 측정과 검토는 [로그인 개편 기록](../reviews/login-and-speed-20261207.md)의 "세션 열기 쌍둥이 함수"를 따른다.
+
 ## 아바타 겹쳐 입기·움직이는 배경·전통 수호신 펫 (2026-12-06)
 
 - 커밋 `e2b8465e`. 액세서리는 착용 부위(머리·눈·등·옆머리·머리꽂이, 카탈로그 `wearZone`)마다 하나씩 겹쳐 입고 같은 부위만 교체한다(저장 키 `accessoryTwo`~`accessoryFive`). 배경 7종(`background`)은 꾸미기 무대에서만 움직이고 저장 썸네일에는 넣지 않으며, 펫 9종(`pet`)은 저장 썸네일에 정지 자세로 들어간다. 펫은 효과 2~3개, 가격 정책 `paid`, 최소 1,000위스이고 사신 4종은 기본가 2,500·하한(`minPrice`) 2,000이다. 덩기덕 어이쿠 상쇄(`rhythm-shield`, 최대 3)는 화면이 `shieldVersion: 1`을 보낼 때만 시작 결과에 실리고 종료 재판정에 같은 값을 쓴다. 아바타 상점 제목 오른쪽에 `내 아바타 옷장` 버튼을 두고 학생 옷장의 `내 아바타 보내기` 진입을 없앴다.

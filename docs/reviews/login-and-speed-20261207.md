@@ -55,7 +55,7 @@
 
 ## 손대지 않은 것과 이유
 - 재확인 자체를 없애거나 "먼저 보여 주고 뒤에서 확인"으로 바꾸지 않았다. 교사가 닫은 메뉴가 잠깐이라도 보일 수 있어 운영 원칙(실시간 공개 차단 유지)과 부딪힌다. 사용자 결정 사항.
-- `openApplicationSession`(서울, 약 0.9초)은 그대로다. 미국 리전 쌍둥이 함수로 약 0.5초를 줄일 수 있으나 로그인 핵심 함수의 백엔드 배포이고 운영 소스와 저장소 소스가 달라 별도 작업으로 둔다.
+- `openApplicationSession`(서울, 약 0.9초): 같은 날 저녁 아래 "세션 열기 쌍둥이 함수"로 처리했다.
 - Tailwind를 빌드 시점 CSS로 바꾸는 일. 동적으로 조립되는 클래스가 빠질 수 있어 화면 전수 확인이 필요하다.
 - `verify-security-config` 외의 CSP 강화, 읽기 전용 교직원의 전체 알림 발송 제한, 세션 없이 이메일만 확인하는 일부 callable: 백엔드 배포가 필요한 항목.
 
@@ -64,3 +64,23 @@
 - 운영 Firebase Auth: 제공자는 Google만, 이메일/비밀번호·익명·전화 없음, 이메일 열거 보호 켜짐, 차단 함수 없음. 따라서 `email_verified` 미검사 지적의 악용 조건은 현재 성립하지 않는다.
 - 승인 도메인에 오래된 Vercel 미리보기 호스트 3개가 남아 있다. 콘솔에서 지우는 것을 권고(변경하지 않음).
 - 저장소에 남은 폐기 함수 3종(`applyPointActivityReward`, `createPointPurchaseRequest`, `submitHistoryClassroomResult`)의 옛 구현: 운영은 스텁이라고 기록돼 있으나 저장소 소스로 전체 배포하면 되살아난다. 스텁으로 바꾸는 것을 권고.
+
+## 세션 열기 쌍둥이 함수 (12-07 저녁, 커밋 `712bacc2`)
+
+- 새 함수 `openApplicationSessionFast`(us-central1, `openapplicationsessionfast-00001-beb`). 서울 callable의 `.run`(점검·가입 가드로 감싼 핸들러 그대로)을 부르므로 세션 판단은 한 벌이다. 옵션은 리전뿐이고 배포 결과는 서울과 같은 256Mi·제한 60초·동시성 80·최소 인스턴스 없음·환경 변수 동일(`WESTORY_*` 없음)·`allUsers` 호출 허용이다. 서울 `openApplicationSession`(`00005-tur`, 11-02)은 재배포하지 않았다.
+- 운영 소스 확정: 서울 함수의 운영 ZIP(세대 `1793619103376971`)은 저장소와 `sessionAuthority.js` 네 줄이 다르다(관리자 재인증 기한을 풀어 준 `a44d8461` 이전 판). 세션 열기 경로에서는 두 판의 동작이 같다. 쌍둥이는 이 운영 ZIP에 `index.js`의 9줄만 더한 준비본으로 배포했으므로 서울과 같은 판의 핸들러가 돈다(`prepare-function-release.mjs prepare --name openApplicationSession --region asia-northeast3 --file index.js --baseline 4a29dda5 --out output/session-fast-20261207`).
+- 화면: `getHttpsCallable("openApplicationSession")`이 쌍둥이를 먼저 묻고, 응답 없음·미배포·내부 오류(상세 사유가 없는 `internal`·`unavailable`·`deadline-exceeded`·`unknown`·`not-found`·`unimplemented`)일 때만 서울에 같은 요청을 한 번 보낸다(`src/lib/sessionEndpoint.ts`). 서버가 판단해 거절한 응답은 모두 `details.reason`이 있어 그대로 전달되고 다시 묻지 않는다. 쌍둥이 몫은 최대 12초, 전체는 호출자가 준 제한(로그인 45초) 그대로다. 서울이 대신 답한 뒤 5분은 그 화면에서 서울로 바로 간다. 호출부(`applicationSession.ts`, 교사 패치 메모)는 손대지 않았다.
+- 세션 열기는 같은 로그인 시각의 세션이 있으면 같은 증명으로 이어 주므로, 응답을 못 받은 뒤 서울에 다시 물어도 세션이 둘 생기지 않는다.
+- 운영 측정(교사 계정, `main-CwvJ9WMd.js`, 새로 고침 4회):
+
+| | 이전(서울) | 이후(us-central1) |
+| --- | --- | --- |
+| 서버 처리 시간(Cloud Run 기록) | 0.66~0.97초 | 0.15~0.26초 (첫 기동 1회 1.3초) |
+| 브라우저, 화면 진입 때의 호출 | 806~849ms | 577~674ms |
+| 브라우저, 같은 화면의 두 번째 호출(패치 메모) | 738~750ms | 340~395ms |
+
+  화면 진입 때의 호출이 더 긴 것은 미국 호스트로 가는 사전 요청(CORS)이 붙기 때문이다. 목표였던 0.4초는 순수 요청에서만 나오고, 로그인 첫 호출은 약 0.2초 줄었다.
+- 폴백 확인: 자동 검사 `scripts/verify-session-endpoint.mjs`(33건, 빌드 사전 검사에 포함)와, 실제 Firebase SDK로 쌍둥이가 404일 때 서울로 세션을 열고 명령까지 끝나는 `verify-history-classroom-sdk-contract.mjs`의 추가 경우. 운영 브라우저에서 없는 미국 함수 이름은 0.2초 만에 `Failed to fetch`로 끝나므로(SDK가 `internal`로 바꿈) 쌍둥이를 지워도 서울로 넘어간다. 쌍둥이 이름을 틀리게 한 빌드로 실제 Google 로그인을 완주하는 확인은 하지 않았다.
+- 독립 검토: 배포를 막는 결함 없음. 남긴 지적은 쌍둥이가 응답 없이 멈추는 고장이면 새로 고침마다 12초를 쓴다는 것(5분 건너뛰기는 화면 메모리에만 있다)과 한 번에 34초 넘게 걸리는 회선에서는 서울 몫이 33초로 줄어든다는 것이다. 둘 다 그대로 두었다.
+- 하지 않은 것: 교사 패치 메모가 세션을 한 번 더 여는 중복 호출 정리. 그 모듈은 자체 5분 보관과 호출 횟수를 고정한 검사가 있어 이번에는 빠른 경로만 함께 타게 했다.
+- 되돌리기: Vercel 이전 배포(`dpl_GDrp7BCKGqQWsCcwoi4txrEX84dd`)를 승격하면 서울만 쓴다. 급하면 쌍둥이 함수를 지워도 화면이 서울로 넘어간다. 쌍둥이 삭제는 새 번들을 연 화면이 남아 있는 동안에는 호출마다 실패 요청이 하나 붙는다.
