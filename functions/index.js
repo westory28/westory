@@ -7,6 +7,15 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 
 initializeApp();
 Object.assign(exports, require('./sessionAuthority').callableExports);
+// The same session handler beside the Firestore database (nam5): `.run` is the
+// Seoul callable's own guarded handler, so maintenance, registration and
+// session checks stay one code path. Only the region is set; memory, timeout,
+// concurrency and instances keep the defaults the Seoul callable runs with.
+// The Seoul callable stays deployed as the client's fallback.
+exports.openApplicationSessionFast = onCall(
+  { region: 'us-central1' },
+  (request) => exports.openApplicationSession.run(request),
+);
 exports.updateStudentMaintenanceConfig = require('./studentMaintenance').createUpdateStudentMaintenanceConfigCallable({
   assertActiveApplicationSession: require('./sessionAuthority').assertActiveApplicationSession,
 });

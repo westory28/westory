@@ -11,6 +11,7 @@ for (const emulator of [false, true]) {
   const modules = {
     "./semesterArchive": { isSemesterArchive: false, assertArchiveWritable() {} },
     "./loginPerf": { markLoginPerf() {} },
+    "./sessionEndpoint": { SESSION_OPEN_ENDPOINT: "openApplicationSession", createSessionOpenCallable: () => assert.fail("session routing is covered by verify-session-endpoint.mjs") },
     "firebase/app": { initializeApp: () => ({}) },
     "firebase/auth": { getAuth: () => ({}), setPersistence: async () => {} },
     "firebase/firestore": { getFirestore: () => ({}), connectFirestoreEmulator() {} },
@@ -27,7 +28,7 @@ for (const emulator of [false, true]) {
   for (const [name, region] of [
     ["executeThinkCloudResponseFast", "us-central1"], ["getThinkCloudStateFast", "us-central1"],
     ["executeCommand", "asia-northeast3"], ["getCommandStatus", "asia-northeast3"],
-    ["getThinkCloudState", "asia-northeast3"], ["openApplicationSession", "asia-northeast3"],
+    ["getThinkCloudState", "asia-northeast3"], ["touchApplicationSession", "asia-northeast3"],
     ["executeWisCommandFast", "us-central1"], ["getWisCommandStatusFast", "us-central1"], ["getWisEconomyStateFast", "us-central1"],
   ]) {
     const callable = await exports.getHttpsCallable(name, { timeout: 1234 }); await callable({ marker: name });

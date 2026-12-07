@@ -50,6 +50,7 @@ for (const [mobile, blocked, expected] of [
     },
     "firebase/firestore": { getFirestore: () => ({}) },
     "./loginPerf": { markLoginPerf() {} },
+    "./sessionEndpoint": {},
   };
   vm.runInNewContext(code, {
     exports,

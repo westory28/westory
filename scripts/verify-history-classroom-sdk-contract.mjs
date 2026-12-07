@@ -86,7 +86,9 @@ const server = http.createServer(async (request, response) => {
     }
     const name = pathname.split("/").at(-1);
     assert(
-      pathname.startsWith(`/${projectId}/asia-northeast3/`),
+      pathname.startsWith(`/${projectId}/asia-northeast3/`) ||
+        // The session handshake is asked beside the database first.
+        pathname === `/${projectId}/us-central1/openApplicationSessionFast`,
       `Unexpected path: ${pathname}`,
     );
     assert.equal(request.headers.authorization, `Bearer ${idToken}`);
@@ -108,7 +110,7 @@ const server = http.createServer(async (request, response) => {
         },
       });
     }
-    if (name === "openApplicationSession") {
+    if (name === "openApplicationSessionFast") {
       assert.deepEqual(data, {
         authorityGeneration: generation,
         protocolVersion: 2,
@@ -342,7 +344,7 @@ try {
   assert.equal(granted.exemptionIds.length, 32);
   assert.deepEqual(
     requests.map(({ name }) => name),
-    ["openApplicationSession", "executeCommand"],
+    ["openApplicationSessionFast", "executeCommand"],
   );
   assert.deepEqual(
     requests.at(-1).data.payload.recipientUids,

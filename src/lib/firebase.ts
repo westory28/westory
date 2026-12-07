@@ -17,6 +17,10 @@ import type {
 } from "firebase/functions";
 import type { FirebaseStorage } from "firebase/storage";
 import { markLoginPerf } from "./loginPerf";
+import {
+  SESSION_OPEN_ENDPOINT,
+  createSessionOpenCallable,
+} from "./sessionEndpoint";
 
 const isLocalQaHost = (host: string) =>
   /^(localhost|127\.0\.0\.1)$/i.test(host);
@@ -218,6 +222,25 @@ export const readWrittenExamAssetChunk = async <ResponseData>(
   return read({ ...input, action: "read" });
 };
 
+// Latency-sensitive wallet, game and session operations run beside nam5.
+const getUsFunctionsClient = () =>
+  (wisRankingFunctionsPromise ??= import("firebase/functions")
+    .then(({ connectFunctionsEmulator, getFunctions }) => {
+      const functions = getFunctions(app, "us-central1");
+      if (import.meta.env.DEV && useFirebaseEmulators) {
+        connectFunctionsEmulator(
+          functions,
+          functionsEmulatorHost,
+          functionsEmulatorPort,
+        );
+      }
+      return functions;
+    })
+    .catch((error) => {
+      wisRankingFunctionsPromise = null;
+      throw error;
+    }));
+
 const getHttpsCallable = async <RequestData = unknown, ResponseData = unknown>(
   name: string,
   options?: HttpsCallableOptions,
@@ -226,6 +249,7 @@ const getHttpsCallable = async <RequestData = unknown, ResponseData = unknown>(
   const [functions, { httpsCallable }] = await Promise.all([
     [
       "getWisRankingPreview",
+      "openApplicationSessionFast",
       "commandYutRoomFast",
       "commandYongmoRoom",
       "getWisEconomyStateFast",
@@ -281,26 +305,26 @@ const getHttpsCallable = async <RequestData = unknown, ResponseData = unknown>(
       "getAvatarCatalogPricing",
       "updateAvatarCatalogPricing",
     ].includes(name)
-      ? (wisRankingFunctionsPromise ??= import("firebase/functions")
-          .then(({ connectFunctionsEmulator, getFunctions }) => {
-            // Latency-sensitive wallet and game operations run beside nam5.
-            const functions = getFunctions(app, "us-central1");
-            if (import.meta.env.DEV && useFirebaseEmulators) {
-              connectFunctionsEmulator(
-                functions,
-                functionsEmulatorHost,
-                functionsEmulatorPort,
-              );
-            }
-            return functions;
-          })
-          .catch((error) => {
-            wisRankingFunctionsPromise = null;
-            throw error;
-          }))
+      ? getUsFunctionsClient()
       : getFirebaseFunctions(),
     import("firebase/functions"),
   ]);
+  if (name === SESSION_OPEN_ENDPOINT) {
+    // Asked beside the database first; Seoul answers when that endpoint is
+    // missing or unreachable. Callers keep the Seoul name and their options.
+    const open = createSessionOpenCallable<RequestData, unknown>(
+      async (endpoint, timeout) =>
+        httpsCallable<RequestData, ResponseData>(
+          endpoint === SESSION_OPEN_ENDPOINT
+            ? functions
+            : await getUsFunctionsClient(),
+          endpoint,
+          { ...options, timeout },
+        ),
+      { timeout: options?.timeout },
+    );
+    return open as HttpsCallable<RequestData, ResponseData>;
+  }
   const callableOptions =
     name === "exportWisStockWeeklyReportData"
       ? { timeout: 300_000, ...options }
