@@ -763,13 +763,19 @@ const DeveloperLog: React.FC = () => {
     const imageArticle =
       eventArticle && hasNoticeImageArticleMarkup(post.bodyHtml);
     const imageCount = post.images.length;
+    // A single card is a poster, not a slide deck: show it above the body like event images.
+    const topImages =
+      !imageArticle &&
+      imageCount > 0 &&
+      (post.category === "event" || imageCount === 1);
+    const stackedLayout = eventArticle || topImages;
     const activeImageIndex =
       imageCount > 0 ? Math.min(activeCardImageIndex, imageCount - 1) : 0;
     const showCarouselControls = imageCount > 1;
 
     return (
       <article
-        className={`developer-log-post rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7 lg:p-8${imageArticle || (post.category === "event" && imageCount > 0) ? " developer-log-image-post" : ""}`}
+        className={`developer-log-post rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7 lg:p-8${imageArticle || topImages ? " developer-log-image-post" : ""}`}
       >
         {pendingMutation && <LoadingOverlay />}
         <div className="border-b border-gray-200 pb-4">
@@ -871,21 +877,29 @@ const DeveloperLog: React.FC = () => {
 
         <div
           className={
-            eventArticle
+            stackedLayout
               ? "developer-log-event-layout py-8"
               : "grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(280px,420px)]"
           }
         >
-          {post.category === "event" && !imageArticle && imageCount > 0 && (
+          {topImages && (
             <div
               className="developer-log-event-images"
-              aria-label="이벤트 안내 이미지"
+              aria-label={
+                post.category === "event"
+                  ? "이벤트 안내 이미지"
+                  : "게시물 이미지"
+              }
             >
               {post.images.map((image, index) => (
                 <button
                   key={image.imageStoragePath || image.imageUrl}
                   type="button"
-                  aria-label={`${index + 1}번째 이벤트 이미지 크게 보기`}
+                  aria-label={
+                    post.category === "event"
+                      ? `${index + 1}번째 이벤트 이미지 크게 보기`
+                      : `${index + 1}번째 이미지 크게 보기`
+                  }
                   onClick={() =>
                     setExpandedImage({
                       src: image.imageUrl,
@@ -922,7 +936,7 @@ const DeveloperLog: React.FC = () => {
               }}
             />
           )}
-          {!eventArticle && (
+          {!stackedLayout && (
             <div className="min-w-0">
               {post.images.length > 0 ? (
                 <div
