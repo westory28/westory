@@ -1198,9 +1198,24 @@
   font-size: 12px;
   font-style: normal;
 }
+/* The game's notices (the night, the count, the verdict, the asks to move on)
+   stand apart from what people say: a tinted band with a rule on its left,
+   red where someone is lost (raided, jailed), indigo for the rest
+   (asked for, 2026-12-08). */
 .yongmo-log .yongmo-event {
-  color: var(--ym-red);
+  /* No height of its own: the smallest record shows a single line. */
+  padding: 0 6px;
+  border-left: 4px solid #2c4a6e;
+  border-radius: 2px;
+  /* Light enough over the darker grain of the sheet to keep the text clear. */
+  background: #e2e6eae6;
+  color: #2c4a6e;
   font-weight: 700;
+}
+.yongmo-log .yongmo-event.is-bad {
+  border-left-color: var(--ym-red);
+  background: #f6e1d6e6;
+  color: #9a2e22;
 }
 /* At night in a room the record gives way to the night's writing: the
    bandits' whispers, or this seat's own guesses. Only the list scrolls; the
@@ -1234,51 +1249,52 @@
   font: 700 14px/1 "Noto Serif KR", serif;
   white-space: nowrap;
 }
-/* The fallen's own talk: marked when someone else has spoken since it was read.
-   The dot sits inside the button's corner, so the heading never grows. */
-.yongmo-log-switch.is-new {
-  position: relative;
-}
-.yongmo-log-switch.is-new::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 3px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--ym-red);
-  box-shadow: 0 0 0 1.5px #fffdf6;
-}
 .yongmo-log p.is-mine b {
   color: var(--ym-green);
 }
+/* The fallen's talk runs in the record among the day's events, marked 저승. */
+.yongmo-log p.is-ghost i {
+  border-color: #3f6563;
+  color: #3f6563;
+}
 /* How many have asked to move on from this step, kept current at the record's foot. */
 .yongmo-log .yongmo-asked {
+  border-left-color: var(--ym-green);
+  background: #e1eae3e6;
   color: var(--ym-green);
 }
 .yongmo-talk {
   display: flex;
+  align-items: flex-end;
   gap: 6px;
   min-width: 0;
   margin-top: 8px;
 }
-.yongmo-talk input {
+/* A long line wraps and the field grows with it, then scrolls: six rows in the
+   tall side column, fewer where the record sits under the seats. */
+.yongmo-talk textarea {
+  --ym-rows: 6;
+  display: block;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 44px;
-  padding: 0 8px;
+  max-height: calc(var(--ym-rows) * 1.3em + 22px);
+  margin: 0;
+  padding: 9px 8px;
+  overflow-y: auto;
   border: 2px solid var(--ym-ink);
   border-radius: 4px;
   background: #fffdf6;
   color: var(--ym-ink);
   /* 16px keeps a phone from zooming in on the field. */
   font: 400 16px/1.3 "Noto Serif KR", serif;
+  overflow-wrap: anywhere;
+  resize: none;
 }
-.yongmo-talk input::placeholder {
+.yongmo-talk textarea::placeholder {
   color: #6f6655;
 }
-.yongmo-talk input:focus-visible {
+.yongmo-talk textarea:focus-visible {
   outline: 3px solid var(--ym-gold);
   outline-offset: 1px;
 }
@@ -1337,6 +1353,17 @@
   inset: auto 0 0;
   min-height: 100%;
   align-content: end;
+}
+/* The day's steps keep to the tray's top edge and the state and choices to
+   its bottom, so the steps never ride up and down with what is under them
+   (asked for, 2026-12-08). The steps take the first row, which holds the
+   spare height; a notice or an error stays just above the state. */
+.yongmo-dock-slot > .yongmo-dock:has(> .yongmo-steps) {
+  grid-template-rows: minmax(min-content, 1fr);
+}
+.yongmo-dock-slot > .yongmo-dock > .yongmo-steps {
+  order: -1;
+  align-self: start;
 }
 .yongmo-dock-main {
   display: grid;
@@ -2259,6 +2286,9 @@ ul.yongmo-rules {
   .yongmo-board.is-talking {
     --ym-log: 212px;
   }
+  .yongmo-talk textarea {
+    --ym-rows: 3;
+  }
   .yongmo-brand .yongmo-title {
     display: none;
   }
@@ -2304,6 +2334,14 @@ ul.yongmo-rules {
   /* Stacked: the steps, the state and one row of choices. */
   .yongmo-dock-slot {
     --ym-dock: 158px;
+  }
+}
+/* A tablet held upright has room to spare: the place takes the judging tray
+   (its question, the plea and the two choices) whole, so the steps pinned to
+   its top stay put through the day (2026-12-08). */
+@media (min-width: 641px) and (max-width: 900px) and (min-height: 960px) and (orientation: portrait) {
+  .yongmo-dock-slot {
+    --ym-dock: 192px;
   }
 }
 @media (max-width: 760px) {
@@ -2643,6 +2681,9 @@ ul.yongmo-rules {
   .yongmo-board.is-talking {
     --ym-log: clamp(128px, 22svh, 180px);
   }
+  .yongmo-talk textarea {
+    --ym-rows: 2;
+  }
   .yongmo-dock h2 {
     font-size: 21px;
   }
@@ -2722,6 +2763,9 @@ ul.yongmo-rules {
     grid-column: 2;
     grid-row: 2;
     padding: 6px 10px;
+  }
+  .yongmo-talk textarea {
+    --ym-rows: 2;
   }
   .yongmo-log h2 {
     margin-bottom: 4px;
@@ -2954,6 +2998,11 @@ ul.yongmo-rules {
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 620px) {
   .yongmo-table {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+  /* The record is too short for a taller field: a long line still wraps,
+     and scrolls in its one row. */
+  .yongmo-talk textarea {
+    --ym-rows: 1;
   }
   .yongmo-dock {
     padding-inline: 4px;

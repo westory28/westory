@@ -1186,24 +1186,25 @@ const roomTable = async () => {
       assert.match(sent[0], /^act:\d+$/);
       await page.close();
     }
-    // The fallen talk among themselves: the record stays in front, their talk
-    // opens from its heading, marked while someone else's word is unread.
+    // The fallen talk among themselves in the record itself: their lines run
+    // among the day's events, marked 저승, and the field to write in sits under
+    // it, with nothing to open first. A long line wraps in the field.
     {
       const page = await open(width, height, `?table=day&ghost&${clock}`);
       const record = page.locator('.yongmo-log[aria-label="공론 기록"]');
       await record.waitFor();
-      const door = record.getByRole("button", { name: /^저승 이야기/ });
-      assert.equal(await door.getAttribute("aria-label"), "저승 이야기, 새 말 있음", `${screen}: a word of the fallen waits`);
-      assert.equal(await door.evaluate((node) => node.classList.contains("is-new")), true);
-      const line = await record.locator("h2").evaluate((node) => ({ need: node.scrollWidth, room: node.clientWidth }));
-      assert.ok(line.need <= line.room + 1, `${screen}: the record's heading and its door stay on one line`);
-      await fits(page, `room ${screen} fallen`);
-      await door.click();
-      const panel = page.locator('.yongmo-log.is-talk[aria-label="저승 이야기"]');
-      await panel.waitFor();
-      assert.equal(await panel.locator("h2").textContent(), "저승 이야기죽은 이만 보오기록", `${screen}: who reads it is said`);
-      assert.deepEqual(await panel.locator("p").allTextContents(), ["끝순억울하오"]);
-      const field = panel.getByRole("textbox", { name: "죽은 이에게 할 말" });
+      assert.equal(await page.locator(".yongmo-log").count(), 1, `${screen}: one box for the record and the talk`);
+      assert.equal(await record.locator("h2").textContent(), "공론 기록저승은 죽은 이만 보오", `${screen}: who reads the talk is said`);
+      assert.equal(await record.locator("h2 button").count(), 0, `${screen}: nothing to open first`);
+      const heading = await record.locator("h2").evaluate((node) => {
+        const note = node.querySelector("small").getBoundingClientRect(), box = node.getBoundingClientRect();
+        return { need: node.scrollWidth, room: node.clientWidth, oneRow: note.bottom <= box.bottom && note.top >= box.top && box.height < 50 };
+      });
+      assert.ok(heading.need <= heading.room + 1 && heading.oneRow, `${screen}: the record's heading stays on one line ${JSON.stringify(heading)}`);
+      const lastSaid = () => record.locator("li").last().locator("p").last();
+      assert.deepEqual(await record.locator("p.is-ghost").allTextContents(), ["끝순저승억울하오"], `${screen}: the word of the fallen is in the record`);
+      assert.equal(await lastSaid().textContent(), "끝순저승억울하오", `${screen}: it follows what had been said`);
+      const field = record.getByRole("textbox", { name: "죽은 이에게 할 말" });
       const prompt = await field.evaluate((node) => {
         const probe = document.createElement("span");
         const style = getComputedStyle(node);
@@ -1215,16 +1216,31 @@ const roomTable = async () => {
         return { width, room: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
       });
       assert.ok(prompt.width <= prompt.room, `${screen}: the fallen's prompt is not cut (${Math.round(prompt.width)} > ${Math.round(prompt.room)})`);
-      await field.fill("  도적은   돌쇠요 ");
+      // At least two lines of the record show above the field.
+      const room = await record.evaluate((node) => {
+        const list = node.querySelector("ol").getBoundingClientRect();
+        return Math.round(list.height / parseFloat(getComputedStyle(node.querySelector("p")).lineHeight));
+      });
+      assert.ok(room >= 2, `${screen}: the record keeps room above the field (${room} lines)`);
+      await fits(page, `room ${screen} fallen`);
+      const long = "어젯밤 돌쇠가 개똥이네 집 앞에서 오래 서성이는 걸 내가 보았소";
+      await field.fill(long);
+      // Nothing runs off the side; the field grows to its rows (then scrolls) and stays in the box.
+      const wrapped = await field.evaluate((node) => {
+        const own = node.getBoundingClientRect(), box = node.closest(".yongmo-log").getBoundingClientRect(), form = node.form.getBoundingClientRect();
+        return { value: node.value, wide: node.scrollWidth - node.clientWidth, tall: node.scrollHeight - node.clientHeight, capped: Math.abs(own.height - parseFloat(getComputedStyle(node).maxHeight)) < 1.5, inside: form.bottom <= box.bottom + 0.5 };
+      });
+      assert.ok(wrapped.value === long && wrapped.wide <= 1 && (wrapped.tall <= 1 || wrapped.capped) && wrapped.inside, `${screen}: a long line wraps and shows whole ${JSON.stringify(wrapped)}`);
+      await fits(page, `room ${screen} fallen long line`);
+      if (width === 390 || width === 1280) await shot(page, `table-${screen}-fallen-typing`);
       await field.press("Enter");
-      await panel.locator("p.is-mine").waitFor();
-      assert.deepEqual(await calls(page), ["ghost:도적은 돌쇠요"], `${screen}: one plain line goes to the fallen`);
+      await record.locator("p.is-ghost.is-mine").waitFor();
+      assert.deepEqual(await calls(page), [`ghost:${long}`], `${screen}: one line goes to the fallen`);
+      assert.equal(await lastSaid().textContent(), `나저승${long}`, `${screen}: the new line comes last`);
       assert.equal(await field.inputValue(), "");
+      assert.ok(await field.evaluate((node) => node === document.activeElement && node.getBoundingClientRect().height < 46), `${screen}: the field keeps the focus and shrinks back`);
       await fits(page, `room ${screen} fallen talk`);
       if (width === 390 || width === 1280) await shot(page, `table-${screen}-fallen`);
-      await panel.getByRole("button", { name: "공론 기록" }).click();
-      await record.waitFor();
-      assert.equal(await record.getByRole("button", { name: "저승 이야기", exact: true }).count(), 1, `${screen}: read, the door is no longer marked`);
       await page.close();
     }
     // Day: ochre on hanji, and a question answered goes to the room.
@@ -1313,6 +1329,20 @@ const roomTable = async () => {
       assert.ok(box, `${screen}: the field sits inside the record and is easy to tap`);
       await shot(page, `table-${screen}-plea`);
       await fits(page, `room ${screen} plea written`);
+      await page.close();
+    }
+    // A line of the fallen keeps its place: what the record gains after it
+    // came (here a plea line) goes below it, not above.
+    if (width === 390 || width === 1280) {
+      const page = await open(width, height, `?table=plea&ghost&${clock}`);
+      const record = page.locator('.yongmo-log[aria-label="공론 기록"]');
+      await record.locator("p.is-ghost").waitFor();
+      const field = page.getByRole("textbox", { name: "변론할 말" });
+      await field.fill("어젯밤엔 집에 있었소");
+      await field.press("Enter");
+      await record.locator("p.is-mine").waitFor();
+      const order = await record.locator("li").last().locator("p").evaluateAll((nodes) => nodes.slice(-2).map((node) => node.textContent));
+      assert.deepEqual(order, ["끝순저승억울하오", "나변론어젯밤엔 집에 있었소"], `${screen}: a later line goes under the word of the fallen`);
       await page.close();
     }
     // The end of a room's game: the result board, and a winner past today's five paid wins.
@@ -1407,7 +1437,7 @@ const roomTable = async () => {
     await page.close();
   }
   checks.push(
-    "room table at 1280x900/390x844/844x390/700x900/320x640: night disc black and day disc ochre on hanji, shrinking clockwise from twelve, seconds spoken; no night skip; a room's night writing (a guess only I see, or the side's whispers) in the record's place, the night's choice and seats closed until one line is written, the empty field's prompt whole, the line sent trimmed with the field cleared and still focused, then the record and the writing taking turns from a one-line heading; 허수아비/비움 tags on the portrait's foot; a mole's look answered at once and the bandit told of its new partner that night; the fallen's own talk behind a marked 저승 door, sent and read; 넘어가기 (n/N) at the record's foot moving with each ask; nudge line; away notice with 돌아온다 → back(); day question sent as a suspicion; after speaking one 넘어가자 that turns into a disabled 넘어가자 했소 and calls hurry(); ten seats with two lines of tags under the shaman's claim stay in the yard as 44px targets; stepped disc under reduced motion",
+    "room table at 1280x900/390x844/844x390/700x900/320x640: night disc black and day disc ochre on hanji, shrinking clockwise from twelve, seconds spoken; no night skip; a room's night writing (a guess only I see, or the side's whispers) in the record's place, the night's choice and seats closed until one line is written, the empty field's prompt whole, the line sent trimmed with the field cleared and still focused, then the record and the writing taking turns from a one-line heading; 허수아비/비움 tags on the portrait's foot; a mole's look answered at once and the bandit told of its new partner that night; the fallen's own talk marked 저승 among the record's lines with its field under it, a long line wrapping and sent with Enter, a later line going below it; 넘어가기 (n/N) at the record's foot moving with each ask; nudge line; away notice with 돌아온다 → back(); day question sent as a suspicion; after speaking one 넘어가자 that turns into a disabled 넘어가자 했소 and calls hurry(); ten seats with two lines of tags under the shaman's claim stay in the yard as 44px targets; stepped disc under reduced motion",
   );
 };
 /** The week's ranking sits at the lobby's bottom left, clear of everything else, on every screen. */

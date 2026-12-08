@@ -197,6 +197,27 @@ function keepFocus(event: ReactKeyboardEvent, root: HTMLElement | null) {
 }
 
 /**
+ * Keeps a written list at its latest line when its box gets shorter (the field
+ * under it grows with a long line), unless it was scrolled back to read.
+ * `shown` changes when the list is put in again.
+ */
+function useKeepAtEnd(list: RefObject<HTMLOListElement>, shown: boolean) {
+  useEffect(() => {
+    const node = list.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    // Whether it stood at its end is read against the height it had before.
+    let height = node.clientHeight;
+    const keep = new ResizeObserver(() => {
+      const left = node.scrollHeight - node.scrollTop - height;
+      height = node.clientHeight;
+      if (left < 4) node.scrollTop = node.scrollHeight;
+    });
+    keep.observe(node);
+    return () => keep.disconnect();
+  }, [list, shown]);
+}
+
+/**
  * Portraits as large as the yard allows. Every column count is tried and the
  * one that gives the biggest sheet wins, leaving room under each sheet for its
  * name and tags (measured, so a second line of tags is allowed for). Runs
@@ -360,6 +381,84 @@ function YongmoFlow({
       {children}
     </div>
   );
+}
+
+/**
+ * The field a line is written in. A long line wraps onto the next row and the
+ * field grows with it (to three rows, then scrolls), so nothing typed is cut
+ * off. It stays one line: Enter sends, never a line break, and an Enter that
+ * only finishes a Korean syllable sends nothing until the syllable is in.
+ */
+function YongmoLine({
+  value,
+  onChange,
+  label,
+  placeholder,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder: string;
+  disabled?: boolean;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const node = field.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
+  }, [value]);
+  // Where Enter is not handed over as a key (a syllable being finished, some
+  // phone keyboards), it arrives as a line break to put in: send instead.
+  useEffect(() => {
+    const node = field.current;
+    if (!node) return;
+    const send = (event: InputEvent) => {
+      if (
+        event.inputType !== "insertLineBreak" &&
+        event.inputType !== "insertParagraph"
+      )
+        return;
+      event.preventDefault();
+      if (!event.isComposing) submitLine(node.form);
+    };
+    node.addEventListener("beforeinput", send);
+    return () => node.removeEventListener("beforeinput", send);
+  }, []);
+  return (
+    <textarea
+      ref={field}
+      rows={1}
+      value={value}
+      maxLength={YONGMO_LINE_MAX}
+      enterKeyHint="send"
+      autoComplete="off"
+      aria-label={label}
+      placeholder={placeholder}
+      disabled={disabled}
+      onChange={(event) =>
+        onChange(event.target.value.replace(/[\r\n]+/g, " "))
+      }
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return;
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        submitLine(event.currentTarget.form);
+      }}
+    />
+  );
+}
+
+// Safari before 16 has no requestSubmit: a submit event of its own reaches the
+// same onSubmit there.
+function submitLine(form: HTMLFormElement | null) {
+  if (!form) return;
+  if (typeof form.requestSubmit === "function") form.requestSubmit();
+  else
+    form.dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true }),
+    );
 }
 
 /**
@@ -713,6 +812,37 @@ export default function YongmoTable({
     return result;
   }, [pub.speeches, pub.day, lastLine, plea, pub.accused]);
 
+  // The fallen talk among themselves (rooms only), in the record itself, with
+  // the field to write in under it: nothing to open first.
+  const ghost = session.ghost ?? null;
+  const [ghostDraft, setGhostDraft] = useState("");
+  // A line of theirs carries only its day, so it sits where the day's record
+  // stood when the line came in: after what had been said, before what came
+  // next. Counted once per line (by its words and how many times they were
+  // said before), so it keeps its place as the record grows.
+  const ghostAt = useRef(new Map<string, number>());
+  // Out of the game's play (its end, the next draw) the talk starts afresh.
+  useEffect(() => {
+    if (ghost) return;
+    setGhostDraft("");
+    ghostAt.current.clear();
+  }, [ghost]);
+  const ghostLines = useMemo(() => {
+    const said = new Map<string, number>();
+    return (ghost?.lines ?? []).map((line) => {
+      const words = `${line.day}\u0001${line.seat}\u0001${line.text}`;
+      const times = said.get(words) ?? 0;
+      said.set(words, times + 1);
+      return { ...line, key: `${words}\u0001${times}` };
+    });
+  }, [ghost?.lines]);
+  // The server keeps the last 40 lines, so past that the count stays put: the
+  // record follows the words instead.
+  const ghostSaid = useMemo(
+    () => ghostLines.map((line) => line.key).join("\u0002"),
+    [ghostLines],
+  );
+
   const log = useRef<HTMLOListElement>(null);
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
@@ -724,38 +854,17 @@ export default function YongmoTable({
     judged?.day,
     writing,
     !!session.asked,
+    ghostSaid,
   ]);
-  // The fallen talk among themselves (rooms only). The record stays in front;
-  // their own talk opens from its heading, marked when someone else has spoken.
-  const ghost = session.ghost ?? null;
-  const [mourning, setMourning] = useState(false);
-  const [ghostDraft, setGhostDraft] = useState("");
-  const [ghostSeen, setGhostSeen] = useState("");
-  const ghostOpen = !!ghost && mourning;
-  // Out of the game's play (its end, the next draw) the talk starts afresh.
-  useEffect(() => {
-    if (ghost) return;
-    setMourning(false);
-    setGhostDraft("");
-    setGhostSeen("");
-  }, [ghost]);
-  const ghostLast = ghost?.lines.at(-1);
-  const ghostMark = ghostLast
-    ? `${ghost!.lines.length}/${ghostLast.day}/${ghostLast.seat}/${ghostLast.text}`
-    : "";
-  useEffect(() => {
-    if (ghostOpen) setGhostSeen(ghostMark);
-  }, [ghostOpen, ghostMark]);
-  const ghostNew =
-    !!ghostLast &&
-    !ghostOpen &&
-    ghostMark !== ghostSeen &&
-    ghostLast.seat !== me.seat;
   const talkLog = useRef<HTMLOListElement>(null);
-  const talkLines = (ghostOpen ? ghost!.lines : talk?.lines)?.length ?? -1;
+  const talkLines = talk?.lines.length ?? -1;
   useEffect(() => {
     talkLog.current?.scrollTo({ top: talkLog.current.scrollHeight });
-  }, [talkLines, writing, ghostOpen]);
+  }, [talkLines, writing]);
+  // The board is gone during the draw, so each watch starts over after it.
+  const board = pub.phase !== "draw";
+  useKeepAtEnd(log, board && !(talk && writing));
+  useKeepAtEnd(talkLog, board && !!talk && writing);
   // The field keeps the focus (and a phone its keyboard) while a line goes out.
   const sendLine = (event: FormEvent) => {
     event.preventDefault();
@@ -1581,7 +1690,7 @@ export default function YongmoTable({
         </div>
       ) : (
         <div
-          className={`yongmo-board${writing || pleaWriting ? " is-talking" : ""}`}
+          className={`yongmo-board${writing || pleaWriting || ghost ? " is-talking" : ""}`}
         >
           <div
             className={`yongmo-yard${result ? " is-result" : ""}`}
@@ -1814,73 +1923,15 @@ export default function YongmoTable({
                 ))}
               </ol>
               <form className="yongmo-talk" onSubmit={sendLine}>
-                <input
-                  type="text"
+                <YongmoLine
                   value={draft}
-                  maxLength={YONGMO_LINE_MAX}
-                  enterKeyHint="send"
-                  autoComplete="off"
-                  aria-label={talk.den ? "한패에게 할 말" : "오늘 밤 짐작"}
+                  onChange={setDraft}
+                  label={talk.den ? "한패에게 할 말" : "오늘 밤 짐작"}
                   placeholder={
                     talk.den ? "한패에게 귓속말" : "당할 사람? 도적?"
                   }
-                  onChange={(event) => setDraft(event.target.value)}
                 />
                 <button type="submit" disabled={!draft.trim() || sending}>
-                  보내기
-                </button>
-              </form>
-            </aside>
-          ) : ghostOpen ? (
-            <aside className="yongmo-log is-talk" aria-label="저승 이야기">
-              <h2>
-                저승 이야기
-                <small>죽은 이만 보오</small>
-                <button
-                  type="button"
-                  className="yongmo-log-switch"
-                  aria-label="공론 기록"
-                  onClick={() => setMourning(false)}
-                >
-                  기록
-                </button>
-              </h2>
-              <ol ref={talkLog} aria-live="polite">
-                {[...new Set(ghost!.lines.map((line) => line.day))].map(
-                  (day) => (
-                    <li key={day}>
-                      <h3>{yongmoDayName(day)} 날</h3>
-                      {ghost!.lines
-                        .filter((line) => line.day === day)
-                        .map((line, index) => (
-                          <p
-                            key={index}
-                            className={
-                              line.seat === me.seat ? "is-mine" : undefined
-                            }
-                          >
-                            <b>
-                              {line.seat === me.seat ? "나" : name(line.seat)}
-                            </b>
-                            {line.text}
-                          </p>
-                        ))}
-                    </li>
-                  ),
-                )}
-              </ol>
-              <form className="yongmo-talk" onSubmit={sendGhost}>
-                <input
-                  type="text"
-                  value={ghostDraft}
-                  maxLength={YONGMO_LINE_MAX}
-                  enterKeyHint="send"
-                  autoComplete="off"
-                  aria-label="죽은 이에게 할 말"
-                  placeholder="저승에서 한마디"
-                  onChange={(event) => setGhostDraft(event.target.value)}
-                />
-                <button type="submit" disabled={!ghostDraft.trim() || sending}>
                   보내기
                 </button>
               </form>
@@ -1889,6 +1940,7 @@ export default function YongmoTable({
             <aside className="yongmo-log" aria-label="공론 기록">
               <h2>
                 공론 기록
+                {ghost && <small>저승은 죽은 이만 보오</small>}
                 {talk && (
                   <button
                     type="button"
@@ -1898,111 +1950,176 @@ export default function YongmoTable({
                     {talk.den ? "귓속말" : "짐작"}
                   </button>
                 )}
-                {ghost && (
-                  <button
-                    type="button"
-                    className={`yongmo-log-switch${ghostNew ? " is-new" : ""}`}
-                    aria-label={
-                      ghostNew ? "저승 이야기, 새 말 있음" : "저승 이야기"
-                    }
-                    onClick={() => setMourning(true)}
-                  >
-                    저승
-                  </button>
-                )}
               </h2>
               <ol ref={log}>
-                {pub.history.map((day) => (
-                  <li key={day.day}>
-                    <h3>{yongmoDayName(day.day)} 날</h3>
-                    <p className="yongmo-event">
-                      {day.victim >= 0
-                        ? `간밤에 ${josa(name(day.victim), "이", "가")} 습격당했소.`
-                        : day.saved
-                          ? "간밤의 습격을 의관이 막아 냈소."
-                          : "조용한 밤이었소."}
-                    </p>
-                    {pub.speeches
-                      .filter(
-                        (speech) => speech.day === day.day && !speech.plea,
-                      )
-                      .map((speech, index) => (
-                        <p key={index}>
-                          <b>{name(speech.seat)}</b>
-                          {yongmoSpeechText(speech, name)}
-                        </p>
-                      ))}
-                    {day.tally && (
-                      <p className="yongmo-event">
-                        {`지목 ${[
-                          ...tallyRows(day).map(
-                            (row) => `${name(row.seat)} ${row.count}표`,
+                {[
+                  ...new Set([
+                    ...pub.history.map((day) => day.day),
+                    ...ghostLines.map((line) => line.day),
+                  ]),
+                ]
+                  .sort((a, b) => a - b)
+                  .map((dayNo) => {
+                    const day = pub.history.find(
+                      (entry) => entry.day === dayNo,
+                    );
+                    const record: ReactNode[] = day
+                      ? [
+                          <p
+                            key="dawn"
+                            className={`yongmo-event${day.victim >= 0 ? " is-bad" : ""}`}
+                          >
+                            {day.victim >= 0
+                              ? `간밤에 ${josa(name(day.victim), "이", "가")} 습격당했소.`
+                              : day.saved
+                                ? "간밤의 습격을 의관이 막아 냈소."
+                                : "조용한 밤이었소."}
+                          </p>,
+                          ...pub.speeches
+                            .filter(
+                              (speech) => speech.day === dayNo && !speech.plea,
+                            )
+                            .map((speech, index) => (
+                              <p key={`said-${index}`}>
+                                <b>{name(speech.seat)}</b>
+                                {yongmoSpeechText(speech, name)}
+                              </p>
+                            )),
+                          day.tally && (
+                            <p key="tally" className="yongmo-event">
+                              {`지목 ${[
+                                ...tallyRows(day).map(
+                                  (row) => `${name(row.seat)} ${row.count}표`,
+                                ),
+                                ...(day.tally.abstain
+                                  ? [`기권 ${day.tally.abstain}표`]
+                                  : []),
+                              ].join(" · ")}. `}
+                              {day.accused >= 0
+                                ? `${josa(name(day.accused), "이", "가")} 변론에 섰소.`
+                                : "한 사람에게 모이지 않았소."}
+                            </p>
                           ),
-                          ...(day.tally.abstain
-                            ? [`기권 ${day.tally.abstain}표`]
-                            : []),
-                        ].join(" · ")}. `}
-                        {day.accused >= 0
-                          ? `${josa(name(day.accused), "이", "가")} 변론에 섰소.`
-                          : "한 사람에게 모이지 않았소."}
-                      </p>
-                    )}
-                    {(pub.lines ?? [])
-                      .filter((line) => line.day === day.day)
-                      .map((line, index) => (
-                        <p
-                          key={`line-${index}`}
-                          className={
-                            line.seat === me.seat ? "is-mine" : undefined
-                          }
-                        >
-                          <b>{name(line.seat)}</b>
-                          <i>변론</i>
-                          {line.text}
-                        </p>
-                      ))}
-                    {pub.speeches
-                      .filter((speech) => speech.day === day.day && speech.plea)
-                      .map((speech, index) => (
-                        <p key={`plea-${index}`}>
-                          <b>{name(speech.seat)}</b>
-                          <i>변론</i>
-                          {yongmoSpeechText(speech, name)}
-                        </p>
-                      ))}
-                    {day.verdict && (
-                      <p className="yongmo-event">
-                        {`하옥 ${day.verdict.jail}표, 석방 ${day.verdict.free}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
-                      </p>
-                    )}
-                    {session.asked && day.day === pub.day && (
-                      <p className="yongmo-event yongmo-asked">
-                        {`넘어가기 (${session.asked.count}/${session.asked.of})`}
-                      </p>
-                    )}
-                  </li>
-                ))}
+                          ...(pub.lines ?? [])
+                            .filter((line) => line.day === dayNo)
+                            .map((line, index) => (
+                              <p
+                                key={`line-${index}`}
+                                className={
+                                  line.seat === me.seat ? "is-mine" : undefined
+                                }
+                              >
+                                <b>{name(line.seat)}</b>
+                                <i>변론</i>
+                                {line.text}
+                              </p>
+                            )),
+                          ...pub.speeches
+                            .filter(
+                              (speech) => speech.day === dayNo && speech.plea,
+                            )
+                            .map((speech, index) => (
+                              <p key={`plea-${index}`}>
+                                <b>{name(speech.seat)}</b>
+                                <i>변론</i>
+                                {yongmoSpeechText(speech, name)}
+                              </p>
+                            )),
+                          day.verdict && (
+                            <p
+                              key="verdict"
+                              className={`yongmo-event${day.voted >= 0 ? " is-bad" : ""}`}
+                            >
+                              {`하옥 ${day.verdict.jail}표, 석방 ${day.verdict.free}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "옥에 가두었소." : "풀어 주었소."}`}
+                            </p>
+                          ),
+                        ].filter(Boolean)
+                      : [];
+                    // Each line of the fallen goes in after as much of the
+                    // record as stood when it was first shown (kept per line).
+                    const heard = ghostLines
+                      .filter((line) => line.day === dayNo)
+                      .map((line) => {
+                        if (!ghostAt.current.has(line.key))
+                          ghostAt.current.set(line.key, record.length);
+                        return {
+                          line,
+                          at: Math.min(
+                            ghostAt.current.get(line.key)!,
+                            record.length,
+                          ),
+                        };
+                      });
+                    const items: ReactNode[] = [];
+                    for (let at = 0; at <= record.length; at++) {
+                      for (const { line } of heard.filter(
+                        (entry) => entry.at === at,
+                      ))
+                        items.push(
+                          <p
+                            key={`ghost-${line.key}`}
+                            className={
+                              line.seat === me.seat
+                                ? "is-ghost is-mine"
+                                : "is-ghost"
+                            }
+                          >
+                            <b>
+                              {line.seat === me.seat ? "나" : name(line.seat)}
+                            </b>
+                            <i>저승</i>
+                            {line.text}
+                          </p>,
+                        );
+                      if (at < record.length) items.push(record[at]);
+                    }
+                    return (
+                      <li key={dayNo}>
+                        <h3>
+                          {yongmoDayName(dayNo)} {day ? "날" : "밤"}
+                        </h3>
+                        {items}
+                        {session.asked && day && dayNo === pub.day && (
+                          <p className="yongmo-event yongmo-asked">
+                            {`넘어가기 (${session.asked.count}/${session.asked.of})`}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
               </ol>
               {pleaWriting && (
                 <form className="yongmo-talk" onSubmit={sendPlea}>
-                  <input
-                    type="text"
+                  <YongmoLine
                     value={draft}
-                    maxLength={YONGMO_LINE_MAX}
-                    enterKeyHint="send"
-                    autoComplete="off"
-                    aria-label="변론할 말"
+                    onChange={setDraft}
+                    label="변론할 말"
                     placeholder={
                       session.plea!.left
                         ? `변론 (${session.plea!.left}줄 남음)`
                         : "더 쓸 수 없소"
                     }
                     disabled={!session.plea!.left}
-                    onChange={(event) => setDraft(event.target.value)}
                   />
                   <button
                     type="submit"
                     disabled={!draft.trim() || sending || !session.plea!.left}
+                  >
+                    보내기
+                  </button>
+                </form>
+              )}
+              {ghost && !pleaWriting && (
+                <form className="yongmo-talk" onSubmit={sendGhost}>
+                  <YongmoLine
+                    value={ghostDraft}
+                    onChange={setGhostDraft}
+                    label="죽은 이에게 할 말"
+                    placeholder="저승에서 한마디"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!ghostDraft.trim() || sending}
                   >
                     보내기
                   </button>
