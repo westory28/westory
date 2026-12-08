@@ -48,12 +48,28 @@ const KNOWN_REPEATED_BUILT = [
 /**
  * Probe elements (marked data-known-order="<key>") whose styles still depend
  * on the visit order for a reason other than a repeated shared stylesheet.
- * They are reported, not failed; a key that no longer differs fails the check.
+ * They are reported, not failed, for the listed properties only; a key or a
+ * listed property that no longer differs fails the check.
  */
 const KNOWN_ORDER_DEPENDENT = new Map([
   [
     "teacher-settings-vs-gsm",
-    "teacherSettings.css holds teacher-wide sub navigation rules (.teacher-layout …) but loads only with the settings, lesson, quiz and Wis management screens; appended after the question board's stylesheet it wins the ties and narrows that sidebar (docs/reviews/css-load-order-20261208.md, '남은 것')",
+    {
+      reason:
+        "teacherSettings.css holds teacher-wide sub navigation rules (.teacher-layout …) but loads only with the settings, lesson, quiz and Wis management screens; appended after the question board's stylesheet it wins the ties and narrows that sidebar (docs/reviews/css-load-order-20261208.md, '남은 것')",
+      // The sidebar's width and side padding, and the sizes that follow from
+      // them. Any other property that differs there still fails.
+      properties: [
+        "width",
+        "inline-size",
+        "padding-left",
+        "padding-right",
+        "padding-inline-start",
+        "padding-inline-end",
+        "perspective-origin",
+        "transform-origin",
+      ],
+    },
   ],
 ]);
 /** Fewer identical rules than this between two built files is coincidence. */
@@ -77,10 +93,14 @@ function stylesheetIncludes() {
     const [name, query = ""] = specifier.split(/(?=[?#])/);
     // These hand the text or a URL to the module; nothing is appended.
     if (/[?&](?:inline|raw|url)\b/.test(query)) return;
+    // Another host's stylesheet stays a link; nothing is built in.
+    if (name.startsWith("//") || name.includes("://")) return;
     let file;
     if (name.startsWith(".")) file = path.resolve(path.dirname(from), name);
-    // Vite reads a path that starts with "/" from the project root.
+    // Vite reads a path that starts with "/" from the project root, and
+    // vite.config.ts maps "@" to the same folder.
     else if (name.startsWith("/")) file = path.join(root, name);
+    else if (name.startsWith("@/")) file = path.join(root, name.slice(2));
     else {
       // A bare name is a package, except that an @import looks beside the
       // stylesheet first: `@import "portalPage.css"` is the file next to it.
@@ -102,12 +122,16 @@ function stylesheetIncludes() {
         add(file, match[1], "@import");
     } else {
       // Whole-line comments only: a string may hold "//" or "/*".
-      for (const match of text
+      const code = text
         .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "")
-        .replace(/^[ \t]*\/\/.*$/gm, "")
-        .matchAll(
-          /\bimport\s*(?:[\w$*{},\s]+?\bfrom\s*)?(?:\(\s*(?:\/\*[\s\S]*?\*\/\s*)?)?["']([^"'?]+\.css(?:\?[^"']*)?)["']/g,
-        ))
+        .replace(/^[ \t]*\/\/.*$/gm, "");
+      assert(
+        !/\bimport\.meta\.glob\w*\s*\([^)]*\.css/.test(code),
+        `${relative(file)} imports stylesheets with import.meta.glob, which this check does not follow; import them by name`,
+      );
+      for (const match of code.matchAll(
+        /\bimport\s*(?:[\w$*{},\s]+?\bfrom\s*)?(?:\(\s*(?:\/\*[\s\S]*?\*\/\s*)?)?["']([^"'?]+\.css(?:\?[^"']*)?)["']/g,
+      ))
         add(file, match[1], "import");
     }
   }
@@ -522,7 +546,8 @@ async function checkBrowser(build) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await launch();
   const failures = [];
-  const knownSeen = new Set();
+  /** key -> the properties seen to differ in the places marked with it. */
+  const knownSeen = new Map();
   let compared = 0;
   try {
     for (const width of [1280, 390]) {
@@ -593,69 +618,86 @@ async function checkBrowser(build) {
           last = String(now);
         }
         const read = (baseline) =>
-          page.evaluate((keep) => {
-            const nodes = [...document.body.querySelectorAll("*")].filter(
-              (node) => !["SCRIPT", "STYLE", "LINK"].includes(node.tagName),
-            );
-            const snapshot = [];
-            for (const node of nodes) {
-              for (const pseudo of [null, "::before", "::after"]) {
-                const style = getComputedStyle(node, pseudo);
-                if (pseudo && style.content === "none") continue;
-                const values = [];
-                for (let index = 0; index < style.length; index += 1)
-                  values.push(style.getPropertyValue(style[index]));
-                snapshot.push({ node, pseudo, style, values });
-              }
-            }
-            if (keep) {
-              window.__loadOrderBaseline = snapshot.map((entry) => ({
-                node: entry.node,
-                pseudo: entry.pseudo,
-                values: entry.values,
-              }));
-              return { count: snapshot.length, differences: [], known: [] };
-            }
-            const first = window.__loadOrderBaseline;
-            const differences = [];
-            const known = [];
-            if (first.length !== snapshot.length)
-              differences.push(
-                `the page has ${snapshot.length} styled boxes, the first order had ${first.length}`,
+          page.evaluate(
+            ({ keep, allowed }) => {
+              const nodes = [...document.body.querySelectorAll("*")].filter(
+                (node) => !["SCRIPT", "STYLE", "LINK"].includes(node.tagName),
               );
-            else
-              snapshot.forEach((entry, index) => {
-                const before = first[index];
-                if (
-                  before.node !== entry.node ||
-                  before.pseudo !== entry.pseudo
-                ) {
-                  differences.push("the page changed between two orders");
-                  return;
+              const snapshot = [];
+              for (const node of nodes) {
+                for (const pseudo of [null, "::before", "::after"]) {
+                  const style = getComputedStyle(node, pseudo);
+                  if (pseudo && style.content === "none") continue;
+                  const values = [];
+                  for (let index = 0; index < style.length; index += 1)
+                    values.push(style.getPropertyValue(style[index]));
+                  snapshot.push({ node, pseudo, style, values });
                 }
-                const changed = [];
-                entry.values.forEach((value, at) => {
-                  if (value !== before.values[at])
-                    changed.push(
-                      `${entry.style[at]}: ${before.values[at]} -> ${value}`,
+              }
+              if (keep) {
+                window.__loadOrderBaseline = snapshot.map((entry) => ({
+                  node: entry.node,
+                  pseudo: entry.pseudo,
+                  values: entry.values,
+                }));
+                return { count: snapshot.length, differences: [], known: [] };
+              }
+              const first = window.__loadOrderBaseline;
+              const differences = [];
+              const known = [];
+              if (first.length !== snapshot.length)
+                differences.push(
+                  `the page has ${snapshot.length} styled boxes, the first order had ${first.length}`,
+                );
+              else
+                snapshot.forEach((entry, index) => {
+                  const before = first[index];
+                  if (
+                    before.node !== entry.node ||
+                    before.pseudo !== entry.pseudo
+                  ) {
+                    differences.push("the page changed between two orders");
+                    return;
+                  }
+                  const host = entry.node.closest("[data-known-order]");
+                  const key = host && host.dataset.knownOrder;
+                  const expected = (key && allowed[key]) || [];
+                  const changed = [];
+                  entry.values.forEach((value, at) => {
+                    if (value === before.values[at]) return;
+                    if (key) known.push([key, entry.style[at]]);
+                    if (!expected.includes(entry.style[at]))
+                      changed.push(
+                        `${entry.style[at]}: ${before.values[at]} -> ${value}`,
+                      );
+                  });
+                  if (changed.length)
+                    differences.push(
+                      `<${entry.node.tagName.toLowerCase()} class="${entry.node.getAttribute("class") || ""}">${entry.pseudo || ""} ${changed.slice(0, 4).join("; ")}${changed.length > 4 ? ` (+${changed.length - 4})` : ""}`,
                     );
                 });
-                const host = entry.node.closest("[data-known-order]");
-                if (changed.length && host) known.push(host.dataset.knownOrder);
-                else if (changed.length)
-                  differences.push(
-                    `<${entry.node.tagName.toLowerCase()} class="${entry.node.getAttribute("class") || ""}">${entry.pseudo || ""} ${changed.slice(0, 4).join("; ")}${changed.length > 4 ? ` (+${changed.length - 4})` : ""}`,
-                  );
-              });
-            return { count: snapshot.length, differences, known };
-          }, baseline);
+              return { count: snapshot.length, differences, known };
+            },
+            {
+              keep: baseline,
+              allowed: Object.fromEntries(
+                [...KNOWN_ORDER_DEPENDENT].map(([key, { properties }]) => [
+                  key,
+                  properties,
+                ]),
+              ),
+            },
+          );
         const first = await read(true);
         assert(first.count > 20, `${name} at ${width}px did not render`);
         for (const { name: orderName, order } of orders.slice(1)) {
           await apply(order);
           await page.waitForTimeout(50);
           const { differences, known } = await read(false);
-          for (const key of known) knownSeen.add(key);
+          for (const [key, property] of known) {
+            if (!knownSeen.has(key)) knownSeen.set(key, new Set());
+            knownSeen.get(key).add(property);
+          }
           compared += 1;
           if (differences.length)
             failures.push(
@@ -675,18 +717,26 @@ async function checkBrowser(build) {
     0,
     `Computed styles depend on the order the stylesheets were appended:\n  ${failures.join("\n  ")}`,
   );
-  for (const key of knownSeen)
+  for (const key of knownSeen.keys())
     assert(
       KNOWN_ORDER_DEPENDENT.has(key),
       `a probe is marked data-known-order="${key}" without a KNOWN_ORDER_DEPENDENT entry`,
     );
-  for (const [key, reason] of KNOWN_ORDER_DEPENDENT) {
+  for (const [key, { reason, properties }] of KNOWN_ORDER_DEPENDENT) {
     assert(
       knownSeen.has(key),
       `the probes marked "${key}" no longer depend on the visit order; remove the KNOWN_ORDER_DEPENDENT entry and the mark`,
     );
+    const stale = properties.filter(
+      (property) => !knownSeen.get(key).has(property),
+    );
+    assert.equal(
+      stale.length,
+      0,
+      `the probes marked "${key}" no longer differ in ${stale.join(", ")}; take them off its list`,
+    );
     console.log(
-      `KNOWN order dependence, not from a repeated stylesheet: ${reason}`,
+      `KNOWN order dependence, not from a repeated stylesheet (${properties.join(", ")}): ${reason}`,
     );
   }
   console.log(
