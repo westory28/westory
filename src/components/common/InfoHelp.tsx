@@ -97,6 +97,10 @@ export interface InfoHelpProps extends InfoHelpContentProps {
   trigger?: ReactNode;
 }
 
+// Below this much room beside the button, cutting the help short would leave
+// too little to read: it keeps its old place over the button instead.
+const HELP_MIN_ROOM = 120;
+
 const getHelpTabStops = (container: HTMLElement | null): HTMLElement[] => {
   if (!container) return [];
   return Array.from(
@@ -175,6 +179,26 @@ export function InfoHelp({
       const bounds = anchor.getBoundingClientRect();
       popup.style.left = "0px";
       popup.style.top = "0px";
+      const below = bounds.bottom + 8;
+      const roomBelow = window.innerHeight - 16 - below;
+      const roomAbove = bounds.top - 8 - 16;
+      // Its whole height (borders included), whatever an earlier pass cut it to.
+      const full = popup.scrollHeight + popup.offsetHeight - popup.clientHeight;
+      const fitsBelow = full <= roomBelow;
+      // Above, it has always been let closer to the button than the usual gap.
+      const fitsAbove = full <= roomAbove + 8;
+      // Help too long for either side takes the roomier one and scrolls inside,
+      // so it never lies over its own button: a press there must reach the
+      // button, the only way to close it where a screen leaves little outside.
+      const under = fitsBelow || (!fitsAbove && roomBelow >= roomAbove);
+      // Never taller than the stylesheet allows (a button scrolled out of view
+      // has more "room" beside it than the screen is tall).
+      const room = Math.min(
+        under ? roomBelow : roomAbove,
+        window.innerHeight - 32,
+      );
+      const cut = !fitsBelow && !fitsAbove && room >= HELP_MIN_ROOM;
+      popup.style.maxHeight = cut ? `${room}px` : "";
       // A native modal must retain its tooltip inside the dialog top layer.
       // Account for a dialog's translated containing block as well as body.
       const origin = popup.getBoundingClientRect();
@@ -182,9 +206,8 @@ export function InfoHelp({
         16,
         Math.min(bounds.left, window.innerWidth - origin.width - 16),
       );
-      const below = bounds.bottom + 8;
       const top =
-        below + origin.height <= window.innerHeight - 16
+        under && (cut || fitsBelow)
           ? below
           : Math.max(16, bounds.top - origin.height - 8);
       popup.style.left = `${left - origin.left}px`;
@@ -254,6 +277,33 @@ export function InfoHelp({
         aria-haspopup={interactive ? "dialog" : undefined}
         onFocus={show}
         onKeyDown={(event) => {
+          // Help cut to the room it has is read on with the keys that scroll a
+          // page: its words cannot take the focus themselves.
+          const popup = open ? tooltip.current : null;
+          if (
+            popup &&
+            popup.scrollHeight > popup.clientHeight &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey
+          ) {
+            const page = popup.clientHeight - 40;
+            const by = (
+              {
+                ArrowDown: 40,
+                ArrowUp: -40,
+                PageDown: page,
+                PageUp: -page,
+                End: popup.scrollHeight,
+                Home: -popup.scrollHeight,
+              } as Record<string, number>
+            )[event.key];
+            if (by) {
+              event.preventDefault();
+              popup.scrollTop += by;
+              return;
+            }
+          }
           if (event.key !== "Tab" || event.shiftKey || !open) return;
           const first = getHelpTabStops(tooltip.current)[0];
           if (!first) return;
