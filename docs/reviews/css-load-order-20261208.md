@@ -150,6 +150,25 @@
   - 통과: `verify-avatar-settings-browser`, `verify-layout-navigation-browser`, `verify-gongsinmoongo-browser`, `verify-wis-shop-browser --check`, `verify-history-map-ui`, `verify-history-atlas-navigation`.
   - 이번 변경 전부터 실패하던 검사(결과를 얻지 못함): 묶음 단계에서 멈추는 `verify-student-wispi-browser`·`verify-wis-stocks-browser`·`verify-weplay-title-browser`(고정 화면이 서비스 함수를 따라가지 못함), `verify-wis-stock-candles-browser`·`verify-quiz-analysis-detail-browser`·`verify-teacher-tree-navigation-browser`(`.webp` 처리 없음), 구독을 기다리다 시간 초과로 끝나는 `verify-wis-stock-investment-board-browser`(변경 전 소스 사본에서도 같은 자리에서 멈춘다), 변경 전 CSS로도 같은 단언에서 실패하는 `verify-teacher-sub-navigation-browser`.
 
+## 운영 반영 (2026-12-08)
+
+- 커밋 `838ce332`(`fab47afd`, `dd3de824` 포함)를 `main`에 올렸고, Vercel 배포 `dpl_2NgkZGejACVWcy8aXXT4tjM2Vpr6`이 빌드에 성공한 뒤(Staged) 09:27에 승격했다. `www.westory.kr`이 이 배포를 가리킨다. 되돌릴 기준은 직전 운영 배포 `dpl_xV5JKb8jKRrQ1xaLq4maJ4771NKT`(커밋 `056a3b70`)이다.
+- 진입 파일: JS `main-ChrfuM6Z.js` → `main-DY6Z8VgA.js`. 진입 CSS는 내용이 바뀌지 않아 `main-AqTiBO0i.css` 그대로다.
+- 운영 화면 비교(Chrome `방재석` 프로필, 교사 계정, 주소 이동과 읽기만). 화면을 새로고침한 직후 모든 요소의 계산된 스타일을 적어 두고, 주소만 바꿔 교사 화면 16곳(설정, 위스 관리, 수업 자료, 평가 관리, 정기시험, 공부의 神문고, 위스피, 위플레이, 일정, 학생 명단, 역사 사전, 지도, 생각모아, 사료 창고, 대시보드, 개발자 일지)을 거친 뒤 돌아와 같은 요소끼리 비교했다. 폭·높이처럼 내용에 따라 달라지는 속성은 뺐다. CSS 파일은 새로고침 직후 4~7개, 거친 뒤 36개가 붙어 있었다.
+
+| 화면 | 승격 전 | 승격 후 |
+| --- | --- | --- |
+| 교사 지도 | 466개 중 28개가 달라짐. 탭 줄 아래 12px → 16px, 비활성 탭 굵기 400 → 500, 글자 정렬 3곳(나머지는 그에 따른 배치와 지도 일시정지 표시) | 466개 모두 같음. 탭 줄 아래 12px, 비활성 탭 500 |
+| 교사 위스피 | 907개 중 봉 단위 탭 2개가 달라짐. 본문색·400 → 회색·500 | 905개 비교, CSS로 인한 차이 0(그 사이 등락이 바뀐 종목 2개의 글자색만 다름). 봉 단위 탭은 처음부터 회색·500·44px |
+| 교사 역사 사전 | 재지 않음(이 화면은 사본을 직접 실어 전부터 한 값이었다) | 603개 비교, CSS로 인한 차이 0(사이드바 묶음 펼침 표시와, 패치 메모 버튼이 사라지며 늘어난 초성 줄 최대 높이만 다름). 보기 탭 위 0 |
+| 교사 학생 명단 | 재지 않음(보이는 차이가 없던 자리) | 960개 모두 같음. 필터 묶음 가운데 정렬 |
+
+- 운영 CSS 파일(같은 브라우저 안에서 진입 JS가 적어 둔 CSS 51개를 받아 규칙을 비교): `portalPage-*.css` 파일이 없고, 공용 화면 규칙은 `main-AqTiBO0i.css`에만 있다. 같은 규칙이 4개 이상 겹치는 쌍은 위플레이 예외(`yongmoHelp-*`·`Weplay-*`, 66개) 하나뿐이다. 화면 CSS 이름(`teacherSettings-DWMekuFi.css` 등)은 로컬 빌드와 같다.
+- 하지 못한 것
+  - 운영 파일을 전부 내려받아 `--dist-dir`로 돌리는 검사: 승격 직후부터 스크립트 요청이 Vercel의 봇 확인(403)에 걸려 받지 못했다. 브라우저 접속은 정상이다.
+  - 학생 화면의 운영 확인: 교사 계정은 학생 주소를 열면 교사 대시보드로 돌아온다. 학생 쪽은 고정 화면 검사(학생 지도·학습 노트·생각모아)와 탐침, 위 CSS 파일 비교까지만 확인했다.
+- 지나가다 본 것(이번 변경과 무관, 승격 전에도 같음): 패치 메모 버튼(`button[data-patch-memo-root]`)이 새로고침 직후에는 있고 위 16곳을 거친 뒤에는 없었다. 어느 화면에서 사라지는지, 의도인지는 확인하지 않았다.
+
 ## 남은 것
 
 - **교사 공부의 神문고 질문 목록은 아직 접속 순서에 따라 달라진다(이번 변경 전부터, 사본과 무관).** `src/pages/teacher/teacherSettings.css`에는 교사 포털 전체에 걸리는 하위 탐색 규칙(`.teacher-layout .teacher-settings-sections { padding-inline: 16px }`, `.teacher-layout .teacher-sub-navigation.teacher-settings-navigation { width: … }`, `.teacher-layout .teacher-sub-workspace { grid-template-columns: … }`)이 들어 있는데, 이 파일은 설정·수업 자료·평가 관리·위스 관리 화면을 열 때만 받는다(빌드 결과의 화면별 CSS 목록으로 확인). 공부의 神문고는 이 파일을 받지 않는다.
