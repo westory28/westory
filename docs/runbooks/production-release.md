@@ -22,6 +22,7 @@
 - 남은 문제: 배포 뒤에도 관리자 계정의 사진 업로드가 같은 오류로 실패했다(12-09 운영). 관리자는 2026-11-03(`a44d8461`)부터 재인증을 건너뛰어, 세션의 `highRiskExpiresAt`이 세션을 연 뒤 60분이 지나면 다시 늘지 않는다. 규칙 `hasWisImageWriteSession`이 이 값을 직접 보므로 이것이 원인으로 보인다. 다시 로그인하면 60분 동안은 올라가야 한다. 서버의 관리자 전용 `touchApplicationSession`(`scope: "HIGH_RISK"`)이 연장 경로이지만 화면에서 부르는 곳이 없다.
 - 추가 원인과 수정(커밋 `84adc6fd`): Storage 교차 서비스 규칙은 요청 한 번에 Firestore 문서를 2개까지만 읽는데(`docs/reviews/written-exam-storage-repair-20261115.md`), 관리자 상품 사진 경로는 세션·`site_settings/student_maintenance`·`site_settings/semester_active` 3개를 읽었다. 관리자는 점검·가입 승인 울타리를 이메일로 통과하므로 `canManageWisImagesAsAdmin()`(신원·세션만)을 먼저 보게 해 세션·현재 학기 2개만 읽는다. 점검 설정이 잘못된 형식이어도 관리자 상품 사진은 막히지 않는 것이 유일한 완화다. 같은 명령으로 배포했고 에뮬레이터 검사 121건(관리자 경로 2건 추가)이 통과했다. 에뮬레이터는 문서 한도를 재현하지 않는다.
 - 배포 뒤 12-09 운영 재시도도 거부됐다. 관리자 계정의 마지막 로그인이 12-07이라 위 `highRiskExpiresAt` 만료가 겹쳐 있다. 다시 로그인한 뒤 60분 안에 올려 두 수정을 함께 확인해야 한다.
+- 12-09 확인: 현재 로그인(12-07 05:10Z)의 세션 문서는 `authorityModeAtOpen: OBSERVE_ONLY`, `generalExpiresAt`·`highRiskExpiresAt` 모두 12-07 06:10Z다. `hasActiveApplicationSession`은 `OBSERVE_ONLY`라 만료를 보지 않아 화면은 계속 쓰이지만, `hasWisImageWriteSession`은 두 값을 모드와 상관없이 직접 비교하므로 사진 업로드만 거부된다. 사용자가 "다시 시도"를 요청해 한 번 더 저장했으나 로그인이 갱신되지 않아 같은 오류였다.
 - 남은 위험: 교사·`point_manage` 직원 경로는 세션·점검 설정·`users`·현재 학기 4개를 읽어 운영에서 같은 한도에 걸릴 것으로 보인다(명예의 전당 사진도 비관리자는 3개). 서버 함수로 옮기는 정기시험 원안지 방식이 필요하다.
 - 되돌리기: `git show e5c220df^:storage.rules`로 이전 규칙을 꺼내 같은 명령으로 배포(`84adc6fd`만 되돌리려면 `git show 84adc6fd^:storage.rules`).
 
