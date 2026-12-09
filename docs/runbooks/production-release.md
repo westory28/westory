@@ -1,9 +1,17 @@
 # 운영 배포 절차
 
+## 위스 상점 상품 관리 한 줄 상단 고정 도구줄 (2026-12-09)
+
+- 상품 관리 탭의 상태 필터(전체·판매 중·3개 이하·품절·숨김)·검색·`학생 상점 미리보기`·`상품 등록`을 한 줄 도구줄로 합치고 `position: sticky; top: 0`으로 화면 맨 위에 붙였다(커밋 `909658f9`, `PointProductsTab.tsx`·`TeacherWisShop.css`의 `teacher-wis-shop__toolbar--sticky`). 교사 머리글은 붙지 않으므로 `top: 0`이다. 줄이 넘치면 `teacher-wis-shop__toolbar-scroll` 안에서만 좌우로 넘기고(`overscroll-behavior-x: contain`, 스크롤 막대 숨김) 페이지는 옆으로 움직이지 않는다. 미리보기 중에는 필터·검색을 빼고 버튼만 둔다. 구매 요청 관리 탭은 그대로다. 프론트엔드만 바꿨다.
+- 함정: 검색창의 화면 낭독용 `.sr-only`(절대 위치)가 스크롤 영역 밖을 기준으로 잡혀 모바일 페이지 폭이 459px로 늘었다. 스크롤 영역에 `position: relative`를 줘 영역 안에서 잘리게 했다.
+- 검증: `npm run typecheck`, `npm run build`, `npm run verify:css-load-order`, `npm run verify:portal-design`(위스 관리 시험 화면은 상품 탭을 그리지 않는다). 빌드 CSS와 같은 구조의 정적 시험 페이지로 1280px에서 한 줄·스크롤 뒤 위쪽 고정, 375px에서 페이지 폭 375px·도구줄만 562px 가로 이동·페이지 가로 이동 0을 확인했다.
+- Vercel `dpl_BEQmdWatxjYukMozCPhuFHnk3twi` Ready(Staged) → 승격. 운영 `main-YuK6dr9q.js`·`ManagePoints-CnkfKv6d.js`(로컬 빌드와 해시만 다름)에 새 클래스가 있다. 크롬 운영 화면 1920px에서 한 줄 도구줄, 900px 스크롤 뒤 `top: 0`을 확인했다. 크롬 창이 최대화돼 창 크기를 줄이지 못해, 상품 영역을 335px로 임시 제한해 도구줄 619px 가로 이동·페이지 가로 이동 0·문서 폭 그대로를 확인하고 임시 스타일을 지웠다. 실제 휴대폰 확인은 아직이다.
+- 되돌리기: `git revert 909658f9` 후 배포하거나 직전 운영 `dpl_4McJrAd3NmUmK8gMVt1U2fgXZgyE`(`84adc6fd`)로 승격.
+
 ## 위스 상점 상품 관리 제목 정리 (2026-12-09)
 
 - 상단 탭(상품 관리·구매 요청 관리)과 겹치는 `위스 상점 / 상품과 재고` 제목을 빼고, `학생 상점 미리보기`·`상품 등록` 버튼만 오른쪽에 두었다(커밋 `9b326edc`, `PointProductsTab.tsx`·`TeacherWisShop.css`). 구매 요청 관리 탭의 `주문 관리` 제목은 그대로다. 프론트엔드만 바꿨다.
-- Vercel `dpl_8wE2jgqWgcw5zKbx1Dc3HZJqdHR5` Ready(Staged). 이 세션의 승격 요청이 권한 검사에 막혀 승격은 사용자 확인을 기다린다.
+- Vercel `dpl_8wE2jgqWgcw5zKbx1Dc3HZJqdHR5` Ready(Staged). 첫 승격 요청은 권한 검사에 막혔고, 사용자가 다시 시도하라고 해 같은 변경을 담은 다음 배포 `dpl_9npHCWQjAjJekFAVJnUJM3jLMgKb`(`3d49c9f1`)를 승격했다. 운영 `ManagePoints-DVFzdJX2.js`에 `상품과 재고`가 없고 크롬 운영 화면에서 버튼만 오른쪽에 있는 것을 확인했다.
 - 검증: `npm run build`, `npm run typecheck`, `npm run verify:css-load-order`, `npm run verify:portal-design`.
 - 되돌리기: `git revert 9b326edc` 후 배포하거나 직전 운영 배포로 승격.
 
@@ -12,7 +20,10 @@
 - 상품 편집기는 2026-10-18부터 사진을 `image-1200-<uuid>`·`preview-640-<uuid>` 이름으로 올리는데 `storage.rules`는 `image.*`·`preview.*`만 받아, 상품 사진 업로드가 모두 `storage/unauthorized`로 막혀 있었다. 버전 이름을 허용하도록 고쳐(커밋 `e5c220df`) `firebase deploy --only storage --project history-quiz-yongsin`로 배포했다. 배포 중 규칙 API 요청이 `socket hang up`으로 두 번 끊겨 다시 실행해 통과했다. 함수·Firestore 규칙·프론트엔드 배포는 없다.
 - 검증: `firebase emulators:exec --only firestore,storage --config firebase.wis-storage-test.json --project demo-westory-wis-images "node scripts/verify-wis-storage-rules.mjs"` 119건(버전 이름 허용, 2025 학기·`image-640-`·`.png`·uuid 아닌 이름·`.webp.html` 거부).
 - 남은 문제: 배포 뒤에도 관리자 계정의 사진 업로드가 같은 오류로 실패했다(12-09 운영). 관리자는 2026-11-03(`a44d8461`)부터 재인증을 건너뛰어, 세션의 `highRiskExpiresAt`이 세션을 연 뒤 60분이 지나면 다시 늘지 않는다. 규칙 `hasWisImageWriteSession`이 이 값을 직접 보므로 이것이 원인으로 보인다. 다시 로그인하면 60분 동안은 올라가야 한다. 서버의 관리자 전용 `touchApplicationSession`(`scope: "HIGH_RISK"`)이 연장 경로이지만 화면에서 부르는 곳이 없다.
-- 되돌리기: `git show e5c220df^:storage.rules`로 이전 규칙을 꺼내 같은 명령으로 배포.
+- 추가 원인과 수정(커밋 `84adc6fd`): Storage 교차 서비스 규칙은 요청 한 번에 Firestore 문서를 2개까지만 읽는데(`docs/reviews/written-exam-storage-repair-20261115.md`), 관리자 상품 사진 경로는 세션·`site_settings/student_maintenance`·`site_settings/semester_active` 3개를 읽었다. 관리자는 점검·가입 승인 울타리를 이메일로 통과하므로 `canManageWisImagesAsAdmin()`(신원·세션만)을 먼저 보게 해 세션·현재 학기 2개만 읽는다. 점검 설정이 잘못된 형식이어도 관리자 상품 사진은 막히지 않는 것이 유일한 완화다. 같은 명령으로 배포했고 에뮬레이터 검사 121건(관리자 경로 2건 추가)이 통과했다. 에뮬레이터는 문서 한도를 재현하지 않는다.
+- 배포 뒤 12-09 운영 재시도도 거부됐다. 관리자 계정의 마지막 로그인이 12-07이라 위 `highRiskExpiresAt` 만료가 겹쳐 있다. 다시 로그인한 뒤 60분 안에 올려 두 수정을 함께 확인해야 한다.
+- 남은 위험: 교사·`point_manage` 직원 경로는 세션·점검 설정·`users`·현재 학기 4개를 읽어 운영에서 같은 한도에 걸릴 것으로 보인다(명예의 전당 사진도 비관리자는 3개). 서버 함수로 옮기는 정기시험 원안지 방식이 필요하다.
+- 되돌리기: `git show e5c220df^:storage.rules`로 이전 규칙을 꺼내 같은 명령으로 배포(`84adc6fd`만 되돌리려면 `git show 84adc6fd^:storage.rules`).
 
 ## 안드로이드 직접 Google 로그인 기본 켬 (2026-12-09)
 
