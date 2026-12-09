@@ -341,8 +341,11 @@ service firebase.storage {
       allow delete: if canManageDeveloperLogImages();
     }
 
+    // The editor calls getDownloadURL right after uploading. canUseWestory() reads
+    // the session, maintenance and user documents, over the two-document limit, so
+    // the administrator reads through the one-document session check instead.
     match /years/{year}/semesters/{semester}/point_products/{productId}/{allPaths=**} {
-      allow read: if canUseWestory();
+      allow read: if isWisImageAdmin() ? hasAdminWisImageSession() : canUseWestory();
     }
 
     // The product editor uploads versioned names (image-1200-<uuid>, preview-640-<uuid>)

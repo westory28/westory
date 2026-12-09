@@ -301,6 +301,9 @@ try {
   await check("admin product upload after the high-risk window", true, () =>
     uploadBytes(ref(clients.admin, productPath), image, metadata),
   );
+  await check("admin product read after the high-risk window", true, () =>
+    getMetadata(ref(clients.admin, productPath)),
+  );
   await check("admin hall upload still needs the high-risk window", false, () =>
     uploadBytes(ref(clients.admin, hallPath), image, { contentType: "image/jpeg" }),
   );
@@ -309,6 +312,9 @@ try {
   );
   await check("admin product upload needs an active session", false, () =>
     uploadBytes(ref(clients.admin, productPath), image, metadata),
+  );
+  await check("admin product read needs an active session", false, () =>
+    getMetadata(ref(clients.admin, productPath)),
   );
   console.log(
     `Wis image Storage rules: ${count} isolated emulator cases passed.`,
