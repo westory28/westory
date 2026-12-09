@@ -1,5 +1,13 @@
 # 운영 배포 절차
 
+## 안드로이드 직접 Google 로그인 기본 켬 (2026-12-09)
+
+- 사용자가 안드로이드 실기기에서 `https://www.westory.kr/?login=direct`로 Google 계정 선택 → 복귀 → 포털 진입을 끝까지 확인한 뒤, `src/lib/directGoogleSignIn.ts`의 `DIRECT_GOOGLE_DEFAULT`를 `"android"`로 바꿨다(커밋 `3868caa5`). 안드로이드 브라우저만 기본으로 직접 경로를 쓰고, 앱 안 브라우저·WebView·iPhone·PC·크롬북은 기존 방식이다. 프론트엔드만 바꿨고 함수·규칙 배포는 없다.
+- Vercel `dpl_CwamBqhFXYruJnFwpfwyHEpM8SvM` Ready(Staged) → 승격. 운영 `main-CysOnsug.js`에 안드로이드 판별(`/Android/i`, `X11; Linux`) 코드가 들어 있다(이전 운영 `main-MGSYOJzt.js`에는 꺼진 설정이라 빌드에서 빠져 없었다). `/__/auth/handler`(쿼리 없음)는 앱, `?apiKey=…&authType=…`는 Firebase 도우미로 그대로 간다.
+- 운영 확인: 안드로이드 휴대폰 흉내(Pixel 8 Chrome UA, 터치 5)로 `?login=` 선택 없이 학생 로그인을 누르면 Google 로그인 화면으로 바로 가고, 주소의 `redirect_uri`가 `https://www.westory.kr/__/auth/handler`, `response_type`이 `id_token`이다. 실제 계정으로 끝까지 로그인한 것은 위 사용자 실기기 확인뿐이다.
+- 되돌리기: 값을 `"off"`로 바꿔 배포하거나 직전 운영 `dpl_5VwVKLg8wBNwu48bPynFuow4NLkE`(`8e9e68c9`)로 승격. 한 기기만 되돌리려면 그 브라우저에서 `?login=classic`.
+- 검증: `npm run verify:auth-recovery`(직접 로그인 34건·로그인 흐름 92건 등), `npm run build`(사전 검사 포함).
+
 ## 세션 열기 쌍둥이 함수 (2026-12-07)
 
 - `openApplicationSessionFast`(us-central1)는 서울 `openApplicationSession`의 운영 ZIP에 `functions/index.js`의 export 블록만 더해 배포한 함수다(커밋 `712bacc2`, 준비본 `output/session-fast-20261207/openApplicationSession-asia-northeast3/release`, 준비본 `functions`에서 `npm ci --omit=dev` 뒤 `release`에서 `firebase deploy --only "functions:openApplicationSessionFast" --config firebase.json --project history-quiz-yongsin`). 서울 함수는 재배포하지 않는다.
