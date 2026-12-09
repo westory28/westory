@@ -1,6 +1,7 @@
 import {
   YONGMO_ROLE_SETS,
   YONGMO_ROLES,
+  yongmoMoleJoined,
 } from "../../../../../functions/yongmoCore.mjs";
 import { YONGMO_ROLE_TEXT, YONGMO_RULE_TEXT } from "../../../../lib/yongmoText";
 
@@ -18,9 +19,14 @@ export const YONGMO_HELP = [
     title: "인원별 패",
     rows: Object.entries(YONGMO_ROLE_SETS).map(([size, set]) => ({
       label: `${size}명`,
-      content: YONGMO_ROLES.filter((role) => set[role])
-        .map((role) => `${YONGMO_ROLE_TEXT[role].name} ${set[role]}`)
-        .join(" · "),
+      content: [
+        ...YONGMO_ROLES.filter((role) => set[role]).map(
+          (role) => `${YONGMO_ROLE_TEXT[role].name} ${set[role]}`,
+        ),
+        ...(set.mole && yongmoMoleJoined(Number(size))
+          ? ["끄나풀은 처음부터 한패"]
+          : []),
+      ].join(" · "),
     })),
   },
   { title: "이기는 길", items: YONGMO_RULE_TEXT },

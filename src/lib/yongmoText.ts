@@ -50,6 +50,15 @@ export const YONGMO_ROLE_TEXT: Record<
   },
 };
 
+/** The mole's work at a table where it starts joined (nine players and more). */
+export const YONGMO_MOLE_JOINED_DOES =
+  "처음부터 도적과 한패입니다. 염탐하지 않고 도적을 도와 마을을 속입니다.";
+/** A role's work; `joined` when the table's mole starts joined. */
+export const yongmoRoleDoes = (role: YongmoRole, joined: boolean) =>
+  role === "mole" && joined
+    ? YONGMO_MOLE_JOINED_DOES
+    : YONGMO_ROLE_TEXT[role].does;
+
 export const YONGMO_ACTION_TEXT: Record<
   YongmoActionKind,
   { verb: string; ask: string; done: string }

@@ -10,7 +10,9 @@ export const YONGMO_MAX_PLAYERS: number;
 export const YONGMO_ROLES: YongmoRole[];
 export const YONGMO_UNIQUE_ROLES: YongmoRole[];
 export const YONGMO_ROLE_SETS: Record<number, YongmoRoleSet>;
-export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean; raidChanges: number };
+export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean; moleJoinedFrom: number; raidChanges: number };
+/** Whether a table of this size has its mole joined with the bandits from the start. */
+export function yongmoMoleJoined(size: number): boolean;
 export const YONGMO_BOT: { earlyClaim: number; lateClaim: number; judgeBar: number; pleaTrust: number; pleaBluff: number };
 export const YONGMO_BOT_NAMES: string[];
 export type YongmoPace = 'fast' | 'normal' | 'slow';

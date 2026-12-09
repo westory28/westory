@@ -13,19 +13,22 @@ export const YONGMO_ROLES = ['bandit', 'mole', 'constable', 'physician', 'shaman
 export const YONGMO_UNIQUE_ROLES = ['constable', 'physician', 'shaman'];
 
 // Chosen from bot-only simulations of the whole game, plea and judgment
-// included: with these sets the village wins 44-60% of 3,000 games at every size
-// (2026-12-07, bandits striking from the first night and votes kept secret), and
+// included: with these sets the village wins 42-61% of 3,000 games at every size
+// (2026-12-09, bandits striking from the first night and votes kept secret), and
 // scripts/verify-yongmo-core.mjs fails if a size leaves the fair band. With
 // secret votes a second bandit hides too well below nine players: one bandit
-// is enough at five, and needs the mole from six to eight. From nine two
-// bandits hold their own without a mole. A third is too much up to ten.
+// is enough at five, and needs the mole from six on (user's instruction,
+// 2026-12-09: a table of nine or ten has a mole too). Two bandits and a mole at
+// nine and ten leave the village 26% and 35%; one bandit and a mole still
+// looking, 60% and 64%. So from nine the mole starts the game joined
+// (YONGMO_RULES.moleJoinedFrom).
 export const YONGMO_ROLE_SETS = {
   5: { bandit: 1, mole: 0, constable: 1, physician: 1, shaman: 0, commoner: 2 },
   6: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 1 },
   7: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 2 },
   8: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 3 },
-  9: { bandit: 2, mole: 0, constable: 1, physician: 1, shaman: 1, commoner: 4 },
-  10: { bandit: 2, mole: 0, constable: 1, physician: 1, shaman: 1, commoner: 5 },
+  9: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 4 },
+  10: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 5 },
 };
 
 export const YONGMO_RULES = {
@@ -45,6 +48,9 @@ export const YONGMO_RULES = {
   moleFirstNight: false,
   // ...or when there is a single bandit, who cannot hold out alone for long.
   moleFirstNightAlone: true,
+  // From this many players the mole starts the game joined: it and the bandits
+  // know one another from the first night, and it does not look.
+  moleJoinedFrom: 9,
   // The bandits strike from the first night, and the physician tends from it.
   // When false the first night only lets the bandits learn one another.
   firstNightRaid: true,
@@ -60,6 +66,8 @@ export function yongmoTableRules(value) {
   const guardSelfUntil = YONGMO_GUARD_SELF_UNTIL.includes(value?.guardSelfUntil) ? value.guardSelfUntil : 0;
   return { guardSelf, guardSelfUntil };
 }
+/** Whether a table of this size has its mole joined with the bandits from the start. */
+export const yongmoMoleJoined = (size) => size >= YONGMO_RULES.moleJoinedFrom;
 /** Whether the physician may tend themself tonight. */
 export function yongmoGuardsSelf(G) {
   if (!G.rules) return YONGMO_RULES.guardSelf;
@@ -210,6 +218,7 @@ export function finishYongmoDraw(G, rng) {
   for (const seat of range(G.size)) if (G.picks[seat] === -1) pickYongmoCard(G, seat, free.pop());
   G.roles = G.picks.map((slot) => G.deck[slot]);
   G.facts = Object.fromEntries(range(G.size).map((seat) => [seat, []]));
+  if (yongmoMoleJoined(G.size) && G.roles.includes('mole')) G.contact = 1;
   return startNight(G, rng);
 }
 

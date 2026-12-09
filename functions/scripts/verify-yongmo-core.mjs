@@ -414,6 +414,33 @@ test('a mole who finds a bandit is known to the bandits from then on', () => {
   assert.equal(yongmoPrivateView(G, 4).contact, 0);
 });
 
+test('from nine players the mole starts joined: it does not look, the bandit knows it and never raids it', () => {
+  // Every table of six and more has one bandit and a mole (2026-12-09).
+  for (let size = 6; size <= YONGMO_MAX_PLAYERS; size += 1) {
+    assert.deepEqual([YONGMO_ROLE_SETS[size].bandit, YONGMO_ROLE_SETS[size].mole], [1, 1], `${size} players`);
+  }
+  const roles = ['bandit', 'mole', 'constable', 'physician', 'shaman', 'commoner', 'commoner', 'commoner', 'commoner'];
+  for (const size of [9, 10]) {
+    const G = fixed([...roles, ...new Array(size - roles.length).fill('commoner')]);
+    assert.deepEqual([G.day, G.contact], [1, 1]);
+    assert.equal(yongmoNightAction(G, 1), null, 'the mole has nothing to look for');
+    assert.deepEqual(yongmoNightAction(G, 0).targets, Array.from({ length: size - 2 }, (_, index) => index + 2));
+    assert.deepEqual(yongmoPrivateView(G, 0).mates, [{ seat: 1, role: 'mole' }]);
+    assert.deepEqual(yongmoPrivateView(G, 1).mates, [{ seat: 0, role: 'bandit' }]);
+    // The village is told nothing.
+    assert.deepEqual([yongmoPrivateView(G, 2).contact, yongmoPrivateView(G, 2).mates], [0, []]);
+    // The constable still finds the mole to be no bandit.
+    yongmoAct(G, 2, 1);
+    yongmoAct(G, 0, size - 1);
+    resolveYongmoNight(G, random(size));
+    assert.deepEqual(G.facts[2].at(-1), { kind: 'probe', day: 1, target: 1, bandit: false });
+  }
+  // At eight the mole still looks from the first night.
+  const eight = fixed(roles.slice(0, 8));
+  assert.equal(eight.contact, 0);
+  assert.equal(yongmoNightAction(eight, 1).kind, 'spy');
+});
+
 test('a mole that finds a bandit joins the side that very night, and is never raided by it', () => {
   // The bandit had chosen the mole before it was found.
   const G = fixed(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);

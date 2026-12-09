@@ -23,12 +23,14 @@ import type {
   YongmoSpeech,
   YongmoSpeechInput,
 } from "../../../../../functions/yongmoCore.mjs";
+import { yongmoMoleJoined } from "../../../../../functions/yongmoCore.mjs";
 import {
   YONGMO_ACTION_TEXT,
   YONGMO_ROLE_TEXT,
   YONGMO_RULE_TEXT,
   josa,
   yongmoDayName,
+  yongmoRoleDoes,
   yongmoSpeechText,
 } from "../../../../lib/yongmoText";
 import InfoHelp from "../../InfoHelp";
@@ -570,6 +572,8 @@ export default function YongmoTable({
     [session.seed, names],
   );
   const name = (seat: number) => pub.seats[seat]?.name ?? "";
+  // At nine and more the mole starts joined: no look, no news of joining.
+  const moleJoined = yongmoMoleJoined(pub.size);
   const last = pub.history[pub.history.length - 1];
   // The latest day whose vote was counted, and the latest with a verdict.
   const counted = [...pub.history].reverse().find((day) => day.tally);
@@ -991,7 +995,7 @@ export default function YongmoTable({
       title: "이번 판",
       rows: ROLE_ORDER.filter((role) => pub.counts[role]).map((role) => ({
         label: `${YONGMO_ROLE_TEXT[role].name} ${pub.counts[role]}`,
-        content: YONGMO_ROLE_TEXT[role].does,
+        content: yongmoRoleDoes(role, moleJoined),
       })),
     },
     { title: "이기는 길", items: YONGMO_RULE_TEXT },
@@ -1087,7 +1091,12 @@ export default function YongmoTable({
       ? `기찰: ${josa(who, "은", "는")} ${fact.bandit ? "도적이오" : "도적이 아니오"}`
       : `염탐: ${josa(who, "은", "는")} ${fact.bandit ? "도적이오. 이제 한패요" : "도적이 아니오"}`;
   };
-  const roleText = me.role ? YONGMO_ROLE_TEXT[me.role] : null;
+  const roleText = me.role
+    ? {
+        ...YONGMO_ROLE_TEXT[me.role],
+        does: yongmoRoleDoes(me.role, moleJoined),
+      }
+    : null;
 
   // ------------------------------------------------ choosing and asking
   const opener = useRef<HTMLElement | null>(null);
@@ -1341,7 +1350,9 @@ export default function YongmoTable({
             .filter((mate) => mate.role === "mole")
             .map((mate) => (
               <p key={`mole-${mate.seat}`} className="yongmo-secret">
-                {`끄나풀 ${josa(name(mate.seat), "이", "가")} 한패로 붙었소.`}
+                {moleJoined
+                  ? `끄나풀 ${josa(name(mate.seat), "은", "는")} 처음부터 한패요.`
+                  : `끄나풀 ${josa(name(mate.seat), "이", "가")} 한패로 붙었소.`}
               </p>
             ))
         : [];
@@ -2295,6 +2306,7 @@ export default function YongmoTable({
                   </p>
                 ))}
               {me.role === "bandit" &&
+                !moleJoined &&
                 me.contact === last.day &&
                 me.mates
                   .filter((mate) => mate.role === "mole")
