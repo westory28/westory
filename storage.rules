@@ -211,13 +211,33 @@ service firebase.storage {
           || request.time.toMillis() - request.auth.token.auth_time * 1000 <= 300000);
     }
 
-    // Storage cross-service rules may read at most two Firestore documents per
-    // request. The administrator passes the maintenance and registration fences
-    // by email, so the product path reads only the session and active semester.
+    // Storage cross-service rules may access at most two Firestore documents per
+    // rules evaluation. The administrator passes the maintenance and registration
+    // fences by email, so the product path reads the session once (one get, no
+    // exists) and the active semester once. Callers check the admin email first.
+    function hasAdminWisImageSession() {
+      let authTime = int(request.auth.token.auth_time);
+      let session = firestore.get(/databases/(default)/documents/application_sessions/$(request.auth.uid)/sessions/$(authTime)).data;
+      return session.status == 'active'
+        && session.authTime == authTime
+        && session.schemaVersion == 2
+        && session.authorityGeneration == 'w1r2-2026-08-09'
+        && session.protocolVersion is int
+        && session.protocolVersion >= 2
+        && session.sessionRevision is string
+        && session.sessionRevision.matches('^[a-f0-9]{64}$')
+        && session.authorityModeAtOpen in ['ENFORCE', 'OBSERVE_ONLY', 'DISABLED']
+        && session.generalExpiresAt is timestamp
+        && session.generalExpiresAt > request.time
+        && session.highRiskExpiresAt is timestamp
+        && session.highRiskExpiresAt > request.time
+        && request.time.toMillis() - authTime * 1000 >= -60000;
+    }
+
     function canManageWisImagesAsAdmin() {
-      return hasWestoryIdentity()
+      return isSignedIn()
         && request.auth.token.email == "westoria28@gmail.com"
-        && hasWisImageWriteSession();
+        && hasAdminWisImageSession();
     }
 
     function canManageWisImages() {
