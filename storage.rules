@@ -317,10 +317,13 @@ service firebase.storage {
       allow read: if canUseWestory();
     }
 
+    // The product editor uploads versioned names (image-1200-<uuid>, preview-640-<uuid>)
+    // since 2026-10-18; the plain names remain for older products.
     match /years/{year}/semesters/{semester}/point_products/{productId}/{fileName} {
       allow create, update: if canManageWisImages()
         && isCurrentWisScope(year, semester)
-        && fileName.matches('^(image|preview)\\.(jpg|webp)$')
+        && (fileName.matches('^(image|preview)\\.(jpg|webp)$')
+          || fileName.matches('^(image-1200|preview-640)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|webp)$'))
         && isWisImageUpload();
     }
 

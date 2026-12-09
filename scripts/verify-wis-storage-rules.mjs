@@ -89,6 +89,12 @@ const clients = {},
   image = new Uint8Array(256),
   metadata = { contentType: "image/webp" };
 const productPath = "years/2026/semesters/2/point_products/p1/image.webp";
+// Names the product editor writes (ManagePoints handleSaveProductWithUpload).
+const versionId = "0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
+const versionedProductPaths = [
+  `years/2026/semesters/2/point_products/p1/image-1200-${versionId}.webp`,
+  `years/2026/semesters/2/point_products/p1/preview-640-${versionId}.jpg`,
+];
 const hallPath = "site-settings/interface/hall-of-fame/podium-123.jpg";
 let count = 0;
 const check = async (label, allowed, action) => {
@@ -156,6 +162,10 @@ try {
     await check(`${uid} hall upload`, allowed, () =>
       uploadBytes(ref(storage, hallPath), image, { contentType: "image/jpeg" }),
     );
+    for (const path of versionedProductPaths)
+      await check(`${uid} versioned product upload`, allowed, () =>
+        uploadBytes(ref(storage, path), image, metadata),
+      );
   }
   for (const uid of ["admin", "teacher", "staff"]) {
     const storage = clients[uid];
@@ -163,6 +173,11 @@ try {
       "years/2025/semesters/2/point_products/p1/image.webp",
       "years/2026/semesters/1/point_products/p1/image.webp",
       "years/2026/semesters/2/point_products/p1/unknown.webp",
+      `years/2025/semesters/2/point_products/p1/image-1200-${versionId}.webp`,
+      `years/2026/semesters/2/point_products/p1/image-640-${versionId}.webp`,
+      `years/2026/semesters/2/point_products/p1/preview-640-${versionId}.png`,
+      "years/2026/semesters/2/point_products/p1/image-1200-not-a-uuid.webp",
+      `years/2026/semesters/2/point_products/p1/image-1200-${versionId}.webp.html`,
       "site-settings/interface/hall-of-fame/freeform.webp",
       "site-settings/interface/hall-of-fame/sub/podium-123.jpg",
     ])
