@@ -183,11 +183,7 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
 
   return (
     <section className="teacher-wis-shop" aria-label="상점 상품 관리">
-      <header className="ws-page-header teacher-wis-shop__heading">
-        <div>
-          <span className="teacher-wis-shop__eyebrow">위스 상점</span>
-          <h2>상품과 재고</h2>
-        </div>
+      <div className="teacher-wis-shop__heading teacher-wis-shop__heading--actions">
         <div className="teacher-wis-shop__actions">
           <button
             type="button"
@@ -211,7 +207,7 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
             <span className="teacher-wis-shop__badge">조회 전용</span>
           )}
         </div>
-      </header>
+      </div>
 
       {previewOpen ? (
         <div className="teacher-wis-shop__preview">

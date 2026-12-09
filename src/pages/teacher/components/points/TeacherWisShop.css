@@ -30,6 +30,12 @@
   margin-bottom: 24px;
 }
 
+/* 상단 탭이 화면 이름을 이미 보여 주므로 상품 관리 탭은 버튼만 둔다. */
+.teacher-wis-shop__heading--actions {
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
 .teacher-wis-shop__eyebrow {
   display: block;
   margin-bottom: 4px;
