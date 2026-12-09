@@ -23,8 +23,11 @@
 - 추가 원인과 수정(커밋 `84adc6fd`): Storage 교차 서비스 규칙은 요청 한 번에 Firestore 문서를 2개까지만 읽는데(`docs/reviews/written-exam-storage-repair-20261115.md`), 관리자 상품 사진 경로는 세션·`site_settings/student_maintenance`·`site_settings/semester_active` 3개를 읽었다. 관리자는 점검·가입 승인 울타리를 이메일로 통과하므로 `canManageWisImagesAsAdmin()`(신원·세션만)을 먼저 보게 해 세션·현재 학기 2개만 읽는다. 점검 설정이 잘못된 형식이어도 관리자 상품 사진은 막히지 않는 것이 유일한 완화다. 같은 명령으로 배포했고 에뮬레이터 검사 121건(관리자 경로 2건 추가)이 통과했다. 에뮬레이터는 문서 한도를 재현하지 않는다.
 - 배포 뒤 12-09 운영 재시도도 거부됐다. 관리자 계정의 마지막 로그인이 12-07이라 위 `highRiskExpiresAt` 만료가 겹쳐 있다. 다시 로그인한 뒤 60분 안에 올려 두 수정을 함께 확인해야 한다.
 - 12-09 확인: 현재 로그인(12-07 05:10Z)의 세션 문서는 `authorityModeAtOpen: OBSERVE_ONLY`, `generalExpiresAt`·`highRiskExpiresAt` 모두 12-07 06:10Z다. `hasActiveApplicationSession`은 `OBSERVE_ONLY`라 만료를 보지 않아 화면은 계속 쓰이지만, `hasWisImageWriteSession`은 두 값을 모드와 상관없이 직접 비교하므로 사진 업로드만 거부된다. 사용자가 "다시 시도"를 요청해 한 번 더 저장했으나 로그인이 갱신되지 않아 같은 오류였다.
-- 남은 위험: 교사·`point_manage` 직원 경로는 세션·점검 설정·`users`·현재 학기 4개를 읽어 운영에서 같은 한도에 걸릴 것으로 보인다(명예의 전당 사진도 비관리자는 3개). 서버 함수로 옮기는 정기시험 원안지 방식이 필요하다.
-- 되돌리기: `git show e5c220df^:storage.rules`로 이전 규칙을 꺼내 같은 명령으로 배포(`84adc6fd`만 되돌리려면 `git show 84adc6fd^:storage.rules`).
+- 다시 로그인한 뒤(12-09 05:46Z, 세션·학기 문서 모두 정상)에도 거부돼 관리자 경로를 세션 `get` 한 번만 읽게 줄이고(`1230aafe`), `||`가 양쪽을 다 평가할 수 있어 `isWisImageAdmin() ? 관리자 : 교사` 삼항식으로 한쪽만 보게 했다(`6c5c83c7`). 사용자 요청("60분 제한 규칙도 없애고")으로 관리자 상품 사진 쓰기는 60분 고위험 창을 보지 않고, 현재 로그인의 활성 세션만 확인한다. 명예의 전당 사진은 그대로 60분 창이 필요하다. firebase-tools의 비대화형 배포는 교차 서비스 IAM 확인을 건너뛰지만 `roles/firebaserules.firestoreServiceAgent`는 이미 있었다.
+- 실제 원인(12-09 06:3xZ): 쓰기 규칙을 관리자에게 잠시 무조건 허용(06:32Z 진단 배포, 저장소 밖 임시 사본)해도 같은 오류였고, 실패한 시도의 `preview-640-*` 파일은 Storage에 남아 있었다. 거부된 것은 쓰기가 아니라 업로드 직후 편집기가 부르는 `getDownloadURL`(읽기)이었다. 읽기 규칙 `canUseWestory()`는 세션·점검 설정·`users` 3개를 읽어 한도를 넘는다. 읽기도 `isWisImageAdmin() ? hasAdminWisImageSession() : canUseWestory()`로 바꿔(`0aca2cf9`, 에뮬레이터 126건) 06:35Z에 배포해 진단 규칙을 덮었다. 학생 화면은 토큰이 붙은 다운로드 주소를 쓰므로 이 읽기 규칙을 거치지 않는다.
+- 결과: 관리자 계정으로 상품 15개 사진을 모두 올렸다(가격·입고·숨김 상태 그대로, 사진 없는 3개는 보관된 옵션 카드). 다시 불러온 운영 화면에서 15장 모두 표시된다. 앱의 상품 사진 처리기(`src/lib/pointProductImages.ts`)가 Westory 워터마크를 직접 넣는다. 실패한 시도에서 참조되지 않는 사진 파일 몇 개가 상품 폴더에 남아 있다(학생에게 보이지 않음).
+- 남은 위험: 교사·`point_manage` 직원은 쓰기에서 세션·점검 설정·`users`·현재 학기 4개, 업로드 직후 읽기에서 3개를 읽어 같은 한도에 걸린다(명예의 전당 사진도 비관리자는 3개). 비관리자가 사진을 올려야 하면 정기시험 원안지처럼 서버 함수로 옮겨야 한다.
+- 되돌리기: `git show e5c220df^:storage.rules`로 이전 규칙을 꺼내 같은 명령으로 배포(`0aca2cf9`만 되돌리려면 `git show 0aca2cf9^:storage.rules`, 단 관리자 상품 사진 업로드가 다시 막힌다).
 
 ## 안드로이드 직접 Google 로그인 기본 켬 (2026-12-09)
 
