@@ -1,5 +1,13 @@
 # 운영 배포 절차
 
+## 용모파기 9·10명 판에도 끄나풀 (2026-12-09)
+
+- 사용자 지시("용모파기 8명부터 끄나풀이 없는데? 이러면 안돼. 벨런스가 안맞아")로 9·10명 판을 도적2·끄나풀0에서 도적1·끄나풀1로 바꾸고, 아홉 명 판부터 끄나풀은 판이 시작될 때부터 도적과 한패다(커밋 `3985278f`, `YONGMO_RULES.moleJoinedFrom: 9`, `yongmoMoleJoined`). 봇 3,000판 마을 승률 50.3·54.3%. 후보 비교와 화면 문구는 `docs/reviews/yongmo-pagi-20261206.md` 2026-12-09 절.
+- 검증: `node --test functions/scripts/verify-yongmo-core.mjs` 22건(공정 기준 40~62% 포함), `npm run typecheck`, `npm run build`, `npm run verify:yongmo-browser` 전체 통과. 9·10명 판의 끄나풀 공개 화면 '처음부터 도적과 한패입니다…', 도적 밤 안내 '끄나풀 ○○는 처음부터 한패요.', 8명 판 그대로를 브라우저에서 확인했다. 같은 브라우저 검사가 두 번 중간에 페이지 충돌(`Target crashed`)로 멈췄으나, 다시 돌린 전체 검사와 변경 전 코드 비교 검사가 모두 통과해 환경 문제로 봤다.
+- Vercel `dpl_8TrUyjmGCXpAjdbqQt3Zn25r3dTK` Ready(Staged) → 승격. 운영 `yongmoHelp-AMkIQDMO.js`에 `9:{bandit:1,mole:1`과 '끄나풀은 처음부터 한패'가 있다.
+- Functions: `firebase deploy --only "functions:commandYongmoRoom" --project history-quiz-yongsin`. 앞의 다섯 번은 배포 전 검사를 통과한 뒤 Google API 연결 끊김(`ECONNRESET`: adminSdkConfig, runtimeconfig, eventarc·pubsub 서비스 신원)으로 실패했고 여섯 번째에 `Successful update operation`. 배포 전에는 여럿이 하기 9·10명 방이 예전 구성으로 패를 돌린다.
+- 되돌리기: `git revert 3985278f` 후 같은 함수 배포와 프론트엔드 배포(또는 직전 운영 `dpl_znVgzfn9PqfewgF9DU654cdHYpwi` 승격).
+
 ## 위스 상점 상품 관리 한 줄 상단 고정 도구줄 (2026-12-09)
 
 - 상품 관리 탭의 상태 필터(전체·판매 중·3개 이하·품절·숨김)·검색·`학생 상점 미리보기`·`상품 등록`을 한 줄 도구줄로 합치고 `position: sticky; top: 0`으로 화면 맨 위에 붙였다(커밋 `909658f9`, `PointProductsTab.tsx`·`TeacherWisShop.css`의 `teacher-wis-shop__toolbar--sticky`). 교사 머리글은 붙지 않으므로 `top: 0`이다. 줄이 넘치면 `teacher-wis-shop__toolbar-scroll` 안에서만 좌우로 넘기고(`overscroll-behavior-x: contain`, 스크롤 막대 숨김) 페이지는 옆으로 움직이지 않는다. 미리보기 중에는 필터·검색을 빼고 버튼만 둔다. 구매 요청 관리 탭은 그대로다. 프론트엔드만 바꿨다.
