@@ -183,29 +183,70 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
 
   return (
     <section className="teacher-wis-shop" aria-label="상점 상품 관리">
-      <div className="teacher-wis-shop__heading teacher-wis-shop__heading--actions">
-        <div className="teacher-wis-shop__actions">
-          <button
-            type="button"
-            className="teacher-wis-shop__button"
-            aria-pressed={previewOpen}
-            onClick={() => setPreviewOpen((value) => !value)}
-          >
-            {previewOpen ? "상품 관리 보기" : "학생 상점 미리보기"}
-          </button>
-          {canManage && (
+      {/* 상태 필터·검색·미리보기·등록을 한 줄에 두고 화면 위에 붙여 둔다.
+          좁은 화면에서는 이 줄 안에서만 좌우로 넘기고 페이지는 움직이지 않는다. */}
+      <div className="teacher-wis-shop__toolbar teacher-wis-shop__toolbar--sticky">
+        <div className="teacher-wis-shop__toolbar-scroll">
+          {!previewOpen && (
+            <div
+              className="teacher-wis-shop__filters"
+              role="group"
+              aria-label="상품 상태"
+            >
+              {FILTERS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  aria-pressed={filter === item.value}
+                  onClick={() => setFilter(item.value)}
+                >
+                  {item.label}
+                  <span>
+                    {
+                      products.filter((product) =>
+                        matchesFilter(product, item.value),
+                      ).length
+                    }
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="teacher-wis-shop__toolbar-end">
+            {!previewOpen && (
+              <label className="teacher-wis-shop__search">
+                <i className="fas fa-search" aria-hidden="true" />
+                <span className="sr-only">상품명 또는 설명 검색</span>
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="상품명 또는 설명 검색"
+                />
+              </label>
+            )}
             <button
               type="button"
-              className="teacher-wis-shop__button is-primary"
-              disabled={productImageUploading}
-              onClick={(event) => openEditor(event.currentTarget)}
+              className="teacher-wis-shop__button"
+              aria-pressed={previewOpen}
+              onClick={() => setPreviewOpen((value) => !value)}
             >
-              <i className="fas fa-plus" aria-hidden="true" /> 상품 등록
+              {previewOpen ? "상품 관리 보기" : "학생 상점 미리보기"}
             </button>
-          )}
-          {!canManage && (
-            <span className="teacher-wis-shop__badge">조회 전용</span>
-          )}
+            {canManage && (
+              <button
+                type="button"
+                className="teacher-wis-shop__button is-primary"
+                disabled={productImageUploading}
+                onClick={(event) => openEditor(event.currentTarget)}
+              >
+                <i className="fas fa-plus" aria-hidden="true" /> 상품 등록
+              </button>
+            )}
+            {!canManage && (
+              <span className="teacher-wis-shop__badge">조회 전용</span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -239,42 +280,6 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
         </div>
       ) : (
         <>
-          <div className="teacher-wis-shop__toolbar">
-            <div
-              className="teacher-wis-shop__filters"
-              role="group"
-              aria-label="상품 상태"
-            >
-              {FILTERS.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  aria-pressed={filter === item.value}
-                  onClick={() => setFilter(item.value)}
-                >
-                  {item.label}
-                  <span>
-                    {
-                      products.filter((product) =>
-                        matchesFilter(product, item.value),
-                      ).length
-                    }
-                  </span>
-                </button>
-              ))}
-            </div>
-            <label className="teacher-wis-shop__search">
-              <i className="fas fa-search" aria-hidden="true" />
-              <span className="sr-only">상품명 또는 설명 검색</span>
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="상품명 또는 설명 검색"
-              />
-            </label>
-          </div>
-
           <div className="teacher-wis-shop__inventory-label">
             <span aria-live="polite">{filteredProducts.length}개 상품</span>
             <span>

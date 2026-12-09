@@ -30,10 +30,62 @@
   margin-bottom: 24px;
 }
 
-/* 상단 탭이 화면 이름을 이미 보여 주므로 상품 관리 탭은 버튼만 둔다. */
-.teacher-wis-shop__heading--actions {
-  justify-content: flex-end;
-  margin-bottom: 16px;
+/* 상품 관리 탭: 상태 필터·검색·미리보기·등록을 한 줄로 두고 화면 위에 고정한다.
+   줄이 넘치면 이 줄 안에서만 좌우로 넘기고 페이지는 옆으로 움직이지 않는다. */
+.teacher-wis-shop__toolbar.teacher-wis-shop__toolbar--sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: block;
+  padding: 4px 0;
+  border-top: 0;
+  background: var(--ws-bg, #f9fafb);
+}
+
+.teacher-wis-shop__toolbar-scroll {
+  /* 화면 낭독용 숨김 글자(절대 위치)도 이 영역 안에서 잘리게 해 페이지가 넓어지지 않게 한다. */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  /* 포커스 테두리가 잘리지 않도록 안쪽 여백을 두고 바깥으로 되돌린다. */
+  margin: 0 -4px;
+  padding: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.teacher-wis-shop__toolbar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.teacher-wis-shop__toolbar--sticky .teacher-wis-shop__filters {
+  flex: none;
+  flex-wrap: nowrap;
+  border-bottom: 0;
+}
+
+.teacher-wis-shop__toolbar--sticky .teacher-wis-shop__filters button,
+.teacher-wis-shop__toolbar--sticky .teacher-wis-shop__button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.teacher-wis-shop__toolbar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.teacher-wis-shop__toolbar--sticky .teacher-wis-shop__search {
+  flex: none;
+  width: 240px;
 }
 
 .teacher-wis-shop__eyebrow {
@@ -909,6 +961,9 @@
   .teacher-wis-shop__toolbar > .teacher-wis-shop__actions {
     width: 100%;
     justify-content: space-between;
+  }
+  .teacher-wis-shop__toolbar--sticky .teacher-wis-shop__search {
+    width: 180px;
   }
   .teacher-wis-shop__products {
     gap: 16px;
