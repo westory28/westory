@@ -1,5 +1,12 @@
 # 운영 배포 절차
 
+## 위스 상점 상품 관리 제목 정리 (2026-12-09)
+
+- 상단 탭(상품 관리·구매 요청 관리)과 겹치는 `위스 상점 / 상품과 재고` 제목을 빼고, `학생 상점 미리보기`·`상품 등록` 버튼만 오른쪽에 두었다(커밋 `9b326edc`, `PointProductsTab.tsx`·`TeacherWisShop.css`). 구매 요청 관리 탭의 `주문 관리` 제목은 그대로다. 프론트엔드만 바꿨다.
+- Vercel `dpl_8wE2jgqWgcw5zKbx1Dc3HZJqdHR5` Ready(Staged). 이 세션의 승격 요청이 권한 검사에 막혀 승격은 사용자 확인을 기다린다.
+- 검증: `npm run build`, `npm run typecheck`, `npm run verify:css-load-order`, `npm run verify:portal-design`.
+- 되돌리기: `git revert 9b326edc` 후 배포하거나 직전 운영 배포로 승격.
+
 ## 위스 상점 상품 사진 Storage 규칙 (2026-12-09)
 
 - 상품 편집기는 2026-10-18부터 사진을 `image-1200-<uuid>`·`preview-640-<uuid>` 이름으로 올리는데 `storage.rules`는 `image.*`·`preview.*`만 받아, 상품 사진 업로드가 모두 `storage/unauthorized`로 막혀 있었다. 버전 이름을 허용하도록 고쳐(커밋 `e5c220df`) `firebase deploy --only storage --project history-quiz-yongsin`로 배포했다. 배포 중 규칙 API 요청이 `socket hang up`으로 두 번 끊겨 다시 실행해 통과했다. 함수·Firestore 규칙·프론트엔드 배포는 없다.
