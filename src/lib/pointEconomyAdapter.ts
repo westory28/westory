@@ -346,46 +346,59 @@ export const archiveCanonicalPointProduct = async (
     { uid: auth.currentUser?.uid || "" },
   );
 };
-export const reviewCanonicalPointOrder = async (input: {
-  config: WisConfig;
+const ORDER_REVIEW_ACTIONS: Partial<Record<PointOrderStatus, string>> = {
+  approved: "APPROVE",
+  ready: "READY",
+  rejected: "REJECT",
+  cancelled: "CANCEL",
+  fulfilled: "FULFILL",
+};
+export type PointOrderReviewItem = {
   orderId: string;
   nextStatus: PointOrderStatus;
-  actor: { uid: string };
   memo?: string;
-}) => {
-  assertWisOwner(input.actor.uid);
-  const actions: Partial<Record<PointOrderStatus, string>> = {
-    approved: "APPROVE",
-    ready: "READY",
-    rejected: "REJECT",
-    cancelled: "CANCEL",
-    fulfilled: "FULFILL",
-  };
-  const action = actions[input.nextStatus];
-  if (!action) throw new Error("주문 처리 상태를 다시 확인해 주세요.");
-  return runWisOperation(
-    [
-      "review",
-      wisSemesterId(input.config),
-      input.orderId,
-      action,
-      input.memo || "",
-    ],
+};
+export type PointOrderReviewResult = {
+  orderId: string;
+  transactionId: string;
+  status: PointOrderStatus;
+};
+export type PointOrderBatchReviewOutcome = {
+  /** Orders the server confirmed, in processing order. */
+  succeeded: PointOrderReviewResult[];
+  /** The order that stopped the batch; later orders were not sent. */
+  failed: { orderId: string; error: Error } | null;
+};
+const isWisRevisionConflict = (error: any) =>
+  /^(?:(?:WIS|W8)_.*REVISION_CONFLICT|SEMESTER_REVISION_CONFLICT)$/.test(
+    String(error?.details?.reason || ""),
+  );
+// One exactly-once operation per order. The intent key is shared by single
+// and batch review so a saved command from either path resumes the same way.
+const runOrderReview = (
+  config: WisConfig,
+  orderId: string,
+  action: string,
+  memo: string,
+  loadState: () => Promise<WisState>,
+) =>
+  runWisOperation(
+    ["review", wisSemesterId(config), orderId, action, memo],
     true,
     async (step) => {
       const result = await step("review", async () => {
-        const state = await queryAllWisState(input.config, "orders"),
-          order = state.orders.find((item) => item.orderId === input.orderId);
+        const state = await loadState(),
+          order = state.orders.find((item) => item.orderId === orderId);
         if (!order) throw new Error("주문을 찾지 못했습니다.");
         return {
           commandType: "reviewWisOrder",
           payload: {
             ...wisRevisionScope(state),
-            orderId: input.orderId,
+            orderId,
             expectedOrderRevision: order.revision,
             action,
             reason:
-              input.memo?.trim() ||
+              memo.trim() ||
               (action === "REJECT"
                 ? "교사 주문 반려"
                 : action === "CANCEL"
@@ -405,6 +418,90 @@ export const reviewCanonicalPointOrder = async (input: {
       };
     },
   );
+export const reviewCanonicalPointOrder = async (input: {
+  config: WisConfig;
+  orderId: string;
+  nextStatus: PointOrderStatus;
+  actor: { uid: string };
+  memo?: string;
+}) => {
+  assertWisOwner(input.actor.uid);
+  const action = ORDER_REVIEW_ACTIONS[input.nextStatus];
+  if (!action) throw new Error("주문 처리 상태를 다시 확인해 주세요.");
+  return runOrderReview(
+    input.config,
+    input.orderId,
+    action,
+    input.memo || "",
+    () => queryAllWisState(input.config, "orders"),
+  );
+};
+// Order review changes only the order and its inventory/account documents,
+// never the semester or economy revision, so one orders read supplies the
+// revision scope and every order revision for the whole batch. A revision
+// conflict (another change landed first) re-reads once for that order; any
+// other error stops the batch so the teacher sees exactly what was applied.
+export const reviewCanonicalPointOrders = async (input: {
+  config: WisConfig;
+  items: PointOrderReviewItem[];
+  actor: { uid: string };
+  onProgress?: (completed: number, total: number) => void;
+}): Promise<PointOrderBatchReviewOutcome> => {
+  assertWisOwner(input.actor.uid);
+  const seen = new Set<string>();
+  const items = input.items.filter(
+    (item) =>
+      Boolean(item.orderId) &&
+      !seen.has(item.orderId) &&
+      Boolean(seen.add(item.orderId)),
+  );
+  if (items.some((item) => !ORDER_REVIEW_ACTIONS[item.nextStatus]))
+    throw new Error("주문 처리 상태를 다시 확인해 주세요.");
+  let shared: Promise<WisState> | null = null;
+  const loadShared = () =>
+    (shared ??= queryAllWisState(input.config, "orders"));
+  const succeeded: PointOrderReviewResult[] = [];
+  input.onProgress?.(0, items.length);
+  for (const item of items) {
+    const action = ORDER_REVIEW_ACTIONS[item.nextStatus]!,
+      memo = item.memo || "";
+    try {
+      assertWisOwner(input.actor.uid);
+      let result: PointOrderReviewResult;
+      try {
+        result = await runOrderReview(
+          input.config,
+          item.orderId,
+          action,
+          memo,
+          loadShared,
+        );
+      } catch (error) {
+        if (!isWisRevisionConflict(error)) throw error;
+        shared = null;
+        result = await runOrderReview(
+          input.config,
+          item.orderId,
+          action,
+          memo,
+          loadShared,
+        );
+      }
+      succeeded.push(result);
+      input.onProgress?.(succeeded.length, items.length);
+    } catch (error) {
+      return {
+        succeeded,
+        failed: {
+          orderId: item.orderId,
+          error: (error as Error)?.message
+            ? (error as Error)
+            : new Error("주문을 처리하지 못했습니다."),
+        },
+      };
+    }
+  }
+  return { succeeded, failed: null };
 };
 type AdjustmentRecovery = {
   transactionId: string;

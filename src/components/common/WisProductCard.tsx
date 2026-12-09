@@ -49,6 +49,11 @@ interface WisProductCardProps {
   previewOnly?: boolean;
   showAction?: boolean;
   actionRequiresEligibility?: boolean;
+  /** 사진 왼쪽 위 표시(예: 경매 중). */
+  badge?: string;
+  /** 옵션 묶음 카드: 가격 뒤에 붙는 말(예: "~")과 옵션 이름 요약. */
+  priceSuffix?: string;
+  optionSummary?: string;
 }
 const WisProductCard: React.FC<WisProductCardProps> = ({
   product,
@@ -62,6 +67,9 @@ const WisProductCard: React.FC<WisProductCardProps> = ({
   previewOnly = false,
   showAction = true,
   actionRequiresEligibility = true,
+  badge = "",
+  priceSuffix = "",
+  optionSummary = "",
 }) => {
   const { price, stock, canRequest, statusText, statusClassName } =
     getWisProductCardStatus(product, walletBalance);
@@ -75,7 +83,7 @@ const WisProductCard: React.FC<WisProductCardProps> = ({
           loading="lazy"
           decoding="async"
           width={640}
-          height={853}
+          height={800}
         />
       ) : (
         <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -83,6 +91,7 @@ const WisProductCard: React.FC<WisProductCardProps> = ({
         </svg>
       )}
       {!stock && <span className="wis-product-soldout">품절</span>}
+      {badge && <span className="wis-product-badge">{badge}</span>}
     </div>
   );
   return (
@@ -112,7 +121,13 @@ const WisProductCard: React.FC<WisProductCardProps> = ({
         {product.description?.trim() && (
           <p className="wis-product-description">{product.description}</p>
         )}
-        <strong className="wis-product-price">{formatWisAmount(price)}</strong>
+        {optionSummary && (
+          <p className="wis-product-options">{optionSummary}</p>
+        )}
+        <strong className="wis-product-price">
+          {formatWisAmount(price)}
+          {priceSuffix}
+        </strong>
         <div className="wis-product-meta">
           <span>
             {stock > 0

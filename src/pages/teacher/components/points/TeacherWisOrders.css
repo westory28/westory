@@ -1,0 +1,664 @@
+/* 구매 요청 관리: 새 주문 → 상품 준비 → 전달 → 완료·취소 내역.
+   단계 줄은 페이지 배경 위에 두고, 넘치면 그 줄 안에서만 좌우로 넘긴다.
+   행 배치는 화면 폭이 아니라 본문 폭(컨테이너)을 기준으로 바꾼다. */
+.teacher-wis-orders {
+  container: wis-orders / inline-size;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.teacher-wis-orders__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border-bottom: 1px solid var(--ws-border, #e5e7eb);
+}
+
+.teacher-wis-orders__steps {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.teacher-wis-orders__steps::-webkit-scrollbar {
+  display: none;
+}
+
+.teacher-wis-orders__step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -3px 0 transparent;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.teacher-wis-orders__step:hover {
+  color: var(--ws-text-strong, #111827);
+}
+
+.teacher-wis-orders .teacher-wis-orders__step:focus-visible {
+  outline-offset: -3px;
+}
+
+.teacher-wis-orders__step[aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 var(--ws-primary, #2563eb);
+  color: var(--ws-primary-text, #1e3a8a);
+  font-weight: 700;
+}
+
+.teacher-wis-orders__step-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ws-surface-subtle, #f1f5f9);
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__step[aria-pressed="true"]
+  .teacher-wis-orders__step-number {
+  background: var(--ws-primary, #2563eb);
+  color: var(--ws-surface, #ffffff);
+}
+
+.teacher-wis-orders__step-count {
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: var(--ws-surface-subtle, #f1f5f9);
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__step.has-work .teacher-wis-orders__step-count {
+  background: var(--ws-primary-soft, #eff6ff);
+  color: var(--ws-primary-text, #1e3a8a);
+}
+
+.teacher-wis-orders__step-arrow {
+  flex: none;
+  color: var(--ws-text-soft, #9ca3af);
+}
+
+.teacher-wis-orders__step-divider {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  margin: 0 8px;
+  background: var(--ws-border, #e5e7eb);
+}
+
+.teacher-wis-orders__bar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.teacher-wis-orders__progress {
+  color: var(--ws-primary-text, #1e3a8a);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__progress:empty {
+  display: none;
+}
+
+.teacher-wis-orders__panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.teacher-wis-orders__panel-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* 새 주문이 길어져도 선택 승인을 바로 누를 수 있게 단계 본문 안에서만 고정한다. */
+.teacher-wis-orders__panel-bar.is-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-wrap: nowrap;
+  padding: 4px 0;
+  background: var(--ws-bg, #f9fafb);
+}
+
+.teacher-wis-orders__check-all,
+.teacher-wis-orders__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.teacher-wis-orders__check-all {
+  padding-left: 12px;
+  color: var(--ws-text, #1f2937);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.teacher-wis-orders__check {
+  justify-content: center;
+  width: 44px;
+}
+
+.teacher-wis-orders__check-all input,
+.teacher-wis-orders__check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ws-primary, #2563eb);
+  cursor: pointer;
+}
+
+.teacher-wis-orders__pickup {
+  display: flex;
+  flex: 1 1 320px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 520px;
+}
+
+.teacher-wis-orders__pickup > span {
+  flex: none;
+  color: var(--ws-text, #1f2937);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.teacher-wis-orders__pickup input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--ws-surface, #ffffff);
+  color: var(--ws-text, #1f2937);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.teacher-wis-orders__chips {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.teacher-wis-orders__chips::-webkit-scrollbar {
+  display: none;
+}
+
+.teacher-wis-orders__chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 9999px;
+  background: var(--ws-surface, #ffffff);
+  color: var(--ws-text, #1f2937);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.teacher-wis-orders__chip > span {
+  color: var(--ws-text-muted, #6b7280);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__chip[aria-pressed="true"] {
+  border-color: var(--ws-primary, #2563eb);
+  background: var(--ws-primary-soft, #eff6ff);
+  color: var(--ws-primary-text, #1e3a8a);
+}
+
+.teacher-wis-orders .teacher-wis-orders__search {
+  flex: 0 1 280px;
+  width: auto;
+}
+
+/* 목록 표면 */
+.teacher-wis-orders__list,
+.teacher-wis-orders__group {
+  overflow: hidden;
+}
+
+.teacher-wis-orders__list > ul,
+.teacher-wis-orders__group > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teacher-wis-orders__groups {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.teacher-wis-orders__group-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 60px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--ws-border, #e5e7eb);
+}
+
+.teacher-wis-orders__group-head h3 {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ws-text-strong, #111827);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.teacher-wis-orders__group-meta {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.teacher-wis-orders__group-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.teacher-wis-orders__group-actions .teacher-wis-shop__button,
+.teacher-wis-orders__actions .teacher-wis-shop__button,
+.teacher-wis-orders__items .teacher-wis-shop__button {
+  padding-right: 12px;
+  padding-left: 12px;
+  white-space: nowrap;
+}
+
+.teacher-wis-orders__columns {
+  display: none;
+}
+
+.teacher-wis-orders__row {
+  display: grid;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+.teacher-wis-orders__row + .teacher-wis-orders__row {
+  border-top: 1px solid var(--ws-border, #e5e7eb);
+}
+
+.teacher-wis-orders__row.is-selected {
+  background: var(--ws-primary-soft, #eff6ff);
+}
+
+.teacher-wis-orders__row.is-busy {
+  opacity: 0.6;
+}
+
+.teacher-wis-orders__row .teacher-wis-orders__check {
+  grid-area: check;
+}
+.teacher-wis-orders__row .teacher-wis-orders__student {
+  grid-area: student;
+}
+.teacher-wis-orders__row .teacher-wis-orders__product {
+  grid-area: product;
+}
+.teacher-wis-orders__row .teacher-wis-orders__amount {
+  grid-area: amount;
+}
+.teacher-wis-orders__row .teacher-wis-orders__time {
+  grid-area: time;
+}
+.teacher-wis-orders__row .teacher-wis-orders__actions {
+  grid-area: actions;
+}
+.teacher-wis-orders__row .teacher-wis-orders__qty-cell {
+  grid-area: qty;
+}
+.teacher-wis-orders__row .teacher-wis-orders__detail {
+  grid-area: detail;
+}
+.teacher-wis-orders__row .teacher-wis-orders__items {
+  grid-area: items;
+}
+.teacher-wis-orders__row .teacher-wis-orders__result {
+  grid-area: result;
+}
+
+/* 좁은 본문: 학생·시각 / 상품·금액 / 처리 버튼 순서 */
+.teacher-wis-orders__row.is-requested {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "check student time"
+    "check product amount"
+    ". actions actions";
+  padding-left: 0;
+}
+
+.teacher-wis-orders__row.is-approved {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "student qty"
+    "detail detail"
+    "actions actions";
+}
+
+.teacher-wis-orders__row.is-ready {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "student actions"
+    "items items";
+}
+
+.teacher-wis-orders__row.is-history {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "student result"
+    "product amount"
+    "time time";
+}
+
+.teacher-wis-orders__student {
+  min-width: 0;
+  color: var(--ws-text, #1f2937);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.teacher-wis-orders__student strong {
+  color: var(--ws-text-strong, #111827);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__product {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.teacher-wis-orders__product-name {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.teacher-wis-orders__product-name strong {
+  color: var(--ws-text-strong, #111827);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.teacher-wis-orders__qty,
+.teacher-wis-orders__qty-cell {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__amount {
+  color: var(--ws-text-strong, #111827);
+  font-size: 14px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__time {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-wis-orders__row.is-history .teacher-wis-orders__time {
+  text-align: left;
+}
+
+.teacher-wis-orders__note-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.teacher-wis-orders__memo {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.teacher-wis-orders__memo > span {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
+.teacher-wis-orders .teacher-wis-orders__auction {
+  min-height: 24px;
+  padding: 2px 8px;
+  color: var(--ws-accent-text, #92400e);
+  background: var(--ws-accent-soft, #fef3c7);
+}
+
+.teacher-wis-orders__detail {
+  min-width: 0;
+}
+
+.teacher-wis-orders__detail:empty {
+  display: none;
+}
+
+.teacher-wis-orders__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.teacher-wis-orders__result {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.teacher-wis-orders__items {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teacher-wis-orders__items > li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.teacher-wis-orders__items > li > .teacher-wis-shop__button {
+  margin-left: auto;
+}
+
+.teacher-wis-orders__empty {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 48px 16px;
+  text-align: center;
+}
+
+.teacher-wis-orders__empty p {
+  margin: 0;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 14px;
+}
+
+.teacher-wis-orders__more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 16px;
+  border-top: 1px solid var(--ws-border, #e5e7eb);
+}
+
+/* 확인 대화상자 안의 주문 목록(대화상자는 화면 밖 공통 위치에 그려진다) */
+.teacher-wis-orders__dialog-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  color: var(--ws-text-strong, #111827);
+  list-style: disc;
+}
+
+@container wis-orders (max-width: 599px) {
+  .teacher-wis-orders .teacher-wis-orders__search {
+    flex: 1 1 100%;
+  }
+
+  .teacher-wis-orders__chips {
+    flex-basis: 100%;
+  }
+
+  .teacher-wis-orders__pickup {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+/* 넓은 본문: 열을 맞춘 표 형태 */
+@container wis-orders (min-width: 880px) {
+  .teacher-wis-orders__columns {
+    display: grid;
+    align-items: center;
+    column-gap: 12px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--ws-border, #e5e7eb);
+    color: var(--ws-text-muted, #6b7280);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .teacher-wis-orders__columns.is-requested,
+  .teacher-wis-orders__row.is-requested {
+    grid-template-columns:
+      44px minmax(132px, 1fr) minmax(0, 2.4fr)
+      96px 128px 136px;
+    grid-template-areas: "check student product amount time actions";
+    padding-left: 0;
+  }
+
+  .teacher-wis-orders__columns.is-requested > :nth-child(4),
+  .teacher-wis-orders__columns.is-requested > :nth-child(5),
+  .teacher-wis-orders__columns.is-history > :nth-child(4),
+  .teacher-wis-orders__columns.is-history > :nth-child(5) {
+    text-align: right;
+  }
+
+  .teacher-wis-orders__row.is-approved {
+    grid-template-columns: minmax(140px, 1fr) 56px minmax(0, 2fr) 272px;
+    grid-template-areas: "student qty detail actions";
+  }
+
+  .teacher-wis-orders__row.is-approved .teacher-wis-orders__detail:empty {
+    display: block;
+  }
+
+  .teacher-wis-orders__row.is-ready {
+    grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) 128px;
+    grid-template-areas: "student items actions";
+  }
+
+  .teacher-wis-orders__columns.is-history,
+  .teacher-wis-orders__row.is-history {
+    grid-template-columns: 120px minmax(132px, 1fr) minmax(0, 2.4fr) 96px 104px;
+    grid-template-areas: "time student product amount result";
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teacher-wis-orders__steps {
+    scroll-behavior: auto;
+  }
+}

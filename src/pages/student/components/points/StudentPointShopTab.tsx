@@ -5,10 +5,73 @@ import WisProductCard, {
   WIS_PRODUCT_CARD_GRID_CLASSNAME,
 } from "../../../../components/common/WisProductCard";
 import { formatWisAmount } from "../../../../lib/pointFormatters";
+import type {
+  WisAuction,
+  WisShopOptionGroup,
+} from "../../../../lib/wisAuction";
 import type { PointProduct, PointWallet } from "../../../../types";
+
+type ShopEntry =
+  | { kind: "product"; key: string; product: PointProduct }
+  | {
+      kind: "group";
+      key: string;
+      group: WisShopOptionGroup;
+      options: { label: string; product: PointProduct }[];
+    };
+
+/** 같은 상품의 색·구성 옵션을 한 카드로 묶는다. 옵션마다 재고·가격은 따로다. */
+const buildShopEntries = (
+  products: PointProduct[],
+  groups: WisShopOptionGroup[],
+): ShopEntry[] => {
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const groupOf = new Map<string, WisShopOptionGroup>();
+  for (const group of groups)
+    for (const item of group.items) groupOf.set(item.productId, group);
+  const emitted = new Set<string>();
+  const entries: ShopEntry[] = [];
+  for (const product of products) {
+    const group = groupOf.get(product.id);
+    if (!group) {
+      entries.push({ kind: "product", key: product.id, product });
+      continue;
+    }
+    if (emitted.has(group.groupId)) continue;
+    emitted.add(group.groupId);
+    const options = group.items.flatMap((item) => {
+      const option = byId.get(item.productId);
+      return option ? [{ label: item.label, product: option }] : [];
+    });
+    if (options.length === 1)
+      entries.push({
+        kind: "product",
+        key: product.id,
+        product: options[0].product,
+      });
+    else if (options.length > 1)
+      entries.push({
+        kind: "group",
+        key: `group:${group.groupId}`,
+        group,
+        options,
+      });
+  }
+  return entries;
+};
+const entryOptions = (entry: ShopEntry) =>
+  entry.kind === "group"
+    ? entry.options.map((option) => option.product)
+    : [entry.product];
+const entryMinPrice = (entry: ShopEntry) =>
+  Math.min(...entryOptions(entry).map((product) => Number(product.price || 0)));
+
 interface StudentPointShopTabProps {
   wallet: PointWallet;
   products: PointProduct[];
+  optionGroups?: WisShopOptionGroup[];
+  activeAuctions?: WisAuction[];
+  onOpenAuction?: () => void;
   selectedProduct: PointProduct | null;
   purchaseMemo: string;
   purchaseSubmitting: boolean;
@@ -35,6 +98,9 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
   onCloseRequest,
   onSubmitPurchaseRequest,
   onOpenOrders,
+  optionGroups = [],
+  activeAuctions = [],
+  onOpenAuction,
 }) => {
   const [search, setSearch] = useState(""),
     [availableOnly, setAvailableOnly] = useState(false);
@@ -50,20 +116,55 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
     purchaseQuantity >= 1 &&
     purchaseQuantity <= maxQuantity &&
     balance >= total;
+  const entries = useMemo(
+    () => buildShopEntries(products, optionGroups),
+    [products, optionGroups],
+  );
+  const selectedEntry = useMemo(
+    () =>
+      selectedProduct
+        ? entries.find(
+            (entry) =>
+              entry.kind === "group" &&
+              entry.options.some(
+                (option) => option.product.id === selectedProduct.id,
+              ),
+          ) || null
+        : null,
+    [entries, selectedProduct],
+  );
+  const auctionProductIds = useMemo(
+    () => new Set(activeAuctions.map((auction) => auction.productId)),
+    [activeAuctions],
+  );
   const visible = useMemo(() => {
-    const list = products.filter(
-      (product) =>
-        (!search.trim() ||
-          (product.name + " " + product.description)
-            .toLocaleLowerCase()
-            .includes(search.trim().toLocaleLowerCase())) &&
+    const query = search.trim().toLocaleLowerCase();
+    const list = entries.filter((entry) => {
+      const options = entryOptions(entry);
+      const haystack = [
+        entry.kind === "group" ? entry.group.name : "",
+        ...(entry.kind === "group"
+          ? entry.options.map((option) => option.label)
+          : []),
+        ...options.map((product) => product.name + " " + product.description),
+      ]
+        .join(" ")
+        .toLocaleLowerCase();
+      return (
+        (!query || haystack.includes(query)) &&
         (!availableOnly ||
-          getWisProductCardStatus(product, balance).canRequest),
-    );
-    if (sort === "price-low") list.sort((a, b) => a.price - b.price);
-    if (sort === "price-high") list.sort((a, b) => b.price - a.price);
+          options.some(
+            (product) => getWisProductCardStatus(product, balance).canRequest,
+          ))
+      );
+    });
+    if (sort === "price-low")
+      list.sort((a, b) => entryMinPrice(a) - entryMinPrice(b));
+    if (sort === "price-high")
+      list.sort((a, b) => entryMinPrice(b) - entryMinPrice(a));
     return list;
-  }, [products, search, availableOnly, sort, balance]);
+  }, [entries, search, availableOnly, sort, balance]);
+  const liveAuctions = activeAuctions.length;
   return (
     <section className="wis-shop" aria-label="위스 상점">
       <header className="ws-page-header wis-shop-header">
@@ -109,6 +210,18 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
           <option value="price-high">높은 가격순</option>
         </select>
       </div>
+      {liveAuctions > 0 && onOpenAuction && (
+        <button
+          type="button"
+          className="wis-shop-auction-banner"
+          onClick={onOpenAuction}
+        >
+          <span className="wis-shop-auction-banner__dot" aria-hidden="true" />
+          <i className="fas fa-gavel" aria-hidden="true" />
+          <strong>경매 {liveAuctions}건 진행 중</strong>
+          <span className="wis-shop-auction-banner__go">입찰하러 가기 ›</span>
+        </button>
+      )}
       {purchaseFeedback && !selectedProduct && (
         <p className="wis-shop-feedback" role="status">
           {purchaseFeedback}
@@ -124,18 +237,72 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
             : "아직 등록된 상품이 없습니다."}
         </div>
       ) : (
-        <div className={WIS_PRODUCT_CARD_GRID_CLASSNAME}>
-          {visible.map((product) => (
-            <WisProductCard
-              key={product.id}
-              product={product}
-              walletBalance={balance}
-              actionLabel="상품 선택"
-              actionRequiresEligibility={false}
-              onCardClick={() => onSelectProduct(product.id)}
-              onAction={() => onSelectProduct(product.id)}
-            />
-          ))}
+        <div className="wis-shop-grid-frame">
+          <div className={WIS_PRODUCT_CARD_GRID_CLASSNAME}>
+            {visible.map((entry) => {
+              if (entry.kind === "product") {
+                const product = entry.product;
+                return (
+                  <WisProductCard
+                    key={entry.key}
+                    product={product}
+                    walletBalance={balance}
+                    actionLabel="상품 선택"
+                    actionRequiresEligibility={false}
+                    badge={auctionProductIds.has(product.id) ? "경매 중" : ""}
+                    onCardClick={() => onSelectProduct(product.id)}
+                    onAction={() => onSelectProduct(product.id)}
+                  />
+                );
+              }
+              const optionProducts = entry.options.map(
+                (option) => option.product,
+              );
+              const lead =
+                optionProducts.find(
+                  (product) =>
+                    getWisProductCardStatus(product, balance).hasStock,
+                ) || optionProducts[0];
+              const prices = optionProducts.map((product) =>
+                Number(product.price || 0),
+              );
+              const stock = optionProducts.reduce(
+                (sum, product) =>
+                  sum + getWisProductCardStatus(product, balance).stock,
+                0,
+              );
+              return (
+                <WisProductCard
+                  key={entry.key}
+                  product={{
+                    ...lead,
+                    name: entry.group.name,
+                    price: Math.min(...prices),
+                    stock,
+                    availableStock: stock,
+                  }}
+                  walletBalance={balance}
+                  actionLabel="옵션 선택"
+                  actionRequiresEligibility={false}
+                  priceSuffix={
+                    Math.min(...prices) !== Math.max(...prices) ? "~" : ""
+                  }
+                  optionSummary={`옵션 ${entry.options.length} · ${entry.options
+                    .map((option) => option.label)
+                    .join(" · ")}`}
+                  badge={
+                    optionProducts.some((product) =>
+                      auctionProductIds.has(product.id),
+                    )
+                      ? "경매 중"
+                      : ""
+                  }
+                  onCardClick={() => onSelectProduct(lead.id)}
+                  onAction={() => onSelectProduct(lead.id)}
+                />
+              );
+            })}
+          </div>
         </div>
       )}
       <WisProductDetailModal
@@ -147,6 +314,48 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
         footer={
           selectedProduct && (
             <div className="wis-shop-checkout">
+              {selectedEntry?.kind === "group" && (
+                <div className="wis-shop-option-field">
+                  <span id="wis-shop-option-label">
+                    {selectedEntry.group.name} 옵션
+                  </span>
+                  <div
+                    className="wis-shop-options"
+                    role="radiogroup"
+                    aria-labelledby="wis-shop-option-label"
+                  >
+                    {selectedEntry.options.map((option) => {
+                      const optionStatus = getWisProductCardStatus(
+                        option.product,
+                        balance,
+                      );
+                      const selected = option.product.id === selectedProduct.id;
+                      return (
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          key={option.product.id}
+                          className="wis-shop-option"
+                          disabled={purchaseSubmitting}
+                          onClick={() =>
+                            !selected && onSelectProduct(option.product.id)
+                          }
+                        >
+                          <span>{option.label}</span>
+                          <small>
+                            {optionStatus.hasStock
+                              ? option.product.price !== selectedProduct.price
+                                ? formatWisAmount(option.product.price)
+                                : `${optionStatus.stock}개`
+                              : "품절"}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="wis-shop-quantity">
                 <span>수량</span>
                 <div className="wis-shop-quantity-control">
@@ -203,7 +412,11 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                   rows={2}
                   maxLength={500}
                   disabled={purchaseSubmitting}
-                  placeholder="색상 등 필요한 요청을 남겨 주세요. (선택)"
+                  placeholder={
+                    selectedEntry
+                      ? "필요한 요청을 남겨 주세요. (선택)"
+                      : "색상 등 필요한 요청을 남겨 주세요. (선택)"
+                  }
                 />
               </label>
               <div className="wis-shop-total">

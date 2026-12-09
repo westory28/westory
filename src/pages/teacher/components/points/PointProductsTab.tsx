@@ -50,6 +50,8 @@ interface PointProductsTabProps {
   onReorderProducts: (sourceId: string, targetId: string) => void;
   onSaveProductOrder: () => void;
   onSubmit: (event: React.FormEvent) => void;
+  /** 옵션 묶음 편집(서버 연결은 상위 화면이 맡는다). */
+  onOpenOptionGroups?: () => void;
 }
 
 type ProductFilter = "all" | "selling" | "low" | "soldout" | "hidden";
@@ -90,6 +92,7 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
   onToggleProduct,
   onDeleteProduct,
   onSubmit,
+  onOpenOptionGroups,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<ProductFilter>("all");
@@ -225,6 +228,15 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
                 />
               </label>
             )}
+            {onOpenOptionGroups && (
+              <button
+                type="button"
+                className="teacher-wis-shop__button"
+                onClick={onOpenOptionGroups}
+              >
+                옵션 묶음
+              </button>
+            )}
             <button
               type="button"
               className="teacher-wis-shop__button"
@@ -256,21 +268,23 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
             학생 상점 미리보기 <span>{previewProducts.length}개</span>
           </h3>
           {previewProducts.length ? (
-            <div className={WIS_PRODUCT_CARD_GRID_CLASSNAME}>
-              {previewProducts.map((product) => (
-                <WisProductCard
-                  key={product.id}
-                  product={{ ...product, stock: availableStock(product) }}
-                  walletBalance={Number(product.price || 0)}
-                  previewOnly
-                  onCardClick={() =>
-                    setPreviewSelectedProduct({
-                      ...product,
-                      stock: availableStock(product),
-                    })
-                  }
-                />
-              ))}
+            <div className="wis-shop-grid-frame">
+              <div className={WIS_PRODUCT_CARD_GRID_CLASSNAME}>
+                {previewProducts.map((product) => (
+                  <WisProductCard
+                    key={product.id}
+                    product={{ ...product, stock: availableStock(product) }}
+                    walletBalance={Number(product.price || 0)}
+                    previewOnly
+                    onCardClick={() =>
+                      setPreviewSelectedProduct({
+                        ...product,
+                        stock: availableStock(product),
+                      })
+                    }
+                  />
+                ))}
+              </div>
             </div>
           ) : (
             <div className="teacher-wis-shop__empty">

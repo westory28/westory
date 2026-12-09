@@ -8,6 +8,9 @@ import {
   getCanonicalPointTransactionPage,
   getCanonicalPointWalletPage,
   getCanonicalPointWallet,
+  reviewCanonicalPointOrders,
+  type PointOrderBatchReviewOutcome,
+  type PointOrderReviewItem,
 } from "../../lib/pointEconomyAdapter";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { TEACHER_POINT_TAB_LABELS } from "../../constants/pointLabels";
@@ -24,7 +27,6 @@ import {
   listPointOrders,
   listPointProducts,
   POINT_POLICY_FALLBACK,
-  reviewPointOrder,
   updatePointAdjustment,
   upsertPointPolicy,
   upsertPointProduct,
@@ -64,6 +66,8 @@ import PointRanksTab, {
 } from "./components/points/PointRanksTab";
 import PointProductsTab from "./components/points/PointProductsTab";
 import PointRequestsTab from "./components/points/PointRequestsTab";
+import WisAuctionManagementTab from "./components/points/WisAuctionManagementTab";
+import WisOptionGroupsDialog from "./components/points/WisOptionGroupsDialog";
 import PointsOverviewTab from "./components/points/PointsOverviewTab";
 import HallOfFameManagementTab from "./components/points/HallOfFameManagementTab";
 import TeacherAvatarShopPage from "./components/points/TeacherAvatarShopPage";
@@ -400,6 +404,7 @@ const ManagePoints: React.FC = () => {
       label: `${index + 1}반`,
     })),
   );
+  const [optionGroupsOpen, setOptionGroupsOpen] = useState(false);
   const [productForm, setProductForm] = useState<ProductFormState>(() =>
     createEmptyProductForm(),
   );
@@ -450,9 +455,11 @@ const ManagePoints: React.FC = () => {
       : activeTab;
   const currentViewRef = useRef(viewKey);
   currentViewRef.current = viewKey;
+  // 경매 관리는 자기 화면에서 필요한 상품·경매만 읽는다.
   const loading =
     activeTab !== "hall-of-fame" &&
     activeTab !== "stocks" &&
+    activeTab !== "auctions" &&
     (pointLoading || loadedScope !== requestScope || loadedView !== viewKey);
   const grantSelection = {
     grade: grantGradeFilter === "all" ? "" : grantGradeFilter,
@@ -968,7 +975,12 @@ const ManagePoints: React.FC = () => {
   }, [requestScope]);
 
   useEffect(() => {
-    if (activeTab === "hall-of-fame" || activeTab === "stocks" || !scopeReady)
+    if (
+      activeTab === "hall-of-fame" ||
+      activeTab === "stocks" ||
+      activeTab === "auctions" ||
+      !scopeReady
+    )
       return;
     if (
       loadedScope !== requestScope ||
@@ -1957,64 +1969,92 @@ const ManagePoints: React.FC = () => {
     }
   };
 
-  const handleSaveOrder = async (nextStatus: PointOrderStatus) => {
-    if (!selectedOrder || !canManage || orderSavingStatus) return;
-
-    const orderId = selectedOrder.id;
-    const memo = orderMemo.trim();
+  // One orders read for the whole batch (see reviewCanonicalPointOrders), one
+  // toast for the result and one list refresh afterwards.
+  const handleReviewOrders = async (
+    items: PointOrderReviewItem[],
+    onProgress: (completed: number, total: number) => void,
+  ): Promise<PointOrderBatchReviewOutcome | null> => {
+    if (!canManage || !items.length) return null;
+    const doneMessages: Partial<Record<PointOrderStatus, string>> = {
+      approved: "승인했습니다",
+      rejected: "거절하고 환불했습니다",
+      ready: "수령 준비로 바꿨습니다",
+      fulfilled: "전달 완료했습니다",
+      cancelled: "취소하고 환불했습니다",
+    };
+    const timeKeys: Partial<Record<PointOrderStatus, keyof PointOrder>> = {
+      approved: "approvedAt",
+      ready: "readyAt",
+      fulfilled: "fulfilledAt",
+      cancelled: "cancelledAt",
+    };
+    let outcome: PointOrderBatchReviewOutcome;
     try {
-      setOrderSavingOrderId(orderId);
-      setOrderSavingStatus(nextStatus);
-      setOrderFeedback("구매 요청 상태를 반영하는 중입니다.");
-      const result = await reviewPointOrder({
+      outcome = await reviewCanonicalPointOrders({
         config,
-        orderId,
-        nextStatus,
+        items,
         actor,
-        memo,
+        onProgress,
       });
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === result.orderId
-            ? {
-                ...order,
-                status: result.status,
-                stockDeducted:
-                  result.status === "approved" || result.status === "fulfilled",
-                reviewedAt: createLocalPointTimestamp(),
-                reviewedBy: actor.uid,
-                reviewReason: memo,
-              }
-            : order,
-        ),
-      );
-      setOrderFeedback("");
-      showToast({
-        tone: "success",
-        title: "주문 상태 변경",
-        message: "구매 요청 상태를 반영했습니다.",
-      });
-      void listPointOrders(config)
-        .then((nextOrders) => {
-          if (!isCurrentScope() || currentViewRef.current !== "requests")
-            return;
-          setOrders(nextOrders);
-        })
-        .catch((error) => {
-          console.warn("Failed to refresh point orders after review:", error);
-        });
     } catch (error: any) {
-      console.error("Failed to review point order:", error);
-      setOrderFeedback("");
+      console.error("Failed to review point orders:", error);
       showToast({
         tone: "error",
-        title: "주문 상태 변경 실패",
-        message: error?.message || "요청 상태 변경에 실패했습니다.",
+        title: "주문 처리 실패",
+        message: error?.message || "주문 상태를 바꾸지 못했습니다.",
       });
-    } finally {
-      setOrderSavingOrderId("");
-      setOrderSavingStatus(null);
+      return null;
     }
+    const memoById = new Map(
+      items.map((item) => [item.orderId, item.memo?.trim() || ""]),
+    );
+    const resultById = new Map(
+      outcome.succeeded.map((result) => [result.orderId, result]),
+    );
+    if (resultById.size) {
+      const now = createLocalPointTimestamp();
+      setOrders((prev) =>
+        prev.map((order) => {
+          const result = resultById.get(order.id);
+          if (!result) return order;
+          const timeKey = timeKeys[result.status];
+          return {
+            ...order,
+            status: result.status,
+            stockDeducted:
+              result.status === "approved" || result.status === "fulfilled",
+            reviewedAt: now,
+            reviewedBy: actor.uid,
+            reviewReason: memoById.get(order.id) || "",
+            ...(timeKey ? { [timeKey]: now } : {}),
+          };
+        }),
+      );
+    }
+    const count = outcome.succeeded.length;
+    if (!outcome.failed)
+      showToast({
+        tone: "success",
+        title: "주문 처리 완료",
+        message: `${count}건을 ${doneMessages[items[0].nextStatus] || "처리했습니다"}.`,
+      });
+    else
+      showToast({
+        tone: "error",
+        title: count ? "주문 처리 중단" : "주문 처리 실패",
+        message: count
+          ? `${count}/${items.length}건 처리 후 멈췄습니다. ${outcome.failed.error.message}`
+          : outcome.failed.error.message || "주문 상태를 바꾸지 못했습니다.",
+      });
+    try {
+      const nextOrders = await listPointOrders(config);
+      if (isCurrentScope() && currentViewRef.current === "requests")
+        setOrders(nextOrders);
+    } catch (error) {
+      console.warn("Failed to refresh point orders after review:", error);
+    }
+    return outcome;
   };
 
   const handleSelectEditableTransaction = (transactionId: string) => {
@@ -2190,13 +2230,15 @@ const ManagePoints: React.FC = () => {
               읽기 전용 권한으로 접속 중입니다.
             </div>
           )}
-          {(activeTab === "products" || activeTab === "requests") && (
+          {(activeTab === "products" ||
+            activeTab === "requests" ||
+            activeTab === "auctions") && (
             <PortalSubNavigation
               title="위스 상점"
               activeLabel={TEACHER_POINT_TAB_LABELS[activeTab]}
               variant="tabs"
             >
-              {(["products", "requests"] as const).map((tab) => (
+              {(["products", "requests", "auctions"] as const).map((tab) => (
                 <Link
                   key={tab}
                   to={`/teacher/points?tab=${tab}`}
@@ -2458,25 +2500,26 @@ const ManagePoints: React.FC = () => {
               onReorderProducts={handleReorderProducts}
               onSaveProductOrder={handleSaveProductOrder}
               onSubmit={handleSaveProductWithUpload}
+              onOpenOptionGroups={() => setOptionGroupsOpen(true)}
             />
+          )}
+          {activeTab === "products" && optionGroupsOpen && (
+            <WisOptionGroupsDialog
+              products={products}
+              canManage={canManage}
+              onClose={() => setOptionGroupsOpen(false)}
+            />
+          )}
+
+          {activeTab === "auctions" && (
+            <WisAuctionManagementTab config={config} canManage={canManage} />
           )}
 
           {!loading && activeTab === "requests" && (
             <PointRequestsTab
-              orders={filteredOrders}
-              allOrders={ordersWithStudentProfiles}
-              orderFilter={orderFilter}
-              selectedOrderId={selectedOrderId}
-              selectedOrder={selectedOrder}
-              orderMemo={orderMemo}
-              orderFeedback={orderFeedback}
-              orderSavingOrderId={orderSavingOrderId}
-              orderSavingStatus={orderSavingStatus}
+              orders={ordersWithStudentProfiles}
               canManage={canManage}
-              onFilterChange={setOrderFilter}
-              onSelectOrder={setSelectedOrderId}
-              onOrderMemoChange={setOrderMemo}
-              onSaveOrder={(status) => void handleSaveOrder(status)}
+              onReviewOrders={handleReviewOrders}
               onRefresh={refreshOrders}
             />
           )}

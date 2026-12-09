@@ -715,6 +715,76 @@ await test("Teacher review maps allowed order transitions to protected commands"
     }),
   );
 });
+await test("Teacher batch review reads orders once, re-reads only on conflict and stops at the first hard error", async () => {
+  const orders = [
+    { orderId: "o1", revision: 9, status: "REQUESTED" },
+    { orderId: "o2", revision: 4, status: "REQUESTED" },
+    { orderId: "o3", revision: 2, status: "REQUESTED" },
+    { orderId: "o4", revision: 1, status: "REQUESTED" },
+  ];
+  let o2Attempts = 0;
+  const h = harness(async (name, payload) => {
+    if (name === "getWisEconomyState") return state({ orders });
+    const orderId = payload.payload?.orderId;
+    if (orderId === "o2" && ++o2Attempts === 1)
+      throw Object.assign(Error("conflict"), {
+        code: "functions/aborted",
+        details: { reason: "WIS_ECONOMY_REVISION_CONFLICT" },
+      });
+    if (orderId === "o3")
+      throw Object.assign(Error("state"), {
+        code: "functions/failed-precondition",
+        details: { reason: "WIS_ORDER_STATE_INVALID" },
+      });
+    return {
+      status: "SUCCEEDED",
+      result: { orderId, status: "APPROVED" },
+    };
+  });
+  h.auth.currentUser = makeUser("teacher");
+  const progress = [];
+  const outcome = await h.adapter.reviewCanonicalPointOrders({
+    config,
+    items: ["o1", "o2", "o1", "o3", "o4"].map((orderId) => ({
+      orderId,
+      nextStatus: "approved",
+    })),
+    actor: { uid: "teacher" },
+    onProgress: (done, total) => progress.push(`${done}/${total}`),
+  });
+  assert.deepEqual(
+    [...outcome.succeeded].map((item) => item.orderId),
+    ["o1", "o2"],
+  );
+  assert.equal(outcome.failed?.orderId, "o3");
+  assert.match(outcome.failed.error.message, /주문 처리 상태/);
+  assert.deepEqual(progress, ["0/4", "1/4", "2/4"]);
+  assert.equal(
+    h.calls.filter((call) => call.name === "getWisEconomyState").length,
+    2,
+    "One orders read for the batch plus one re-read after the conflict",
+  );
+  const commands = h.calls
+    .filter((call) => call.name === "executeCommand")
+    .map((call) => call.payload);
+  assert.deepEqual(
+    commands.map((command) => command.payload.orderId),
+    ["o1", "o2", "o2", "o3"],
+    "Duplicates are dropped and o4 is never sent after the hard error",
+  );
+  assert.deepEqual(
+    commands.map((command) => command.payload.expectedOrderRevision),
+    [9, 4, 4, 2],
+  );
+  assert.equal(h.sensitive.length, 4);
+  await assert.rejects(
+    h.adapter.reviewCanonicalPointOrders({
+      config,
+      items: [{ orderId: "o1", nextStatus: "requested" }],
+      actor: { uid: "teacher" },
+    }),
+  );
+});
 await test("Teacher grants and deductions preserve integer amount and target account", async () => {
   const h = harness(async (name) =>
     name === "getWisEconomyState"

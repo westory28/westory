@@ -49,6 +49,14 @@ import type {
 import StudentPointHallOfFameTab from "./components/points/StudentPointHallOfFameTab";
 import StudentPointOrdersTab from "./components/points/StudentPointOrdersTab";
 import StudentPointShopTab from "./components/points/StudentPointShopTab";
+import StudentWisAuctionView from "./components/points/StudentWisAuctionView";
+import {
+  fetchActiveWisAuctions,
+  fetchWisShopLayout,
+  wisSemesterIdOf,
+  type WisAuction,
+  type WisShopOptionGroup,
+} from "../../lib/wisAuction";
 import StudentPointSummaryTab from "./components/points/StudentPointSummaryTab";
 import StudentPointNavigation from "./components/points/StudentPointNavigation";
 import StudentAvatarShopPage from "./components/points/StudentAvatarShopPage";
@@ -117,6 +125,11 @@ const Points: React.FC = () => {
     requestedTab === "orders"
       ? requestedTab
       : "overview";
+  // 경매장은 위스 상점 메뉴 안의 화면이다(메뉴 숨김·권한을 상점과 함께 따른다).
+  const shopView =
+    activeTab === "shop" && searchParams.get("view") === "auction"
+      ? "auction"
+      : "products";
   const titleTab = activeTab === "orders" ? "shop" : activeTab;
   const pageTitle = getStudentMenuLabel(
     menuConfig,
@@ -130,6 +143,8 @@ const Points: React.FC = () => {
   const [historyCursor, setHistoryCursor] = useState("");
   const walletRevisionRef = useRef(0);
   const [products, setProducts] = useState<PointProduct[]>([]);
+  const [optionGroups, setOptionGroups] = useState<WisShopOptionGroup[]>([]);
+  const [activeAuctions, setActiveAuctions] = useState<WisAuction[]>([]);
   const [orders, setOrders] = useState<PointOrder[]>([]);
   const [policy, setPolicy] = useState(POINT_POLICY_FALLBACK);
   const [hallOfFame, setHallOfFame] = useState<WisHallOfFameSnapshot | null>(
@@ -423,9 +438,23 @@ const Points: React.FC = () => {
     if (showLoading) setShopLoading(true);
     setShopErrorMessage("");
     try {
-      const loadedProducts = await listPointProducts(config, true);
+      const semesterId = wisSemesterIdOf(config);
+      // 옵션 묶음·경매 표시는 부가 정보라 실패해도 상품 목록은 보여 준다.
+      const [loadedProducts, layout, auctions] = await Promise.all([
+        listPointProducts(config, true),
+        fetchWisShopLayout(semesterId).catch((error) => {
+          console.warn("Failed to load wis shop layout:", error);
+          return null;
+        }),
+        fetchActiveWisAuctions(semesterId).catch((error) => {
+          console.warn("Failed to load wis auctions:", error);
+          return [] as WisAuction[];
+        }),
+      ]);
       if (!isCurrentScope()) return;
       setProducts(loadedProducts);
+      if (layout) setOptionGroups(layout.optionGroups);
+      setActiveAuctions(auctions);
       setShopLoaded(true);
     } catch (error) {
       console.error("Failed to load student point products:", error);
@@ -475,6 +504,8 @@ const Points: React.FC = () => {
     coreLoadInFlightRef.current = null;
     historyLoadInFlightRef.current = null;
     setProducts([]);
+    setOptionGroups([]);
+    setActiveAuctions([]);
     setOrders([]);
     setHistoryLoaded(false);
     setOrdersLoaded(false);
@@ -501,10 +532,10 @@ const Points: React.FC = () => {
       void loadPointData({ setTransactionsFromCore: true });
     if (activeTab === "orders") {
       void loadOrdersData({ force: true });
-    } else if (activeTab === "shop") {
+    } else if (activeTab === "shop" && shopView === "products") {
       void loadShopData({ force: true });
     }
-  }, [activeTab, requestScope]);
+  }, [activeTab, shopView, requestScope]);
 
   useEffect(() => {
     if (!scopeReady) return undefined;
@@ -701,11 +732,11 @@ const Points: React.FC = () => {
   const loading = coreLoading || coreOwner !== requestScope;
   const activeTabLoading =
     (activeTab === "orders" && ordersLoading) ||
-    (activeTab === "shop" && shopLoading);
+    (activeTab === "shop" && shopView === "products" && shopLoading);
   const activeTabErrorMessage =
     activeTab === "orders"
       ? ordersErrorMessage
-      : activeTab === "shop"
+      : activeTab === "shop" && shopView === "products"
         ? shopErrorMessage
         : "";
   const activeTabLoadingMessage =
@@ -729,7 +760,15 @@ const Points: React.FC = () => {
         }`}
       >
         {activeTab === "shop" || activeTab === "orders" ? (
-          <StudentPointNavigation activeTab={activeTab} pageTitle={pageTitle} />
+          <StudentPointNavigation
+            activeTab={
+              activeTab === "shop" && shopView === "auction"
+                ? "auction"
+                : activeTab
+            }
+            pageTitle={pageTitle}
+            liveAuctions={activeAuctions.length}
+          />
         ) : (
           <header className="ws-page-header mb-4">
             <h1>{pageTitle}</h1>
@@ -823,10 +862,39 @@ const Points: React.FC = () => {
             !errorMessage &&
             !activeTabLoading &&
             !activeTabErrorMessage &&
-            activeTab === "shop" && (
+            activeTab === "shop" &&
+            shopView === "auction" && (
+              <StudentWisAuctionView
+                key={`${uid}:${authGeneration}:${config?.year}:${config?.semester}`}
+                config={config}
+                semesterId={wisSemesterIdOf(config)}
+                uid={uid}
+                balance={Number(safeWallet.balance || 0)}
+                onWalletChanged={() =>
+                  void loadPointData({
+                    showLoading: false,
+                    setTransactionsFromCore: true,
+                    force: true,
+                  })
+                }
+                onOpenOrders={() => handleTabChange("orders")}
+              />
+            )}
+
+          {!loading &&
+            !errorMessage &&
+            !activeTabLoading &&
+            !activeTabErrorMessage &&
+            activeTab === "shop" &&
+            shopView === "products" && (
               <StudentPointShopTab
                 wallet={safeWallet}
                 products={products}
+                optionGroups={optionGroups}
+                activeAuctions={activeAuctions}
+                onOpenAuction={() =>
+                  setSearchParams({ tab: "shop", view: "auction" })
+                }
                 selectedProduct={selectedProduct}
                 purchaseMemo={purchaseMemo}
                 purchaseQuantity={purchaseQuantity}

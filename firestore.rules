@@ -987,6 +987,29 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // 위스 경매 게시판: 상품·호가·패들 번호·시각만 담긴 공개 정보이고 쓰기는
+    // functions/wisAuction.js만 한다. 실시간 구독은 갱신마다 이 규칙을 다시
+    // 평가해 문서 읽기로 과금되므로 세션·점검·등록 확인만 둔다.
+    match /semester_wis_auctions/{auctionId} {
+      allow get, list: if hasWestoryIdentity() && hasActiveApplicationSession()
+        && passesStudentMaintenanceFence() && passesStudentRegistrationFence();
+      allow create, update, delete: if false;
+    }
+
+    // 입찰자 문서에는 학생 이름과 계좌가 있다. 학생은 자기 문서만 읽는다.
+    match /semester_wis_auction_bidders/{bidderId} {
+      allow get, list: if hasWestoryIdentity() && hasActiveApplicationSession()
+        && resource.data.studentUid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // 상점 옵션 묶음(상품 ID와 옵션 이름). 교사 저장은 서버 함수로만 한다.
+    match /semester_wis_shop_layouts/{semesterId} {
+      allow get: if hasWestoryIdentity() && hasActiveApplicationSession()
+        && passesStudentMaintenanceFence() && passesStudentRegistrationFence();
+      allow list, create, update, delete: if false;
+    }
+
     // Stock authority fence: observe only this authorized user's current session.
     // Closure is itself a changed document, so an open listener loses access
     // without waiting for any student investment data to change.

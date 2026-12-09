@@ -5582,6 +5582,32 @@ exports.commandYongmoRoom = onCall({
   memory: '256MiB', concurrency: 80, timeoutSeconds: 30,
 }, yongmoHandlers.commandYongmoRoom);
 
+// 위스 경매와 상점 옵션 묶음. 입찰 보증금·환불·정산이 위스 원장을 쓰므로
+// Firestore nam5 곁(us-central1)에서 처리한다. 마감된 경매는 화면을 보던 사람이
+// 앞당겨 정산하고, 아무도 보지 않으면 10분마다 예약 작업이 마무리한다.
+const wisAuctionHandlers = require('./wisAuction').createWisAuctionHandlers({
+  db,
+  notifyWinners: (year, semester, uid, { productName, amount, orderId }) => createUserNotification(year, semester, uid, {
+    type: 'point_order_reviewed',
+    title: '위스 경매 낙찰',
+    body: `${productName} 경매에서 ${Number(amount).toLocaleString('ko-KR')}위스로 낙찰받았습니다.`,
+    targetUrl: '/student/points?tab=orders',
+    entityType: 'point_order',
+    entityId: orderId,
+    actorUid: 'system:wis-auction',
+    priority: 'high',
+    dedupeKey: `wis_auction_won:${year}:${semester}:${orderId}`,
+    templateValues: { productName, statusLabel: '낙찰' },
+  }),
+});
+const wisAuctionOptions = { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60, minInstances: 0, maxInstances: 20, concurrency: 80 };
+exports.manageWisShop = onCall(wisAuctionOptions, wisAuctionHandlers.manageWisShop);
+exports.bidWisAuction = onCall(wisAuctionOptions, wisAuctionHandlers.bidWisAuction);
+exports.settleWisAuctions = onSchedule({
+  region: 'us-central1', schedule: 'every 10 minutes', timeZone: 'Asia/Seoul',
+  maxInstances: 1, memory: '256MiB', timeoutSeconds: 300,
+}, wisAuctionHandlers.settleDueAuctions);
+
 exports.reviewHistoryClassroomExemptionRequest = onCall({ region: REGION }, async (request) => {
   const manager = await assertQuizManager(request);
   const { year, semester } = assertYearSemester(request.data);

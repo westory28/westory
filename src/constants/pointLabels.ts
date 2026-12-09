@@ -14,6 +14,7 @@ export const TEACHER_POINT_TAB_LABELS = {
   "hall-of-fame": "명예의 전당 관리",
   products: "상품 관리",
   requests: "구매 요청 관리",
+  auctions: "경매 관리",
   stocks: "위스피(WsPI)",
 } as const;
 

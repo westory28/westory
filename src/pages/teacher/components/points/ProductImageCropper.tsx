@@ -4,6 +4,7 @@ import InfoHelp from "../../../../components/common/InfoHelp";
 import ProductImageWatermark from "./ProductImageWatermark";
 import {
   cropProductImage,
+  getProductCropOutputSize,
   getProductCropRect,
   type ProductImageCrop,
 } from "../../../../lib/pointProductCrop";
@@ -122,7 +123,7 @@ const ProductImageCropper: React.FC<Props> = ({
       }}
     >
       <div className="wis-product-crop__title">
-        <strong>사진 자르기 · 1:1</strong>
+        <strong>사진 자르기 · 4:5</strong>
         <InfoHelp
           label="사진 자르기"
           sections={[
@@ -207,22 +208,24 @@ const ProductImageCropper: React.FC<Props> = ({
             image.height,
             start.crop,
           );
+          // One stage pixel covers the same source length on both axes.
+          const scale = startRect.width / start.width;
           setCrop({
             ...start.crop,
             x:
-              image.width > startRect.size
+              image.width > startRect.width
                 ? clamp(
                     start.crop.x -
-                      ((event.clientX - start.x) * startRect.size) /
-                        (start.width * (image.width - startRect.size)),
+                      ((event.clientX - start.x) * scale) /
+                        (image.width - startRect.width),
                   )
                 : 0.5,
             y:
-              image.height > startRect.size
+              image.height > startRect.height
                 ? clamp(
                     start.crop.y -
-                      ((event.clientY - start.y) * startRect.size) /
-                        (start.width * (image.height - startRect.size)),
+                      ((event.clientY - start.y) * scale) /
+                        (image.height - startRect.height),
                   )
                 : 0.5,
           });
@@ -244,10 +247,10 @@ const ProductImageCropper: React.FC<Props> = ({
               alt="상점에 표시될 사진"
               draggable={false}
               style={{
-                width: `${(image.width / rect.size) * 100}%`,
-                height: `${(image.height / rect.size) * 100}%`,
-                left: `${(-rect.x / rect.size) * 100}%`,
-                top: `${(-rect.y / rect.size) * 100}%`,
+                width: `${(image.width / rect.width) * 100}%`,
+                height: `${(image.height / rect.height) * 100}%`,
+                left: `${(-rect.x / rect.width) * 100}%`,
+                top: `${(-rect.y / rect.height) * 100}%`,
               }}
             />
             <span className="wis-product-crop__guides" aria-hidden="true" />
@@ -261,8 +264,8 @@ const ProductImageCropper: React.FC<Props> = ({
       </div>
       {rect && (
         <small>
-          저장 크기 {Math.floor(Math.min(rect.size, 1200))} ×{" "}
-          {Math.floor(Math.min(rect.size, 1200))}px
+          저장 크기 {getProductCropOutputSize(rect).width} ×{" "}
+          {getProductCropOutputSize(rect).height}px
         </small>
       )}
       <fieldset
@@ -290,9 +293,9 @@ const ProductImageCropper: React.FC<Props> = ({
               aria-label={label}
               disabled={
                 key === "x"
-                  ? image?.width === rect?.size
+                  ? image?.width === rect?.width
                   : key === "y"
-                    ? image?.height === rect?.size
+                    ? image?.height === rect?.height
                     : false
               }
               onChange={(event) => {

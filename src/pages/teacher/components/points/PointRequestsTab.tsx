@@ -1,510 +1,1058 @@
 import RefreshButton from "../../../../components/common/RefreshButton";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAppDialog } from "../../../../components/common/AppDialogProvider";
 import InfoHelp from "../../../../components/common/InfoHelp";
-import {
-  POINT_ORDER_STATUS_LABELS,
-  getPointFeedbackToneClass,
-} from "../../../../constants/pointLabels";
 import {
   formatPointDateTime,
   formatPointStudentLabel,
   formatWisAmount,
 } from "../../../../lib/pointFormatters";
+import type {
+  PointOrderBatchReviewOutcome,
+  PointOrderReviewItem,
+} from "../../../../lib/pointEconomyAdapter";
 import type { PointOrder, PointOrderStatus } from "../../../../types";
 import "./TeacherWisShop.css";
+import "./TeacherWisOrders.css";
+
+export type PointOrderReviewHandler = (
+  items: PointOrderReviewItem[],
+  onProgress: (completed: number, total: number) => void,
+) => Promise<PointOrderBatchReviewOutcome | null>;
 
 interface PointRequestsTabProps {
   orders: PointOrder[];
-  allOrders?: PointOrder[];
-  orderFilter: "all" | PointOrderStatus;
-  selectedOrderId: string;
-  selectedOrder: PointOrder | null;
-  orderMemo: string;
-  orderFeedback: string;
-  orderSavingOrderId: string;
-  orderSavingStatus: PointOrderStatus | null;
   canManage: boolean;
-  onFilterChange: (value: "all" | PointOrderStatus) => void;
-  onSelectOrder: (orderId: string) => void;
-  onOrderMemoChange: (value: string) => void;
-  onSaveOrder: (status: PointOrderStatus) => void;
-  onRefresh?: () => void;
+  onReviewOrders: PointOrderReviewHandler;
+  onRefresh?: () => void | Promise<unknown>;
 }
 
-const FLOW_STEPS: {
-  key: PointOrderStatus;
+type StepKey = "requested" | "approved" | "ready" | "history";
+type HistoryFilter = "all" | "fulfilled" | "rejected" | "cancelled";
+type BusyState = {
   label: string;
-  dateKey: "requestedAt" | "approvedAt" | "readyAt" | "fulfilledAt";
-}[] = [
-  { key: "requested", label: "주문 접수", dateKey: "requestedAt" },
-  { key: "approved", label: "승인", dateKey: "approvedAt" },
-  { key: "ready", label: "수령 준비", dateKey: "readyAt" },
-  { key: "fulfilled", label: "지급 완료", dateKey: "fulfilledAt" },
+  done: number;
+  total: number;
+  ids: Set<string>;
+};
+
+const WORK_STEPS: { key: Exclude<StepKey, "history">; label: string }[] = [
+  { key: "requested", label: "새 주문" },
+  { key: "approved", label: "상품 준비" },
+  { key: "ready", label: "전달" },
 ];
-const QUEUE_LABELS: Record<string, string> = {
-  requested: "승인 대기",
+const STEP_LABELS: Record<StepKey, string> = {
+  requested: "새 주문",
   approved: "상품 준비",
-  ready: "수령 대기",
-  fulfilled: "지급 완료",
+  ready: "전달",
+  history: "완료·취소 내역",
 };
-const NEXT_ACTION: Partial<
-  Record<PointOrderStatus, { status: PointOrderStatus; label: string }>
+const HISTORY_FILTERS: { key: HistoryFilter; label: string }[] = [
+  { key: "all", label: "전체" },
+  { key: "fulfilled", label: "전달 완료" },
+  { key: "rejected", label: "거절" },
+  { key: "cancelled", label: "취소" },
+];
+const HISTORY_RESULT: Partial<
+  Record<PointOrderStatus, { label: string; tone: string }>
 > = {
-  requested: { status: "approved", label: "주문 승인" },
-  approved: { status: "ready", label: "수령 준비 완료" },
-  ready: { status: "fulfilled", label: "지급 완료 처리" },
+  fulfilled: { label: "전달 완료", tone: "is-complete" },
+  rejected: { label: "거절·환불", tone: "is-warning" },
+  cancelled: { label: "취소·환불", tone: "is-warning" },
 };
+const HISTORY_PAGE_SIZE = 50;
+const AUCTION_MEMO_PREFIX = "경매 낙찰";
+
+const millis = (value: any) =>
+  value?.seconds ? Number(value.seconds) * 1000 : 0;
+const sortNumber = (value?: string) => {
+  const parsed = Number(value);
+  return value && Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
+};
+const compareStudents = (a: PointOrder, b: PointOrder) =>
+  sortNumber(a.grade) - sortNumber(b.grade) ||
+  sortNumber(a.class) - sortNumber(b.class) ||
+  sortNumber(a.number) - sortNumber(b.number) ||
+  (a.studentName || "").localeCompare(b.studentName || "", "ko") ||
+  millis(a.requestedAt) - millis(b.requestedAt);
+const quantityOf = (order: PointOrder) => order.quantity || 1;
+const studentCode = (order: PointOrder) =>
+  order.grade && order.class && order.number
+    ? `${order.grade}-${order.class}-${order.number}`
+    : formatPointStudentLabel({
+        grade: order.grade || "",
+        class: order.class || "",
+        number: order.number || "",
+      });
+const studentName = (order: PointOrder) => order.studentName || "이름 없음";
+const describeOrder = (order: PointOrder) =>
+  `${[studentCode(order), studentName(order)].filter(Boolean).join(" ")} · ${order.productName} ${quantityOf(order)}개`;
+const readMemo = (memo = "") => {
+  const text = memo.trim();
+  if (!text.startsWith(AUCTION_MEMO_PREFIX))
+    return { auction: false, note: text };
+  return {
+    auction: true,
+    note: text
+      .slice(AUCTION_MEMO_PREFIX.length)
+      .replace(/^[\s·:,-]+/, "")
+      .trim(),
+  };
+};
+const closedAt = (order: PointOrder) =>
+  millis(order.fulfilledAt) ||
+  millis(order.cancelledAt) ||
+  millis(order.reviewedAt) ||
+  millis(order.requestedAt);
 const normalizeSearch = (value: string) =>
   value.toLocaleLowerCase("ko-KR").replace(/\s+/g, "");
-const getStudentLabel = (order: PointOrder) =>
-  formatPointStudentLabel({
-    grade: order.grade || "",
-    class: order.class || "",
-    number: order.number || "",
-  });
-const getStatusClass = (status: PointOrderStatus) =>
-  status === "fulfilled"
-    ? "is-complete"
-    : status === "cancelled" || status === "rejected"
-      ? "is-warning"
-      : "is-selling";
 
-const OrderDetail: React.FC<{
-  order: PointOrder;
-  orderMemo: string;
-  orderFeedback: string;
-  saving: boolean;
-  actionDisabled: boolean;
-  canManage: boolean;
-  onOrderMemoChange: (value: string) => void;
-  onSaveOrder: (status: PointOrderStatus) => void;
-}> = ({
-  order,
-  orderMemo,
-  orderFeedback,
-  saving,
-  actionDisabled,
-  canManage,
-  onOrderMemoChange,
-  onSaveOrder,
+const OrderTime: React.FC<{ value: any; className?: string }> = ({
+  value,
+  className = "teacher-wis-orders__time",
 }) => {
-  const { confirm } = useAppDialog();
-  const nextAction = NEXT_ACTION[order.status];
-  const currentIndex = FLOW_STEPS.findIndex(
-    (step) => step.key === order.status,
-  );
-  const isClosed = order.status === "cancelled" || order.status === "rejected";
-  const [confirming, setConfirming] = useState(false);
-  const disabled = actionDisabled || confirming;
-  const requestAction = async (nextStatus: PointOrderStatus) => {
-    if (disabled || !canManage) return;
-    if (
-      nextStatus === "fulfilled" ||
-      nextStatus === "cancelled" ||
-      nextStatus === "rejected"
-    ) {
-      setConfirming(true);
-      try {
-        const fulfilled = nextStatus === "fulfilled";
-        const accepted = await confirm({
-          title: fulfilled
-            ? "상품 지급을 완료하시겠습니까?"
-            : nextStatus === "rejected"
-              ? "주문을 반려하시겠습니까?"
-              : "주문을 취소하시겠습니까?",
-          message: (
-            <>
-              <strong>
-                {order.studentName || "학생"} · {order.productName}{" "}
-                {order.quantity || 1}개
-              </strong>
-              <br />
-              {fulfilled
-                ? "학생에게 상품을 전달한 뒤 완료 처리해 주세요."
-                : `${formatWisAmount(order.priceSnapshot)}가 환불되고 확보한 재고가 판매 가능 수량으로 돌아갑니다.`}
-            </>
-          ),
-          confirmLabel: fulfilled
-            ? "지급 완료"
-            : nextStatus === "rejected"
-              ? "반려·환불"
-              : "취소·환불",
-          tone: fulfilled ? "info" : "danger",
-        });
-        if (!accepted) return;
-        onSaveOrder(nextStatus);
-      } finally {
-        setConfirming(false);
-      }
-    } else onSaveOrder(nextStatus);
-  };
-
+  const time = millis(value);
+  if (!time) return <span className={className}>—</span>;
   return (
-    <div className="teacher-wis-shop__order-detail" aria-busy={saving}>
-      <div className="teacher-wis-shop__detail-body">
-        <ol className="teacher-wis-shop__timeline" aria-label="주문 처리 단계">
-          {FLOW_STEPS.map((step, index) => (
-            <li
-              key={step.key}
-              className={!isClosed && index <= currentIndex ? "is-reached" : ""}
-              aria-current={
-                !isClosed && index === currentIndex ? "step" : undefined
-              }
-            >
-              <span className="teacher-wis-shop__step-number">
-                {!isClosed && index < currentIndex ? (
-                  <i className="fas fa-check" aria-hidden="true" />
-                ) : (
-                  index + 1
-                )}
-              </span>
-              <strong>{step.label}</strong>
-              <time>
-                {order[step.dateKey]
-                  ? formatPointDateTime(order[step.dateKey])
-                  : "—"}
-              </time>
-            </li>
-          ))}
-        </ol>
-        {isClosed && (
-          <p className="teacher-wis-shop__closed-note">
-            <strong>{POINT_ORDER_STATUS_LABELS[order.status]}</strong> ·{" "}
-            {formatPointDateTime(order.cancelledAt || order.reviewedAt)} ·{" "}
-            {formatWisAmount(order.priceSnapshot)} 환불
-          </p>
-        )}
-        <dl className="teacher-wis-shop__order-facts">
-          <div>
-            <dt>주문 수량</dt>
-            <dd>{order.quantity || 1}개</dd>
-          </div>
-          <div>
-            <dt>주문 금액</dt>
-            <dd>{formatWisAmount(order.priceSnapshot)}</dd>
-          </div>
-          {order.unitPrice != null && (
-            <div>
-              <dt>상품 가격</dt>
-              <dd>{formatWisAmount(order.unitPrice)}</dd>
-            </div>
-          )}
-        </dl>
-        {order.memo && (
-          <div className="teacher-wis-shop__order-note">
-            <strong>학생 요청</strong>
-            <p>{order.memo}</p>
-          </div>
-        )}
-      </div>
-      <div className="teacher-wis-shop__order-processing">
-        {canManage && nextAction ? (
-          <>
-            <label className="teacher-wis-shop__field">
-              <span>학생에게 전할 메모</span>
-              <textarea
-                rows={3}
-                value={orderMemo}
-                disabled={disabled}
-                maxLength={1000}
-                onChange={(event) => onOrderMemoChange(event.target.value)}
-                placeholder="수령 장소·시간 또는 처리 사유"
-              />
-            </label>
-            <button
-              type="button"
-              className="teacher-wis-shop__button is-primary"
-              disabled={disabled}
-              onClick={() => void requestAction(nextAction.status)}
-            >
-              {saving ? "처리 중…" : nextAction.label}
-            </button>
-            <div className="teacher-wis-shop__secondary-actions">
-              {order.status === "requested" ? (
-                <button
-                  type="button"
-                  className="teacher-wis-shop__button is-danger"
-                  disabled={disabled}
-                  onClick={() => void requestAction("rejected")}
-                >
-                  반려·환불
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="teacher-wis-shop__button is-danger"
-                  disabled={disabled}
-                  onClick={() => void requestAction("cancelled")}
-                >
-                  취소·환불
-                </button>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="teacher-wis-shop__order-note">
-            <strong>{canManage ? "처리 결과" : "조회 전용"}</strong>
-            <p>{order.reviewReason || "등록된 처리 메모가 없습니다."}</p>
-          </div>
-        )}
-        {order.reviewReason && canManage && nextAction && (
-          <p className="teacher-wis-shop__previous-memo">
-            최근 메모: {order.reviewReason}
-          </p>
-        )}
-        {orderFeedback && (
-          <p
-            role="status"
-            aria-live="polite"
-            className={`teacher-wis-shop__feedback ${getPointFeedbackToneClass(orderFeedback)}`}
-          >
-            {orderFeedback}
-          </p>
-        )}
-      </div>
-    </div>
+    <time
+      className={className}
+      dateTime={new Date(time).toISOString()}
+      title={formatPointDateTime(value)}
+    >
+      {new Date(time).toLocaleString("ko-KR", {
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })}
+    </time>
   );
 };
+
+const AuctionBadge = () => (
+  <span className="teacher-wis-shop__badge teacher-wis-orders__auction">
+    경매 낙찰
+  </span>
+);
+
+const OrderNote: React.FC<{ order: PointOrder }> = ({ order }) => {
+  const { auction, note } = readMemo(order.memo);
+  if (!auction && !note) return null;
+  return (
+    <span className="teacher-wis-orders__note-line">
+      {auction && <AuctionBadge />}
+      {note && (
+        <small className="teacher-wis-orders__memo">
+          {!auction && <span>요청</span>}
+          {note}
+        </small>
+      )}
+    </span>
+  );
+};
+
+const StepChevron = () => (
+  <svg
+    className="teacher-wis-orders__step-arrow"
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path
+      d="M6 3.5 10.5 8 6 12.5"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const OrderList: React.FC<{ orders: PointOrder[] }> = ({ orders }) => (
+  <ul className="teacher-wis-orders__dialog-list">
+    {orders.slice(0, 5).map((order) => (
+      <li key={order.id}>{describeOrder(order)}</li>
+    ))}
+    {orders.length > 5 && <li>외 {orders.length - 5}건</li>}
+  </ul>
+);
+
+const firstStepWithWork = (orders: PointOrder[]): StepKey =>
+  WORK_STEPS.find((step) => orders.some((order) => order.status === step.key))
+    ?.key || "history";
 
 const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
   orders,
-  allOrders = orders,
-  orderFilter,
-  selectedOrderId,
-  selectedOrder,
-  orderMemo,
-  orderFeedback,
-  orderSavingOrderId,
-  orderSavingStatus,
   canManage,
-  onFilterChange,
-  onSelectOrder,
-  onOrderMemoChange,
-  onSaveOrder,
+  onReviewOrders,
   onRefresh,
 }) => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const normalizedSearch = normalizeSearch(searchQuery);
-  const visibleOrders = useMemo(
-    () =>
-      orders.filter((order) =>
-        normalizeSearch(
-          `${order.studentName} ${getStudentLabel(order)} ${order.productName}`,
-        ).includes(normalizedSearch),
-      ),
-    [orders, normalizedSearch],
-  );
-  const switchFilter = (value: "all" | PointOrderStatus) => {
-    onFilterChange(value);
-    onSelectOrder("");
+  const { confirm, prompt } = useAppDialog();
+  const [step, setStep] = useState<StepKey>(() => firstStepWithWork(orders));
+  const [busy, setBusy] = useState<BusyState | null>(null);
+  const busyRef = useRef(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [pickupNote, setPickupNote] = useState("");
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const isBusy = Boolean(busy);
+  const canAct = (order: PointOrder) => canManage && !order.readOnly;
+
+  const lists = useMemo(() => {
+    const requested: PointOrder[] = [];
+    const approved: PointOrder[] = [];
+    const ready: PointOrder[] = [];
+    const history: PointOrder[] = [];
+    for (const order of orders) {
+      if (order.status === "requested") requested.push(order);
+      else if (order.status === "approved") approved.push(order);
+      else if (order.status === "ready") ready.push(order);
+      else history.push(order);
+    }
+    requested.sort(
+      (a, b) =>
+        millis(a.requestedAt) - millis(b.requestedAt) || compareStudents(a, b),
+    );
+    history.sort((a, b) => closedAt(b) - closedAt(a));
+    return { requested, approved, ready, history };
+  }, [orders]);
+  const counts: Record<StepKey, number> = {
+    requested: lists.requested.length,
+    approved: lists.approved.length,
+    ready: lists.ready.length,
+    history: lists.history.length,
   };
 
-  return (
-    <section className="teacher-wis-shop" aria-label="상점 주문 관리">
-      <header className="ws-page-header teacher-wis-shop__heading">
-        <div>
-          <span className="teacher-wis-shop__eyebrow">위스 상점</span>
-          <h2>
-            주문 관리{" "}
-            <InfoHelp
-              label="주문 처리"
-              sections={[
-                {
-                  rows: [
-                    {
-                      label: "승인 대기",
-                      content: "학생이 주문하면 위스와 재고가 먼저 확보됩니다.",
-                    },
-                    {
-                      label: "상품 준비",
-                      content: "승인한 주문의 상품을 준비합니다.",
-                    },
-                    {
-                      label: "수령 대기",
-                      content:
-                        "수령 장소·시간을 메모하고 수령 준비 완료로 변경합니다.",
-                    },
-                    {
-                      label: "지급 완료",
-                      content: "학생에게 상품을 전달한 뒤 완료 처리합니다.",
-                    },
-                  ],
-                },
-              ]}
-            />
-          </h2>
-        </div>
-        {onRefresh && (
-          <RefreshButton
-            onClick={onRefresh}
-            disabled={Boolean(orderSavingStatus)}
-            label="주문 내역 새로고침"
-          />
-        )}
-        {!canManage && (
-          <span className="teacher-wis-shop__badge">조회 전용</span>
-        )}
-      </header>
-      <div
-        className="teacher-wis-shop__queues"
-        role="group"
-        aria-label="주문 처리별 조회"
-      >
-        {FLOW_STEPS.map((step, index) => (
-          <button
-            key={step.key}
-            type="button"
-            aria-pressed={orderFilter === step.key}
-            onClick={() => switchFilter(step.key)}
-            disabled={Boolean(orderSavingStatus)}
-          >
-            <span className="teacher-wis-shop__queue-label">
-              <span>{index + 1}</span>
-              {QUEUE_LABELS[step.key]}
-            </span>
-            <strong>
-              {allOrders.filter((order) => order.status === step.key).length}
-              <small>건</small>
-            </strong>
-          </button>
-        ))}
-      </div>
-      <div className="teacher-wis-shop__toolbar">
-        <label className="teacher-wis-shop__search">
-          <i className="fas fa-search" aria-hidden="true" />
-          <span className="sr-only">학생, 학급 또는 상품 검색</span>
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="학생·학급·상품 검색"
-          />
-        </label>
-        <div className="teacher-wis-shop__actions">
-          <span className="teacher-wis-shop__result-count" aria-live="polite">
-            {visibleOrders.length}건
-          </span>
-          <label className="teacher-wis-shop__select">
-            <span className="sr-only">주문 상태</span>
-            <select
-              value={orderFilter}
-              onChange={(event) =>
-                switchFilter(event.target.value as "all" | PointOrderStatus)
+  const pickGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        productName: string;
+        quantity: number;
+        orders: PointOrder[];
+      }
+    >();
+    for (const order of lists.approved) {
+      const key = order.productId || order.productName;
+      const group = groups.get(key) || {
+        key,
+        productName: order.productName,
+        quantity: 0,
+        orders: [],
+      };
+      group.quantity += quantityOf(order);
+      group.orders.push(order);
+      groups.set(key, group);
+    }
+    return Array.from(groups.values())
+      .map((group) => ({
+        ...group,
+        orders: group.orders.sort(compareStudents),
+      }))
+      .sort((a, b) => a.productName.localeCompare(b.productName, "ko"));
+  }, [lists.approved]);
+
+  const handoffGroups = useMemo(() => {
+    const classes = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        sample: PointOrder;
+        orders: PointOrder[];
+        students: Map<string, PointOrder[]>;
+      }
+    >();
+    for (const order of [...lists.ready].sort(compareStudents)) {
+      const key =
+        order.grade && order.class ? `${order.grade}-${order.class}` : "";
+      const group = classes.get(key) || {
+        key,
+        label: key ? `${order.grade}학년 ${order.class}반` : "소속 정보 없음",
+        sample: order,
+        orders: [],
+        students: new Map<string, PointOrder[]>(),
+      };
+      const studentKey =
+        order.uid || `${order.studentName}-${order.number || ""}`;
+      group.orders.push(order);
+      group.students.set(studentKey, [
+        ...(group.students.get(studentKey) || []),
+        order,
+      ]);
+      classes.set(key, group);
+    }
+    return Array.from(classes.values()).sort(
+      (a, b) =>
+        Number(!a.key) - Number(!b.key) || compareStudents(a.sample, b.sample),
+    );
+  }, [lists.ready]);
+
+  const historyRows = useMemo(() => {
+    const query = normalizeSearch(historyQuery);
+    return lists.history.filter(
+      (order) =>
+        (historyFilter === "all" || order.status === historyFilter) &&
+        (!query ||
+          normalizeSearch(
+            `${studentCode(order)} ${order.studentName} ${order.productName}`,
+          ).includes(query)),
+    );
+  }, [historyFilter, historyQuery, lists.history]);
+
+  // Keep only still-new orders selected after approvals or a refresh.
+  useEffect(() => {
+    setSelectedIds((current) => {
+      const valid = new Set(lists.requested.map((order) => order.id));
+      const next = new Set(Array.from(current).filter((id) => valid.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [lists.requested]);
+
+  useEffect(() => {
+    const container = stepsRef.current;
+    const active = container?.querySelector<HTMLElement>(
+      '[aria-pressed="true"]',
+    );
+    if (!container || !active) return;
+    const box = container.getBoundingClientRect();
+    const target = active.getBoundingClientRect();
+    if (target.left < box.left) container.scrollLeft -= box.left - target.left;
+    else if (target.right > box.right)
+      container.scrollLeft += target.right - box.right;
+  }, [step]);
+
+  const selectableRequested = lists.requested.filter(canAct);
+  const selectedCount = selectableRequested.filter((order) =>
+    selectedIds.has(order.id),
+  ).length;
+  const allSelected =
+    selectableRequested.length > 0 &&
+    selectedCount === selectableRequested.length;
+  useEffect(() => {
+    if (selectAllRef.current)
+      selectAllRef.current.indeterminate = selectedCount > 0 && !allSelected;
+  }, [allSelected, selectedCount]);
+
+  const run = async (
+    items: PointOrderReviewItem[],
+    label: string,
+  ): Promise<PointOrderBatchReviewOutcome | null> => {
+    if (!canManage || busyRef.current || !items.length) return null;
+    busyRef.current = true;
+    setBusy({
+      label,
+      done: 0,
+      total: items.length,
+      ids: new Set(items.map((item) => item.orderId)),
+    });
+    try {
+      return await onReviewOrders(items, (done, total) =>
+        setBusy((current) => (current ? { ...current, done, total } : current)),
+      );
+    } finally {
+      busyRef.current = false;
+      setBusy(null);
+    }
+  };
+  const toItems = (
+    list: PointOrder[],
+    nextStatus: PointOrderStatus,
+    memo = "",
+  ): PointOrderReviewItem[] =>
+    list
+      .filter(canAct)
+      .map((order) => ({ orderId: order.id, nextStatus, memo }));
+
+  const approve = (list: PointOrder[]) =>
+    run(toItems(list, "approved"), "승인");
+  const approveSelected = async () => {
+    const outcome = await approve(
+      selectableRequested.filter((order) => selectedIds.has(order.id)),
+    );
+    if (outcome?.succeeded.length)
+      setSelectedIds((current) => {
+        const next = new Set(current);
+        outcome.succeeded.forEach((result) => next.delete(result.orderId));
+        return next;
+      });
+  };
+  const reject = async (order: PointOrder) => {
+    if (!canAct(order) || busyRef.current) return;
+    const reason = await prompt({
+      title: "주문을 거절할까요?",
+      message: (
+        <>
+          <strong>{describeOrder(order)}</strong>
+          <br />
+          {formatWisAmount(order.priceSnapshot)}가 환불되고 재고가 돌아갑니다.
+        </>
+      ),
+      inputLabel: "거절 사유 (학생에게 표시)",
+      maxLength: 200,
+      required: true,
+      requiredMessage: "거절 사유를 입력해 주세요.",
+      confirmLabel: "거절·환불",
+      tone: "danger",
+    });
+    if (reason === null) return;
+    await run(toItems([order], "rejected", reason.trim()), "거절");
+  };
+  const markReady = (list: PointOrder[]) =>
+    run(toItems(list, "ready", pickupNote.trim()), "준비 완료");
+  const fulfill = async (list: PointOrder[]) => {
+    const targets = list.filter(canAct);
+    if (!targets.length || busyRef.current) return;
+    const accepted = await confirm({
+      title:
+        targets.length > 1
+          ? `${targets.length}건을 전달 완료할까요?`
+          : "전달 완료할까요?",
+      message: (
+        <>
+          <OrderList orders={targets} />
+          <p>전달 완료 후에는 취소·환불할 수 없습니다.</p>
+        </>
+      ),
+      confirmLabel: "전달 완료",
+      tone: "info",
+    });
+    if (!accepted) return;
+    await run(toItems(targets, "fulfilled"), "전달 완료");
+  };
+  const cancel = async (order: PointOrder) => {
+    if (!canAct(order) || busyRef.current) return;
+    const reason = await prompt({
+      title: "주문을 취소하고 환불할까요?",
+      message: (
+        <>
+          <strong>{describeOrder(order)}</strong>
+          <br />
+          {formatWisAmount(order.priceSnapshot)}가 환불되고 재고가 돌아갑니다.
+        </>
+      ),
+      inputLabel: "취소 사유 (학생에게 표시, 선택)",
+      maxLength: 200,
+      confirmLabel: "취소·환불",
+      cancelLabel: "닫기",
+      tone: "danger",
+    });
+    if (reason === null) return;
+    await run(toItems([order], "cancelled", reason.trim()), "취소");
+  };
+
+  const rowBusy = (order: PointOrder) => Boolean(busy?.ids.has(order.id));
+  const actionDisabled = (order: PointOrder) => !canAct(order) || isBusy;
+  const progressText = busy
+    ? busy.done >= busy.total
+      ? "목록 갱신 중"
+      : busy.total > 1
+        ? `${busy.label} ${busy.done + 1}/${busy.total} 처리 중`
+        : `${busy.label} 처리 중`
+    : "";
+  const nextWorkStep = WORK_STEPS.find(
+    (item) => item.key !== step && counts[item.key] > 0,
+  );
+  const emptyState = (message: string) => (
+    <div className="teacher-wis-orders__empty ws-surface">
+      <p>{message}</p>
+      {nextWorkStep && (
+        <button
+          type="button"
+          className="teacher-wis-shop__button"
+          onClick={() => setStep(nextWorkStep.key)}
+        >
+          {nextWorkStep.label} {counts[nextWorkStep.key]}건 보기
+        </button>
+      )}
+    </div>
+  );
+  const hiddenLabel = (order: PointOrder) => (
+    <span className="sr-only"> {describeOrder(order)}</span>
+  );
+
+  const renderRequested = () =>
+    lists.requested.length ? (
+      <>
+        <div className="teacher-wis-orders__panel-bar is-sticky">
+          <label className="teacher-wis-orders__check-all">
+            <input
+              ref={selectAllRef}
+              type="checkbox"
+              checked={allSelected}
+              disabled={!selectableRequested.length || isBusy}
+              onChange={() =>
+                setSelectedIds(
+                  allSelected
+                    ? new Set()
+                    : new Set(selectableRequested.map((order) => order.id)),
+                )
               }
-              disabled={Boolean(orderSavingStatus)}
-            >
-              <option value="all">전체 상태</option>
-              {(
-                Object.keys(POINT_ORDER_STATUS_LABELS) as PointOrderStatus[]
-              ).map((status) => (
-                <option key={status} value={status}>
-                  {POINT_ORDER_STATUS_LABELS[status]}
-                </option>
-              ))}
-            </select>
+            />
+            <span>전체 선택</span>
+          </label>
+          <button
+            type="button"
+            className="teacher-wis-shop__button is-primary"
+            disabled={!selectedCount || isBusy}
+            onClick={() => void approveSelected()}
+          >
+            선택 승인{selectedCount ? ` ${selectedCount}건` : ""}
+          </button>
+        </div>
+        <div className="teacher-wis-orders__list ws-surface">
+          <div
+            className="teacher-wis-orders__columns is-requested"
+            aria-hidden="true"
+          >
+            <span />
+            <span>학생</span>
+            <span>상품</span>
+            <span>금액</span>
+            <span>주문 시각</span>
+            <span />
+          </div>
+          <ul>
+            {lists.requested.map((order) => (
+              <li
+                key={order.id}
+                className={`teacher-wis-orders__row is-requested${selectedIds.has(order.id) ? " is-selected" : ""}${rowBusy(order) ? " is-busy" : ""}`}
+                aria-busy={rowBusy(order)}
+              >
+                <label className="teacher-wis-orders__check">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(order.id)}
+                    disabled={actionDisabled(order)}
+                    onChange={() =>
+                      setSelectedIds((current) => {
+                        const next = new Set(current);
+                        if (next.has(order.id)) next.delete(order.id);
+                        else next.add(order.id);
+                        return next;
+                      })
+                    }
+                  />
+                  <span className="sr-only">{describeOrder(order)} 선택</span>
+                </label>
+                <span className="teacher-wis-orders__student">
+                  <strong>{studentCode(order)}</strong> {studentName(order)}
+                </span>
+                <span className="teacher-wis-orders__product">
+                  <span className="teacher-wis-orders__product-name">
+                    <strong>{order.productName}</strong>
+                    <span className="teacher-wis-orders__qty">
+                      × {quantityOf(order)}
+                    </span>
+                  </span>
+                  <OrderNote order={order} />
+                </span>
+                <strong className="teacher-wis-orders__amount">
+                  {formatWisAmount(order.priceSnapshot)}
+                </strong>
+                <OrderTime value={order.requestedAt} />
+                <span className="teacher-wis-orders__actions">
+                  <button
+                    type="button"
+                    className="teacher-wis-shop__button is-danger"
+                    disabled={actionDisabled(order)}
+                    onClick={() => void reject(order)}
+                  >
+                    거절{hiddenLabel(order)}
+                  </button>
+                  <button
+                    type="button"
+                    className="teacher-wis-shop__button"
+                    disabled={actionDisabled(order)}
+                    onClick={() => void approve([order])}
+                  >
+                    승인{hiddenLabel(order)}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </>
+    ) : (
+      emptyState("새 주문이 없습니다.")
+    );
+
+  const renderApproved = () =>
+    pickGroups.length ? (
+      <>
+        <div className="teacher-wis-orders__panel-bar">
+          <label className="teacher-wis-orders__pickup">
+            <span>수령 안내</span>
+            <input
+              type="text"
+              value={pickupNote}
+              maxLength={200}
+              placeholder="예: 점심시간 역사실"
+              disabled={!canManage || isBusy}
+              onChange={(event) => setPickupNote(event.target.value)}
+            />
           </label>
         </div>
-      </div>
-
-      {visibleOrders.length ? (
-        <div className="teacher-wis-shop__orders">
-          <div className="teacher-wis-shop__order-columns" aria-hidden="true">
-            <span>주문 상품 / 주문 시각</span>
-            <span>학생</span>
-            <span>주문 금액</span>
-            <span>진행 상태</span>
-          </div>
-          {visibleOrders.map((order) => {
-            const isSelected = selectedOrderId === order.id;
-            const isSaving =
-              orderSavingOrderId === order.id && Boolean(orderSavingStatus);
+        <div className="teacher-wis-orders__groups">
+          {pickGroups.map((group) => {
+            const many = group.orders.length > 1;
+            const groupDisabled = !group.orders.some(canAct) || isBusy;
             return (
-              <article
-                key={order.id}
-                className={`teacher-wis-shop__order ${isSelected ? "is-selected" : ""}`}
+              <section
+                key={group.key}
+                className="teacher-wis-orders__group ws-surface"
+                aria-label={`${group.productName} ${group.quantity}개`}
               >
-                <button
-                  type="button"
-                  className="teacher-wis-shop__order-summary"
-                  aria-expanded={isSelected}
-                  aria-controls={`wis-order-${order.id}`}
-                  disabled={Boolean(orderSavingStatus)}
-                  onClick={() => onSelectOrder(isSelected ? "" : order.id)}
-                >
-                  <span className="teacher-wis-shop__order-product">
-                    <strong>
-                      {order.productName}
-                      <span className="teacher-wis-shop__quantity">
-                        {order.quantity || 1}개
-                      </span>
-                    </strong>
-                    <time>{formatPointDateTime(order.requestedAt)}</time>
-                  </span>
-                  <span className="teacher-wis-shop__order-student">
-                    <strong>{order.studentName || "이름 없음"}</strong>
-                    <small>{getStudentLabel(order) || "소속 정보 없음"}</small>
-                  </span>
-                  <strong className="teacher-wis-shop__order-price">
-                    {formatWisAmount(order.priceSnapshot)}
-                  </strong>
-                  <span className="teacher-wis-shop__order-status">
-                    <span
-                      className={`teacher-wis-shop__badge ${getStatusClass(order.status)}`}
-                    >
-                      {isSaving
-                        ? "처리 중"
-                        : POINT_ORDER_STATUS_LABELS[order.status]}
+                <div className="teacher-wis-orders__group-head">
+                  <h3>
+                    {group.productName}
+                    <span className="teacher-wis-orders__qty">
+                      × {group.quantity}
                     </span>
-                    <i
-                      className={`fas fa-chevron-${isSelected ? "up" : "down"}`}
-                      aria-hidden="true"
-                    />
-                  </span>
-                </button>
-                {isSelected && (
-                  <div id={`wis-order-${order.id}`}>
-                    <OrderDetail
-                      order={selectedOrder || order}
-                      orderMemo={orderMemo}
-                      orderFeedback={orderFeedback}
-                      saving={isSaving}
-                      actionDisabled={Boolean(orderSavingStatus)}
-                      canManage={canManage}
-                      onOrderMemoChange={onOrderMemoChange}
-                      onSaveOrder={onSaveOrder}
-                    />
+                  </h3>
+                  {many && (
+                    <span className="teacher-wis-orders__group-meta">
+                      {group.orders.length}건
+                    </span>
+                  )}
+                  <div className="teacher-wis-orders__group-actions">
+                    <button
+                      type="button"
+                      className="teacher-wis-shop__button"
+                      disabled={groupDisabled}
+                      onClick={() => void fulfill(group.orders)}
+                    >
+                      {many
+                        ? `${group.orders.length}건 바로 전달`
+                        : "바로 전달 완료"}
+                    </button>
+                    <button
+                      type="button"
+                      className="teacher-wis-shop__button is-primary"
+                      disabled={groupDisabled}
+                      onClick={() => void markReady(group.orders)}
+                    >
+                      {many
+                        ? `${group.orders.length}건 준비 완료`
+                        : "준비 완료"}
+                    </button>
                   </div>
-                )}
-              </article>
+                </div>
+                <ul>
+                  {group.orders.map((order) => (
+                    <li
+                      key={order.id}
+                      className={`teacher-wis-orders__row is-approved${rowBusy(order) ? " is-busy" : ""}`}
+                      aria-busy={rowBusy(order)}
+                    >
+                      <span className="teacher-wis-orders__student">
+                        <strong>{studentCode(order)}</strong>{" "}
+                        {studentName(order)}
+                      </span>
+                      <span className="teacher-wis-orders__qty-cell">
+                        × {quantityOf(order)}
+                      </span>
+                      <span className="teacher-wis-orders__detail">
+                        <OrderNote order={order} />
+                      </span>
+                      <span className="teacher-wis-orders__actions">
+                        <button
+                          type="button"
+                          className="teacher-wis-shop__button is-danger"
+                          disabled={actionDisabled(order)}
+                          onClick={() => void cancel(order)}
+                        >
+                          취소{hiddenLabel(order)}
+                        </button>
+                        {many && (
+                          <>
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button"
+                              disabled={actionDisabled(order)}
+                              onClick={() => void fulfill([order])}
+                            >
+                              바로 전달{hiddenLabel(order)}
+                            </button>
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button"
+                              disabled={actionDisabled(order)}
+                              onClick={() => void markReady([order])}
+                            >
+                              준비 완료{hiddenLabel(order)}
+                            </button>
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             );
           })}
         </div>
-      ) : (
-        <div className="teacher-wis-shop__empty">
-          <i className="fas fa-shopping-bag" aria-hidden="true" />
-          <p>선택한 조건에 맞는 주문이 없습니다.</p>
-          <button
-            type="button"
-            className="teacher-wis-shop__button"
-            onClick={() => {
-              setSearchQuery("");
-              switchFilter("all");
+      </>
+    ) : (
+      emptyState("준비할 상품이 없습니다.")
+    );
+
+  const renderReady = () =>
+    handoffGroups.length ? (
+      <div className="teacher-wis-orders__groups">
+        {handoffGroups.map((group) => {
+          const students = Array.from(group.students.values());
+          const itemCount = group.orders.reduce(
+            (sum, order) => sum + quantityOf(order),
+            0,
+          );
+          return (
+            <section
+              key={group.key || "unknown"}
+              className="teacher-wis-orders__group ws-surface"
+              aria-label={group.label}
+            >
+              <div className="teacher-wis-orders__group-head">
+                <h3>{group.label}</h3>
+                <span className="teacher-wis-orders__group-meta">
+                  {students.length}명 · {itemCount}개
+                </span>
+                {students.length > 1 && (
+                  <div className="teacher-wis-orders__group-actions">
+                    <button
+                      type="button"
+                      className="teacher-wis-shop__button is-primary"
+                      disabled={!group.orders.some(canAct) || isBusy}
+                      onClick={() => void fulfill(group.orders)}
+                    >
+                      반 전체 전달 완료
+                    </button>
+                  </div>
+                )}
+              </div>
+              <ul>
+                {students.map((studentOrders) => {
+                  const first = studentOrders[0];
+                  const busyRow = studentOrders.some(rowBusy);
+                  return (
+                    <li
+                      key={first.uid || first.id}
+                      className={`teacher-wis-orders__row is-ready${busyRow ? " is-busy" : ""}`}
+                      aria-busy={busyRow}
+                    >
+                      <span className="teacher-wis-orders__student">
+                        <strong>
+                          {group.key && first.number
+                            ? `${first.number}번`
+                            : studentCode(first)}
+                        </strong>{" "}
+                        {studentName(first)}
+                      </span>
+                      <ul className="teacher-wis-orders__items">
+                        {studentOrders.map((order) => (
+                          <li key={order.id}>
+                            <span className="teacher-wis-orders__product-name">
+                              <strong>{order.productName}</strong>
+                              <span className="teacher-wis-orders__qty">
+                                × {quantityOf(order)}
+                              </span>
+                            </span>
+                            <OrderNote order={order} />
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button is-danger"
+                              disabled={actionDisabled(order)}
+                              onClick={() => void cancel(order)}
+                            >
+                              취소{hiddenLabel(order)}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <span className="teacher-wis-orders__actions">
+                        <button
+                          type="button"
+                          className={`teacher-wis-shop__button${students.length > 1 ? "" : " is-primary"}`}
+                          disabled={!studentOrders.some(canAct) || isBusy}
+                          onClick={() => void fulfill(studentOrders)}
+                        >
+                          전달 완료
+                          <span className="sr-only">
+                            {" "}
+                            {studentCode(first)} {studentName(first)}
+                          </span>
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    ) : (
+      emptyState("전달할 상품이 없습니다.")
+    );
+
+  const renderHistory = () => (
+    <>
+      <div className="teacher-wis-orders__panel-bar">
+        <div
+          className="teacher-wis-orders__chips"
+          role="group"
+          aria-label="처리 결과"
+        >
+          {HISTORY_FILTERS.map((filter) => (
+            <button
+              key={filter.key}
+              type="button"
+              className="teacher-wis-orders__chip"
+              aria-pressed={historyFilter === filter.key}
+              onClick={() => {
+                setHistoryFilter(filter.key);
+                setHistoryLimit(HISTORY_PAGE_SIZE);
+              }}
+            >
+              {filter.label}
+              <span>
+                {filter.key === "all"
+                  ? lists.history.length
+                  : lists.history.filter((order) => order.status === filter.key)
+                      .length}
+              </span>
+            </button>
+          ))}
+        </div>
+        <label className="teacher-wis-shop__search teacher-wis-orders__search">
+          <i className="fas fa-search" aria-hidden="true" />
+          <span className="sr-only">학생 또는 상품 검색</span>
+          <input
+            type="search"
+            value={historyQuery}
+            onChange={(event) => {
+              setHistoryQuery(event.target.value);
+              setHistoryLimit(HISTORY_PAGE_SIZE);
             }}
+            placeholder="학생·상품 검색"
+          />
+        </label>
+      </div>
+      {historyRows.length ? (
+        <div className="teacher-wis-orders__list ws-surface">
+          <div
+            className="teacher-wis-orders__columns is-history"
+            aria-hidden="true"
           >
-            전체 주문 보기
-          </button>
+            <span>처리 시각</span>
+            <span>학생</span>
+            <span>상품</span>
+            <span>금액</span>
+            <span>결과</span>
+          </div>
+          <ul>
+            {historyRows.slice(0, historyLimit).map((order) => {
+              const result = HISTORY_RESULT[order.status];
+              const refunded =
+                order.status === "rejected" || order.status === "cancelled";
+              return (
+                <li
+                  key={order.id}
+                  className="teacher-wis-orders__row is-history"
+                >
+                  <OrderTime
+                    value={
+                      order.fulfilledAt ||
+                      order.cancelledAt ||
+                      order.reviewedAt ||
+                      order.requestedAt
+                    }
+                  />
+                  <span className="teacher-wis-orders__student">
+                    <strong>{studentCode(order)}</strong> {studentName(order)}
+                  </span>
+                  <span className="teacher-wis-orders__product">
+                    <span className="teacher-wis-orders__product-name">
+                      <strong>{order.productName}</strong>
+                      <span className="teacher-wis-orders__qty">
+                        × {quantityOf(order)}
+                      </span>
+                    </span>
+                    <OrderNote order={order} />
+                    {refunded && order.reviewReason && (
+                      <small className="teacher-wis-orders__memo">
+                        <span>사유</span>
+                        {order.reviewReason}
+                      </small>
+                    )}
+                  </span>
+                  <strong className="teacher-wis-orders__amount">
+                    {formatWisAmount(order.priceSnapshot)}
+                  </strong>
+                  <span className="teacher-wis-orders__result">
+                    <span
+                      className={`teacher-wis-shop__badge ${result?.tone || ""}`}
+                    >
+                      {result?.label || order.status}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {historyRows.length > historyLimit && (
+            <div className="teacher-wis-orders__more">
+              <button
+                type="button"
+                className="teacher-wis-shop__button"
+                onClick={() =>
+                  setHistoryLimit((current) => current + HISTORY_PAGE_SIZE)
+                }
+              >
+                더 보기 ({historyRows.length - historyLimit}건)
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="teacher-wis-orders__empty ws-surface">
+          <p>
+            {lists.history.length
+              ? "조건에 맞는 주문이 없습니다."
+              : "완료·취소된 주문이 없습니다."}
+          </p>
         </div>
       )}
-      {orderFeedback &&
-        !visibleOrders.some((order) => order.id === selectedOrderId) && (
-          <p
-            role="status"
-            className={`teacher-wis-shop__feedback ${getPointFeedbackToneClass(orderFeedback)}`}
+    </>
+  );
+
+  return (
+    <section
+      className="teacher-wis-shop teacher-wis-orders"
+      aria-label="구매 요청 관리"
+    >
+      <div className="teacher-wis-orders__bar">
+        <div
+          ref={stepsRef}
+          className="teacher-wis-orders__steps"
+          role="group"
+          aria-label="주문 처리 단계"
+        >
+          {WORK_STEPS.map((item, index) => (
+            <React.Fragment key={item.key}>
+              {index > 0 && <StepChevron />}
+              <button
+                type="button"
+                className={`teacher-wis-orders__step${counts[item.key] ? " has-work" : ""}`}
+                aria-pressed={step === item.key}
+                aria-controls="wis-orders-panel"
+                onClick={() => setStep(item.key)}
+              >
+                <span
+                  className="teacher-wis-orders__step-number"
+                  aria-hidden="true"
+                >
+                  {index + 1}
+                </span>
+                {item.label}
+                <span className="teacher-wis-orders__step-count">
+                  {counts[item.key]}
+                  <span className="sr-only">건</span>
+                </span>
+              </button>
+            </React.Fragment>
+          ))}
+          <span
+            className="teacher-wis-orders__step-divider"
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            className="teacher-wis-orders__step is-history"
+            aria-pressed={step === "history"}
+            aria-controls="wis-orders-panel"
+            onClick={() => setStep("history")}
           >
-            {orderFeedback}
-          </p>
-        )}
+            완료·취소 내역
+            <span className="teacher-wis-orders__step-count">
+              {counts.history}
+              <span className="sr-only">건</span>
+            </span>
+          </button>
+        </div>
+        <div className="teacher-wis-orders__bar-end">
+          <span
+            className="teacher-wis-orders__progress"
+            role="status"
+            aria-live="polite"
+          >
+            {progressText}
+          </span>
+          {!canManage && (
+            <span className="teacher-wis-shop__badge">조회 전용</span>
+          )}
+          <InfoHelp
+            label="주문 처리 단계"
+            sections={[
+              {
+                rows: [
+                  {
+                    label: "새 주문",
+                    content:
+                      "승인하면 상품 준비로 넘어갑니다. 거절하면 위스와 재고가 돌아갑니다.",
+                  },
+                  {
+                    label: "상품 준비",
+                    content:
+                      "상품별로 모아 준비합니다. 준비 완료하면 학생 주문 내역에 수령 안내가 선생님 메모로 표시됩니다.",
+                  },
+                  {
+                    label: "전달",
+                    content:
+                      "학생에게 건넨 뒤 전달 완료로 처리합니다. 전달 완료 후에는 취소할 수 없습니다.",
+                  },
+                  {
+                    label: "경매 낙찰",
+                    content:
+                      "경매로 낙찰된 주문은 승인된 상태로 상품 준비에 들어옵니다.",
+                  },
+                  {
+                    label: "취소",
+                    content:
+                      "전달 전까지는 승인한 주문도 취소할 수 있으며 위스와 재고가 돌아갑니다.",
+                  },
+                ],
+              },
+            ]}
+          />
+          {onRefresh && (
+            <RefreshButton
+              onClick={onRefresh}
+              disabled={isBusy}
+              label="주문 내역 새로고침"
+            />
+          )}
+        </div>
+      </div>
+      <div
+        id="wis-orders-panel"
+        className="teacher-wis-orders__panel"
+        role="region"
+        aria-label={STEP_LABELS[step]}
+      >
+        {step === "requested" && renderRequested()}
+        {step === "approved" && renderApproved()}
+        {step === "ready" && renderReady()}
+        {step === "history" && renderHistory()}
+      </div>
     </section>
   );
 };

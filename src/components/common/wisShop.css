@@ -122,10 +122,13 @@
   color: var(--ws-text-muted, #6b7280);
   padding-bottom: 16px;
 }
+.wis-shop-grid-frame {
+  container-type: inline-size;
+}
 .wis-shop-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px 24px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 28px 16px;
 }
 .wis-product-card {
   min-width: 0;
@@ -146,7 +149,8 @@
   text-align: left;
 }
 .wis-product-photo {
-  aspect-ratio: 1;
+  /* 세로형 4:5. 예전 정사각 사진의 좌우 여백(흐림 처리 띠)은 틀 밖으로 잘린다. */
+  aspect-ratio: 4 / 5;
   position: relative;
   overflow: hidden;
   border-radius: 8px;
@@ -178,6 +182,32 @@
   border-radius: 4px;
   padding: 4px 8px;
   border: 1px solid var(--ws-border, #e5e7eb);
+}
+.wis-product-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--ws-danger, #ef4444);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wis-product-options {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ws-text-muted, #6b7280);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .wis-product-info {
   display: flex;
@@ -305,7 +335,7 @@
 }
 .wis-product-detail-photo {
   background: var(--ws-surface, #fff);
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 5;
   border-radius: 8px;
   overflow: hidden;
   display: flex;
@@ -363,6 +393,89 @@
   display: grid;
   gap: 16px;
   margin-top: 24px;
+}
+.wis-shop-option-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.wis-shop-options {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.wis-shop-option {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: center;
+  gap: 0;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--ws-surface, #fff);
+  color: var(--ws-text, #1f2937);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wis-shop-option small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ws-text-muted, #6b7280);
+}
+.wis-shop-option[aria-checked="true"] {
+  border-color: var(--ws-primary, #2563eb);
+  background: var(--ws-primary-soft, #eff6ff);
+  color: var(--ws-primary-text, #1e3a8a);
+  box-shadow: inset 0 0 0 1px var(--ws-primary, #2563eb);
+}
+.wis-shop-auction-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  border: 1px solid var(--ws-warning-border, #fcd34d);
+  border-radius: 12px;
+  background: var(--ws-warning-soft, #fffbeb);
+  color: var(--ws-warning-text, #92400e);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.wis-shop-auction-banner strong {
+  font-weight: 800;
+}
+.wis-shop-auction-banner__go {
+  margin-left: auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wis-shop-auction-banner__dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--ws-danger, #ef4444);
+  animation: wis-shop-live 1.4s ease-in-out infinite;
+}
+@keyframes wis-shop-live {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wis-shop-auction-banner__dot {
+    animation: none;
+  }
 }
 .wis-shop-quantity {
   display: flex;
@@ -500,7 +613,7 @@
 }
 @media (max-width: 1023px) {
   .wis-shop-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-width: 767px) {
@@ -517,9 +630,6 @@
   }
   .wis-product-card {
     padding: 12px;
-  }
-  .wis-product-photo {
-    aspect-ratio: 1;
   }
   .wis-shop-toolbar {
     padding: 16px 0;
@@ -579,4 +689,60 @@
   .wis-shop-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 칸 수는 상점이 실제로 차지한 너비로 정한다(사이드바가 열린 태블릿 포함).
+   위 화면 폭 규칙은 컨테이너 질의를 모르는 브라우저의 대체 배치다. */
+@container (min-width: 860px) {
+  .wis-shop-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 28px 16px;
+  }
+  .wis-shop-grid .wis-product-card {
+    padding: 12px;
+  }
+  .wis-shop-grid .wis-product-info h3 {
+    font-size: 15px;
+  }
+  .wis-shop-grid .wis-product-price {
+    font-size: 18px;
+  }
+}
+@container (min-width: 600px) and (max-width: 859.98px) {
+  .wis-shop-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px 14px;
+  }
+}
+@container (min-width: 420px) and (max-width: 599.98px) {
+  .wis-shop-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+}
+@container (max-width: 419.98px) {
+  .wis-shop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+}
+@container (max-width: 279.98px) {
+  .wis-shop-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.wis-shop-nav-live {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ws-danger, #ef4444);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
 }

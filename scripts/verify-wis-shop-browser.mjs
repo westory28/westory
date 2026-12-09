@@ -42,6 +42,10 @@ const initialProducts=[
 ].map(p=>({...p,readOnly,availableStock:p.stock,reservedStock:p.id==='notebook'?2:p.id==='pencil'?1:0,soldStock:p.id==='notebook'?3:p.id==='pencil'?1:0,stock:p.stock+(p.id==='notebook'?5:p.id==='pencil'?2:0)}));
 const statuses=['requested','approved','ready','fulfilled','rejected','cancelled'];
 const initialOrders=statuses.map((status,i)=>({id:'order-'+status,uid:'synthetic-student',studentName:'가상학생',grade:'3',class:'1',number:'7',productId:i%2?'pencil':'notebook',productName:i%2?initialProducts[1].name:initialProducts[0].name,quantity:1,unitPrice:i%2?180:120,priceSnapshot:i%2?180:120,status,stockDeducted:true,requestedAt:at(-i),reviewedAt:i?at(1):null,approvedAt:['approved','ready','fulfilled'].includes(status)?at(1):null,reviewedBy:i?'synthetic-teacher':'',memo:i===1?'파란색으로 받을 수 있으면 좋겠어요.':'',studentMemo:i===1?'파란색으로 받을 수 있으면 좋겠어요.':'',reviewReason:i===2?'점심시간에 교무실에서 받아 가세요.':'',fulfilledAt:status==='fulfilled'?at(3):null,readyAt:['ready','fulfilled'].includes(status)?at(2):null,cancelledAt:status==='cancelled'?at(2):null}));
+const teacherStudents=[['3','1','7','가상학생'],['3','1','12','나래'],['3','2','4','다온'],['2','5','18','라온'],['3','1','3','마루']];
+const teacherOrderSeed=[['requested',0,'notebook',2,'빨간 표지로 부탁해요'],['requested',1,'pencil',1,''],['requested',2,'no-image',1,''],['approved',0,'notebook',1,''],['approved',3,'notebook',2,''],['approved',4,'pencil',1,'경매 낙찰 · 패들 238'],['approved',1,'no-image',1,''],['ready',0,'pencil',1,''],['ready',0,'notebook',1,''],['ready',1,'notebook',1,''],['ready',2,'no-image',1,'경매 낙찰 · 패들 102'],['fulfilled',3,'notebook',1,''],['rejected',4,'pencil',1,''],['cancelled',2,'notebook',1,'']];
+const initialTeacherOrders=teacherOrderSeed.map(([status,s,productId,quantity,memo],i)=>{const [grade,klass,number,studentName]=teacherStudents[s];const product=initialProducts.find(p=>p.id===productId);return {id:'t-order-'+i,uid:'synthetic-'+s,studentName,grade,class:klass,number,productId,productName:product.name,quantity,unitPrice:product.price,priceSnapshot:product.price*quantity,status,memo,stockDeducted:true,requestedAt:at(-20+i),reviewedAt:status==='requested'?null:at(-10+i),approvedAt:['approved','ready','fulfilled'].includes(status)?at(-10+i):null,readyAt:['ready','fulfilled'].includes(status)?at(-5+i):null,fulfilledAt:status==='fulfilled'?at(-2):null,cancelledAt:status==='cancelled'?at(-1):null,reviewReason:status==='rejected'?'재고 확인 후 다시 주문해 주세요.':status==='cancelled'?'학생 요청으로 취소':'',reviewedBy:'',readOnly}});
+let teacherReviewFailed=false;
 const emptyForm=()=>({id:'',name:'',description:'',price:'100',stock:'0',imageUrl:'',previewImageUrl:'',imageStoragePath:'',previewStoragePath:'',sortOrder:'0',isActive:true});
 const activity=[];
 window.wisShopFixture={productionServices:false,activity};
@@ -214,6 +218,7 @@ function App(){
  const [view,setView]=useState(params.get('view')||'student-shop');
  const [products,setProducts]=useState(scenario==='empty'?[]:initialProducts);
  const [orders,setOrders]=useState(scenario==='empty'?[]:initialOrders.map(order=>({...order,readOnly})));
+ const [teacherOrders,setTeacherOrders]=useState(scenario==='empty'?[]:initialTeacherOrders);
  const [balance,setBalance]=useState(950);
  const [selectedProductId,setSelectedProductId]=useState('');
  const [memo,setMemo]=useState('');
@@ -267,6 +272,19 @@ function App(){
   if(status==='fulfilled')setProducts(list=>list.map(p=>p.id===selectedOrder.productId?{...p,reservedStock:Math.max(0,p.reservedStock-selectedOrder.quantity),soldStock:p.soldStock+selectedOrder.quantity}:p));
   record('status',{id:selectedOrder.id,status});setOrders(list=>list.map(o=>o.id===selectedOrder.id?{...o,status,reviewReason:orderMemo,reviewedAt:at(4),[status==='approved'?'approvedAt':status==='ready'?'readyAt':status==='fulfilled'?'fulfilledAt':'cancelledAt']:at(4)}:o));setOrderFeedback('주문 처리가 저장되었습니다.');setSavingOrderId('');setSavingStatus(null);
  };
+ const reviewTeacherOrders=async(items,onProgress)=>{
+  if(readOnly)return null;
+  const succeeded=[];const timeKey={approved:'approvedAt',ready:'readyAt',fulfilled:'fulfilledAt',cancelled:'cancelledAt',rejected:'reviewedAt'};
+  const apply=()=>setTeacherOrders(list=>list.map(o=>{const done=succeeded.find(r=>r.orderId===o.id);const item=items.find(i=>i.orderId===o.id);return done?{...o,status:done.status,reviewReason:item.memo||'',reviewedAt:at(5),[timeKey[done.status]]:at(5)}:o}));
+  onProgress(0,items.length);
+  for(const item of items){
+   await new Promise(resolve=>setTimeout(resolve,scenario==='loading'?1500:350));
+   if(scenario==='error'&&!teacherReviewFailed&&succeeded.length===1){teacherReviewFailed=true;record('review-failed',item.orderId);apply();return {succeeded,failed:{orderId:item.orderId,error:new Error('주문 처리 상태가 바뀌었습니다. 목록을 새로고침해 주세요.')}};}
+   succeeded.push({orderId:item.orderId,transactionId:'',status:item.nextStatus});record('review',item);onProgress(succeeded.length,items.length);
+  }
+  apply();await new Promise(resolve=>setTimeout(resolve,250));
+  return {succeeded,failed:null};
+ };
  const editProduct=p=>{setProductForm({...emptyForm(),...p,price:String(p.price),stock:String(p.stock),sortOrder:String(p.sortOrder)});setProductImagePreviewUrl(p.previewImageUrl||p.imageUrl);setProductFeedback('')};
  const saveProduct=async(event)=>{
   event.preventDefault();if(readOnly||productSaving)return;setProductSaving(true);setProductFeedback('');await delay();
@@ -285,7 +303,7 @@ function App(){
    {view==='student-shop'&&<StudentPointShopTab wallet={wallet} products={products.filter(p=>p.isActive)} selectedProduct={selectedProduct} purchaseMemo={memo} purchaseSubmitting={purchaseSubmitting} purchaseFeedback={purchaseFeedback} purchaseQuantity={purchaseQuantity} onPurchaseQuantityChange={setPurchaseQuantity} onSelectProduct={selectProduct} onPurchaseMemoChange={setMemo} onCloseRequest={()=>!purchaseSubmitting&&setSelectedProductId('')} onSubmitPurchaseRequest={submitPurchase} onOpenOrders={()=>changeView('student-orders')}/>}
    {view==='student-orders'&&<StudentPointOrdersTab orders={filteredOrders} orderFilter={orderFilter} onOrderFilterChange={setOrderFilter} onCancelOrder={readOnly?undefined:cancelOrder} cancellingOrderId={savingOrderId} feedback={orderFeedback} onOpenShop={()=>changeView('student-shop')}/>}
    {view==='teacher-products'&&<PointProductsTab products={products} productForm={productForm} productFeedback={productFeedback} canManage={!readOnly} readOnly={readOnly} productImagePreviewUrl={productImagePreviewUrl} productImageUploading={productSaving} productSaving={productSaving} productOrderDirty={false} productOrderSaving={false} productOrderFeedback="" onProductFormChange={setProductForm} onProductImageChange={file=>{if(file){setProductImagePreviewUrl(URL.createObjectURL(file));record('local-image',file.name)}}} onEditProduct={editProduct} onResetForm={()=>{setProductForm(emptyForm());setProductImagePreviewUrl('');setProductFeedback('')}} onToggleProduct={p=>{record('toggle',p.id);setProducts(list=>list.map(item=>item.id===p.id?{...item,isActive:!item.isActive}:item))}} onDeleteProduct={p=>{record('delete',p.id);setProducts(list=>list.filter(item=>item.id!==p.id))}} onReorderProducts={()=>{}} onSaveProductOrder={()=>{}} onSubmit={saveProduct}/>}
-   {view==='teacher-orders'&&<PointRequestsTab orders={filteredOrders} allOrders={orders} orderFilter={orderFilter} selectedOrderId={selectedOrderId} selectedOrder={selectedOrder} orderMemo={orderMemo} orderFeedback={orderFeedback} orderSavingOrderId={savingOrderId} orderSavingStatus={savingStatus} canManage={!readOnly} onFilterChange={setOrderFilter} onSelectOrder={id=>{setSelectedOrderId(id);setOrderMemo(orders.find(o=>o.id===id)?.reviewReason||'');setOrderFeedback('')}} onOrderMemoChange={setOrderMemo} onSaveOrder={saveOrder}/>}
+   {view==='teacher-orders'&&<PointRequestsTab orders={teacherOrders} canManage={!readOnly} onReviewOrders={reviewTeacherOrders} onRefresh={()=>delay()}/>}
   </main>
   <details className="fixture-metrics"><summary>합성 검증 기록</summary><p>잔액 {balance} · 주문 {orders.length}건 · 로컬 작업 {activity.length}회</p><pre>{JSON.stringify(activity,null,2)}</pre></details>
  </>;

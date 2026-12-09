@@ -290,6 +290,8 @@ const getHttpsCallable = async <RequestData = unknown, ResponseData = unknown>(
       "getWeplayLobbyFast",
       "getWeplayRankingFast",
       "getJumakState",
+      "manageWisShop",
+      "bidWisAuction",
       "saveJumakPublication",
       "startJumakGame",
       "finishJumakGame",

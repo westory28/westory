@@ -20,73 +20,65 @@ const center = { zoom: 1, x: 0.5, y: 0.5 };
 let cases = 0;
 const equalRectangle = (width, height, crop, expected) => {
   const actual = getProductCropRect(width, height, crop);
-  assert.deepEqual({ ...actual }, expected);
+  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
+  for (const [key, value] of Object.entries(expected))
+    assert.ok(
+      Math.abs(actual[key] - value) < 1e-9,
+      `${width}x${height} ${JSON.stringify(crop)} ${key}: ${actual[key]} != ${value}`,
+    );
   cases++;
 };
 
-equalRectangle(1600, 900, center, { x: 350, y: 0, size: 900 });
-equalRectangle(900, 1600, center, { x: 0, y: 350, size: 900 });
-equalRectangle(1200, 1200, center, { x: 0, y: 0, size: 1200 });
+// The frame is portrait 4:5 (width / height).
+equalRectangle(1600, 900, center, { x: 440, y: 0, width: 720, height: 900 });
+equalRectangle(900, 1600, center, {
+  x: 0,
+  y: 237.5,
+  width: 900,
+  height: 1125,
+});
+equalRectangle(1200, 1200, center, { x: 120, y: 0, width: 960, height: 1200 });
 equalRectangle(
   1600,
   900,
   { zoom: 3, x: 0.5, y: 0.5 },
-  {
-    x: 650,
-    y: 300,
-    size: 300,
-  },
+  { x: 680, y: 300, width: 240, height: 300 },
 );
 equalRectangle(
   1600,
   900,
   { zoom: 2, x: 0, y: 1 },
-  {
-    x: 0,
-    y: 450,
-    size: 450,
-  },
+  { x: 0, y: 450, width: 360, height: 450 },
 );
 equalRectangle(
   1600,
   900,
   { zoom: 2, x: 1, y: 0 },
-  {
-    x: 1150,
-    y: 0,
-    size: 450,
-  },
+  { x: 1240, y: 0, width: 360, height: 450 },
 );
 equalRectangle(
   1600,
   900,
   { zoom: -20, x: -10, y: 20 },
-  {
-    x: 0,
-    y: 0,
-    size: 900,
-  },
+  { x: 0, y: 0, width: 720, height: 900 },
 );
 equalRectangle(
   1600,
   900,
   { zoom: 100, x: 20, y: -10 },
-  {
-    x: 1300,
-    y: 0,
-    size: 300,
-  },
+  { x: 1360, y: 0, width: 240, height: 300 },
 );
-equalRectangle(1, 1, { zoom: 3, x: 1, y: 1 }, { x: 0, y: 0, size: 1 });
+equalRectangle(
+  1,
+  1,
+  { zoom: 3, x: 1, y: 1 },
+  { x: 0, y: 0, width: 1, height: 1 },
+);
 equalRectangle(
   1,
   500,
   { zoom: 3, x: 0.5, y: 1 },
-  {
-    x: 0,
-    y: 499,
-    size: 1,
-  },
+  { x: 0, y: 499, width: 1, height: 1 },
 );
 
 for (const invalid of [0, -1, 0.5, NaN, Infinity, -Infinity, "100", null]) {
@@ -123,20 +115,24 @@ for (const [width, height] of [
       for (const y of [-1, 0, 0.1, 0.5, 0.9, 1, 2]) {
         const rectangle = getProductCropRect(width, height, { zoom, x, y });
         assert.ok(Object.values(rectangle).every(Number.isFinite));
-        assert.ok(rectangle.size >= 1);
+        assert.ok(rectangle.width >= 1 && rectangle.height >= 1);
         assert.ok(rectangle.x >= 0 && rectangle.y >= 0);
-        assert.ok(rectangle.x + rectangle.size <= width + 1e-9);
-        assert.ok(rectangle.y + rectangle.size <= height + 1e-9);
+        assert.ok(rectangle.x + rectangle.width <= width + 1e-9);
+        assert.ok(rectangle.y + rectangle.height <= height + 1e-9);
+        // Every source large enough keeps the 4:5 shape.
+        if (width >= 4 && height >= 5)
+          assert.ok(Math.abs(rectangle.width / rectangle.height - 0.8) < 1e-9);
         const reflected = getProductCropRect(width, height, {
           zoom,
           x: 1 - x,
           y: 1 - y,
         });
         assert.ok(
-          Math.abs(rectangle.x + reflected.x + rectangle.size - width) < 1e-9,
+          Math.abs(rectangle.x + reflected.x + rectangle.width - width) < 1e-9,
         );
         assert.ok(
-          Math.abs(rectangle.y + reflected.y + rectangle.size - height) < 1e-9,
+          Math.abs(rectangle.y + reflected.y + rectangle.height - height) <
+            1e-9,
         );
         cases++;
       }

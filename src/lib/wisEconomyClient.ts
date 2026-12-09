@@ -298,6 +298,7 @@ export const wisProducts = (
       return [
         {
           id: product.productId,
+          inventoryId: String(stock.inventoryId || ""),
           name: product.name,
           description: product.description || "",
           price: Number(stock.price || 0),

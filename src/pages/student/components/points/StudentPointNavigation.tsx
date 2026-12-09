@@ -4,31 +4,51 @@ import { getStudentMenuLabel } from "../../../../constants/menus";
 import { STUDENT_POINT_TAB_LABELS } from "../../../../constants/pointLabels";
 import PortalSubNavigation from "../../../../components/common/PortalSubNavigation";
 
+type NavKey = "shop" | "auction" | "orders";
+
 export default function StudentPointNavigation({
   activeTab,
   pageTitle,
+  liveAuctions = 0,
 }: {
-  activeTab: "shop" | "orders";
+  activeTab: NavKey;
   pageTitle: string;
+  liveAuctions?: number;
 }) {
   const { menuConfig } = useAuth();
+  const label = (tab: NavKey) =>
+    tab === "auction"
+      ? "경매"
+      : getStudentMenuLabel(
+          menuConfig,
+          `/student/points?tab=${tab}`,
+          STUDENT_POINT_TAB_LABELS[tab],
+        );
+  const target = (tab: NavKey) =>
+    tab === "auction"
+      ? "/student/points?tab=shop&view=auction"
+      : `/student/points?tab=${tab}`;
   return (
     <PortalSubNavigation
       title={pageTitle}
-      activeLabel={STUDENT_POINT_TAB_LABELS[activeTab]}
+      activeLabel={label(activeTab)}
       variant="tabs"
     >
-      {(["shop", "orders"] as const).map((tab) => (
+      {(["shop", "auction", "orders"] as const).map((tab) => (
         <Link
           key={tab}
-          to={`/student/points?tab=${tab}`}
+          to={target(tab)}
           className={`teacher-settings-menu-item ${activeTab === tab ? "is-active" : ""}`}
           aria-current={activeTab === tab ? "page" : undefined}
         >
-          {getStudentMenuLabel(
-            menuConfig,
-            `/student/points?tab=${tab}`,
-            STUDENT_POINT_TAB_LABELS[tab],
+          {label(tab)}
+          {tab === "auction" && liveAuctions > 0 && (
+            <span
+              className="wis-shop-nav-live"
+              aria-label={`진행 중 ${liveAuctions}건`}
+            >
+              {liveAuctions}
+            </span>
           )}
         </Link>
       ))}

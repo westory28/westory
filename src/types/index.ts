@@ -217,6 +217,8 @@ export interface PointTransaction {
 
 export interface PointProduct {
   id: string;
+  /** Semester inventory document id (auctions reserve stock through it). */
+  inventoryId?: string;
   name: string;
   description: string;
   price: number;
