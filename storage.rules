@@ -215,6 +215,9 @@ service firebase.storage {
     // rules evaluation. The administrator passes the maintenance and registration
     // fences by email, so the product path reads the session once (one get, no
     // exists) and the active semester once. Callers check the admin email first.
+    // The owner asked not to sign in again for product photos (2026-12-09), so this
+    // path needs an active session for the current sign-in but not the 60-minute
+    // high-risk window. The hall-of-fame path still requires that window.
     function hasAdminWisImageSession() {
       let authTime = int(request.auth.token.auth_time);
       let session = firestore.get(/databases/(default)/documents/application_sessions/$(request.auth.uid)/sessions/$(authTime)).data;
@@ -227,17 +230,13 @@ service firebase.storage {
         && session.sessionRevision is string
         && session.sessionRevision.matches('^[a-f0-9]{64}$')
         && session.authorityModeAtOpen in ['ENFORCE', 'OBSERVE_ONLY', 'DISABLED']
-        && session.generalExpiresAt is timestamp
-        && session.generalExpiresAt > request.time
-        && session.highRiskExpiresAt is timestamp
-        && session.highRiskExpiresAt > request.time
         && request.time.toMillis() - authTime * 1000 >= -60000;
     }
 
-    function canManageWisImagesAsAdmin() {
-      return isSignedIn()
-        && request.auth.token.email == "westoria28@gmail.com"
-        && hasAdminWisImageSession();
+    // Rules may evaluate both sides of || to absorb errors, which would read the
+    // teacher path documents too. The product rule picks one branch with ?: instead.
+    function isWisImageAdmin() {
+      return isSignedIn() && request.auth.token.email == "westoria28@gmail.com";
     }
 
     function canManageWisImages() {
@@ -349,7 +348,7 @@ service firebase.storage {
     // The product editor uploads versioned names (image-1200-<uuid>, preview-640-<uuid>)
     // since 2026-10-18; the plain names remain for older products.
     match /years/{year}/semesters/{semester}/point_products/{productId}/{fileName} {
-      allow create, update: if (canManageWisImagesAsAdmin() || canManageWisImages())
+      allow create, update: if (isWisImageAdmin() ? hasAdminWisImageSession() : canManageWisImages())
         && isCurrentWisScope(year, semester)
         && (fileName.matches('^(image|preview)\\.(jpg|webp)$')
           || fileName.matches('^(image-1200|preview-640)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|webp)$'))

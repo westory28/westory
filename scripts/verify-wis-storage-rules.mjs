@@ -275,6 +275,41 @@ try {
   await check("admin versioned product upload skips maintenance read", true, () =>
     uploadBytes(ref(clients.admin, versionedProductPaths[0]), image, metadata),
   );
+  // Admin product photos need an active session but not the 60-minute window;
+  // the hall-of-fame path keeps the window.
+  const adminSession = doc(
+    env.unauthenticatedContext().firestore(),
+    "application_sessions",
+    "admin",
+    "sessions",
+    String(fresh),
+  ).path;
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(context.firestore(), "site_settings/student_maintenance"),
+      maintenance(),
+    );
+    await setDoc(
+      doc(context.firestore(), adminSession),
+      {
+        generalExpiresAt: Timestamp.fromMillis(now - 1000),
+        highRiskExpiresAt: Timestamp.fromMillis(now - 1000),
+      },
+      { merge: true },
+    );
+  });
+  await check("admin product upload after the high-risk window", true, () =>
+    uploadBytes(ref(clients.admin, productPath), image, metadata),
+  );
+  await check("admin hall upload still needs the high-risk window", false, () =>
+    uploadBytes(ref(clients.admin, hallPath), image, { contentType: "image/jpeg" }),
+  );
+  await env.withSecurityRulesDisabled((context) =>
+    setDoc(doc(context.firestore(), adminSession), { status: "revoked" }, { merge: true }),
+  );
+  await check("admin product upload needs an active session", false, () =>
+    uploadBytes(ref(clients.admin, productPath), image, metadata),
+  );
   console.log(
     `Wis image Storage rules: ${count} isolated emulator cases passed.`,
   );
