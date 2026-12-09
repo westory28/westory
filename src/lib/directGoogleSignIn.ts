@@ -45,7 +45,7 @@ export const GOOGLE_WEB_CLIENT_ID =
   "177587430482-3vc5sv2o6ld1cophubjvn6dio1ra58qv.apps.googleusercontent.com";
 // "off": only a browser opened with ?login=direct uses this path.
 // "android": Android browsers use it unless the device fell back.
-export const DIRECT_GOOGLE_DEFAULT = "off" as "off" | "android";
+export const DIRECT_GOOGLE_DEFAULT = "android" as "off" | "android";
 export const DIRECT_REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
 
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
