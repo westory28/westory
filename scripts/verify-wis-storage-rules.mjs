@@ -267,6 +267,14 @@ try {
   await check("malformed maintenance fails closed", false, () =>
     uploadBytes(ref(clients.teacher, productPath), image, metadata),
   );
+  // Production allows two Firestore documents per Storage request; the admin
+  // product path must not read the maintenance document (session + semester).
+  await check("admin product upload skips maintenance read", true, () =>
+    uploadBytes(ref(clients.admin, productPath), image, metadata),
+  );
+  await check("admin versioned product upload skips maintenance read", true, () =>
+    uploadBytes(ref(clients.admin, versionedProductPaths[0]), image, metadata),
+  );
   console.log(
     `Wis image Storage rules: ${count} isolated emulator cases passed.`,
   );

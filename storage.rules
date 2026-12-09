@@ -211,6 +211,15 @@ service firebase.storage {
           || request.time.toMillis() - request.auth.token.auth_time * 1000 <= 300000);
     }
 
+    // Storage cross-service rules may read at most two Firestore documents per
+    // request. The administrator passes the maintenance and registration fences
+    // by email, so the product path reads only the session and active semester.
+    function canManageWisImagesAsAdmin() {
+      return hasWestoryIdentity()
+        && request.auth.token.email == "westoria28@gmail.com"
+        && hasWisImageWriteSession();
+    }
+
     function canManageWisImages() {
       return canUseWestory()
         && hasWisImageWriteSession()
@@ -320,7 +329,7 @@ service firebase.storage {
     // The product editor uploads versioned names (image-1200-<uuid>, preview-640-<uuid>)
     // since 2026-10-18; the plain names remain for older products.
     match /years/{year}/semesters/{semester}/point_products/{productId}/{fileName} {
-      allow create, update: if canManageWisImages()
+      allow create, update: if (canManageWisImagesAsAdmin() || canManageWisImages())
         && isCurrentWisScope(year, semester)
         && (fileName.matches('^(image|preview)\\.(jpg|webp)$')
           || fileName.matches('^(image-1200|preview-640)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|webp)$'))
