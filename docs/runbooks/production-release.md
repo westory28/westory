@@ -1,5 +1,12 @@
 # 운영 배포 절차
 
+## 위스 상점 상품 사진 Storage 규칙 (2026-12-09)
+
+- 상품 편집기는 2026-10-18부터 사진을 `image-1200-<uuid>`·`preview-640-<uuid>` 이름으로 올리는데 `storage.rules`는 `image.*`·`preview.*`만 받아, 상품 사진 업로드가 모두 `storage/unauthorized`로 막혀 있었다. 버전 이름을 허용하도록 고쳐(커밋 `e5c220df`) `firebase deploy --only storage --project history-quiz-yongsin`로 배포했다. 배포 중 규칙 API 요청이 `socket hang up`으로 두 번 끊겨 다시 실행해 통과했다. 함수·Firestore 규칙·프론트엔드 배포는 없다.
+- 검증: `firebase emulators:exec --only firestore,storage --config firebase.wis-storage-test.json --project demo-westory-wis-images "node scripts/verify-wis-storage-rules.mjs"` 119건(버전 이름 허용, 2025 학기·`image-640-`·`.png`·uuid 아닌 이름·`.webp.html` 거부).
+- 남은 문제: 배포 뒤에도 관리자 계정의 사진 업로드가 같은 오류로 실패했다(12-09 운영). 관리자는 2026-11-03(`a44d8461`)부터 재인증을 건너뛰어, 세션의 `highRiskExpiresAt`이 세션을 연 뒤 60분이 지나면 다시 늘지 않는다. 규칙 `hasWisImageWriteSession`이 이 값을 직접 보므로 이것이 원인으로 보인다. 다시 로그인하면 60분 동안은 올라가야 한다. 서버의 관리자 전용 `touchApplicationSession`(`scope: "HIGH_RISK"`)이 연장 경로이지만 화면에서 부르는 곳이 없다.
+- 되돌리기: `git show e5c220df^:storage.rules`로 이전 규칙을 꺼내 같은 명령으로 배포.
+
 ## 안드로이드 직접 Google 로그인 기본 켬 (2026-12-09)
 
 - 사용자가 안드로이드 실기기에서 `https://www.westory.kr/?login=direct`로 Google 계정 선택 → 복귀 → 포털 진입을 끝까지 확인한 뒤, `src/lib/directGoogleSignIn.ts`의 `DIRECT_GOOGLE_DEFAULT`를 `"android"`로 바꿨다(커밋 `3868caa5`). 안드로이드 브라우저만 기본으로 직접 경로를 쓰고, 앱 안 브라우저·WebView·iPhone·PC·크롬북은 기존 방식이다. 프론트엔드만 바꿨고 함수·규칙 배포는 없다.
