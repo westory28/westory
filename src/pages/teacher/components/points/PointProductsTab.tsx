@@ -2,9 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { acquirePageScrollLock } from "../../../../lib/pageScrollLock";
 import NumericInput from "../../../../components/common/NumericInput";
 import InfoHelp from "../../../../components/common/InfoHelp";
-import WisProductCard, {
-  WIS_PRODUCT_CARD_GRID_CLASSNAME,
-} from "../../../../components/common/WisProductCard";
 import WisProductDetailModal from "../../../../components/common/WisProductDetailModal";
 import { getPointFeedbackToneClass } from "../../../../constants/pointLabels";
 import { formatWisAmount } from "../../../../lib/pointFormatters";
@@ -12,6 +9,7 @@ import { getProductCardImage } from "../../../../lib/pointProductImages";
 import type { ProductImageCrop } from "../../../../lib/pointProductCrop";
 import ProductImageCropper from "./ProductImageCropper";
 import ProductImageWatermark from "./ProductImageWatermark";
+import TeacherShopStudentPreview from "./TeacherShopStudentPreview";
 import type { PointProduct } from "../../../../types";
 import "./TeacherWisShop.css";
 
@@ -52,6 +50,8 @@ interface PointProductsTabProps {
   onSubmit: (event: React.FormEvent) => void;
   /** 옵션 묶음 편집(서버 연결은 상위 화면이 맡는다). */
   onOpenOptionGroups?: () => void;
+  /** 옵션 묶음을 저장하고 닫을 때마다 바뀐다. 학생 상점 미리보기를 다시 읽게 한다. */
+  shopLayoutVersion?: number;
 }
 
 type ProductFilter = "all" | "selling" | "low" | "soldout" | "hidden";
@@ -93,6 +93,7 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
   onDeleteProduct,
   onSubmit,
   onOpenOptionGroups,
+  shopLayoutVersion = 0,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<ProductFilter>("all");
@@ -144,9 +145,6 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
           ).includes(normalizedSearchQuery),
       ),
     [products, filter, normalizedSearchQuery],
-  );
-  const previewProducts = products.filter(
-    (product) => product.isActive !== false,
   );
   const editingProduct = products.find(
     (product) => product.id === productForm.id,
@@ -264,33 +262,11 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
 
       {previewOpen ? (
         <div className="teacher-wis-shop__preview">
-          <h3>
-            학생 상점 미리보기 <span>{previewProducts.length}개</span>
-          </h3>
-          {previewProducts.length ? (
-            <div className="wis-shop-grid-frame">
-              <div className={WIS_PRODUCT_CARD_GRID_CLASSNAME}>
-                {previewProducts.map((product) => (
-                  <WisProductCard
-                    key={product.id}
-                    product={{ ...product, stock: availableStock(product) }}
-                    walletBalance={Number(product.price || 0)}
-                    previewOnly
-                    onCardClick={() =>
-                      setPreviewSelectedProduct({
-                        ...product,
-                        stock: availableStock(product),
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="teacher-wis-shop__empty">
-              학생에게 공개된 상품이 없습니다.
-            </div>
-          )}
+          <h3>학생 상점 미리보기</h3>
+          <TeacherShopStudentPreview
+            key={shopLayoutVersion}
+            products={products}
+          />
         </div>
       ) : (
         <>

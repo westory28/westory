@@ -430,6 +430,7 @@ const ManagePoints: React.FC = () => {
     })),
   );
   const [optionGroupsOpen, setOptionGroupsOpen] = useState(false);
+  const [shopLayoutVersion, setShopLayoutVersion] = useState(0);
   const [productForm, setProductForm] = useState<ProductFormState>(() =>
     createEmptyProductForm(),
   );
@@ -2340,13 +2341,17 @@ const ManagePoints: React.FC = () => {
               onSaveProductOrder={handleSaveProductOrder}
               onSubmit={handleSaveProductWithUpload}
               onOpenOptionGroups={() => setOptionGroupsOpen(true)}
+              shopLayoutVersion={shopLayoutVersion}
             />
           )}
           {activeTab === "products" && optionGroupsOpen && (
             <WisOptionGroupsDialog
               products={products}
               canManage={canManage}
-              onClose={() => setOptionGroupsOpen(false)}
+              onClose={() => {
+                setOptionGroupsOpen(false);
+                setShopLayoutVersion((version) => version + 1);
+              }}
             />
           )}
 
