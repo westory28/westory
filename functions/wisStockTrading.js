@@ -635,7 +635,7 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
     tx.set(db.doc(accountPath(scope, context.actor.uid)), next); tx.set(supplyRef, nextSupply);
     tx.set(db.doc(orderPath(scope, rawOrder.id)), resultOrder);
     if (venue.displayTrades && resultOrder.status === 'FILLED') {
-      tx.create(db.doc(`${rootPath(scope)}/wis_stock_display_trades/${resultOrder.id}`),
+      tx.create(db.doc(`${rootPath(scope)}/${venue.displayTradesCollection || 'wis_stock_display_trades'}/${resultOrder.id}`),
         tradeDisplay(scope.semesterId, next, stock.settings.name, resultOrder, context.atMs));
     }
     history(tx, context, next, transition.order.status === 'FILLED' ? 'ORDER_FILLED' : 'ORDER_CANCELLED', rawOrder.id,

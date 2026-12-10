@@ -22,7 +22,7 @@ import { quoteNumber, signedQuote, wisStockQuote } from "./wisStockQuote";
 import { Movement, direction } from "./WisStockMovement";
 import WisStockQuotePages, { type QuoteUnit } from "./WisStockQuotePages";
 import WisStockTradeFeed, { exchangeDateTime } from "./WisStockTradeFeed";
-import WisStockOverseasSide from "./WisStockOverseasSide";
+import WisStockFxBadge from "./WisStockFxBadge";
 import { useWisStockOverseasBoard } from "./useWisStockOverseasBoard";
 import WisStockFlapFaces from "./WisStockFlapFaces";
 import type { StockBulletinItem } from "./wisStockDisplayBulletins";
@@ -47,17 +47,15 @@ const VENUES = {
     label: "국내 주식",
     unit: "위스",
     index: "위스피 종합지수",
-    side: "체결",
   },
   OVERSEAS: {
     label: "해외 주식",
     unit: "어스",
     index: "어스 지수",
-    side: "환율",
   },
 } as const satisfies Record<
   WisStockMarketVenue,
-  { label: string; unit: QuoteUnit; index: string; side: string }
+  { label: string; unit: QuoteUnit; index: string }
 >;
 // Minutes after KST midnight as HH:MM (rules store trading hours this way).
 const kstClock = (minute: number) =>
@@ -220,7 +218,8 @@ export default function WisStockExchangeDisplay({
   const overseasWatch = useMemo<ExchangeWatch>(
     () =>
       overseasFirst
-        ? (next) => watchWisStockOverseasExchange(year, semester, next)
+        ? (next) =>
+            watchWisStockOverseasExchange(year, semester, classKey, next)
         : (next) => {
             next(
               overseasError === null
@@ -229,7 +228,7 @@ export default function WisStockExchangeDisplay({
             );
             return () => {};
           },
-    [overseasFirst, overseasError, year, semester],
+    [overseasFirst, overseasError, year, semester, classKey],
   );
   const initial = domestic ? domesticInitial : overseasInitial;
   const {
@@ -451,7 +450,7 @@ export default function WisStockExchangeDisplay({
               aria-pressed={mobilePanel === "trades"}
               onClick={() => setMobilePanel("trades")}
             >
-              {VENUES[venue].side}
+              체결
             </button>
           </div>
           <WisStockQuotePages
@@ -468,6 +467,12 @@ export default function WisStockExchangeDisplay({
             className="wis-exchange__index"
             aria-label={VENUES[venue].index}
           >
+            {!domestic && (
+              <WisStockFxBadge
+                fx={overseasLatest?.fx ?? null}
+                loading={!overseasLatest}
+              />
+            )}
             <div className="wis-exchange__index-main">
               <h3>
                 {domestic ? (
@@ -547,24 +552,14 @@ export default function WisStockExchangeDisplay({
               </div>
             )}
           </section>
-          {domestic ? (
-            <WisStockTradeFeed
-              trades={trades}
-              rows={rows.trades}
-              classKey={classKey}
-              session={tradeSession}
-            />
-          ) : (
-            <WisStockOverseasSide
-              fx={overseasLatest?.fx ?? null}
-              loading={!overseasLatest}
-              upcoming={state.status === "ready" ? state.upcoming : undefined}
-              nextListingAtMs={
-                overseasLatest?.catalogSchedule?.nextListingAtMs ?? null
-              }
-              rows={rows.trades}
-            />
-          )}
+          <WisStockTradeFeed
+            key={venue}
+            trades={trades}
+            rows={rows.trades}
+            classKey={classKey}
+            session={tradeSession}
+            unit={unit}
+          />
         </div>
         <div
           className="wis-exchange__bulletin"

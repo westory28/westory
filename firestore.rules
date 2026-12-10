@@ -1451,6 +1451,10 @@ service cloud.firestore {
         // The server alone creates this display-only collection from final fills.
         allow list: if stockDisplayTeacher() && request.query.limit <= 20;
       }
+      match /wis_stock_overseas_display_trades/{tradeId} {
+        // Overseas fills for the same teacher display, written only by the server.
+        allow list: if stockDisplayTeacher() && request.query.limit <= 20;
+      }
       match /wis_stock_public/{documentId} {
         function safeStockPublication() {
           return (documentId == 'current' && (resource == null ||

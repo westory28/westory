@@ -168,16 +168,12 @@ test('opening lists due overseas stocks; ticks follow history, delist on schedul
   assert.equal(opened.stocks[0].settings.period, '신항로 개척');
   const publicMarket = f.db.documents.get(`${root}/wis_stock_public/overseas_market`);
   assert.equal(publicMarket.stocks.length, 1); assert.equal(publicMarket.stocks[0].listedAtMs, MONDAY + 5 * 60_000);
-  // The rest of the catalog is published as upcoming listings in listing
-  // order, without the scenario reasons that reveal future price moves.
-  assert.equal(publicMarket.upcoming.length, 29);
-  assert.deepEqual(Object.keys(publicMarket.upcoming[0]).sort(), ['id', 'listingAtMs', 'name', 'period', 'tagline']);
-  assert.ok(publicMarket.upcoming.every((item, index, list) => index === 0 || list[index - 1].listingAtMs <= item.listingAtMs));
-  assert.ok(!publicMarket.upcoming.some(item => item.id === publicMarket.stocks[0].id));
-  const second = overseasCatalog.find(entry => entry.id === publicMarket.upcoming[0].id);
-  assert.equal(publicMarket.upcoming[0].listingAtMs, catalogSessionAtMs(second.listingSession, MONDAY));
-  assert.equal(publicMarket.upcoming[0].period, '신항로 개척');
-  assert.ok(!JSON.stringify(publicMarket.upcoming).includes('게임 설정'));
+  // Listing times stay server-side: the public document names no stock that
+  // has not listed yet, so students cannot time exchanges to a listing.
+  assert.equal(Object.hasOwn(publicMarket, 'upcoming'), false);
+  const unlisted = overseasCatalog.filter(entry => entry.id !== publicMarket.stocks[0].id);
+  assert.ok(unlisted.every(entry => !JSON.stringify(publicMarket).includes(entry.name)));
+  assert.ok(!JSON.stringify(publicMarket).includes('게임 설정'));
   assert.equal(f.db.documents.get(`${root}/wis_stock_public/overseas_current`).studentOpen, true);
   assert.equal(f.db.documents.has(`${root}/wis_stock_public/market`), false);
   const domesticBefore = structuredClone(f.db.documents.get(marketPath(scope)));
@@ -328,7 +324,12 @@ test('overseas orders reserve and settle 유스 in overseas documents only; tran
   assert.equal(settled.order.status, 'FILLED');
   const account = f.db.documents.get(`${root}/${OVERSEAS.accounts}/${accountId}`);
   assert.equal(account.stockCash, 596); assert.equal(account.reservedCash, 0); assert.equal(account.positions[f.overseasStock].quantity, 2);
+  // The fill reaches the teacher display's overseas feed, never the domestic one.
   assert.equal(f.db.documents.has(`${root}/wis_stock_display_trades/${placed.order.id}`), false);
+  const fill = f.db.documents.get(`${root}/wis_stock_overseas_display_trades/${placed.order.id}`);
+  const stockName = market.stocks.find(stock => stock.id === f.overseasStock).settings.name;
+  assert.deepEqual(fill, { semesterId: '2026-2', classKey: `${account.grade}_${account.classNumber}`, atMs: f.now(),
+    displayName: account.displayName, stockName, side: 'BUY', quantity: 2, unitPrice: settled.order.unitPrice });
   const domestic = f.db.documents.get(`${root}/wis_stock_accounts/${accountId}`);
   assert.deepEqual(domestic.positions, {}); assert.equal(domestic.stockCash, 1655);
 });

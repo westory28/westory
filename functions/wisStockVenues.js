@@ -26,9 +26,12 @@ const OVERSEAS = Object.freeze({
   history: 'wis_stock_overseas_history',
   taskFunction: 'settleWisStockOverseasOrderTask', schedule: overseasSchedule,
   historyTrend: true, specialSessions: false, forecast: false,
-  board: false, displayTrades: false, displayDoc: null, transfers: false, bonus: false, enrollmentSync: false,
-  // Students see the not-yet-listed catalog (name, era, tagline, listing time).
-  publishUpcoming: true,
+  board: false, displayTrades: true, displayDoc: null, transfers: false, bonus: false, enrollmentSync: false,
+  // The teacher display lists overseas fills apart from the domestic feed.
+  displayTradesCollection: 'wis_stock_overseas_display_trades',
+  // Listing times stay server-side so students cannot time exchanges to them
+  // (teacher instruction, 2026-12-10). The public document lists no upcoming.
+  publishUpcoming: false,
   // A 유스 account starts small, so the domestic 500-Wis cash floor would block
   // every first purchase. Trading hours keep a time difference (KST 16:00-23:00).
   // All other limits copy the domestic market at launch.
