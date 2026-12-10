@@ -7,7 +7,7 @@
 - 수정(커밋 `b5eb851c`, `src/lib/appCheck.ts`): reCAPTCHA Enterprise 스크립트를 직접 불러(실패하면 태그 제거) 15초 안에 준비된 뒤에만 App Check를 초기화한다. 토큰 대기는 20초로 제한한다. 넘으면 "보안 확인이 응답하지 않습니다. 인터넷 연결을 확인하고 화면을 새로고침한 뒤 다시 시도해 주세요."(`app-check/unavailable`)로 끝나고, 대기를 비워 다음 시도가 새로 시작한다.
 - 화면(같은 커밋, `PointRequestsTab.tsx`·`TeacherWisShop.css`): 새 주문 행 버튼을 `승인`(파랑 `is-primary`) → `거절`(`is-danger-fill`, `--ws-danger-text` #b91c1c 바탕) 순서로 바꿨다. 처리 중에는 새 주문 목록 상자에 `LoadingOverlay`가 뜬다. 같은 파일을 다른 세션도 고치고 있어, HEAD 기준 내 변경만 `git update-index --cacheinfo`로 올려 커밋했다.
 - 검증: 깨끗한 worktree(`b5eb851c`)에서 `tsc --noEmit`, `npm run verify:app-check`, `npm run build`를 통과했다. `verify:app-check`는 새 `scripts/verify-app-check-timeout.mjs`의 3건이다: 스크립트 실패 뒤 재시도 성공, 15초 정지 뒤 같은 스크립트로 재시도, 토큰 20초 정지 뒤 재요청.
-  - 운영(Vercel `dpl_5ZU8LHGqwz6uZ34LJE12gEVfC49N`, `93e1e76b`, 이 커밋 포함)은 Chrome 방재석 교사 화면에서 확인했다. 새 주문 7행 모두 승인(파랑, 흰 글자 대비 5.17:1, 높이 44px) → 거절(빨강, 대비 6.47:1, 44px) 순서였다. 번들 `main-C1WzJqBI.js`에 새 안내 문구가, `ManagePoints-BAkRkLUZ.js`에 `is-danger-fill`이 있었고, 새로고침 뒤 콘솔 메시지는 없었다.
+  - 운영(Vercel `dpl_BjeP9QhSU6RdakD2rHwYQ31GsUhA`, `7d71d2d3`, 이 커밋 포함)은 Chrome 방재석 교사 화면에서 확인했다. 새 주문 7행 모두 승인(파랑, 흰 글자 대비 5.17:1, 높이 44px) → 거절(빨강, 대비 6.47:1, 44px) 순서였다. 번들 `main-C1WzJqBI.js`에 새 안내 문구가, `ManagePoints-BAkRkLUZ.js`에 `is-danger-fill`이 있었고, 새로고침 뒤 콘솔 메시지는 없었다.
   - 실제 주문 승인·거절은 학생 데이터가 바뀌어 누르지 않았다.
 - 남은 위험: 이미 초기화된 App Check의 자동 갱신이 나중에 멈추면 20초 뒤 안내가 뜨고, 새로고침해야 풀린다.
 - 되돌리기: `git revert b5eb851c` 후 프론트 재배포. 함수·규칙·데이터 변경 없음.
