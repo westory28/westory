@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ExchangeTrade } from "../../../../lib/wisStockExchangeDisplayClient";
 import WisStockFlapFaces from "./WisStockFlapFaces";
 import { quoteNumber } from "./wisStockQuote";
+import type { QuoteUnit } from "./WisStockQuotePages";
 import "./WisStockTradeFeed.css";
 
 const clock = new Intl.DateTimeFormat("ko-KR", {
@@ -21,7 +22,13 @@ export const exchangeDateTime = new Intl.DateTimeFormat("ko-KR", {
 });
 const kstDay = (at: number) => Math.floor((at + 9 * 3_600_000) / 86_400_000);
 
-function TradeContent({ trade }: { trade: ExchangeTrade }) {
+function TradeContent({
+  trade,
+  unit,
+}: {
+  trade: ExchangeTrade;
+  unit: QuoteUnit;
+}) {
   return (
     <div className="wis-exchange__trade-content">
       <div className="wis-exchange__trade-head">
@@ -45,7 +52,8 @@ function TradeContent({ trade }: { trade: ExchangeTrade }) {
             <strong>{quoteNumber(trade.quantity)}</strong>주
           </span>{" "}
           <span>
-            주당 <strong>{quoteNumber(trade.unitPrice)}</strong>위스
+            주당 <strong>{quoteNumber(trade.unitPrice)}</strong>
+            {unit}
           </span>
         </span>
       </div>
@@ -75,6 +83,7 @@ type FeedProps = {
   rows: number;
   classKey: string;
   session: number;
+  unit: QuoteUnit;
 };
 
 export default function WisStockTradeFeed({
@@ -82,6 +91,7 @@ export default function WisStockTradeFeed({
   rows,
   classKey,
   session,
+  unit,
 }: FeedProps) {
   const list = useRef<HTMLOListElement>(null);
   const [view, setView] = useState<Feed>({
@@ -274,11 +284,13 @@ export default function WisStockTradeFeed({
                     : "wis-exchange__trade-row"
                 }
               >
-                <TradeContent trade={trade} />
+                <TradeContent trade={trade} unit={unit} />
                 {flips && (
                   <WisStockFlapFaces
-                    before={old ? <TradeContent trade={old} /> : null}
-                    after={<TradeContent trade={trade} />}
+                    before={
+                      old ? <TradeContent trade={old} unit={unit} /> : null
+                    }
+                    after={<TradeContent trade={trade} unit={unit} />}
                   />
                 )}
               </li>
@@ -290,9 +302,9 @@ export default function WisStockTradeFeed({
             <div className="wis-exchange__trade-blanks" aria-hidden="true">
               {view.turn.oldRows.slice(visible.length).map((old) => (
                 <div key={old.id} className="wis-exchange__trade-blank">
-                  <TradeContent trade={old} />
+                  <TradeContent trade={old} unit={unit} />
                   <WisStockFlapFaces
-                    before={<TradeContent trade={old} />}
+                    before={<TradeContent trade={old} unit={unit} />}
                     after={null}
                   />
                 </div>

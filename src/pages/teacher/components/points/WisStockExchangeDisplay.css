@@ -156,16 +156,16 @@
 .wis-exchange__trade-stock { margin-top: 4px; font-size: clamp(18px, 1.28vw, 36px); font-weight: 600; line-height: 1.35; }
 .wis-exchange__trade-amount { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6em; margin-left: auto; color: var(--exchange-muted); font-size: clamp(14px, 1.05vw, 28px); font-weight: 500; }
 .wis-exchange__trade-amount strong { color: var(--exchange-text); font-size: clamp(21px, 1.6vw, 46px); font-weight: 750; }
-.wis-exchange__fx { margin-bottom: clamp(14px, 2.4vh, 36px); padding: clamp(12px, 2vh, 28px) 0 clamp(16px, 2.6vh, 36px); border-block: 1px solid var(--exchange-line); }
-.wis-exchange__fx-rate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; }
-.wis-exchange__fx-rate > span { color: var(--exchange-muted); font-size: clamp(18px, 1.4vw, 38px); font-weight: 600; }
-.wis-exchange__fx-rate strong { font-size: clamp(40px, 3.7vw, 104px); font-weight: 800; line-height: 1.1; letter-spacing: -.05em; }
-.wis-exchange__fx-rate small { margin-left: 4px; color: var(--exchange-muted); font-size: .7em; font-weight: 500; letter-spacing: 0; }
-.wis-exchange__fx-rate strong small { font-size: .32em; }
-.wis-exchange__fx-change { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
-.wis-exchange__fx-change > span:first-child { color: var(--exchange-muted); font-size: clamp(14px, .95vw, 24px); }
-.wis-exchange__fx-change .wis-exchange__movement { flex-flow: row wrap; align-items: baseline; gap: 2px .18em; font-size: clamp(20px, 1.6vw, 46px); }
-.wis-exchange__overseas .wis-exchange__trade-stock { color: var(--exchange-muted); font-weight: 500; }
+/* Overseas: the day rate as a badge at the top of the index column; the index
+   and breadth stay centred in the space below it. */
+.wis-exchange__fx-badge { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px .7em; max-width: 100%; margin: 0 0 auto; padding: clamp(6px, .9vh, 14px) clamp(14px, 1.2vw, 28px); border: 1px solid var(--exchange-line); border-radius: 999px; background: rgb(16 21 29 / 60%); font-size: clamp(15px, 1.05vw, 28px); line-height: 1.3; }
+.wis-exchange__index:has(> .wis-exchange__fx-badge) > :last-child { margin-bottom: auto; }
+.wis-exchange__fx-label, .wis-exchange__fx-notice, .wis-exchange__fx-badge.is-empty { color: var(--exchange-muted); }
+.wis-exchange__fx-label { font-weight: 600; }
+.wis-exchange__fx-value { font-size: 1.35em; font-weight: 800; letter-spacing: -.03em; }
+.wis-exchange__fx-value small { margin-left: 2px; color: var(--exchange-muted); font-size: .62em; font-weight: 500; letter-spacing: 0; }
+.wis-exchange__fx-badge .wis-exchange__movement { flex-flow: row wrap; align-items: baseline; gap: 0 .2em; font-size: 1em; }
+.wis-exchange__fx-notice { font-size: .85em; }
 @container (max-width: 162px) {
   .wis-exchange__quote-values { align-items: flex-start; flex-direction: column; }
   .wis-exchange__quote-values .wis-exchange__movement { flex-direction: row; flex-wrap: wrap; gap: 0 .3em; align-items: baseline; justify-content: flex-end; align-self: flex-end; }
@@ -206,7 +206,6 @@
   .wis-exchange__bar { padding-bottom: 6px; }
   .wis-exchange__venues { order: 3; flex-basis: 100%; }
   .wis-exchange .wis-exchange__venues button { flex: 1; }
-  .wis-exchange__fx { padding-block: 8px 12px; margin-bottom: 8px; }
 }
 @media (max-height: 650px) {
   .wis-exchange { padding-top: 4px; padding-bottom: 4px; }

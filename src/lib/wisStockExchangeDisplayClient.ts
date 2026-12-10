@@ -50,20 +50,12 @@ export type ExchangeTrade = {
   quantity: number;
   unitPrice: number;
 };
-/** Overseas only: a catalog stock not listed yet. */
-export type ExchangeUpcoming = {
-  id: string;
-  name: string;
-  period: string;
-  listingAtMs: number;
-};
 export type ExchangeState =
   | { status: "loading" | "paused" | "offline" }
   | {
       status: "ready";
       market: ExchangeMarket | null;
       trades: ExchangeTrade[];
-      upcoming?: ExchangeUpcoming[];
     }
   | { status: "error"; message: string };
 /** Starts one board subscription; returns its stop function. */
@@ -111,12 +103,64 @@ function parseMarket(
   return raw;
 }
 
-export function watchWisStockExchange(
-  year: string,
-  semester: string,
-  classKey: string,
-  next: (state: ExchangeState) => void,
+/** The newest fills of one class (or all) from a server-written display feed.
+ * `set(undefined)` while the snapshot is unconfirmed; a malformed fill fails. */
+function watchDisplayTrades(
+  feedPath: string,
+  selected: string,
+  semesterId: string,
+  { current, fail }: { current: () => boolean; fail: (error: unknown) => void },
+  set: (trades: ExchangeTrade[] | undefined) => void,
 ) {
+  const feed = query(
+    collection(db, feedPath),
+    ...(selected ? [where("classKey", "==", selected)] : []),
+    orderBy("atMs", "desc"),
+    limit(20),
+  );
+  return onSnapshot(
+    feed,
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      if (!current()) return;
+      try {
+        set(
+          snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites
+            ? undefined
+            : snapshot.docs.map((item) => {
+                const data = item.data();
+                if (
+                  data.semesterId !== semesterId ||
+                  (selected && data.classKey !== selected) ||
+                  !date(data.atMs) ||
+                  !name(data.displayName) ||
+                  !name(data.stockName) ||
+                  !["BUY", "SELL"].includes(data.side) ||
+                  !positiveInt(data.quantity) ||
+                  !positiveInt(data.unitPrice)
+                )
+                  throw new Error("invalid trade");
+                return {
+                  id: item.id,
+                  atMs: data.atMs,
+                  displayName: data.displayName,
+                  stockName: data.stockName,
+                  side: data.side,
+                  quantity: data.quantity,
+                  unitPrice: data.unitPrice,
+                };
+              }),
+        );
+      } catch (error) {
+        fail(error);
+      }
+    },
+    fail,
+  );
+}
+
+/** "grade:classNumber" or "all" as the board scope and its feed class key. */
+function boardScope(year: string, semester: string, classKey: string) {
   const [grade, classNumber] = classKey === "all" ? [] : classKey.split(":");
   const scope = normalizeWisStockInvestmentBoardScope({
     year,
@@ -124,8 +168,20 @@ export function watchWisStockExchange(
     grade,
     classNumber,
   });
+  return {
+    scope,
+    selected: scope.grade ? scope.grade + "_" + scope.classNumber : "",
+  };
+}
+
+export function watchWisStockExchange(
+  year: string,
+  semester: string,
+  classKey: string,
+  next: (state: ExchangeState) => void,
+) {
+  const { scope, selected } = boardScope(year, semester, classKey);
   const path = "years/" + scope.year + "/semesters/" + scope.semester;
-  const selected = scope.grade ? scope.grade + "_" + scope.classNumber : "";
   const pause = () =>
     next({
       status:
@@ -178,53 +234,15 @@ export function watchWisStockExchange(
         },
         fail,
       );
-      const feed = query(
-        collection(db, path + "/wis_stock_display_trades"),
-        ...(selected ? [where("classKey", "==", selected)] : []),
-        orderBy("atMs", "desc"),
-        limit(20),
-      );
-      const stopTrades = onSnapshot(
-        feed,
-        options,
-        (snapshot) => {
-          if (!current()) return;
-          try {
-            if (
-              snapshot.metadata.fromCache ||
-              snapshot.metadata.hasPendingWrites
-            )
-              trades = undefined;
-            else
-              trades = snapshot.docs.map((item) => {
-                const data = item.data();
-                if (
-                  data.semesterId !== scope.semesterId ||
-                  (selected && data.classKey !== selected) ||
-                  !date(data.atMs) ||
-                  !name(data.displayName) ||
-                  !name(data.stockName) ||
-                  !["BUY", "SELL"].includes(data.side) ||
-                  !positiveInt(data.quantity) ||
-                  !positiveInt(data.unitPrice)
-                )
-                  throw new Error("invalid trade");
-                return {
-                  id: item.id,
-                  atMs: data.atMs,
-                  displayName: data.displayName,
-                  stockName: data.stockName,
-                  side: data.side,
-                  quantity: data.quantity,
-                  unitPrice: data.unitPrice,
-                };
-              });
-            emit();
-          } catch (error) {
-            fail(error);
-          }
+      const stopTrades = watchDisplayTrades(
+        path + "/wis_stock_display_trades",
+        selected,
+        scope.semesterId,
+        { current, fail },
+        (value) => {
+          trades = value;
+          emit();
         },
-        fail,
       );
       return () => {
         clearTimeout(timeout);
@@ -297,12 +315,15 @@ function overseasExchangeMarket(
 
 /** Live overseas quotes for the teacher display: the same two public documents
  * students read. The market document is readable only while the overseas
- * market is open to students; until then the board keeps its loaded snapshot. */
+ * market is open to students; until then the board keeps its loaded snapshot.
+ * Fills come from the overseas display feed, like the domestic board's. */
 export function watchWisStockOverseasExchange(
   year: string,
   semester: string,
+  classKey: string,
   next: (state: ExchangeState) => void,
 ) {
+  const { scope: feedScope, selected } = boardScope(year, semester, classKey);
   const scope = { year, semester };
   const path = `years/${year}/semesters/${semester}/wis_stock_public/`;
   const pause = () =>
@@ -319,26 +340,18 @@ export function watchWisStockOverseasExchange(
     ({ current, fail }) => {
       let status: StudentWisStockStatus | undefined;
       let raw: StudentWisStockMarket | null | undefined;
+      let trades: ExchangeTrade[] | undefined;
       let stopMarket: (() => void) | undefined;
       let timeout: ReturnType<typeof setTimeout> | undefined;
       const options = { includeMetadataChanges: true };
       const emit = () => {
-        if (status !== undefined && raw !== undefined) {
+        if (status !== undefined && raw !== undefined && trades !== undefined) {
           clearTimeout(timeout);
           timeout = undefined;
-          const upcoming: ExchangeUpcoming[] = (raw?.upcoming ?? [])
-            .map((item) => ({
-              id: item.id,
-              name: item.name,
-              period: item.period,
-              listingAtMs: item.listingAtMs,
-            }))
-            .sort((a, b) => a.listingAtMs - b.listingAtMs);
           next({
             status: "ready",
             market: raw ? overseasExchangeMarket(raw, status) : null,
-            trades: [],
-            upcoming,
+            trades,
           });
         } else {
           next({ status: "loading" });
@@ -397,10 +410,21 @@ export function watchWisStockOverseasExchange(
         },
         fail,
       );
+      const stopTrades = watchDisplayTrades(
+        `years/${feedScope.year}/semesters/${feedScope.semester}/wis_stock_overseas_display_trades`,
+        selected,
+        feedScope.semesterId,
+        { current, fail },
+        (value) => {
+          trades = value;
+          emit();
+        },
+      );
       return () => {
         clearTimeout(timeout);
         stopStatus();
         stopMarket?.();
+        stopTrades();
       };
     },
     pause,

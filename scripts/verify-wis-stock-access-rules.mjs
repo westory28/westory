@@ -92,7 +92,18 @@ try {
     await assertFails(getDoc(doc(client(uid), marketDisplayPath)));
     await assertFails(getDocs(query(trades(uid), orderBy('atMs', 'desc'), limit(20))));
   }
-  checks.push('Only a current teacher may open the exchange display and its bounded fills query; student and delegated point reader denied.');
+  const overseasTrades = uid => collection(client(uid), `${prefix}/wis_stock_overseas_display_trades`);
+  await db.doc(`${prefix}/wis_stock_overseas_display_trades/example`).set({ atMs: 13, classKey: '3_1' });
+  assert.equal((await assertSucceeds(getDocs(query(overseasTrades('teacher'), where('classKey', '==', '3_1'),
+    orderBy('atMs', 'desc'), limit(20))))).size, 1);
+  assert.equal((await assertSucceeds(getDocs(query(overseasTrades('teacher'), orderBy('atMs', 'desc'), limit(20))))).size, 1);
+  await assertFails(getDocs(overseasTrades('teacher')));
+  await assertFails(getDocs(query(overseasTrades('teacher'), limit(21))));
+  await assertFails(getDoc(doc(overseasTrades('teacher'), 'example')));
+  await assertFails(setDoc(doc(overseasTrades('teacher'), 'forged'), { atMs: 13 }));
+  for (const uid of ['reader', 'pending', 'student'])
+    await assertFails(getDocs(query(overseasTrades(uid), orderBy('atMs', 'desc'), limit(20))));
+  checks.push('Only a current teacher may open the exchange display and its bounded domestic and overseas fills queries; student and delegated point reader denied.');
   assert.equal((await assertSucceeds(getDoc(doc(student, statusPath)))).exists(), false);
   await assertFails(getDoc(doc(student, pricesPath)));
   assert.equal((await assertSucceeds(getDoc(doc(student, accountPath)))).exists(), false);
