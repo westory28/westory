@@ -2,6 +2,7 @@ import RefreshButton from "../../../../components/common/RefreshButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAppDialog } from "../../../../components/common/AppDialogProvider";
 import InfoHelp from "../../../../components/common/InfoHelp";
+import { LoadingOverlay } from "../../../../components/common/LoadingState";
 import {
   formatPointDateTime,
   formatPointStudentLabel,
@@ -508,6 +509,7 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
           </button>
         </div>
         <div className="teacher-wis-orders__list ws-surface">
+          {isBusy && <LoadingOverlay />}
           <div
             className="teacher-wis-orders__columns is-requested"
             aria-hidden="true"
@@ -561,19 +563,19 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                 <span className="teacher-wis-orders__actions">
                   <button
                     type="button"
-                    className="teacher-wis-shop__button is-danger"
-                    disabled={actionDisabled(order)}
-                    onClick={() => void reject(order)}
-                  >
-                    거절{hiddenLabel(order)}
-                  </button>
-                  <button
-                    type="button"
-                    className="teacher-wis-shop__button"
+                    className="teacher-wis-shop__button is-primary"
                     disabled={actionDisabled(order)}
                     onClick={() => void approve([order])}
                   >
                     승인{hiddenLabel(order)}
+                  </button>
+                  <button
+                    type="button"
+                    className="teacher-wis-shop__button is-danger-fill"
+                    disabled={actionDisabled(order)}
+                    onClick={() => void reject(order)}
+                  >
+                    거절{hiddenLabel(order)}
                   </button>
                 </span>
               </li>

@@ -160,6 +160,16 @@
 .teacher-wis-shop__button.is-danger:hover:not(:disabled) {
   background: var(--ws-danger-soft, #fef2f2);
 }
+/* A filled red pair for primary approve/reject choices (2026-12-10). The
+   danger-text red keeps white 14px labels above 4.5:1 contrast. */
+.teacher-wis-shop__button.is-danger-fill {
+  border-color: var(--ws-danger-text, #b91c1c);
+  background: var(--ws-danger-text, #b91c1c);
+  color: var(--ws-surface, #ffffff);
+}
+.teacher-wis-shop__button.is-danger-fill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ws-danger-text, #b91c1c) 85%, #000000);
+}
 
 .teacher-wis-shop__toolbar {
   display: flex;

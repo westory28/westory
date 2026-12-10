@@ -45,6 +45,7 @@
     "verify:teacher-nav": "node scripts/verify-teacher-nav.mjs",
     "verify:tailwind-build": "node scripts/verify-tailwind-build.mjs",
     "verify:css-load-order": "node scripts/verify-css-load-order.mjs",
+    "verify:app-check": "node scripts/verify-app-check-timeout.mjs",
     "verify:portal-design": "node scripts/verify-portal-design.mjs",
     "verify:interface-controls": "node scripts/verify-interface-controls-browser.mjs && node scripts/verify-interface-visibility-browser.mjs",
     "verify:page-scroll-lock": "node scripts/verify-page-scroll-lock.mjs",
