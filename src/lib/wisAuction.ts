@@ -25,8 +25,13 @@ export interface WisAuctionBidEntry extends WisAuctionStanding {
   extended?: boolean;
   outbidPaddle?: number;
 }
-export type WisAuctionStatus = "ACTIVE" | "SETTLED" | "CANCELLED";
+export type WisAuctionStatus =
+  | "RECRUITING"
+  | "ACTIVE"
+  | "SETTLED"
+  | "CANCELLED";
 export type WisAuctionPhase =
+  | "RECRUITING"
   | "UPCOMING"
   | "LIVE"
   | "CLOSING"
@@ -50,6 +55,10 @@ export interface WisAuction {
   originalEndAtMs: number;
   maxEndAtMs: number;
   status: WisAuctionStatus;
+  /** 참여 신청한 학생만 입찰한다(예약 전환·교사 모집으로 연 경매). */
+  participantsOnly: boolean;
+  participantCount: number;
+  reservationCount: number;
   standing: WisAuctionStanding[];
   recentBids: WisAuctionBidEntry[];
   winners: { paddle: number; amount: number }[];
@@ -63,7 +72,12 @@ export interface WisAuction {
   revision: number;
   settledAtMs: number;
 }
-export type WisAuctionBidderStatus = "LEADING" | "OUTBID" | "WON" | "REFUNDED";
+export type WisAuctionBidderStatus =
+  | "JOINED"
+  | "LEADING"
+  | "OUTBID"
+  | "WON"
+  | "REFUNDED";
 export interface WisAuctionMyBid {
   id: string;
   auctionId: string;
@@ -87,6 +101,9 @@ export interface WisShopLayout {
 const AUCTIONS = "semester_wis_auctions";
 const BIDDERS = "semester_wis_auction_bidders";
 const LAYOUTS = "semester_wis_shop_layouts";
+const BOARDS = "semester_wis_reservation_boards";
+const RESERVATIONS = "semester_wis_reservations";
+const OPEN_STATUSES = ["ACTIVE", "RECRUITING"];
 
 export const wisSemesterIdOf = (config: ScopeConfig) => {
   const { year, semester } = getYearSemester(config);
@@ -118,9 +135,14 @@ const toAuction = (id: string, data: DocumentData): WisAuction => ({
   endAtMs: ms(data.endAt),
   originalEndAtMs: ms(data.originalEndAt),
   maxEndAtMs: ms(data.maxEndAt),
-  status: (["ACTIVE", "SETTLED", "CANCELLED"].includes(data.status)
+  status: (["RECRUITING", "ACTIVE", "SETTLED", "CANCELLED"].includes(
+    data.status,
+  )
     ? data.status
     : "CANCELLED") as WisAuctionStatus,
+  participantsOnly: data.participantsOnly === true,
+  participantCount: num(data.participantCount),
+  reservationCount: num(data.reservationCount),
   standing: rows(data.standing).map((row) => ({
     paddle: num(row?.paddle),
     amount: num(row?.amount),
@@ -152,7 +174,9 @@ const toMyBid = (id: string, data: DocumentData): WisAuctionMyBid => ({
   id,
   auctionId: String(data.auctionId || ""),
   paddle: num(data.paddle),
-  status: (["LEADING", "OUTBID", "WON", "REFUNDED"].includes(data.status)
+  status: (["JOINED", "LEADING", "OUTBID", "WON", "REFUNDED"].includes(
+    data.status,
+  )
     ? data.status
     : "OUTBID") as WisAuctionBidderStatus,
   amount: num(data.amount),
@@ -195,11 +219,12 @@ export const wisAuctionPhase = (
 ): WisAuctionPhase => {
   if (auction.status === "SETTLED") return "SETTLED";
   if (auction.status === "CANCELLED") return "CANCELLED";
+  if (auction.status === "RECRUITING") return "RECRUITING";
   if (nowMs < auction.startAtMs) return "UPCOMING";
   return nowMs < auction.endAtMs ? "LIVE" : "CLOSING";
 };
 
-/** 진행 중(예정·마감 대기 포함) 경매. 화면이 보일 때만 구독한다. */
+/** 모집 중·진행 중(예정·마감 대기 포함) 경매. 화면이 보일 때만 구독한다. */
 export const subscribeActiveWisAuctions = (
   semesterId: string,
   onValue: (auctions: WisAuction[]) => void,
@@ -209,7 +234,7 @@ export const subscribeActiveWisAuctions = (
     query(
       collection(db, AUCTIONS),
       where("semesterId", "==", semesterId),
-      where("status", "==", "ACTIVE"),
+      where("status", "in", OPEN_STATUSES),
     ),
     (snapshot) =>
       onValue(snapshot.docs.map((item) => toAuction(item.id, item.data()))),
@@ -247,13 +272,13 @@ export const subscribeMyWisAuctionBids = (
     onError,
   );
 
-/** 상점을 열 때 한 번: 경매 탭 표시와 상품 카드의 "경매 중" 표시에 쓴다. */
+/** 상점을 열 때 한 번: 경매 탭 표시와 상품 카드의 "경매 중·모집 중" 표시에 쓴다. */
 export const fetchActiveWisAuctions = async (semesterId: string) => {
   const snapshot = await getDocs(
     query(
       collection(db, AUCTIONS),
       where("semesterId", "==", semesterId),
-      where("status", "==", "ACTIVE"),
+      where("status", "in", OPEN_STATUSES),
     ),
   );
   return snapshot.docs.map((item) => toAuction(item.id, item.data()));
@@ -309,6 +334,70 @@ export const fetchWisShopLayout = async (
   };
 };
 
+export interface WisReservationBoard {
+  inventoryId: string;
+  productId: string;
+  /** 지금 보증금이 묶인 예약자 수 */
+  count: number;
+  /** AUCTION: 예약자가 많아 경매로 넘어갔다(그 경매가 끝나면 다시 예약을 받는다). */
+  status: "OPEN" | "AUCTION";
+  auctionId: string;
+}
+export type WisReservationStatus =
+  | "ACTIVE"
+  | "CANCELLED"
+  | "MOVED_TO_AUCTION"
+  | "CONFIRMED"
+  | "RELEASED";
+export interface WisMyReservation {
+  id: string;
+  inventoryId: string;
+  productId: string;
+  status: WisReservationStatus;
+  amount: number;
+  auctionId: string;
+}
+
+/** 상점을 열 때 한 번: 예약 상품별 예약자 수와 경매 전환 여부. */
+export const fetchWisReservationBoards = async (semesterId: string) => {
+  const snapshot = await getDocs(
+    query(collection(db, BOARDS), where("semesterId", "==", semesterId)),
+  );
+  return snapshot.docs.map(
+    (item): WisReservationBoard => ({
+      inventoryId: item.id,
+      productId: String(item.data().productId || ""),
+      count: Math.max(0, num(item.data().count)),
+      status: item.data().status === "AUCTION" ? "AUCTION" : "OPEN",
+      auctionId: String(item.data().auctionId || ""),
+    }),
+  );
+};
+
+/** 내 예약(규칙상 본인 문서만 읽힌다). */
+export const fetchMyWisReservations = async (
+  semesterId: string,
+  uid: string,
+) => {
+  const snapshot = await getDocs(
+    query(
+      collection(db, RESERVATIONS),
+      where("studentUid", "==", uid),
+      where("semesterId", "==", semesterId),
+    ),
+  );
+  return snapshot.docs.map(
+    (item): WisMyReservation => ({
+      id: item.id,
+      inventoryId: String(item.data().inventoryId || ""),
+      productId: String(item.data().productId || ""),
+      status: String(item.data().status || "CANCELLED") as WisReservationStatus,
+      amount: num(item.data().amount),
+      auctionId: String(item.data().auctionId || ""),
+    }),
+  );
+};
+
 const call = async <Result>(
   name: "manageWisShop" | "bidWisAuction",
   config: ScopeConfig,
@@ -345,6 +434,98 @@ export const settleDueWisAuction = (config: ScopeConfig, auctionId: string) =>
     action: "settleDue",
     auctionId,
   });
+
+export interface WisReserveResult {
+  reservationId: string;
+  status: WisReservationStatus | "";
+  auctionId: string;
+  reservationCount?: number;
+  balance: number;
+  duplicate?: boolean;
+}
+/** 예약: 정가를 보증금으로 맡긴다. 예약자가 5명을 넘으면 서버가 경매 모집으로 넘긴다. */
+export const reserveWisProduct = (
+  config: ScopeConfig,
+  data: { inventoryId: string; requestId: string },
+) =>
+  call<WisReserveResult>("bidWisAuction", config, {
+    action: "reserve",
+    ...data,
+  });
+
+export const cancelWisReservation = (
+  config: ScopeConfig,
+  inventoryId: string,
+) =>
+  call<{ status: string; changed: boolean; balance: number }>(
+    "bidWisAuction",
+    config,
+    { action: "cancelReservation", inventoryId },
+  );
+
+/** 경매 참여 신청(모집 중이거나 진행 중일 때). 이미 참여했으면 그대로 성공한다. */
+export const joinWisAuction = (config: ScopeConfig, auctionId: string) =>
+  call<{ joined: boolean; paddle: number; duplicate: boolean }>(
+    "bidWisAuction",
+    config,
+    { action: "joinAuction", auctionId },
+  );
+
+/** 교사: 경매 모집 열기. 시작은 startWisAuction으로 교사가 누른다. */
+export const openWisAuction = (
+  config: ScopeConfig,
+  data: {
+    requestId: string;
+    inventoryId: string;
+    startPrice: number;
+    quantity: number;
+    stopSale: boolean;
+    note: string;
+  },
+) =>
+  call<{ auctionId: string; created: boolean; refunded: number }>(
+    "manageWisShop",
+    config,
+    { action: "openAuction", ...data },
+  );
+
+/** 교사: 모집 중인 경매를 지금 시작한다. */
+export const startWisAuction = (
+  config: ScopeConfig,
+  data: { auctionId: string; startPrice: number; endAtMs: number },
+) =>
+  call<{ started: boolean; endAt: number }>("manageWisShop", config, {
+    action: "startAuction",
+    ...data,
+  });
+
+export interface WisReservationRow {
+  reservationId: string;
+  inventoryId: string;
+  productId: string;
+  productName: string;
+  studentName: string;
+  grade: string;
+  class: string;
+  number: string;
+  amount: number;
+  reservedAt: number;
+}
+export const listWisReservations = (config: ScopeConfig) =>
+  call<{ reservations: WisReservationRow[] }>("manageWisShop", config, {
+    action: "listReservations",
+  });
+
+/** 교사: 고른 예약을 판매 확정(승인된 주문)하고, releaseRest면 나머지 보증금을 돌려준다. */
+export const resolveWisReservations = (
+  config: ScopeConfig,
+  data: { inventoryId: string; confirmIds: string[]; releaseRest: boolean },
+) =>
+  call<{ confirmed: number; released: number; remaining: number }>(
+    "manageWisShop",
+    config,
+    { action: "resolveReservations", ...data },
+  );
 
 export const createWisAuction = (
   config: ScopeConfig,

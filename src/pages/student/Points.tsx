@@ -51,10 +51,18 @@ import StudentPointOrdersTab from "./components/points/StudentPointOrdersTab";
 import StudentPointShopTab from "./components/points/StudentPointShopTab";
 import StudentWisAuctionView from "./components/points/StudentWisAuctionView";
 import {
+  cancelWisReservation,
   fetchActiveWisAuctions,
+  fetchMyWisReservations,
+  fetchWisReservationBoards,
   fetchWisShopLayout,
+  newWisRequestId,
+  reserveWisProduct,
+  wisAuctionErrorMessage,
   wisSemesterIdOf,
   type WisAuction,
+  type WisMyReservation,
+  type WisReservationBoard,
   type WisShopOptionGroup,
 } from "../../lib/wisAuction";
 import StudentPointSummaryTab from "./components/points/StudentPointSummaryTab";
@@ -145,6 +153,10 @@ const Points: React.FC = () => {
   const [products, setProducts] = useState<PointProduct[]>([]);
   const [optionGroups, setOptionGroups] = useState<WisShopOptionGroup[]>([]);
   const [activeAuctions, setActiveAuctions] = useState<WisAuction[]>([]);
+  const [reservationBoards, setReservationBoards] = useState<
+    WisReservationBoard[]
+  >([]);
+  const [myReservations, setMyReservations] = useState<WisMyReservation[]>([]);
   const [orders, setOrders] = useState<PointOrder[]>([]);
   const [policy, setPolicy] = useState(POINT_POLICY_FALLBACK);
   const [hallOfFame, setHallOfFame] = useState<WisHallOfFameSnapshot | null>(
@@ -176,6 +188,9 @@ const Points: React.FC = () => {
   const [purchaseMemo, setPurchaseMemo] = useState("");
   const [purchaseSubmitting, setPurchaseSubmitting] = useState(false);
   const [purchaseRequestKey, setPurchaseRequestKey] = useState("");
+  const [reservationSubmitting, setReservationSubmitting] = useState(false);
+  // 한 번의 예약 시도 동안 같은 요청 번호를 쓴다(연결이 끊겨 다시 눌러도 한 번만 예약).
+  const reservationRequestKeyRef = useRef("");
   const { showToast } = useAppToast();
   const coreLoadInFlightRef = useRef<object | null>(null);
   const hallLoadInFlightRef = useRef<object | null>(null);
@@ -439,22 +454,33 @@ const Points: React.FC = () => {
     setShopErrorMessage("");
     try {
       const semesterId = wisSemesterIdOf(config);
-      // 옵션 묶음·경매 표시는 부가 정보라 실패해도 상품 목록은 보여 준다.
-      const [loadedProducts, layout, auctions] = await Promise.all([
-        listPointProducts(config, true),
-        fetchWisShopLayout(semesterId).catch((error) => {
-          console.warn("Failed to load wis shop layout:", error);
-          return null;
-        }),
-        fetchActiveWisAuctions(semesterId).catch((error) => {
-          console.warn("Failed to load wis auctions:", error);
-          return [] as WisAuction[];
-        }),
-      ]);
+      // 옵션 묶음·경매·예약 표시는 부가 정보라 실패해도 상품 목록은 보여 준다.
+      const [loadedProducts, layout, auctions, boards, reservations] =
+        await Promise.all([
+          listPointProducts(config, true),
+          fetchWisShopLayout(semesterId).catch((error) => {
+            console.warn("Failed to load wis shop layout:", error);
+            return null;
+          }),
+          fetchActiveWisAuctions(semesterId).catch((error) => {
+            console.warn("Failed to load wis auctions:", error);
+            return [] as WisAuction[];
+          }),
+          fetchWisReservationBoards(semesterId).catch((error) => {
+            console.warn("Failed to load wis reservation boards:", error);
+            return null;
+          }),
+          fetchMyWisReservations(semesterId, uid).catch((error) => {
+            console.warn("Failed to load my wis reservations:", error);
+            return null;
+          }),
+        ]);
       if (!isCurrentScope()) return;
       setProducts(loadedProducts);
       if (layout) setOptionGroups(layout.optionGroups);
       setActiveAuctions(auctions);
+      if (boards) setReservationBoards(boards);
+      if (reservations) setMyReservations(reservations);
       setShopLoaded(true);
     } catch (error) {
       console.error("Failed to load student point products:", error);
@@ -506,6 +532,8 @@ const Points: React.FC = () => {
     setProducts([]);
     setOptionGroups([]);
     setActiveAuctions([]);
+    setReservationBoards([]);
+    setMyReservations([]);
     setOrders([]);
     setHistoryLoaded(false);
     setOrdersLoaded(false);
@@ -518,6 +546,8 @@ const Points: React.FC = () => {
     setPurchaseRequestKey("");
     setPurchaseQuantity(1);
     setCancellingOrderId("");
+    setReservationSubmitting(false);
+    reservationRequestKeyRef.current = "";
 
     setLoading(false);
   }, [requestScope]);
@@ -632,6 +662,148 @@ const Points: React.FC = () => {
     setPurchaseRequestKey(
       `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
     );
+    reservationRequestKeyRef.current = "";
+  };
+
+  // 예약 상품: 정가를 보증금으로 맡기고 재고는 줄지 않는다. 6번째 예약이면 서버가 경매 모집으로 넘긴다.
+  const handleReserveProduct = async () => {
+    const inventoryId = selectedProduct?.inventoryId || "";
+    if (!selectedProduct || !inventoryId || !uid || reservationSubmitting)
+      return;
+    const requestId = reservationRequestKeyRef.current || newWisRequestId();
+    reservationRequestKeyRef.current = requestId;
+    setReservationSubmitting(true);
+    try {
+      const result = await reserveWisProduct(config, {
+        inventoryId,
+        requestId,
+      });
+      if (!isCurrentScope()) return;
+      reservationRequestKeyRef.current = "";
+      if (result.status === "MOVED_TO_AUCTION") {
+        // 경매로 넘어간 상품은 판매가 멈춰 목록에서 빠지므로 상세를 닫는다.
+        setSelectedProductId("");
+        setPurchaseMemo("");
+        setPurchaseRequestKey("");
+        showToast({
+          tone: "info",
+          title: "예약자가 5명을 넘어 경매로 넘어갔어요",
+          message: "위스는 빠지지 않았어요. 위의 경매 탭에서 참여할 수 있어요.",
+        });
+      } else if (result.status === "ACTIVE") {
+        // 상점을 다시 읽기 전에도 '예약 취소'가 보이도록 응답으로 먼저 바꿔 둔다.
+        setMyReservations((current) => [
+          ...current.filter((row) => row.inventoryId !== inventoryId),
+          {
+            id: result.reservationId,
+            inventoryId,
+            productId: selectedProduct.id,
+            status: "ACTIVE",
+            amount: Number(selectedProduct.price || 0),
+            auctionId: "",
+          },
+        ]);
+        if (typeof result.reservationCount === "number") {
+          const count = result.reservationCount;
+          setReservationBoards((current) => [
+            ...current.filter((board) => board.inventoryId !== inventoryId),
+            {
+              inventoryId,
+              productId: selectedProduct.id,
+              count,
+              status: "OPEN",
+              auctionId: "",
+            },
+          ]);
+        }
+        showToast({
+          tone: "success",
+          title: "예약했어요",
+          message: `${selectedProduct.name} 보증금을 맡겼어요. 예약을 취소하면 돌려받아요.`,
+        });
+      }
+      notifyPointsUpdated();
+    } catch (error) {
+      console.error("Failed to reserve wis product:", error);
+      if (!isCurrentScope()) return;
+      const reason =
+        (error as { details?: { reason?: string } })?.details?.reason || "";
+      // 서버가 거절한 예약은 같은 요청 번호를 다시 쓸 이유가 없다.
+      if (reason) reservationRequestKeyRef.current = "";
+      showToast({
+        tone: "warning",
+        title: "예약하지 못했습니다.",
+        message: wisAuctionErrorMessage(
+          error,
+          "연결 상태를 확인한 뒤 다시 시도해 주세요.",
+        ),
+      });
+      // 화면이 서버와 달랐던 거절(이미 예약·경매 전환·판매 중지·재고 없음)만 상점을 다시 읽는다.
+      if (
+        [
+          "WIS_RESERVATION_EXISTS",
+          "WIS_RESERVATION_MOVED",
+          "WIS_PRODUCT_INACTIVE",
+          "WIS_INSUFFICIENT_STOCK",
+        ].includes(reason)
+      )
+        void loadShopData({ force: true, showLoading: false });
+    } finally {
+      if (isCurrentScope()) setReservationSubmitting(false);
+    }
+  };
+
+  const handleCancelReservation = async () => {
+    const inventoryId = selectedProduct?.inventoryId || "";
+    if (!inventoryId || !uid || reservationSubmitting) return;
+    setReservationSubmitting(true);
+    try {
+      const result = await cancelWisReservation(config, inventoryId);
+      if (!isCurrentScope()) return;
+      // 바뀐 것이 없으면 그사이 선생님 처리·경매 전환으로 예약 상태가 달라진 것이다.
+      showToast(
+        result.changed
+          ? {
+              tone: "success",
+              title: "예약을 취소했어요",
+              message: "맡긴 위스를 돌려받았어요.",
+            }
+          : result.status === "MOVED_TO_AUCTION"
+            ? {
+                tone: "info",
+                title: "이미 경매로 넘어간 예약이에요",
+                message:
+                  "맡긴 위스는 돌려받았어요. 위의 경매 탭에서 참여할 수 있어요.",
+              }
+            : result.status === "CONFIRMED"
+              ? {
+                  tone: "info",
+                  title: "이미 판매가 확정된 예약이에요",
+                  message: "구매 내역에서 확인할 수 있어요.",
+                }
+              : result.status === "RELEASED"
+                ? {
+                    tone: "info",
+                    title: "이미 돌려받은 예약이에요",
+                    message: "맡긴 위스는 돌려받았어요.",
+                  }
+                : { tone: "info", title: "취소할 예약이 없어요" },
+      );
+      notifyPointsUpdated();
+    } catch (error) {
+      console.error("Failed to cancel wis reservation:", error);
+      if (!isCurrentScope()) return;
+      showToast({
+        tone: "warning",
+        title: "예약을 취소하지 못했습니다.",
+        message: wisAuctionErrorMessage(
+          error,
+          "연결 상태를 확인한 뒤 다시 시도해 주세요.",
+        ),
+      });
+    } finally {
+      if (isCurrentScope()) setReservationSubmitting(false);
+    }
   };
 
   const handlePurchaseRequest = async () => {
@@ -748,7 +920,9 @@ const Points: React.FC = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-50">
-      {(purchaseSubmitting || !!cancellingOrderId) && <LoadingOverlay />}
+      {(purchaseSubmitting || reservationSubmitting || !!cancellingOrderId) && (
+        <LoadingOverlay />
+      )}
       <main
         data-hall-load-ms={
           isHallOfFameTab && hallOwner === requestScope
@@ -892,9 +1066,18 @@ const Points: React.FC = () => {
                 products={products}
                 optionGroups={optionGroups}
                 activeAuctions={activeAuctions}
-                onOpenAuction={() =>
-                  setSearchParams({ tab: "shop", view: "auction" })
-                }
+                reservationBoards={reservationBoards}
+                myReservations={myReservations}
+                reservationSubmitting={reservationSubmitting}
+                onReserve={() => void handleReserveProduct()}
+                onCancelReservation={() => void handleCancelReservation()}
+                onOpenAuction={() => {
+                  setSelectedProductId("");
+                  setPurchaseMemo("");
+                  setPurchaseRequestKey("");
+                  reservationRequestKeyRef.current = "";
+                  setSearchParams({ tab: "shop", view: "auction" });
+                }}
                 selectedProduct={selectedProduct}
                 purchaseMemo={purchaseMemo}
                 purchaseQuantity={purchaseQuantity}
@@ -907,6 +1090,7 @@ const Points: React.FC = () => {
                   setSelectedProductId("");
                   setPurchaseMemo("");
                   setPurchaseRequestKey("");
+                  reservationRequestKeyRef.current = "";
                 }}
                 onSubmitPurchaseRequest={() => void handlePurchaseRequest()}
                 onOpenOrders={() => handleTabChange("orders")}

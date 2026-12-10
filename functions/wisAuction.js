@@ -10,6 +10,12 @@
 //
 // 공개 게시판(semester_wis_auctions)에는 학생 대신 경매마다 다른 패들 번호만
 // 남긴다. 학생 이름과 계좌는 입찰자 문서에만 있고, 학생은 자기 문서만 읽는다.
+//
+// 예약 상품('[예약]')은 주문 대신 예약을 받는다(2026-12-10). 예약하면 정가가
+// 보증금으로 묶이지만 재고는 줄지 않아 여러 학생이 예약할 수 있다. 예약자가
+// 5명을 넘으면 보증금을 모두 돌려주고 경매 모집(RECRUITING)으로 넘긴다. 모집
+// 중에는 예약자와 시작가 이상을 가진 학생에게 참여 의사를 묻고, '참여'한
+// 학생만 입찰한다. 경매 시작과 마감 시각은 교사가 정한다.
 const { createHash, randomInt } = require('node:crypto');
 const { Timestamp, FieldValue } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
@@ -20,6 +26,15 @@ const ADMIN_EMAIL = 'westoria28@gmail.com';
 const AUCTIONS = 'semester_wis_auctions';
 const BIDDERS = 'semester_wis_auction_bidders';
 const LAYOUTS = 'semester_wis_shop_layouts';
+const RESERVATIONS = 'semester_wis_reservations';
+const BOARDS = 'semester_wis_reservation_boards';
+const NOTICES = 'semester_wis_auction_notices';
+// 예약자가 이 수를 넘으면(6번째 예약) 경매 모집으로 넘긴다.
+const RESERVATION_LIMIT = 5;
+const RESERVED_PRODUCT = /\[예약\]/;
+const OPEN_STATUSES = ['ACTIVE', 'RECRUITING'];
+const NOTICE_TARGET = '/student/points?tab=shop&view=auction';
+const NOTICE_RETRY_MS = 60 * 60_000;
 const SCHEMA = 1;
 const POLICY = 'w7-v1';
 const ACTIVITY = 'wis_auction';
@@ -61,6 +76,19 @@ const ledgerIdFor = (semesterId, accountId, type, sourceId) => hashId('wisled', 
 const reopenSale = (auction, inventory) =>
   auction.stopSale && auction.activeBeforeAuction === true && inventory.active === false ? { active: true } : {};
 const bidderIdFor = (auctionId, accountId) => hashId('wisbidder', auctionId, accountId);
+const reservationIdFor = (semesterId, inventoryId, accountId) => hashId('wisrsv', semesterId, inventoryId, accountId);
+const identityOf = (enrollment, account) => {
+  const snap = enrollment.snapshot || {};
+  return {
+    studentName: text(String(enrollment.displayName || enrollment.studentName || snap.displayName || account.displayName || '학생'), 40),
+    grade: String(snap.grade || enrollment.grade || account.grade || ''),
+    class: String(snap.classNumber || enrollment.classNumber || account.classNumber || ''),
+    number: String(enrollment.studentNumber || snap.studentNumber || account.studentNumber || ''),
+    enrollmentId: account.enrollmentId, classId: account.classId,
+  };
+};
+const endLabelOf = (ms) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
 const millis = (value) => (value && typeof value.toMillis === 'function' ? value.toMillis() : 0);
 const scopeOf = (data) => {
   if (typeof data?.year !== 'string' || !/^\d{4}$/.test(data.year) || !['1', '2'].includes(data.semester))
@@ -93,16 +121,20 @@ const paddleFor = (auction, seq) => (seq < 900
   ? 100 + ((seq * auction.paddleStep + auction.paddleSalt) % 900)
   : 1000 + seq);
 
+// 모집 중(RECRUITING) 경매와 시작 전에 취소된 경매는 시각이 없다.
 const assertAuctionShape = (auction) => {
   if (auction.schemaVersion !== SCHEMA || !safe(auction.quantity, 1) || auction.quantity > MAX_QUANTITY
     || !safe(auction.startPrice, MIN_PRICE) || !safe(auction.revision, 1) || !Array.isArray(auction.standing)
     || auction.standing.length > auction.quantity || !Array.isArray(auction.recentBids)
     || !safe(auction.bidCount) || !safe(auction.bidderCount) || !safe(auction.paddleStep, 1) || !safe(auction.paddleSalt)
-    || !millis(auction.startAt) || !millis(auction.endAt) || !millis(auction.maxEndAt))
+    || (auction.participantCount !== undefined && !safe(auction.participantCount))
+    || (auction.status !== 'RECRUITING' && !(auction.status === 'CANCELLED' && auction.startAt === undefined)
+      && (!millis(auction.startAt) || !millis(auction.endAt) || !millis(auction.maxEndAt))))
     fail('failed-precondition', '경매 정보를 확인하지 못했습니다.', 'WIS_AUCTION_INVALID');
 };
 
-function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertScoreWorkflowSession, notifyWinners = null }) {
+function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertScoreWorkflowSession, notifyWinners = null,
+  prepareNotification = null, deliverNotification = null }) {
   const wallet = createStudentWisWallet({ db, actorUid: SYSTEM_ACTOR });
   const ref = (path) => db.doc(path);
 
@@ -201,7 +233,8 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       touched.add(accountId);
       return { ledgerEntryId, balance: balanceAfter, accountRevision: account.revision + 1 };
     };
-    const flush = (actorUid) => {
+    // economyPatch: 같은 거래에서 경제 문서에 함께 남길 값(예: 주문 수). 한 문서는 한 번만 쓴다.
+    const flush = (actorUid, economyPatch = null) => {
       for (const accountId of touched) {
         const account = accounts.get(accountId);
         const totals = { balance: account.balance, earnedTotal: account.earnedTotal, rankEarnedTotal: account.rankEarnedTotal,
@@ -216,7 +249,8 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
           balance: totals.balance, rankEarnedTotal: totals.rankEarnedTotal }, { merge: true });
       }
       // 게이트웨이 원장처럼 경제 revision은 올리지 않는다(학생 주문 충돌 방지).
-      if (touched.size) tx.set(ref(`semester_wis_economies/${semesterId}`), { ledgerEntryCount, updatedAt: timestamp, updatedBy: actorUid }, { merge: true });
+      if (touched.size || economyPatch) tx.set(ref(`semester_wis_economies/${semesterId}`), {
+        ...(touched.size ? { ledgerEntryCount } : {}), ...(economyPatch || {}), updatedAt: timestamp, updatedBy: actorUid }, { merge: true });
     };
     return { use, post, flush, account: (id) => accounts.get(id) };
   };
@@ -277,7 +311,10 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       const productSnap = await tx.get(ref(`wis_product_catalog/${inventory.productId}`));
       const product = productSnap.data() || {};
       if (!productSnap.exists) fail('not-found', '상품을 찾지 못했습니다.', 'WIS_PRODUCT_NOT_FOUND');
-      const running = await tx.get(db.collection(AUCTIONS).where('semesterId', '==', scope.id).where('status', '==', 'ACTIVE'));
+      // 예약 상품은 보증금 환불과 참여 알림이 함께 가야 하므로 모집(openAuction)으로만 연다.
+      if (RESERVED_PRODUCT.test(String(product.name || inventory.productName || '')))
+        fail('failed-precondition', '예약 상품은 경매 모집으로 열어 주세요.', 'WIS_RESERVATION_AUCTION_REQUIRED');
+      const running = await tx.get(db.collection(AUCTIONS).where('semesterId', '==', scope.id).where('status', 'in', OPEN_STATUSES));
       if (running.docs.some((doc) => doc.data().inventoryId === data.inventoryId))
         fail('failed-precondition', '이 상품은 이미 경매 중입니다.', 'WIS_AUCTION_ALREADY_RUNNING');
       if (running.size >= ACTIVE_LIMIT)
@@ -371,7 +408,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       assertAuctionShape(auction);
       if (auction.revision !== data.expectedRevision)
         fail('aborted', '경매가 방금 바뀌었습니다. 새로 불러온 뒤 다시 시도해 주세요.', 'WIS_AUCTION_REVISION_CONFLICT');
-      if (auction.status !== 'ACTIVE') fail('failed-precondition', '이미 끝난 경매입니다.', 'WIS_AUCTION_CLOSED');
+      if (!OPEN_STATUSES.includes(auction.status)) fail('failed-precondition', '이미 끝난 경매입니다.', 'WIS_AUCTION_CLOSED');
       const bidders = await readLeaders(tx, data.auctionId, auction);
       const accountSnaps = bidders.length ? await tx.getAll(...bidders.map(({ bidder }) => ref(`semester_wis_accounts/${bidder.accountId}`))) : [];
       const inventorySnap = await tx.get(ref(`semester_wis_inventory/${auction.inventoryId}`));
@@ -398,6 +435,244 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       tx.set(snapshot.ref, { status: 'CANCELLED', cancelReason: reason, cancelledAt: timestamp, cancelledByRole: actor.role,
         pendingSettlementAt: FieldValue.delete(), standing: [], revision: auction.revision + 1, updatedAt: timestamp }, { merge: true });
       return { auctionId: data.auctionId, status: 'CANCELLED', refunded: bidders.length };
+    });
+  };
+
+  // ── 예약·경매 모집 공통 읽기 ─────────────────────────────────────
+  // 재고·상품·예약 현황판·이 상품의 열린 경매와 보증금이 묶인 예약을 읽는다.
+  // 학기 전체 열린 경매(동시 개수 한도)와 예약자 계좌는 모집을 열거나 환불할 때만
+  // readRecruitExtras로 더 읽는다. 거래 안에서는 쓰기 전에 읽기를 마쳐야 한다.
+  const readRecruitContext = async (tx, scope, inventoryId, { extras = true } = {}) => {
+    const inventorySnap = await tx.get(ref(`semester_wis_inventory/${inventoryId}`));
+    const inventory = inventorySnap.data() || {};
+    if (!inventorySnap.exists || inventory.semesterId !== scope.id || !identifier(String(inventory.productId || ''))
+      || inventory.inventoryId !== inventoryId || inventoryIdFor(scope.id, inventory.productId) !== inventoryId)
+      fail('not-found', '상품 재고를 찾지 못했습니다.', 'WIS_INVENTORY_NOT_FOUND');
+    if (!['stock', 'available', 'reserved', 'sold', 'revision'].every((field) => safe(inventory[field]))
+      || inventory.stock !== inventory.available + inventory.reserved + inventory.sold)
+      fail('failed-precondition', '재고 수량이 일치하지 않습니다. 상품 관리에서 총 재고를 확인해 주세요.', 'WIS_INVENTORY_INCONSISTENT');
+    const [productSnap, boardSnap] = await tx.getAll(ref(`wis_product_catalog/${inventory.productId}`), ref(`${BOARDS}/${inventoryId}`));
+    if (!productSnap.exists) fail('not-found', '상품을 찾지 못했습니다.', 'WIS_PRODUCT_NOT_FOUND');
+    const productRunning = await tx.get(db.collection(AUCTIONS).where('inventoryId', '==', inventoryId).where('status', 'in', OPEN_STATUSES));
+    const reservations = await tx.get(db.collection(RESERVATIONS).where('inventoryId', '==', inventoryId).where('status', '==', 'ACTIVE'));
+    const holders = reservations.docs.map((doc) => {
+      const reservation = doc.data();
+      if (reservation.semesterId !== scope.id || !identifier(reservation.accountId || '') || typeof reservation.studentUid !== 'string'
+        || !safe(reservation.amount, 1) || !identifier(reservation.sourceId || '') || !identifier(reservation.debitLedgerEntryId || ''))
+        fail('failed-precondition', '예약 기록을 확인하지 못했습니다.', 'WIS_RESERVATION_INVALID');
+      return { snap: doc, reservation };
+    });
+    const ctx = { inventorySnap, inventory, product: productSnap.data() || {}, boardSnap, board: boardSnap.data() || {},
+      productRunning, running: null, holders, accountSnaps: null };
+    return extras ? readRecruitExtras(tx, scope, ctx) : ctx;
+  };
+  const readRecruitExtras = async (tx, scope, ctx) => {
+    if (!ctx.running)
+      ctx.running = await tx.get(db.collection(AUCTIONS).where('semesterId', '==', scope.id).where('status', 'in', OPEN_STATUSES));
+    if (!ctx.accountSnaps)
+      ctx.accountSnaps = ctx.holders.length
+        ? await tx.getAll(...ctx.holders.map(({ reservation }) => ref(`semester_wis_accounts/${reservation.accountId}`)))
+        : [];
+    return ctx;
+  };
+
+  // 경매 모집을 연다. 재고를 경매 몫으로 묶고, 남은 예약 보증금은 모두 돌려준 뒤
+  // 예약자와 시작가 이상을 가진 학생에게 참여 의사를 묻는 알림 작업을 남긴다.
+  const writeRecruit = (tx, ctx, { scope, economy, actor, auctionId, quantity, startPrice, stopSale, note, nowMs, reserverUid = '' }) => {
+    const { inventory, product, holders, accountSnaps } = ctx;
+    if (!ctx.productRunning.empty || ctx.running.docs.some((doc) => doc.data().inventoryId === inventory.inventoryId))
+      fail('failed-precondition', '이 상품은 이미 경매 중입니다.', 'WIS_AUCTION_ALREADY_RUNNING');
+    if (ctx.running.size >= ACTIVE_LIMIT)
+      fail('failed-precondition', `동시에 진행할 수 있는 경매는 ${ACTIVE_LIMIT}개까지입니다.`, 'WIS_AUCTION_LIMIT');
+    if (!safe(quantity, 1) || quantity > MAX_QUANTITY || inventory.available < quantity)
+      fail('failed-precondition', `경매에 올릴 수 있는 재고는 ${inventory.available}개입니다.`, 'WIS_INSUFFICIENT_STOCK');
+    const timestamp = Timestamp.fromMillis(nowMs);
+    const productName = text(product.name || inventory.productName || '상품', 80);
+    if (holders.length) {
+      const poster = createPoster(tx, { semesterId: scope.id, economy, timestamp,
+        commandId: `wisrsv_move_${auctionId}`, receiptId: `${AUCTIONS}/${auctionId}` });
+      accountSnaps.forEach((snap) => poster.use(ledgerAccount(snap, scope.id)));
+      holders.forEach(({ snap, reservation }) => {
+        poster.post({ accountId: reservation.accountId, type: 'ORDER_REFUND', delta: reservation.amount, sourceId: reservation.sourceId,
+          reason: `예약 보증금 환불(경매 전환): ${productName}`, actorUid: actor.uid, actorRole: actor.role,
+          extra: { auctionId, reservationId: snap.id } });
+        tx.set(snap.ref, { status: 'MOVED_TO_AUCTION', auctionId, amount: 0, refundedAt: timestamp, updatedAt: timestamp }, { merge: true });
+      });
+      poster.flush(actor.uid);
+    }
+    const auction = {
+      schemaVersion: SCHEMA, auctionId, semesterId: scope.id,
+      inventoryId: inventory.inventoryId, productId: inventory.productId, productName,
+      productDescription: text(product.description || inventory.productDescription || '', 300),
+      imageUrl: String(product.imageUrl || inventory.productImageUrl || ''),
+      previewImageUrl: String(product.previewImageUrl || inventory.productPreviewImageUrl || ''),
+      note, quantity, startPrice, listPrice: safe(inventory.price) ? inventory.price : 0,
+      status: 'RECRUITING', participantsOnly: true, participantCount: 0, reservationCount: holders.length + (reserverUid ? 1 : 0),
+      standing: [], recentBids: [], winners: [], bidCount: 0, bidderCount: 0, extensionCount: 0,
+      paddleStep: PADDLE_STEPS[randomInt(PADDLE_STEPS.length)], paddleSalt: randomInt(900),
+      stopSale, activeBeforeAuction: inventory.active === true,
+      revision: 1, createdAt: timestamp, createdByRole: actor.role, recruitedAt: timestamp, updatedAt: timestamp,
+    };
+    tx.create(ref(`${AUCTIONS}/${auctionId}`), auction);
+    tx.set(ctx.inventorySnap.ref, {
+      revision: inventory.revision + 1, available: inventory.available - quantity,
+      reserved: inventory.reserved + quantity, ...(stopSale ? { active: false } : {}),
+      updatedAt: timestamp, updatedBy: actor.uid,
+    }, { merge: true });
+    if (ctx.boardSnap.exists || holders.length || reserverUid)
+      tx.set(ctx.boardSnap.ref, { schemaVersion: SCHEMA, semesterId: scope.id, inventoryId: inventory.inventoryId,
+        productId: inventory.productId, status: 'AUCTION', auctionId, count: 0, updatedAt: timestamp }, { merge: true });
+    // refundedUids: 보증금을 돌려받은 예약자. 한도를 넘긴 마지막 예약자는 낸 돈이 없어 reserverUids에만 든다.
+    const refundedUids = [...new Set(holders.map(({ reservation }) => reservation.studentUid))];
+    const reserverUids = [...new Set([...refundedUids, ...(reserverUid ? [reserverUid] : [])])];
+    tx.create(ref(`${NOTICES}/${auctionId}_invite`), { schemaVersion: SCHEMA, kind: 'INVITE', semesterId: scope.id, auctionId,
+      reserverUids, refundedUids, status: 'PENDING', createdAt: timestamp });
+    return { auction, refunded: holders.length };
+  };
+
+  // ── 교사: 경매 모집 열기(시작은 교사가 따로 누른다) ──────────────
+  const openAuction = async (request, scope, actor) => {
+    const data = request.data;
+    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'requestId', 'inventoryId', 'startPrice', 'quantity', 'stopSale', 'note']))
+      invalid();
+    const key = requestKey(data.requestId);
+    if (!identifier(data.inventoryId) || !safe(data.startPrice, MIN_PRICE) || data.startPrice > MAX_PRICE
+      || !safe(data.quantity, 1) || data.quantity > MAX_QUANTITY || typeof data.stopSale !== 'boolean'
+      || (data.note !== undefined && typeof data.note !== 'string')) invalid();
+    const auctionId = hashId('wisauc', scope.id, data.inventoryId, key);
+    return db.runTransaction(async (tx) => {
+      const nowMs = now();
+      const existing = await tx.get(ref(`${AUCTIONS}/${auctionId}`));
+      if (existing.exists) return { auctionId, created: false, refunded: 0, ...publicAuction(auctionId, existing.data(), nowMs) };
+      const { economy } = await readOpenSemester(tx, scope);
+      const ctx = await readRecruitContext(tx, scope, data.inventoryId);
+      const { auction, refunded } = writeRecruit(tx, ctx, { scope, economy, actor, auctionId, quantity: data.quantity,
+        startPrice: data.startPrice, stopSale: data.stopSale, note: text(data.note || '', 120), nowMs });
+      return { auctionId, created: true, refunded, ...publicAuction(auctionId, auction, nowMs) };
+    });
+  };
+
+  // ── 교사: 모집 중인 경매 시작(지금부터 정한 마감까지) ─────────────
+  const startAuction = async (request, scope, actor) => {
+    const data = request.data;
+    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'auctionId', 'startPrice', 'endAtMs'])
+      || !identifier(data.auctionId) || !safe(data.startPrice, MIN_PRICE) || data.startPrice > MAX_PRICE || !safe(data.endAtMs, 1))
+      invalid();
+    return db.runTransaction(async (tx) => {
+      const nowMs = now();
+      await readOpenSemester(tx, scope);
+      const snapshot = await tx.get(ref(`${AUCTIONS}/${data.auctionId}`));
+      const auction = snapshot.data() || {};
+      if (!snapshot.exists || auction.semesterId !== scope.id) fail('not-found', '경매를 찾지 못했습니다.', 'WIS_AUCTION_NOT_FOUND');
+      assertAuctionShape(auction);
+      if (auction.status === 'ACTIVE') return { ...publicAuction(data.auctionId, auction, nowMs), started: false };
+      if (auction.status !== 'RECRUITING') fail('failed-precondition', '이미 끝난 경매입니다.', 'WIS_AUCTION_CLOSED');
+      if (data.endAtMs < nowMs + MIN_DURATION_MS) invalid('경매는 5분 이상 열어 주세요.');
+      if (data.endAtMs > nowMs + MAX_DURATION_MS) invalid('경매 기간은 14일까지입니다.');
+      const timestamp = Timestamp.fromMillis(nowMs);
+      const endAt = Timestamp.fromMillis(data.endAtMs);
+      const patch = {
+        status: 'ACTIVE', startAt: timestamp, endAt, originalEndAt: endAt, pendingSettlementAt: endAt,
+        maxEndAt: Timestamp.fromMillis(data.endAtMs + MAX_EXTENSION_MS), startPrice: data.startPrice,
+        startedAt: timestamp, startedByRole: actor.role, revision: auction.revision + 1, updatedAt: timestamp,
+      };
+      tx.set(snapshot.ref, patch, { merge: true });
+      tx.create(ref(`${NOTICES}/${data.auctionId}_start`), { schemaVersion: SCHEMA, kind: 'START', semesterId: scope.id,
+        auctionId: data.auctionId, status: 'PENDING', createdAt: timestamp });
+      return { ...publicAuction(data.auctionId, { ...auction, ...patch }, nowMs), started: true };
+    });
+  };
+
+  // ── 교사: 보증금이 묶인 예약 목록 ───────────────────────────────
+  const listReservations = async (request, scope) => {
+    if (!keysOnly(request.data, ['_session', 'year', 'semester', 'action'])) invalid();
+    const snapshot = await db.collection(RESERVATIONS).where('semesterId', '==', scope.id).where('status', '==', 'ACTIVE')
+      .limit(500).get();
+    return {
+      reservations: snapshot.docs.map((doc) => {
+        const row = doc.data();
+        return { reservationId: doc.id, inventoryId: row.inventoryId || '', productId: row.productId || '',
+          productName: row.productName || '', studentName: row.studentName || '', grade: row.grade || '',
+          class: row.class || '', number: row.number || '', amount: row.amount || 0, reservedAt: millis(row.reservedAt) };
+      }).sort((a, b) => a.reservedAt - b.reservedAt),
+    };
+  };
+
+  // ── 교사: 예약 판매 확정·보증금 돌려주기 ─────────────────────────
+  // 확정한 예약은 묶여 있던 보증금을 결제로 삼는 승인된 주문이 된다(주문 번호 =
+  // 보증금 원장 sourceId라 기존 준비·전달·취소 환불 경로를 그대로 쓴다).
+  // 재고가 바닥나면 남은 예약은 함께 돌려준다.
+  const resolveReservations = async (request, scope, actor) => {
+    const data = request.data;
+    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'inventoryId', 'confirmIds', 'releaseRest'])
+      || !identifier(data.inventoryId) || !Array.isArray(data.confirmIds) || data.confirmIds.length > MAX_QUANTITY
+      || !data.confirmIds.every((id) => identifier(id)) || new Set(data.confirmIds).size !== data.confirmIds.length
+      || typeof data.releaseRest !== 'boolean') invalid();
+    return db.runTransaction(async (tx) => {
+      const nowMs = now();
+      const { economy } = await readOpenSemester(tx, scope);
+      const ctx = await readRecruitContext(tx, scope, data.inventoryId);
+      const { inventory, product } = ctx;
+      const byId = new Map(ctx.holders.map((holder) => [holder.snap.id, holder]));
+      const confirmed = data.confirmIds.map((id) => byId.get(id));
+      if (confirmed.some((holder) => !holder))
+        fail('aborted', '예약이 방금 바뀌었습니다. 새로 불러온 뒤 다시 시도해 주세요.', 'WIS_RESERVATION_CHANGED');
+      if (confirmed.length > inventory.available)
+        fail('failed-precondition', `판매할 수 있는 재고는 ${inventory.available}개입니다.`, 'WIS_INSUFFICIENT_STOCK');
+      const rest = ctx.holders.filter(({ snap }) => !data.confirmIds.includes(snap.id));
+      const released = data.releaseRest || inventory.available === confirmed.length ? rest : [];
+      if (!confirmed.length && !released.length) invalid('확정하거나 돌려줄 예약을 골라 주세요.');
+      const debitSnaps = confirmed.length
+        ? await tx.getAll(...confirmed.map(({ reservation }) => ref(`semester_wis_ledger/${reservation.debitLedgerEntryId}`)))
+        : [];
+      debitSnaps.forEach((snap, index) => {
+        const debit = snap.data() || {}, { reservation } = confirmed[index];
+        if (!snap.exists || debit.type !== 'ORDER_DEBIT' || debit.sourceId !== reservation.sourceId
+          || debit.accountId !== reservation.accountId || debit.studentUid !== reservation.studentUid || debit.delta !== -reservation.amount)
+          fail('failed-precondition', '예약 보증금 기록을 확인하지 못했습니다.', 'WIS_RESERVATION_INVALID');
+      });
+      const orderSnaps = confirmed.length
+        ? await tx.getAll(...confirmed.map(({ reservation }) => ref(`semester_wis_orders/${reservation.sourceId}`)))
+        : [];
+      if (orderSnaps.some((snap) => snap.exists)) fail('failed-precondition', '이미 만들어진 예약 주문이 있습니다.', 'WIS_RESERVATION_INVALID');
+      if (!safe(economy.orderCount ?? 0)) fail('failed-precondition', '위스 운영 정보를 확인하지 못했습니다.', 'WIS_ECONOMY_INVALID');
+      // ── 쓰기 ──
+      const timestamp = Timestamp.fromMillis(nowMs);
+      const productName = text(product.name || inventory.productName || '상품', 80);
+      const poster = createPoster(tx, { semesterId: scope.id, economy, timestamp,
+        commandId: `wisrsv_resolve_${hash(`${data.inventoryId}\n${nowMs}\n${data.confirmIds.join(',')}`).slice(0, 40)}`,
+        receiptId: `${BOARDS}/${data.inventoryId}` });
+      const accountById = new Map(ctx.accountSnaps.map((snap) => [snap.id, snap]));
+      released.forEach(({ snap, reservation }) => {
+        poster.use(ledgerAccount(accountById.get(reservation.accountId), scope.id));
+        poster.post({ accountId: reservation.accountId, type: 'ORDER_REFUND', delta: reservation.amount, sourceId: reservation.sourceId,
+          reason: `예약 보증금 환불: ${productName}`, actorUid: actor.uid, actorRole: actor.role, extra: { reservationId: snap.id } });
+        tx.set(snap.ref, { status: 'RELEASED', amount: 0, refundedAt: timestamp, updatedAt: timestamp }, { merge: true });
+      });
+      confirmed.forEach(({ snap, reservation }) => {
+        tx.create(ref(`semester_wis_orders/${reservation.sourceId}`), {
+          schemaVersion: SCHEMA, policyVersion: POLICY, orderId: reservation.sourceId, semesterId: scope.id,
+          accountId: reservation.accountId, studentUid: reservation.studentUid, studentName: reservation.studentName || '학생',
+          grade: reservation.grade || '', class: reservation.class || '', number: reservation.number || '',
+          enrollmentId: reservation.enrollmentId || '', classId: reservation.classId || '',
+          inventoryId: data.inventoryId, productId: inventory.productId, productName,
+          productImageUrl: String(product.imageUrl || ''), productPreviewImageUrl: String(product.previewImageUrl || ''),
+          quantity: 1, unitPrice: reservation.amount, totalPrice: reservation.amount,
+          memo: '예약 확정', debitLedgerEntryId: reservation.debitLedgerEntryId,
+          source: 'reservation', reservationId: snap.id,
+          revision: 1, status: 'APPROVED', reviewReason: '예약 확정', reviewedBy: actor.uid, reviewedAt: timestamp,
+          approvedAt: timestamp, createdAt: timestamp, updatedAt: timestamp,
+        });
+        tx.set(snap.ref, { status: 'CONFIRMED', orderId: reservation.sourceId, confirmedAt: timestamp, updatedAt: timestamp }, { merge: true });
+      });
+      poster.flush(actor.uid, confirmed.length ? { orderCount: Number(economy.orderCount || 0) + confirmed.length } : null);
+      if (confirmed.length)
+        tx.set(ctx.inventorySnap.ref, { revision: inventory.revision + 1, available: inventory.available - confirmed.length,
+          reserved: inventory.reserved + confirmed.length, updatedAt: timestamp, updatedBy: actor.uid }, { merge: true });
+      const remaining = rest.length - released.length;
+      tx.set(ctx.boardSnap.ref, { schemaVersion: SCHEMA, semesterId: scope.id, inventoryId: data.inventoryId,
+        productId: inventory.productId, status: 'OPEN', auctionId: '', count: remaining, updatedAt: timestamp }, { merge: true });
+      return { confirmed: confirmed.length, released: released.length, remaining };
     });
   };
 
@@ -543,6 +818,10 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
     const actor = await teacherOf(db, request);
     switch (data.action) {
       case 'createAuction': return createAuction(request, scope, actor);
+      case 'openAuction': return openAuction(request, scope, actor);
+      case 'startAuction': return startAuction(request, scope, actor);
+      case 'listReservations': return listReservations(request, scope);
+      case 'resolveReservations': return resolveReservations(request, scope, actor);
       case 'updateAuction': return updateAuction(request, scope, actor);
       case 'cancelAuction': return cancelAuction(request, scope, actor);
       case 'closeAuction': {
@@ -577,9 +856,13 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       const view = () => ({ ...publicAuction(data.auctionId, auction, nowMs), bidderId, paddle: bidder.paddle || 0,
         myStatus: bidder.status || '', myAmount: bidder.amount || 0, balance: account.balance });
       if (bidderSnap.exists && bidder.lastRequestId === key) return { ...view(), duplicate: true };
+      if (auction.status === 'RECRUITING')
+        fail('failed-precondition', '선생님이 경매를 시작하면 입찰할 수 있어요.', 'WIS_AUCTION_NOT_STARTED');
       if (auction.status !== 'ACTIVE' || nowMs >= millis(auction.endAt))
         fail('failed-precondition', '마감된 경매입니다.', 'WIS_AUCTION_CLOSED');
       if (nowMs < millis(auction.startAt)) fail('failed-precondition', '아직 시작하지 않은 경매입니다.', 'WIS_AUCTION_NOT_STARTED');
+      if (auction.participantsOnly === true && !bidderSnap.exists)
+        fail('failed-precondition', '먼저 경매 참여를 눌러 주세요.', 'WIS_AUCTION_JOIN_REQUIRED');
       if (bidderSnap.exists && bidder.status === 'LEADING')
         fail('failed-precondition', '이미 낙찰권 안에 있습니다. 다른 입찰에 밀리면 다시 입찰할 수 있어요.', 'WIS_AUCTION_ALREADY_LEADING');
       const minimum = minimumBid(auction);
@@ -618,8 +901,9 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
         standing.pop();
       }
       poster.flush(uid);
-      const firstBid = !bidderSnap.exists;
-      const paddle = firstBid ? paddleFor(auction, auction.bidderCount) : bidder.paddle;
+      // 참여 신청(JOINED)한 학생은 참여할 때 패들을 받았고, 첫 입찰에서 입찰자 수에 들어간다.
+      const firstBid = !bidderSnap.exists || !safe(bidder.bids, 1);
+      const paddle = safe(bidder.paddle, 1) ? bidder.paddle : paddleFor(auction, auction.bidderCount);
       const entry = { paddle, amount: data.amount, at: timestamp };
       const insertAt = standing.findIndex((row) => row.amount < data.amount);
       standing.splice(insertAt < 0 ? standing.length : insertAt, 0, entry);
@@ -646,7 +930,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
         class: String(snap.classNumber || enrollment.classNumber || account.classNumber || ''),
         number: String(enrollment.studentNumber || snap.studentNumber || account.studentNumber || ''),
         enrollmentId: account.enrollmentId, classId: account.classId,
-        ...(firstBid ? { createdAt: timestamp, outbidCount: 0 } : {}), updatedAt: timestamp,
+        ...(!bidderSnap.exists ? { createdAt: timestamp, outbidCount: 0 } : {}), updatedAt: timestamp,
       }, { merge: true });
       const merged = { ...auction, ...nextAuction };
       return { ...publicAuction(data.auctionId, merged, nowMs), bidderId, paddle, myStatus: 'LEADING', myAmount: data.amount,
@@ -654,15 +938,222 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
     });
   };
 
+  // ── 학생: 예약 상품 예약(정가를 보증금으로 묶고 재고는 그대로 둔다) ──
+  const reserveProduct = async (request, scope) => {
+    const data = request.data;
+    const uid = request.auth.uid;
+    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'inventoryId', 'requestId']) || !identifier(data.inventoryId)) invalid();
+    const key = requestKey(data.requestId);
+    return db.runTransaction(async (tx) => {
+      const nowMs = now();
+      const { wallet: account, economy } = await wallet.read(tx, scope, uid);
+      const reservationId = reservationIdFor(scope.id, data.inventoryId, account.accountId);
+      const ownSnap = await tx.get(ref(`${RESERVATIONS}/${reservationId}`));
+      const own = ownSnap.data() || {};
+      if (own.lastRequestId === key)
+        return { reservationId, status: own.status || '', auctionId: own.auctionId || '', balance: account.balance, duplicate: true };
+      if (own.status === 'ACTIVE') fail('failed-precondition', '이미 예약한 상품이에요.', 'WIS_RESERVATION_EXISTS');
+      const ctx = await readRecruitContext(tx, scope, data.inventoryId, { extras: false });
+      const { inventory, product } = ctx;
+      if (!RESERVED_PRODUCT.test(String(product.name || inventory.productName || '')))
+        fail('failed-precondition', '예약 상품이 아닙니다.', 'WIS_RESERVATION_NOT_ALLOWED');
+      const running = ctx.productRunning.docs[0];
+      if (running)
+        fail('failed-precondition', '경매로 넘어간 상품이에요. 경매장에서 참여해 주세요.', 'WIS_RESERVATION_MOVED', { auctionId: running.id });
+      if (inventory.active !== true || product.active === false)
+        fail('failed-precondition', '지금은 예약할 수 없는 상품이에요.', 'WIS_PRODUCT_INACTIVE');
+      if (inventory.available < 1) fail('failed-precondition', '남은 수량이 없어요.', 'WIS_INSUFFICIENT_STOCK');
+      const price = inventory.price;
+      if (!safe(price, 1) || price > MAX_PRICE) fail('failed-precondition', '상품 가격을 확인하지 못했습니다.', 'WIS_PRODUCT_INVALID');
+      if (account.balance < price)
+        fail('failed-precondition', '위스 잔액이 부족합니다.', 'WIS_INSUFFICIENT_BALANCE', { balance: account.balance, required: price });
+      const enrollment = (await tx.get(ref(`semester_enrollments/${account.enrollmentId}`))).data() || {};
+      const count = ctx.holders.length + 1;
+      if (count > RESERVATION_LIMIT) await readRecruitExtras(tx, scope, ctx);
+      // ── 쓰기 ──
+      const timestamp = Timestamp.fromMillis(nowMs);
+      const productName = text(product.name || inventory.productName || '상품', 80);
+      const base = { schemaVersion: SCHEMA, reservationId, semesterId: scope.id, inventoryId: data.inventoryId,
+        productId: inventory.productId, productName, studentUid: uid, accountId: account.accountId, lastRequestId: key,
+        ...identityOf(enrollment, account), ...(ownSnap.exists ? {} : { createdAt: timestamp }), reservedAt: timestamp, updatedAt: timestamp };
+      if (count > RESERVATION_LIMIT) {
+        const auctionId = hashId('wisauc', scope.id, data.inventoryId, `reservations:${key}`);
+        tx.set(ownSnap.ref, { ...base, status: 'MOVED_TO_AUCTION', auctionId, amount: 0, sourceId: '', debitLedgerEntryId: '' }, { merge: true });
+        writeRecruit(tx, ctx, { scope, economy, actor: { uid: SYSTEM_ACTOR, role: 'system' }, auctionId,
+          quantity: Math.min(MAX_QUANTITY, inventory.available), startPrice: Math.max(MIN_PRICE, price), stopSale: true,
+          note: '', nowMs, reserverUid: uid });
+        return { reservationId, status: 'MOVED_TO_AUCTION', auctionId, reservationCount: count, balance: account.balance, duplicate: false };
+      }
+      const sourceId = hashId('wisord', scope.id, account.accountId, data.inventoryId, `reserve:${key}`);
+      const poster = createPoster(tx, { semesterId: scope.id, economy, timestamp,
+        commandId: `wisrsv_${hash(`${reservationId}\n${key}`).slice(0, 40)}`, receiptId: `${RESERVATIONS}/${reservationId}` });
+      poster.use(account);
+      const debit = poster.post({ accountId: account.accountId, type: 'ORDER_DEBIT', delta: -price, sourceId,
+        reason: `예약 보증금: ${productName}`, actorUid: uid, actorRole: 'student', extra: { reservationId } });
+      poster.flush(uid);
+      tx.set(ownSnap.ref, { ...base, status: 'ACTIVE', auctionId: '', amount: price, sourceId,
+        debitLedgerEntryId: debit.ledgerEntryId }, { merge: true });
+      tx.set(ctx.boardSnap.ref, { schemaVersion: SCHEMA, semesterId: scope.id, inventoryId: data.inventoryId,
+        productId: inventory.productId, status: 'OPEN', auctionId: '', count, updatedAt: timestamp }, { merge: true });
+      return { reservationId, status: 'ACTIVE', auctionId: '', reservationCount: count, balance: debit.balance, duplicate: false };
+    });
+  };
+
+  // ── 학생: 예약 취소(보증금 환불) ─────────────────────────────────
+  const cancelReservation = async (request, scope) => {
+    const data = request.data;
+    const uid = request.auth.uid;
+    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'inventoryId']) || !identifier(data.inventoryId)) invalid();
+    return db.runTransaction(async (tx) => {
+      const nowMs = now();
+      const { wallet: account, economy } = await wallet.read(tx, scope, uid);
+      const reservationId = reservationIdFor(scope.id, data.inventoryId, account.accountId);
+      const ownSnap = await tx.get(ref(`${RESERVATIONS}/${reservationId}`));
+      const own = ownSnap.data() || {};
+      if (own.status !== 'ACTIVE') return { reservationId, status: own.status || 'NONE', changed: false, balance: account.balance };
+      if (own.accountId !== account.accountId || own.semesterId !== scope.id || !safe(own.amount, 1) || !identifier(own.sourceId || ''))
+        fail('failed-precondition', '예약 기록을 확인하지 못했습니다.', 'WIS_RESERVATION_INVALID');
+      const boardSnap = await tx.get(ref(`${BOARDS}/${data.inventoryId}`));
+      const holders = await tx.get(db.collection(RESERVATIONS).where('inventoryId', '==', data.inventoryId).where('status', '==', 'ACTIVE'));
+      const timestamp = Timestamp.fromMillis(nowMs);
+      const poster = createPoster(tx, { semesterId: scope.id, economy, timestamp,
+        commandId: `wisrsv_cancel_${hash(`${reservationId}\n${own.sourceId}`).slice(0, 40)}`, receiptId: `${RESERVATIONS}/${reservationId}` });
+      poster.use(account);
+      const refund = poster.post({ accountId: account.accountId, type: 'ORDER_REFUND', delta: own.amount, sourceId: own.sourceId,
+        reason: `예약 취소 환불: ${own.productName || '상품'}`, actorUid: uid, actorRole: 'student', extra: { reservationId } });
+      poster.flush(uid);
+      tx.set(ownSnap.ref, { status: 'CANCELLED', amount: 0, cancelledAt: timestamp, updatedAt: timestamp }, { merge: true });
+      tx.set(boardSnap.ref, { schemaVersion: SCHEMA, semesterId: scope.id, inventoryId: data.inventoryId,
+        productId: own.productId || '', count: Math.max(0, holders.size - 1), updatedAt: timestamp }, { merge: true });
+      return { reservationId, status: 'CANCELLED', changed: true, balance: refund.balance };
+    });
+  };
+
+  // ── 학생: 경매 참여 신청(모집 중이거나 진행 중일 때) ──────────────
+  const joinAuction = async (request, scope) => {
+    const data = request.data;
+    const uid = request.auth.uid;
+    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'auctionId']) || !identifier(data.auctionId)) invalid();
+    return db.runTransaction(async (tx) => {
+      const nowMs = now();
+      const { wallet: account } = await wallet.read(tx, scope, uid);
+      const auctionSnap = await tx.get(ref(`${AUCTIONS}/${data.auctionId}`));
+      const auction = auctionSnap.data() || {};
+      if (!auctionSnap.exists || auction.semesterId !== scope.id) fail('not-found', '경매를 찾지 못했습니다.', 'WIS_AUCTION_NOT_FOUND');
+      assertAuctionShape(auction);
+      const bidderId = bidderIdFor(data.auctionId, account.accountId);
+      const bidderSnap = await tx.get(ref(`${BIDDERS}/${bidderId}`));
+      if (bidderSnap.exists)
+        return { auctionId: data.auctionId, joined: true, paddle: bidderSnap.data().paddle || 0, duplicate: true };
+      if (auction.status !== 'RECRUITING' && !(auction.status === 'ACTIVE' && nowMs < millis(auction.endAt)))
+        fail('failed-precondition', '마감된 경매입니다.', 'WIS_AUCTION_CLOSED');
+      if (auction.participantsOnly !== true) return { auctionId: data.auctionId, joined: true, paddle: 0, duplicate: false };
+      const enrollment = (await tx.get(ref(`semester_enrollments/${account.enrollmentId}`))).data() || {};
+      const timestamp = Timestamp.fromMillis(nowMs);
+      const seq = safe(auction.participantCount) ? auction.participantCount : 0;
+      const paddle = paddleFor(auction, seq);
+      tx.set(bidderSnap.ref, {
+        schemaVersion: SCHEMA, bidderId, auctionId: data.auctionId, semesterId: scope.id, studentUid: uid,
+        accountId: account.accountId, paddle, status: 'JOINED', amount: 0, bidId: '', debitLedgerEntryId: '',
+        bids: 0, outbidCount: 0, productName: auction.productName, ...identityOf(enrollment, account),
+        joinedAt: timestamp, createdAt: timestamp, updatedAt: timestamp,
+      });
+      // 참여는 교사의 시작·취소와 겹쳐도 되므로 revision은 올리지 않는다.
+      tx.set(auctionSnap.ref, { participantCount: seq + 1, updatedAt: timestamp }, { merge: true });
+      return { auctionId: data.auctionId, joined: true, paddle, duplicate: false };
+    });
+  };
+
+  // ── 알림 작업: 모집 초대(예약자 + 시작가 이상 보유 학생), 시작 안내(참여자) ──
+  const processAuctionNotice = async (noticeId, notice) => {
+    const skipped = (reason) => ({ status: 'skipped', reason });
+    if (!notice || notice.status === 'DONE' || !['INVITE', 'START'].includes(notice.kind) || !identifier(notice.auctionId || '')
+      || !/^\d{4}-[12]$/.test(notice.semesterId || '')) return skipped('invalid_notice');
+    if (!prepareNotification || !deliverNotification) return skipped('no_notifier');
+    const noticeRef = ref(`${NOTICES}/${noticeId}`);
+    const finish = (extra) => noticeRef.set({ status: 'DONE', doneAt: Timestamp.fromMillis(now()), ...extra }, { merge: true });
+    const auctionSnap = await ref(`${AUCTIONS}/${notice.auctionId}`).get();
+    const auction = auctionSnap.data() || {};
+    if (!auctionSnap.exists || auction.semesterId !== notice.semesterId) {
+      await finish({ recipientCount: 0, skippedReason: 'auction_missing' });
+      return skipped('auction_missing');
+    }
+    const [year, semester] = notice.semesterId.split('-');
+    const productName = text(auction.productName || '', 80) || '상품';
+    const validUid = (uid) => typeof uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(uid);
+    let event, groups;
+    if (notice.kind === 'INVITE') {
+      if (!OPEN_STATUSES.includes(auction.status) || !safe(auction.startPrice, MIN_PRICE)) {
+        await finish({ recipientCount: 0, skippedReason: 'auction_closed' });
+        return skipped('auction_closed');
+      }
+      const reservers = new Set((Array.isArray(notice.reserverUids) ? notice.reserverUids : []).filter(validUid));
+      const refunded = new Set((Array.isArray(notice.refundedUids) ? notice.refundedUids : []).filter(validUid));
+      const eligible = await db.collection('semester_wis_accounts').where('semesterId', '==', notice.semesterId)
+        .where('balance', '>=', auction.startPrice).select('studentUid', 'status', 'readOnly').get();
+      const others = [...new Set(eligible.docs.map((doc) => doc.data())
+        .filter((account) => account.status === 'ACTIVE' && account.readOnly !== true && validUid(account.studentUid)
+          && !refunded.has(account.studentUid))
+        .map((account) => account.studentUid))];
+      // 보증금 없이 한도를 넘긴 예약자는 잔액과 관계없이 초대한다.
+      reservers.forEach((uid) => { if (!refunded.has(uid) && !others.includes(uid)) others.push(uid); });
+      const startPrice = auction.startPrice.toLocaleString('ko-KR');
+      const values = (reservedNote) => ({ productName, startPrice, reservedNote });
+      const body = (reservedNote) => `${productName} 경매에 참여할까요? 시작가는 ${startPrice}위스이고, 경매 시작은 선생님이 정해요.${reservedNote ? ` ${reservedNote}` : ''}`;
+      const refundNote = '예약하며 맡긴 위스는 돌려드렸어요.';
+      event = { type: 'wis_auction_invite', title: '위스 경매 참여 안내' };
+      groups = [
+        { uids: [...refunded], values: values(refundNote), body: body(refundNote) },
+        { uids: others, values: values(''), body: body('') },
+      ];
+    } else {
+      if (auction.status !== 'ACTIVE') {
+        await finish({ recipientCount: 0, skippedReason: 'auction_not_active' });
+        return skipped('auction_not_active');
+      }
+      const joined = await db.collection(BIDDERS).where('auctionId', '==', notice.auctionId).where('status', '==', 'JOINED')
+        .select('studentUid').get();
+      const endLabel = endLabelOf(millis(auction.endAt));
+      event = { type: 'wis_auction_started', title: '위스 경매가 시작됐어요' };
+      groups = [{ uids: [...new Set(joined.docs.map((doc) => doc.data().studentUid).filter(validUid))],
+        values: { productName, endLabel }, body: `${productName} 경매가 시작됐어요. ${endLabel}까지 입찰할 수 있어요.` }];
+    }
+    let delivered = 0, failed = 0;
+    for (const group of groups) {
+      if (!group.uids.length) continue;
+      const prepared = await prepareNotification(year, semester, { type: event.type, title: event.title, body: group.body,
+        targetUrl: NOTICE_TARGET, entityType: 'wis_auction', entityId: notice.auctionId, actorUid: SYSTEM_ACTOR,
+        priority: 'high', dedupeKey: `${event.type}:${notice.auctionId}`, templateValues: group.values });
+      if (prepared?.skipped) continue;
+      for (let index = 0; index < group.uids.length; index += 20) {
+        const results = await Promise.allSettled(group.uids.slice(index, index + 20)
+          .map((uid) => deliverNotification(year, semester, uid, prepared)));
+        results.forEach((result) => {
+          if (result.status === 'fulfilled') delivered += 1;
+          else { failed += 1; console.error('wis auction notice delivery failed', noticeId, result.reason?.message || result.reason); }
+        });
+      }
+    }
+    // 실패가 있으면 다시 시도한다(이미 보낸 알림은 같은 알림 ID라 다시 쌓이지 않는다).
+    // 작업이 생긴 지 NOTICE_RETRY_MS가 지나면 남은 실패를 기록만 하고 끝낸다.
+    const createdMs = millis(notice.createdAt);
+    if (failed && !(createdMs > 0 && now() - createdMs > NOTICE_RETRY_MS))
+      throw new Error(`wis auction notice ${noticeId}: ${failed} deliveries failed`);
+    await finish({ recipientCount: delivered, ...(failed ? { failedCount: failed } : {}) });
+    return { status: 'done', delivered };
+  };
+
   const bidWisAuction = async (request) => {
     await assertSession(request);
     const data = request.data || {};
     const scope = scopeOf(data);
     const actor = await westoryUserOf(db, request);
-    if (data.action === 'bid') {
-      if (actor.role !== 'student') fail('permission-denied', '학생만 입찰할 수 있습니다.', 'WIS_STUDENT_REQUIRED');
-      return placeBid(request, scope);
-    }
+    if (['bid', 'reserve', 'cancelReservation', 'joinAuction'].includes(data.action) && actor.role !== 'student')
+      fail('permission-denied', '학생만 이용할 수 있습니다.', 'WIS_STUDENT_REQUIRED');
+    if (data.action === 'bid') return placeBid(request, scope);
+    if (data.action === 'reserve') return reserveProduct(request, scope);
+    if (data.action === 'cancelReservation') return cancelReservation(request, scope);
+    if (data.action === 'joinAuction') return joinAuction(request, scope);
     if (data.action === 'settleDue') {
       // 마감 시각이 지난 경매만 정산한다. 화면을 보던 누구라도 앞당겨 정산을
       // 부를 수 있고, 아무도 보지 않으면 예약 작업이 마무리한다.
@@ -685,7 +1176,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
     }
   };
 
-  return { manageWisShop, bidWisAuction, settleDueAuctions, settle, bidIncrement, minimumBid };
+  return { manageWisShop, bidWisAuction, settleDueAuctions, settle, processAuctionNotice, bidIncrement, minimumBid };
 }
 
 module.exports = { createWisAuctionHandlers, bidIncrement, minimumBid };

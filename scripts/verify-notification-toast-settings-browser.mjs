@@ -64,6 +64,8 @@ export const subscribeBroadcastNotifications=(_scope,callback)=>{callback([]);re
 export const loadNotifications=async()=>{qa.itemLoads++;return qa.rows;};
 export const markNotificationsRead=async()=>{qa.readReceipts++;};
 export const clearNotifications=async()=>{throw Error('Must not clear records');};
+export const joinWisAuction=async()=>{throw Error('Must not join auctions');};
+export const wisAuctionErrorMessage=(_error,fallback)=>fallback;
 qa.notify=(title='학생 활동 알림',priority='normal')=>{
   qa.rows.unshift({id:'fixture-'+(qa.rows.length+1),title,body:'수신 내용 '.repeat(50),type:'system_notice',priority,createdAt:{toMillis:()=>Date.now()},readAt:null});
   qa.inboxListeners.forEach(callback=>callback({uid:qa.auth.currentUser.uid,unreadCount:qa.rows.length}));
@@ -106,7 +108,7 @@ const result = await build({
         plugin.onResolve(
           {
             filter:
-              /^fixture:|^firebase\/firestore$|(?:^|\/)contexts\/AuthContext$|(?:^|\/)(firebase|siteSettings|notifications|AppDialogProvider)$/,
+              /^fixture:|^firebase\/firestore$|(?:^|\/)contexts\/AuthContext$|(?:^|\/)(firebase|siteSettings|notifications|wisAuction|AppDialogProvider)$/,
           },
           () => ({ path: "service", namespace: "fixture" }),
         );

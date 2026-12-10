@@ -1003,6 +1003,25 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // 예약 현황판: 예약 상품별 예약자 수와 경매 전환 여부만 담는다(이름 없음).
+    match /semester_wis_reservation_boards/{inventoryId} {
+      allow get, list: if hasWestoryIdentity() && hasActiveApplicationSession()
+        && passesStudentMaintenanceFence() && passesStudentRegistrationFence();
+      allow create, update, delete: if false;
+    }
+
+    // 예약 문서에는 학생 이름과 계좌가 있다. 학생은 자기 예약만 읽는다.
+    match /semester_wis_reservations/{reservationId} {
+      allow get, list: if hasWestoryIdentity() && hasActiveApplicationSession()
+        && resource.data.studentUid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // 경매 알림 작업은 서버 함수끼리만 주고받는다.
+    match /semester_wis_auction_notices/{noticeId} {
+      allow read, write: if false;
+    }
+
     // 상점 옵션 묶음(상품 ID와 옵션 이름). 교사 저장은 서버 함수로만 한다.
     match /semester_wis_shop_layouts/{semesterId} {
       allow get: if hasWestoryIdentity() && hasActiveApplicationSession()

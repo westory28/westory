@@ -126,6 +126,7 @@ const createPage = (audience, { tab = 'hall-of-fame', ready = true, archive = fa
     if (name.endsWith('/wisHallOfFame')) return { findWisHallOfFameEntryByUid: () => null };
     // Shop layout and auctions load beside the shop; they are not Wis wallet reads.
     if (name.endsWith('/wisAuction')) return { fetchActiveWisAuctions: async () => [], fetchWisShopLayout: async () => null,
+      fetchWisReservationBoards: async () => [], fetchMyWisReservations: async () => [],
       wisSemesterIdOf: () => '2026-2' };
     if (name.endsWith('/permissions')) return { canReadPoints: data => data.staffPermissions?.includes('point_read'), canManagePoints: () => true };
     if (name.endsWith('/semesterArchive')) return { isSemesterArchive: archive };

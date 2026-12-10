@@ -159,9 +159,13 @@
   background: var(--ws-surface-subtle, #f1f5f9);
   color: var(--ws-text-muted, #6b7280);
 }
-.wis-auction-phase.is-closing {
+.wis-auction-phase.is-closing,
+.wis-auction-phase.is-recruiting {
   background: var(--ws-warning-soft, #fffbeb);
   color: var(--ws-warning-text, #92400e);
+}
+.wis-auction-join {
+  width: 100%;
 }
 .wis-auction-lot.is-closing .wis-auction-phase {
   background: var(--ws-danger, #ef4444);

@@ -26,7 +26,10 @@ const productId = 'prod-crown';
 const inventoryId = `wisinv_${hash(`${semesterId}\n${productId}`)}`;
 const otherProductId = 'prod-comb';
 const otherInventoryId = `wisinv_${hash(`${semesterId}\n${otherProductId}`)}`;
-const students = ['stu-a', 'stu-b', 'stu-c'];
+const students = ['stu-a', 'stu-b', 'stu-c', 'stu-d', 'stu-e', 'stu-f', 'stu-g'];
+// 예약 상품: 이름의 [예약]으로 판정한다. 재고 1개, 정가 6250.
+const reserveProductId = 'prod-gonggi';
+const reserveInventoryId = `wisinv_${hash(`${semesterId}\n${reserveProductId}`)}`;
 const teacherUid = 'teacher-wis';
 const authTime = Math.floor(Date.now() / 1000);
 const START = Date.UTC(2026, 11, 10, 0, 0, 0);
@@ -46,7 +49,7 @@ const session = { status: 'active', authTime, schemaVersion: 2, authorityGenerat
   protocolVersion: 2, sessionRevision: 'a'.repeat(64), authorityModeAtOpen: 'ENFORCE',
   generalExpiresAt: Timestamp.fromMillis(Date.now() + 3_600_000), highRiskExpiresAt: Timestamp.fromMillis(Date.now() + 3_600_000) };
 
-const seed = async (balances = { 'stu-a': 10000, 'stu-b': 10000, 'stu-c': 3000 }) => {
+const seed = async (balances = { 'stu-a': 10000, 'stu-b': 10000, 'stu-c': 3000, 'stu-d': 10000, 'stu-e': 10000, 'stu-f': 10000, 'stu-g': 10000 }) => {
   assert.equal((await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' })).ok, true);
   const rows = {
     'site_settings/semester_active': { semesterId, revision: 1 },
@@ -60,6 +63,9 @@ const seed = async (balances = { 'stu-a': 10000, 'stu-b': 10000, 'stu-c': 3000 }
     [`semester_wis_inventory/${inventoryId}`]: { inventoryId, semesterId, productId, productRevision: 1, productName: '금관 머리띠',
       revision: 3, price: 5000, stock: 2, available: 2, reserved: 0, sold: 0, active: true },
     [`wis_product_catalog/${otherProductId}`]: { productId: otherProductId, name: '까치 빗', revision: 1, active: true },
+    [`wis_product_catalog/${reserveProductId}`]: { productId: reserveProductId, name: '[예약] 금강산 색동공기', revision: 1, active: true },
+    [`semester_wis_inventory/${reserveInventoryId}`]: { inventoryId: reserveInventoryId, semesterId, productId: reserveProductId,
+      productRevision: 1, productName: '[예약] 금강산 색동공기', revision: 1, price: 6250, stock: 1, available: 1, reserved: 0, sold: 0, active: true },
     [`semester_wis_inventory/${otherInventoryId}`]: { inventoryId: otherInventoryId, semesterId, productId: otherProductId,
       productRevision: 1, productName: '까치 빗', revision: 1, price: 3000, stock: 3, available: 3, reserved: 0, sold: 0, active: true },
   };
@@ -81,7 +87,7 @@ const seed = async (balances = { 'stu-a': 10000, 'stu-b': 10000, 'stu-c': 3000 }
 };
 
 const ledgersOf = async (uid) => (await db.collection('semester_wis_ledger').where('accountId', '==', accountIdFor(uid)).get()).docs.map((d) => d.data());
-const SEEDED = { 'stu-a': 10000, 'stu-b': 10000, 'stu-c': 3000 };
+const SEEDED = { 'stu-a': 10000, 'stu-b': 10000, 'stu-c': 3000, 'stu-d': 10000, 'stu-e': 10000, 'stu-f': 10000, 'stu-g': 10000 };
 const assertIntegrity = async () => {
   for (const uid of students) {
     const account = await get(`semester_wis_accounts/${accountIdFor(uid)}`);
@@ -106,6 +112,13 @@ const assertIntegrity = async () => {
 const createAuction = async (overrides = {}) => api.manageWisShop(asTeacher({ action: 'createAuction', requestId: rid(), inventoryId,
   startPrice: 5000, quantity: 1, startAtMs: null, endAtMs: clock + 10 * 60_000, stopSale: true, ...overrides }));
 const bid = (uid, auctionId, amount, requestId = rid()) => api.bidWisAuction(asStudent(uid, { action: 'bid', auctionId, amount, requestId }));
+const reserve = (uid, requestId = rid()) => api.bidWisAuction(asStudent(uid, { action: 'reserve', inventoryId: reserveInventoryId, requestId }));
+const cancelReserve = (uid) => api.bidWisAuction(asStudent(uid, { action: 'cancelReservation', inventoryId: reserveInventoryId }));
+const join = (uid, auctionId) => api.bidWisAuction(asStudent(uid, { action: 'joinAuction', auctionId }));
+const openAuction = (overrides = {}) => api.manageWisShop(asTeacher({ action: 'openAuction', requestId: rid(), inventoryId,
+  startPrice: 5000, quantity: 1, stopSale: true, note: '', ...overrides }));
+const reservationOf = (uid) => get(`semester_wis_reservations/${hash(`${semesterId}\n${reserveInventoryId}\n${accountIdFor(uid)}`).replace(/^/, 'wisrsv_')}`);
+const balanceOf = async (uid) => (await get(`semester_wis_accounts/${accountIdFor(uid)}`)).balance;
 const cases = [];
 const check = async (name, action) => { await action(); cases.push(name); console.log(`PASS ${name}`); };
 
@@ -312,6 +325,180 @@ const check = async (name, action) => { await action(); cases.push(name); consol
     await assert.rejects(api.manageWisShop(asStudent('stu-b', { action: 'listBidders', auctionId })), reason('WIS_MANAGE_REQUIRED'));
   });
 
+  await check('reservations hold a deposit without selling the stock; cancel refunds', async () => {
+    await seed();
+    await assert.rejects(api.bidWisAuction(asStudent('stu-a', { action: 'reserve', inventoryId, requestId: rid() })), reason('WIS_RESERVATION_NOT_ALLOWED'));
+    await assert.rejects(api.bidWisAuction(asTeacher({ action: 'reserve', inventoryId: reserveInventoryId, requestId: rid() })), reason('WIS_STUDENT_REQUIRED'));
+    const first = await reserve('stu-a', 'req-same-0001');
+    assert.deepEqual([first.status, first.balance, first.reservationCount], ['ACTIVE', 3750, 1]);
+    assert.equal((await reserve('stu-a', 'req-same-0001')).duplicate, true);
+    await assert.rejects(reserve('stu-a'), reason('WIS_RESERVATION_EXISTS'));
+    await assert.rejects(reserve('stu-c'), reason('WIS_INSUFFICIENT_BALANCE'));
+    let inventory = await get(`semester_wis_inventory/${reserveInventoryId}`);
+    assert.deepEqual([inventory.available, inventory.reserved, inventory.sold, inventory.active], [1, 0, 0, true], 'stock is not sold by reservations');
+    assert.equal((await reserve('stu-b')).reservationCount, 2);
+    assert.deepEqual(await get(`semester_wis_reservation_boards/${reserveInventoryId}`).then((b) => [b.status, b.count]), ['OPEN', 2]);
+    const reservation = await reservationOf('stu-a');
+    assert.deepEqual([reservation.status, reservation.amount, reservation.studentName], ['ACTIVE', 6250, '학생1']);
+    const cancelled = await cancelReserve('stu-a');
+    assert.deepEqual([cancelled.status, cancelled.changed, cancelled.balance], ['CANCELLED', true, 10000]);
+    assert.equal((await cancelReserve('stu-a')).changed, false);
+    assert.equal((await get(`semester_wis_reservation_boards/${reserveInventoryId}`)).count, 1);
+    assert.equal((await reserve('stu-a')).status, 'ACTIVE', 'a cancelled student may reserve again');
+    inventory = await get(`semester_wis_inventory/${reserveInventoryId}`);
+    assert.deepEqual([inventory.available, inventory.reserved], [1, 0]);
+    await assertIntegrity();
+  });
+
+  await check('a sixth reservation moves the product to a recruiting auction, refunding every deposit', async () => {
+    await seed();
+    for (const uid of ['stu-a', 'stu-b', 'stu-d', 'stu-e', 'stu-f']) assert.equal((await reserve(uid)).status, 'ACTIVE');
+    assert.equal(await balanceOf('stu-f'), 3750);
+    const moved = await reserve('stu-g');
+    assert.equal(moved.status, 'MOVED_TO_AUCTION');
+    for (const uid of ['stu-a', 'stu-b', 'stu-d', 'stu-e', 'stu-f', 'stu-g']) {
+      assert.equal(await balanceOf(uid), 10000, `${uid} deposit returned`);
+      assert.equal((await reservationOf(uid)).status, 'MOVED_TO_AUCTION');
+    }
+    const auction = await get(`semester_wis_auctions/${moved.auctionId}`);
+    assert.deepEqual([auction.status, auction.participantsOnly, auction.quantity, auction.startPrice, auction.reservationCount, auction.startAt],
+      ['RECRUITING', true, 1, 6250, 6, undefined]);
+    const inventory = await get(`semester_wis_inventory/${reserveInventoryId}`);
+    assert.deepEqual([inventory.available, inventory.reserved, inventory.active], [0, 1, false]);
+    assert.deepEqual(await get(`semester_wis_reservation_boards/${reserveInventoryId}`).then((b) => [b.status, b.count, b.auctionId]),
+      ['AUCTION', 0, moved.auctionId]);
+    const notice = await get(`semester_wis_auction_notices/${moved.auctionId}_invite`);
+    assert.deepEqual([notice.kind, notice.status, [...notice.reserverUids].sort(), [...notice.refundedUids].sort()],
+      ['INVITE', 'PENDING', ['stu-a', 'stu-b', 'stu-d', 'stu-e', 'stu-f', 'stu-g'], ['stu-a', 'stu-b', 'stu-d', 'stu-e', 'stu-f']]);
+    await assert.rejects(reserve('stu-c'), reason('WIS_RESERVATION_MOVED'));
+    await assert.rejects(bid('stu-a', moved.auctionId, 6250), reason('WIS_AUCTION_NOT_STARTED'));
+    await assertIntegrity();
+  });
+
+  await check('recruiting: students join, the teacher starts it, only participants bid', async () => {
+    await seed();
+    const opened = await openAuction();
+    assert.deepEqual([opened.created, opened.phase, opened.refunded], [true, 'RECRUITING', 0]);
+    const joined = await join('stu-a', opened.auctionId);
+    assert.equal(joined.joined, true);
+    assert.ok(joined.paddle >= 100);
+    assert.deepEqual(await join('stu-a', opened.auctionId).then((r) => [r.duplicate, r.paddle]), [true, joined.paddle]);
+    await join('stu-b', opened.auctionId);
+    let auction = await get(`semester_wis_auctions/${opened.auctionId}`);
+    assert.deepEqual([auction.participantCount, auction.revision, auction.bidderCount], [2, 1, 0]);
+    await assert.rejects(bid('stu-a', opened.auctionId, 5000), reason('WIS_AUCTION_NOT_STARTED'));
+    await assert.rejects(api.manageWisShop(asStudent('stu-a', { action: 'startAuction', auctionId: opened.auctionId, startPrice: 5000,
+      endAtMs: clock + 3_600_000 })), reason('WIS_MANAGE_REQUIRED'));
+    const start = (endAtMs) => api.manageWisShop(asTeacher({ action: 'startAuction', auctionId: opened.auctionId, startPrice: 4800, endAtMs }));
+    await assert.rejects(start(clock + 60_000), reason('WIS_AUCTION_INPUT_INVALID'));
+    const started = await start(clock + 30 * 60_000);
+    assert.deepEqual([started.started, started.phase, started.startPrice, started.endAt], [true, 'LIVE', 4800, clock + 30 * 60_000]);
+    assert.equal((await start(clock + 30 * 60_000)).started, false, 'a second start is a no-op');
+    assert.equal((await get(`semester_wis_auction_notices/${opened.auctionId}_start`)).kind, 'START');
+    await assert.rejects(bid('stu-c', opened.auctionId, 4800), reason('WIS_AUCTION_JOIN_REQUIRED'));
+    assert.equal((await join('stu-c', opened.auctionId)).joined, true, 'joining stays open while live');
+    const first = await bid('stu-a', opened.auctionId, 4800);
+    assert.deepEqual([first.myStatus, first.paddle], ['LEADING', joined.paddle]);
+    await bid('stu-b', opened.auctionId, 5000);
+    auction = await get(`semester_wis_auctions/${opened.auctionId}`);
+    assert.deepEqual([auction.bidderCount, auction.participantCount, auction.standing.length], [2, 3, 1]);
+    const list = await api.manageWisShop(asTeacher({ action: 'listBidders', auctionId: opened.auctionId }));
+    // 금액이 같은(0) 행은 무작위 패들 순서라 이름으로 맞춘다.
+    assert.deepEqual(list.bidders[0].studentName, '학생2');
+    assert.deepEqual(list.bidders.map((row) => [row.studentName, row.status]).sort(), [['학생1', 'OUTBID'], ['학생2', 'LEADING'], ['학생3', 'JOINED']]);
+    const closed = await api.manageWisShop(asTeacher({ action: 'closeAuction', auctionId: opened.auctionId }));
+    assert.equal(closed.winnerCount, 1);
+    await assertIntegrity();
+  });
+
+  await check('teacher opening a reserved product refunds holders; notice job invites reservers and affordable students', async () => {
+    await seed();
+    await reserve('stu-a');
+    await reserve('stu-b');
+    // 예약 상품은 예전 경매 열기로는 열 수 없다(보증금 환불·참여 알림이 빠지므로).
+    await assert.rejects(createAuction({ inventoryId: reserveInventoryId, quantity: 1, startPrice: 6250 }),
+      reason('WIS_RESERVATION_AUCTION_REQUIRED'));
+    const opened = await openAuction({ inventoryId: reserveInventoryId, startPrice: 6250 });
+    assert.equal(opened.refunded, 2);
+    assert.equal(await balanceOf('stu-a'), 10000);
+    await db.doc(`semester_wis_accounts/${accountIdFor('stu-g')}`).set({ readOnly: true }, { merge: true });
+    const delivered = [];
+    const notifier = createWisAuctionHandlers({ db, now: () => clock, assertSession: async () => ({}),
+      prepareNotification: async (year, semester, input) => ({ ...input, skipped: false }),
+      deliverNotification: async (year, semester, uid, prepared) => { delivered.push({ year, semester, uid, ...prepared }); } });
+    const inviteId = `${opened.auctionId}_invite`;
+    const result = await notifier.processAuctionNotice(inviteId, await get(`semester_wis_auction_notices/${inviteId}`));
+    assert.equal(result.delivered, 5);
+    assert.deepEqual(delivered.map((row) => row.uid).sort(), ['stu-a', 'stu-b', 'stu-d', 'stu-e', 'stu-f']);
+    assert.ok(delivered.every((row) => row.type === 'wis_auction_invite' && row.entityId === opened.auctionId
+      && row.targetUrl === '/student/points?tab=shop&view=auction' && row.year === '2026' && row.semester === '2'));
+    assert.ok(delivered.find((row) => row.uid === 'stu-a').body.endsWith('정해요. 예약하며 맡긴 위스는 돌려드렸어요.'));
+    assert.equal(delivered.find((row) => row.uid === 'stu-a').templateValues.reservedNote, '예약하며 맡긴 위스는 돌려드렸어요.');
+    assert.ok(delivered.find((row) => row.uid === 'stu-d').body.endsWith('경매 시작은 선생님이 정해요.'));
+    assert.equal(delivered.find((row) => row.uid === 'stu-d').templateValues.reservedNote, '');
+    const done = await get(`semester_wis_auction_notices/${inviteId}`);
+    assert.deepEqual([done.status, done.recipientCount], ['DONE', 5]);
+    assert.equal((await notifier.processAuctionNotice(inviteId, done)).status, 'skipped');
+    await join('stu-a', opened.auctionId);
+    await join('stu-d', opened.auctionId);
+    await api.manageWisShop(asTeacher({ action: 'startAuction', auctionId: opened.auctionId, startPrice: 6250, endAtMs: clock + 3_600_000 }));
+    delivered.length = 0;
+    const startId = `${opened.auctionId}_start`;
+    await notifier.processAuctionNotice(startId, await get(`semester_wis_auction_notices/${startId}`));
+    assert.deepEqual(delivered.map((row) => row.uid).sort(), ['stu-a', 'stu-d']);
+    assert.ok(delivered.every((row) => row.type === 'wis_auction_started' && row.body.endsWith('까지 입찰할 수 있어요.')));
+    // 보내기 실패는 재시도하되, 작업이 생긴 지 1시간이 지나면 실패 수만 남기고 끝낸다.
+    const failing = (at) => createWisAuctionHandlers({ db, now: () => at, assertSession: async () => ({}),
+      prepareNotification: async (year, semester, input) => ({ ...input, skipped: false }),
+      deliverNotification: async () => { throw new Error('delivery down'); } });
+    const startNotice = { ...(await get(`semester_wis_auction_notices/${startId}`)), status: 'PENDING' };
+    await assert.rejects(failing(clock).processAuctionNotice(startId, startNotice), /2 deliveries failed/);
+    const gaveUp = await failing(clock + 61 * 60_000).processAuctionNotice(startId, startNotice);
+    assert.equal(gaveUp.delivered, 0);
+    assert.equal((await get(`semester_wis_auction_notices/${startId}`)).failedCount, 2);
+    await db.doc(`semester_wis_accounts/${accountIdFor('stu-g')}`).set({ readOnly: false }, { merge: true });
+    await assertIntegrity();
+  });
+
+  await check('teacher confirms a reservation as an approved order and the rest are refunded when stock runs out', async () => {
+    await seed();
+    for (const uid of ['stu-a', 'stu-b', 'stu-d']) { await reserve(uid); clock += 1000; }
+    const listed = await api.manageWisShop(asTeacher({ action: 'listReservations' }));
+    assert.deepEqual(listed.reservations.map((row) => row.studentName), ['학생1', '학생2', '학생4']);
+    const resolve = (confirmIds, releaseRest = false) => api.manageWisShop(asTeacher({ action: 'resolveReservations',
+      inventoryId: reserveInventoryId, confirmIds, releaseRest }));
+    await assert.rejects(resolve([]), reason('WIS_AUCTION_INPUT_INVALID'));
+    await assert.rejects(api.manageWisShop(asStudent('stu-a', { action: 'resolveReservations', inventoryId: reserveInventoryId,
+      confirmIds: [], releaseRest: true })), reason('WIS_MANAGE_REQUIRED'));
+    const target = listed.reservations[0].reservationId;
+    const result = await resolve([target]);
+    assert.deepEqual([result.confirmed, result.released, result.remaining], [1, 2, 0]);
+    const reservation = await reservationOf('stu-a');
+    assert.equal(reservation.status, 'CONFIRMED');
+    const order = await get(`semester_wis_orders/${reservation.orderId}`);
+    assert.deepEqual([order.status, order.totalPrice, order.source, order.studentUid, order.debitLedgerEntryId],
+      ['APPROVED', 6250, 'reservation', 'stu-a', reservation.debitLedgerEntryId]);
+    const inventory = await get(`semester_wis_inventory/${reserveInventoryId}`);
+    assert.deepEqual([inventory.available, inventory.reserved, inventory.stock], [0, 1, 1]);
+    assert.equal((await get(`semester_wis_economies/${semesterId}`)).orderCount, 1);
+    assert.deepEqual([await balanceOf('stu-a'), await balanceOf('stu-b'), await balanceOf('stu-d')], [3750, 10000, 10000]);
+    assert.deepEqual([(await reservationOf('stu-b')).status, (await reservationOf('stu-d')).status], ['RELEASED', 'RELEASED']);
+    assert.equal((await get(`semester_wis_reservation_boards/${reserveInventoryId}`)).count, 0);
+    await assert.rejects(resolve([target]), reason('WIS_RESERVATION_CHANGED'));
+    await assertIntegrity();
+  });
+
+  await check('a recruiting auction can be cancelled and gives the stock back', async () => {
+    await seed();
+    const opened = await openAuction();
+    await join('stu-a', opened.auctionId);
+    const cancelled = await api.manageWisShop(asTeacher({ action: 'cancelAuction', auctionId: opened.auctionId, expectedRevision: 1, reason: '상품 확인' }));
+    assert.deepEqual([cancelled.status, cancelled.refunded], ['CANCELLED', 0]);
+    const inventory = await get(`semester_wis_inventory/${inventoryId}`);
+    assert.deepEqual([inventory.available, inventory.reserved, inventory.active], [2, 0, true]);
+    await assert.rejects(join('stu-b', opened.auctionId), reason('WIS_AUCTION_CLOSED'));
+  });
+
   await check('rules: board and layout readable with a session, bidder docs only by their owner, no client writes', async () => {
     await seed();
     const { auctionId } = await createAuction();
@@ -330,6 +517,17 @@ const check = async (name, action) => { await action(); cases.push(name); consol
     await assertFails(setDoc(doc(a, `semester_wis_auctions/${auctionId}`), { status: 'SETTLED' }, { merge: true }));
     await assertFails(setDoc(doc(a, `semester_wis_shop_layouts/${semesterId}`), { optionGroups: [] }));
     await assertFails(setDoc(doc(a, 'semester_wis_auction_bidders/x'), { studentUid: 'stu-a' }));
+    await reserve('stu-b');
+    await assertSucceeds(getDoc(doc(a, `semester_wis_reservation_boards/${reserveInventoryId}`)));
+    await assertSucceeds(getDocs(query(collection(a, 'semester_wis_reservation_boards'), where('semesterId', '==', semesterId))));
+    const own = await assertSucceeds(getDocs(query(collection(b, 'semester_wis_reservations'), where('studentUid', '==', 'stu-b'), where('semesterId', '==', semesterId))));
+    assert.equal(own.size, 1);
+    await assertFails(getDocs(query(collection(a, 'semester_wis_reservations'), where('semesterId', '==', semesterId))));
+    await assertFails(getDocs(query(collection(a, 'semester_wis_reservations'), where('studentUid', '==', 'stu-b'))));
+    await assertFails(setDoc(doc(a, `semester_wis_reservation_boards/${reserveInventoryId}`), { count: 0 }, { merge: true }));
+    await assertFails(setDoc(doc(a, 'semester_wis_reservations/x'), { studentUid: 'stu-a' }));
+    await assertFails(getDoc(doc(a, `semester_wis_auction_notices/${auctionId}_invite`)));
+    await assertFails(setDoc(doc(a, 'semester_wis_auction_notices/x'), { kind: 'INVITE' }));
     const anonymous = rules.unauthenticatedContext().firestore();
     await assertFails(getDoc(doc(anonymous, `semester_wis_auctions/${auctionId}`)));
     // 세션이 없으면 읽지 못한다.

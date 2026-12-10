@@ -234,6 +234,49 @@ const NOTIFICATION_EVENTS: NotificationEventDefinition[] = [
     ],
   },
   {
+    key: "wis_auction_invite",
+    label: "위스 경매 참여 안내",
+    audience: "students",
+    description:
+      "예약 상품이 경매로 넘어가거나 교사가 경매 모집을 열면, 예약자와 시작가 이상의 위스를 가진 학생에게 참여 의사를 묻습니다. 알림의 참여 버튼을 누르면 경매 참여자가 됩니다.",
+    triggerLabel: "위스 경매 모집을 열었을 때",
+    recipientLabel: "예약자와 시작가 이상 보유 학생",
+    status: "connected",
+    defaultEnabled: true,
+    defaultPriority: "high",
+    titleTemplate: "위스 경매 참여 안내",
+    bodyTemplate:
+      "{productName} 경매에 참여할까요? 시작가는 {startPrice}위스이고, 경매 시작은 선생님이 정해요. {reservedNote}",
+    targetUrl: "/student/points?tab=shop&view=auction",
+    targetLabel: "학생 위스 경매장",
+    tokens: [
+      { key: "productName", label: "상품 이름" },
+      { key: "startPrice", label: "시작가" },
+      { key: "reservedNote", label: "예약자 안내(예약자에게만)" },
+    ],
+  },
+  {
+    key: "wis_auction_started",
+    label: "위스 경매 시작",
+    audience: "students",
+    description:
+      "교사가 모집 중인 위스 경매를 시작하면 참여 신청한 학생에게 알립니다.",
+    triggerLabel: "교사가 위스 경매를 시작했을 때",
+    recipientLabel: "경매 참여 학생",
+    status: "connected",
+    defaultEnabled: true,
+    defaultPriority: "high",
+    titleTemplate: "위스 경매가 시작됐어요",
+    bodyTemplate:
+      "{productName} 경매가 시작됐어요. {endLabel}까지 입찰할 수 있어요.",
+    targetUrl: "/student/points?tab=shop&view=auction",
+    targetLabel: "학생 위스 경매장",
+    tokens: [
+      { key: "productName", label: "상품 이름" },
+      { key: "endLabel", label: "마감 시각" },
+    ],
+  },
+  {
     key: "history_dictionary_resolved",
     label: "역사 사전 요청 처리 완료",
     audience: "students",

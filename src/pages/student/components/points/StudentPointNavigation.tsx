@@ -45,7 +45,7 @@ export default function StudentPointNavigation({
           {tab === "auction" && liveAuctions > 0 && (
             <span
               className="wis-shop-nav-live"
-              aria-label={`진행 중 ${liveAuctions}건`}
+              aria-label={`열린 경매 ${liveAuctions}건`}
             >
               {liveAuctions}
             </span>

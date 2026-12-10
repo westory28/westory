@@ -5,6 +5,7 @@ import InfoHelp from "../../../../components/common/InfoHelp";
 import { formatWisAmount } from "../../../../lib/pointFormatters";
 import {
   fetchSettledWisAuctions,
+  joinWisAuction,
   newWisRequestId,
   placeWisAuctionBid,
   settleDueWisAuction,
@@ -102,6 +103,9 @@ export default function StudentWisAuctionView({
   const [loadError, setLoadError] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [biddingId, setBiddingId] = useState("");
+  const [joiningId, setJoiningId] = useState("");
+  // 참여 응답 뒤 내 입찰자 문서가 구독으로 들어오기 전까지 참여 버튼을 다시 띄우지 않는다.
+  const [joinedIds, setJoinedIds] = useState<string[]>([]);
   const [amounts, setAmounts] = useState<Record<string, number>>({});
   const [history, setHistory] = useState<WisAuction[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -140,7 +144,10 @@ export default function StudentWisAuctionView({
     };
   }, [visible, semesterId, uid]);
 
-  const ticking = Boolean(auctions?.length) && visible;
+  // 모집 중 경매는 시각이 없어(0) 1초 시계가 필요 없다.
+  const ticking =
+    Boolean(auctions?.some((auction) => auction.status !== "RECRUITING")) &&
+    visible;
   useEffect(() => {
     if (!ticking) return;
     setNowMs(Date.now());
@@ -188,12 +195,14 @@ export default function StudentWisAuctionView({
 
   // 마감이 지난 경매는 입찰한 학생의 화면만 정산을 앞당긴다(낙찰권 학생 먼저, 서버가 시각을 다시 확인).
   // 누가 먼저 확정하면 진행 중 목록에서 빠지므로 남은 요청은 보내지 않는다. 나머지는 예약 정산이 맡는다.
+  // 모집 중(RECRUITING) 경매는 마감 시각이 없어 phase가 CLOSING이 되지 않으므로 건너뛴다.
+  // 참여만 하고 입찰하지 않은(JOINED) 학생도 정산 요청을 보내지 않는다.
   useEffect(() => {
     if (!auctions) return;
     for (const auction of auctions) {
       if (wisAuctionPhase(auction, nowMs) !== "CLOSING") continue;
       const mine = myBidOf.get(auction.id);
-      if (!mine) continue;
+      if (!mine || mine.status === "JOINED") continue;
       const asked = settleAsked.current[auction.id] || 0;
       if (asked >= 2) continue;
       const due =
@@ -218,11 +227,14 @@ export default function StudentWisAuctionView({
     }
   }, [auctions, nowMs, config, myBidOf]);
 
+  // 진행 중 → 시작 전 → 모집 중(시각 없음) 순서다.
   const sorted = useMemo(
     () =>
       [...(auctions || [])].sort((a, b) => {
-        const rank = (auction: WisAuction) =>
-          wisAuctionPhase(auction, nowMs) === "UPCOMING" ? 1 : 0;
+        const rank = (auction: WisAuction) => {
+          const phase = wisAuctionPhase(auction, nowMs);
+          return phase === "RECRUITING" ? 2 : phase === "UPCOMING" ? 1 : 0;
+        };
         return rank(a) - rank(b) || a.endAtMs - b.endAtMs;
       }),
     [auctions, nowMs],
@@ -231,7 +243,7 @@ export default function StudentWisAuctionView({
   const wonBids = myBids.filter((bid) => bid.status === "WON");
 
   const submitBid = async (auction: WisAuction, amount: number) => {
-    if (biddingId) return;
+    if (biddingId || joiningId) return;
     const accepted = await confirm({
       title: `${formatWisAmount(amount)}로 입찰할까요?`,
       message:
@@ -283,6 +295,39 @@ export default function StudentWisAuctionView({
     }
   };
 
+  // 참여 신청: 서버가 패들 번호를 주고, 내 입찰자 문서(JOINED)는 구독으로 들어온다.
+  const submitJoin = async (auction: WisAuction) => {
+    if (joiningId || biddingId) return;
+    setJoiningId(auction.id);
+    try {
+      const result = await joinWisAuction(config, auction.id);
+      setJoinedIds((current) =>
+        current.includes(auction.id) ? current : [...current, auction.id],
+      );
+      showToast({
+        tone: "success",
+        title: result.paddle
+          ? `경매 참여 · 패들 ${result.paddle}`
+          : "경매에 참여했어요",
+        message:
+          auction.status === "RECRUITING"
+            ? "선생님이 경매를 시작하면 입찰할 수 있어요."
+            : "이제 입찰할 수 있어요.",
+      });
+    } catch (error) {
+      showToast({
+        tone: "warning",
+        title: "경매에 참여하지 못했습니다.",
+        message: wisAuctionErrorMessage(
+          error,
+          "연결 상태를 확인한 뒤 다시 시도해 주세요.",
+        ),
+      });
+    } finally {
+      setJoiningId("");
+    }
+  };
+
   const loadHistory = async () => {
     if (historyLoading) return;
     setHistoryLoading(true);
@@ -310,6 +355,11 @@ export default function StudentWisAuctionView({
             sections={[
               {
                 rows: [
+                  {
+                    label: "참여",
+                    content:
+                      "모집 중인 경매는 참여하기를 누른 학생만 입찰합니다. 선생님이 경매를 시작하면 입찰이 열립니다.",
+                  },
                   {
                     label: "입찰",
                     content:
@@ -391,9 +441,16 @@ export default function StudentWisAuctionView({
               onAmountChange={(value) =>
                 setAmounts((current) => ({ ...current, [auction.id]: value }))
               }
-              busy={biddingId === auction.id}
-              locked={Boolean(biddingId) && biddingId !== auction.id}
+              busy={biddingId === auction.id || joiningId === auction.id}
+              locked={
+                Boolean(biddingId || joiningId) &&
+                biddingId !== auction.id &&
+                joiningId !== auction.id
+              }
+              joining={joiningId === auction.id}
+              justJoined={joinedIds.includes(auction.id)}
               onBid={(value) => void submitBid(auction, value)}
+              onJoin={() => void submitJoin(auction)}
             />
           ))}
         </ol>
@@ -501,7 +558,10 @@ function AuctionLot({
   onAmountChange,
   busy,
   locked,
+  joining,
+  justJoined,
   onBid,
+  onJoin,
 }: {
   lot: number;
   auction: WisAuction;
@@ -512,9 +572,18 @@ function AuctionLot({
   onAmountChange: (value: number) => void;
   busy: boolean;
   locked: boolean;
+  joining: boolean;
+  justJoined: boolean;
   onBid: (amount: number) => void;
+  onJoin: () => void;
 }) {
   const phase = wisAuctionPhase(auction, nowMs);
+  const recruiting = phase === "RECRUITING";
+  // 참여 신청이 필요한 경매에서 아직 입찰자 문서가 없으면 입찰 대신 참여 버튼을 보인다.
+  const needsJoin =
+    !myBid &&
+    !justJoined &&
+    (recruiting || (auction.participantsOnly && phase !== "CLOSING"));
   const minimum = wisMinimumBid(auction);
   const chosen = amount ?? minimum;
   const top = auction.standing[0]?.amount || 0;
@@ -526,6 +595,7 @@ function AuctionLot({
   const leading = myBid?.status === "LEADING";
   const outbid = myBid?.status === "OUTBID";
   const won = myBid?.status === "WON";
+  const joined = myBid?.status === "JOINED";
   const canBid =
     phase === "LIVE" &&
     !leading &&
@@ -560,13 +630,15 @@ function AuctionLot({
         <div className="wis-auction-lot__title">
           <h3>{auction.productName}</h3>
           <span className={`wis-auction-phase is-${phase.toLowerCase()}`}>
-            {phase === "UPCOMING"
-              ? "시작 전"
-              : phase === "CLOSING"
-                ? "낙찰 확정 중"
-                : closingSoon
-                  ? "마감 임박"
-                  : "진행 중"}
+            {recruiting
+              ? "모집 중"
+              : phase === "UPCOMING"
+                ? "시작 전"
+                : phase === "CLOSING"
+                  ? "낙찰 확정 중"
+                  : closingSoon
+                    ? "마감 임박"
+                    : "진행 중"}
           </span>
         </div>
         {auction.note && (
@@ -580,15 +652,24 @@ function AuctionLot({
               {formatWisAmount(top || auction.startPrice)}
             </strong>
           </div>
-          <div>
-            <span>{phase === "UPCOMING" ? "시작까지" : "남은 시간"}</span>
-            <strong
-              className="wis-auction-timer"
-              aria-live={closingSoon ? "polite" : "off"}
-            >
-              {phase === "CLOSING" ? "00:00" : formatLeft(leftMs)}
-            </strong>
-          </div>
+          {recruiting ? (
+            <div>
+              <span>참여</span>
+              <strong className="wis-auction-timer">
+                {auction.participantCount.toLocaleString("ko-KR")}명
+              </strong>
+            </div>
+          ) : (
+            <div>
+              <span>{phase === "UPCOMING" ? "시작까지" : "남은 시간"}</span>
+              <strong
+                className="wis-auction-timer"
+                aria-live={closingSoon ? "polite" : "off"}
+              >
+                {phase === "CLOSING" ? "00:00" : formatLeft(leftMs)}
+              </strong>
+            </div>
+          )}
         </div>
 
         <p className="wis-auction-lot__facts">
@@ -597,9 +678,14 @@ function AuctionLot({
               ? `${auction.quantity}개 · 상위 ${auction.quantity}명 낙찰`
               : "1개"}
           </span>
-          <span>
-            입찰 {auction.bidCount}회 · {auction.bidderCount}명
-          </span>
+          {!recruiting && auction.participantsOnly && (
+            <span>참여 {auction.participantCount}명</span>
+          )}
+          {!recruiting && (
+            <span>
+              입찰 {auction.bidCount}회 · {auction.bidderCount}명
+            </span>
+          )}
           {auction.listPrice > 0 && (
             <span>정가 {formatWisAmount(auction.listPrice)}</span>
           )}
@@ -610,15 +696,20 @@ function AuctionLot({
             </span>
           )}
         </p>
-        <p className="wis-auction-lot__clock">
-          {phase === "UPCOMING"
-            ? `${formatClock(auction.startAtMs)} 시작 · ${formatClock(auction.endAtMs)} 마감`
-            : `${formatClock(auction.endAtMs)} 마감`}
-        </p>
+        {!recruiting && (
+          <p className="wis-auction-lot__clock">
+            {phase === "UPCOMING"
+              ? `${formatClock(auction.startAtMs)} 시작 · ${formatClock(auction.endAtMs)} 마감`
+              : `${formatClock(auction.endAtMs)} 마감`}
+          </p>
+        )}
 
         {myBid && (
           <p className={`wis-auction-mine is-${myBid.status.toLowerCase()}`}>
             <span>내 패들 {myBid.paddle}</span>
+            {joined && (
+              <strong>{recruiting ? "참여함" : "참여함 · 아직 입찰 전"}</strong>
+            )}
             {leading && (
               <strong>
                 <i className="fas fa-crown" aria-hidden="true" /> 낙찰권 안 ·{" "}
@@ -635,7 +726,18 @@ function AuctionLot({
           </p>
         )}
 
-        {phase === "LIVE" && !leading && !won && (
+        {needsJoin && (
+          <button
+            type="button"
+            className="wis-shop-button wis-shop-button--primary wis-auction-join"
+            disabled={busy || locked}
+            onClick={onJoin}
+          >
+            {joining ? "참여 신청 중…" : "참여하기"}
+          </button>
+        )}
+
+        {phase === "LIVE" && !leading && !won && !needsJoin && (
           <div className="wis-auction-bid">
             <div
               className="wis-auction-quick"

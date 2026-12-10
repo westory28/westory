@@ -243,6 +243,14 @@ const fixture = async (role = "teacher") => {
       } };
       if (name.endsWith("/AuthContext")) return { useAuth: () => auth };
       if (name.endsWith("/notifications")) return service;
+      // Auction invite joins are student button actions; this hook test never clicks them.
+      if (name.endsWith("/wisAuction"))
+        return {
+          joinWisAuction: async () => {
+            throw new Error("Auction join is not part of this fixture");
+          },
+          wisAuctionErrorMessage: (_error, fallback) => fallback,
+        };
       if (name.endsWith("/notificationToastSettings"))
         return {
           DEFAULT_TEACHER_TOAST_SECONDS: 5,

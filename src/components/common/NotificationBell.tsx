@@ -22,6 +22,7 @@ import {
   subscribeBroadcastNotifications,
   subscribeNotificationInbox,
 } from "../../lib/notifications";
+import { joinWisAuction, wisAuctionErrorMessage } from "../../lib/wisAuction";
 import type {
   WestoryNotification,
   WestoryNotificationInbox,
@@ -74,6 +75,7 @@ const getNotificationIconClassName = (type: WestoryNotification["type"]) => {
   if (type.startsWith("history_dictionary")) return "fas fa-book-open";
   if (type.startsWith("performance_score")) return "fas fa-clipboard-check";
   if (type.startsWith("point_order")) return "fas fa-store";
+  if (type.startsWith("wis_auction")) return "fas fa-gavel";
   if (type.startsWith("lesson")) return "fas fa-file-lines";
   if (type.startsWith("privacy_policy")) return "fas fa-user-shield";
   if (type.startsWith("question")) return "fas fa-circle-question";
@@ -247,6 +249,15 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
     pendingBroadcastReadThroughMs: number;
     queued: boolean;
   } | null>(null);
+  // 경매 초대 알림의 참여 버튼 상태(알림 ID별). 계정·학기가 바뀌면 비운다.
+  const [auctionJoinStates, setAuctionJoinStates] = useState<
+    Record<string, "joining" | "joined">
+  >({});
+  useEffect(() => {
+    setAuctionJoinStates((current) =>
+      Object.keys(current).length ? {} : current,
+    );
+  }, [notificationScopeKey]);
 
   const includeBroadcasts = String(userData?.role || "").trim() === "student";
   const teacherToastSecondsRef = useRef(DEFAULT_TEACHER_TOAST_SECONDS);
@@ -627,6 +638,57 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
     }
   };
 
+  // 학생 경매 초대 알림: 줄 이동 없이 그 자리에서 참여 신청한다(서버가 학생·학기·경매 상태를 다시 확인).
+  const handleJoinAuction = async (notification: WestoryNotification) => {
+    const auctionId = String(notification.entityId || "").trim();
+    if (!config || !auctionId || auctionJoinStates[notification.id]) return;
+    const scopeKey = notificationScopeKey;
+    setAuctionJoinStates((current) => ({
+      ...current,
+      [notification.id]: "joining",
+    }));
+    try {
+      const result = await joinWisAuction(config, auctionId);
+      if (notificationScopeKeyRef.current !== scopeKey) return;
+      setAuctionJoinStates((current) => ({
+        ...current,
+        [notification.id]: "joined",
+      }));
+      showToast({
+        tone: "success",
+        title: "경매 참여자로 등록했어요",
+        ...(result.paddle ? { message: `내 패들 ${result.paddle}` } : {}),
+      });
+      // 패널을 열 때 보인 알림은 이미 읽음 요청 중이므로, 그 밖의 경우에만 읽음 처리를 보낸다.
+      const pending = markingReadRef.current;
+      if (
+        !notification.readAt &&
+        !notification.broadcast &&
+        !(
+          pending?.scopeKey === scopeKey &&
+          pending.itemKeys.has(getRealtimeToastKey(notification))
+        )
+      )
+        void markNotificationsRead(config, {
+          itemIds: [notification.id],
+        }).catch((error) =>
+          console.error("Failed to mark auction invite as read:", error),
+        );
+    } catch (error) {
+      if (notificationScopeKeyRef.current !== scopeKey) return;
+      setAuctionJoinStates((current) => {
+        const next = { ...current };
+        delete next[notification.id];
+        return next;
+      });
+      showToast({
+        tone: "warning",
+        title: "경매에 참여하지 못했습니다.",
+        message: wisAuctionErrorMessage(error, "잠시 후 다시 시도해 주세요."),
+      });
+    }
+  };
+
   const openPrivacyPolicyModal = async () => {
     setOpen(false);
     setPrivacyPolicyOpen(true);
@@ -730,11 +792,17 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
               );
               const opensPrivacyPolicy =
                 notification.type === "privacy_policy_updated";
+              // 학생 경매 초대에만 참여 버튼을 단다(교사 알림에는 나타나지 않는다).
+              const canJoinAuction =
+                includeBroadcasts &&
+                notification.type === "wis_auction_invite" &&
+                Boolean(String(notification.entityId || "").trim());
+              const auctionJoinState = auctionJoinStates[notification.id];
               const rowClassName = `flex w-full items-start gap-3 px-4 py-3 text-left ${
                 targetUrl || opensPrivacyPolicy
                   ? "transition hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                   : ""
-              }`;
+              }${canJoinAuction ? " min-w-0" : ""}`;
               const rowContent = (
                 <>
                   <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-500">
@@ -768,7 +836,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
                   key={notification.id}
                   className={`border-b border-stone-100 ${
                     unread ? "bg-blue-50/60" : "bg-white"
-                  }`}
+                  }${canJoinAuction ? " flex items-center" : ""}`}
                 >
                   {targetUrl || opensPrivacyPolicy ? (
                     <button
@@ -788,6 +856,28 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
                     </button>
                   ) : (
                     <div className={rowClassName}>{rowContent}</div>
+                  )}
+                  {canJoinAuction && (
+                    <button
+                      type="button"
+                      className={`mr-3 inline-flex h-9 shrink-0 items-center rounded-md border px-3 text-xs font-extrabold transition disabled:cursor-not-allowed ${
+                        auctionJoinState === "joined"
+                          ? "border-stone-200 bg-white text-stone-500"
+                          : "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+                      }`}
+                      disabled={Boolean(auctionJoinState)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void handleJoinAuction(notification);
+                      }}
+                      data-session-action="true"
+                    >
+                      {auctionJoinState === "joined"
+                        ? "참여함"
+                        : auctionJoinState === "joining"
+                          ? "참여 중…"
+                          : "참여"}
+                    </button>
                   )}
                 </div>
               );

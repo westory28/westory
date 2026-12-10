@@ -17,6 +17,9 @@
   color: var(--ws-text-muted, #6b7280);
   font-variant-numeric: tabular-nums;
 }
+.teacher-wis-auction h3 > .teacher-wis-auction__refresh {
+  margin-left: auto;
+}
 .teacher-wis-auction__create {
   padding-bottom: 24px;
   border-bottom: 1px solid var(--ws-border, #e5e7eb);
@@ -104,7 +107,8 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.teacher-wis-auction__chips button[aria-checked="true"] {
+.teacher-wis-auction__chips button[aria-checked="true"],
+.teacher-wis-auction__chips button[aria-pressed="true"] {
   border-color: var(--ws-primary, #2563eb);
   background: var(--ws-primary-soft, #eff6ff);
   color: var(--ws-primary-text, #1e3a8a);
@@ -206,6 +210,17 @@
   padding: 6px 12px;
   white-space: nowrap;
 }
+/* 판매 확정 버튼 안의 고른 예약자 수 */
+.teacher-wis-auction__count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ws-primary, #2563eb);
+  color: var(--ws-surface, #fff);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
 .teacher-wis-auction__edit,
 .teacher-wis-auction__bidders {
   grid-column: 2 / -1;
@@ -283,6 +298,34 @@
 .teacher-wis-auction__bidders .is-info .ws-info-help {
   margin: 0;
 }
+/* 예약자 표: 행 선택 체크박스와 예약 시각 */
+.teacher-wis-auction__bidders .is-check {
+  width: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
+  text-align: center;
+}
+.teacher-wis-auction__pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.teacher-wis-auction__pick input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ws-primary, #2563eb);
+}
+.teacher-wis-auction__bidders .is-time {
+  width: 96px;
+  text-align: right;
+}
+.teacher-wis-auction__bidders tr[data-picked] td {
+  background: var(--ws-primary-soft, #eff6ff);
+}
 @media (max-width: 767px) {
   .teacher-wis-auction__finish {
     flex-wrap: wrap;
@@ -309,6 +352,31 @@
   .teacher-wis-auction__edit,
   .teacher-wis-auction__bidders {
     grid-column: 1 / -1;
+  }
+  /* 경매 시작: 시작가·마감 한 줄, 마감 칩 한 줄(넘치면 칩만 가로 스크롤), 시작 버튼. */
+  .teacher-wis-auction__start {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+    align-items: end;
+  }
+  .teacher-wis-auction__start input[type="number"],
+  .teacher-wis-auction__start input[type="datetime-local"] {
+    width: 100%;
+  }
+  /* 390px에서도 마감 날짜·시각이 잘리지 않게 좌우 여백만 줄인다. */
+  .teacher-wis-auction__start input[type="datetime-local"] {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+  .teacher-wis-auction__start .teacher-wis-auction__chips {
+    grid-column: 1 / -1;
+    overflow-x: auto;
+  }
+  .teacher-wis-auction__start > .teacher-wis-shop__button {
+    grid-column: 1 / -1;
+  }
+  .teacher-wis-auction__bidders .is-time {
+    width: auto;
   }
   /* 좁은 화면: 상태·입찰 횟수는 i 안에 둔다. */
   .teacher-wis-auction__bidders .is-extra {

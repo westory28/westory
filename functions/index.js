@@ -5599,6 +5599,9 @@ const wisAuctionHandlers = require('./wisAuction').createWisAuctionHandlers({
     dedupeKey: `wis_auction_won:${year}:${semester}:${orderId}`,
     templateValues: { productName, statusLabel: '낙찰' },
   }),
+  // 경매 모집 초대·시작 안내는 수신자가 많아 설정을 한 번만 읽고 학생마다 넣는다.
+  prepareNotification: (year, semester, input) => prepareNotificationInput(year, semester, input),
+  deliverNotification: (year, semester, uid, prepared) => createUserNotificationWithPreparedInput(year, semester, uid, prepared),
 });
 const wisAuctionOptions = { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60, minInstances: 0, maxInstances: 20, concurrency: 80 };
 exports.manageWisShop = onCall(wisAuctionOptions, wisAuctionHandlers.manageWisShop);
@@ -5607,6 +5610,11 @@ exports.settleWisAuctions = onSchedule({
   region: 'us-central1', schedule: 'every 10 minutes', timeZone: 'Asia/Seoul',
   maxInstances: 1, memory: '256MiB', timeoutSeconds: 300,
 }, wisAuctionHandlers.settleDueAuctions);
+// 예약 경매 전환·교사의 모집 열기·시작이 남긴 알림 작업을 처리한다(재시도 안전).
+exports.notifyWisAuctionNotice = require('firebase-functions/v2/firestore').onDocumentCreated({
+  document: 'semester_wis_auction_notices/{noticeId}', database: '(default)', region: 'us-central1',
+  timeoutSeconds: 300, memory: '256MiB', maxInstances: 3, retry: true,
+}, (event) => wisAuctionHandlers.processAuctionNotice(event.params.noticeId, event.data?.data()));
 
 exports.reviewHistoryClassroomExemptionRequest = onCall({ region: REGION }, async (request) => {
   const manager = await assertQuizManager(request);

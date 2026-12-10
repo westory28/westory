@@ -30,7 +30,9 @@ export const getWisProductCardStatus = (
         ? "품절"
         : !canAfford
           ? "위스 부족"
-          : "구매 가능",
+          : /\[예약\]/.test(product.name || "")
+            ? "예약 가능"
+            : "구매 가능",
     statusClassName:
       !isVisible || !hasStock || !canAfford
         ? "wis-shop-status--muted"
