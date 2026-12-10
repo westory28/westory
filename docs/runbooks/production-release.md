@@ -60,6 +60,7 @@
   - 공기 2종 설명을 지금 예약·경매 흐름으로 고쳤다. 상품 정보만 고치는 `upsertWisProduct`를 썼다. 이때 조회 상태의 `products[].active`(재고 상태와 합쳐진 값, 경매 중이라 false)를 그대로 넘겨 상품 문서가 잠깐 꺼졌고, 바로 `active: true`로 되돌렸다. 재고·경매 모집 상태는 바뀌지 않았다(상품 true·재고 false, 모집 중 2건 그대로).
   - 개발자 일지 `wis-shop-grand-open-20261210`: 카드를 다시 만들어 교체하고 본문을 고쳤다(부채를 예약 상품 3,500위스로, "요청 메모" 안내를 "옵션에서 골라요"로). `output/wis-shop-grand-open-20261210/replace2.mjs --apply`·`--verify` 통과. 알림장 배너는 그대로다. 쓰지 않는 이전 그림 3개(`card-993adf54…`, `notice-ec6f317f…`, `card-40166e54…`)는 Storage에 남아 있다.
   - 같은 개발자 일지 카드를 한 번 더 교체했다(사용자 요청: 예약 상품, 특히 금관 머리띠·색동공기를 크게). 예약 상품을 위로 올려 두 상품을 큰 칸으로 세우고, 바로 구매 7종은 이름·가격 목록으로 줄였다. 가격은 교체 직전 운영 재고 문서(`semester_wis_inventory`, 2026-2)·경매 모집 문서와 같다. 본문은 그대로 두고 이미지와 대체 글만 바꿨다(`replace3.mjs --apply`·`--verify` 통과, 새 경로 `card-a63e4813…`, 이전 `card-9915b97d…`는 Storage에 남음). 앱 압축 과정(`process.mjs`)으로 로고를 넣었고 원본의 오른쪽 아래는 비웠다. 운영 화면은 Chrome 확장 사이트 허락 창이 시간 초과돼 열지 못했고, 운영 문서의 이미지 경로와 내려받은 파일의 해시로만 확인했다.
+  - 이어서 가격 앞 작은 `Ws` 표시의 글자가 원 밖으로 나온 것만 고쳐 다시 교체했다(`lux.css`의 `.ws`를 큰 `Ws` 표시와 같은 비율로, 원 지름은 그대로). `replace4.mjs --apply`·`--verify` 통과, 새 경로 `card-52bd5117…`, 이전 `card-a63e4813…`은 Storage에 남음.
 - 검증:
   - `npm --prefix functions run check` 통과, `npm --prefix functions run test:wis-auction` 19건 통과(새 "경매 종료 시 현황판 다시 열기" 포함), `verify-wis-order-notifications.cjs` 8건, `verify-wis-shop.cjs`(예약 상품 주문 거부 포함), `verify-production-gateway.cjs` 통과.
   - 독립 검토(하위 에이전트)에서 차단 문제는 없었고, 기본 사유 문구가 학생 알림에 나가는 점을 지적받아 고쳤다.
