@@ -114,14 +114,14 @@
     - `advanceWisStockOverseasPrices`(`-00004-hok`), `setWisStockOverseasMarketHalted`(`-00004-xeb`), `saveWisStockOverseasMarketRules`(`-00004-jal`), `activateWisStockOverseasCatalogPlan`(`-00004-tiq`): 기준 `a4131f5c`에 venues·trading·카탈로그 3파일 hunk를 얹었다. 운영본의 단위 문구 차이(`유스`)는 보존했다.
     - `getWisStockOverseasManagement`(`-00003-kif`): 운영 venues가 11/26판이라 hunk가 맞지 않아 카탈로그만 얹었다.
     - `settleWisStockOverseasOrderTask`(`-00003-wer`, 이전 `-00002-xim`)·`recoverWisStockOverseasOrders`(`-00002-nix`, 이전 `-00001-juz`): 운영본(11/26판 venues)을 임시 기준 커밋 `b88ee3d7`로 두고 체결 피드 두 줄만 얹은 `6df69686`(로컬 전용, 푸시 안 함)에서 준비했다.
-    - 재배포하지 않은 해외 함수(주문·취소·조회·`onWisStockOverseasOrderCreated`·`onWisStockOverseasMarketTradingWrite`)는 운영본 그대로다.
+    - `onWisStockOverseasMarketTradingWrite`(`-00002-goj`, 이전 `-00001-dex`): 장 열림·정지 때 대기 주문 첫 50건을 이 함수 안에서 직접 체결하므로(51건째부터는 settle 작업) 같은 `6df69686` 준비본으로 바꿨다. 전체 함수 소스가 settle 준비본과 같았고, 트리거는 ACTIVE·재시도 켬·대상 `wis_stock_markets/overseas` 그대로다.
+    - 재배포하지 않은 해외 함수(주문·취소·조회·`onWisStockOverseasOrderCreated`)는 운영본 그대로다. 이 함수들은 체결을 직접 하지 않는다.
   - 프론트: Vercel `dpl_4ubk3dTHJTCTjjWs2ZNbjiooKAN2`(`a7f75dd0`)를 승격했다(이전 `dpl_3AGTxeqtq4t9qQtuUHsaM4Up3ZaC`). 운영 번들은 `main-BPejQH9l.js`다.
 - 운영 확인:
   - 공개 문서 `overseas_market`은 19:40 회차(revision 360)부터 `upcoming`이 없다.
   - 운영 번들: 교사 `ManageWispi` 청크에 해외 피드 컬렉션, CSS에 `wis-exchange__fx-badge`가 있고, 학생 `WisStocks` 청크의 `upcoming` 참조는 0건이다.
   - Chrome(방재석) 교사 전광판 해외 탭: `실시간 연결`, 가운데 위 환율 배지(1,000어스 = 1,319위스, 12월 10일 고시), 오른쪽 `실시간 체결 · 전체 학급 · 최근 20건`(배포 직후라 빈 목록)이 보였다.
 - 남은 위험:
-  - `onWisStockOverseasMarketTradingWrite`(장 열림 때 대기 주문 일괄 처리)는 11/26판 그대로라, 그 경로로 체결된 주문은 전광판 해외 피드에 남지 않는다. 학생이 장중에 낸 주문(settle·recover 경로)만 피드에 뜬다.
   - 이미 학생 화면에서 옛 시각을 본 학생은 그 시각에 맞춰 기다릴 수 있으나, 실제 상장은 위 새 일정으로만 일어난다.
 
 ## 위스 상점 예약·경매 모집·교사 시작 경매, 공기 경매 전환, 스프링 수첩 옵션, 그랜드 오픈 알림장 (2026-12-10)
