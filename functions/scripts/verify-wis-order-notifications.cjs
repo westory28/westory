@@ -102,7 +102,7 @@ test('teacher rejection and teacher cancellation tell the student why, once', as
   assert.deepEqual(await service(db).notifyTransition('order-1', order('REQUESTED'), order('REJECTED')),
     { status: 'skipped', reason: 'duplicate' });
   // 교사 취소(승인 뒤 취소 포함)는 같은 알림, 사유가 없으면 사유 없이.
-  const cancelled = await service(db).notifyTransition('order-2', order('APPROVED'), order('CANCELLED', { reviewReason: '' }));
+  const cancelled = await service(db).notifyTransition('order-2', order('APPROVED'), order('CANCELLED', { reviewReason: '교사 주문 취소' }));
   assert.equal(cancelled.status, 'created');
   assert.equal(db.store.get(itemPath('wis_order_rejected', 'order-2')).body, '[예약] 금관 머리띠 신청이 취소되어 위스를 돌려드렸습니다.');
   assert.equal(db.store.get(inbox).unreadCount, 2);

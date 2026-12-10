@@ -499,6 +499,34 @@ const check = async (name, action) => { await action(); cases.push(name); consol
     await assert.rejects(join('stu-b', opened.auctionId), reason('WIS_AUCTION_CLOSED'));
   });
 
+  await check('ending an auction (cancel or settle) reopens the reservation board it held', async () => {
+    await seed();
+    const boardOf = () => get(`semester_wis_reservation_boards/${reserveInventoryId}`).then((b) => [b.status, b.count, b.auctionId]);
+    await reserve('stu-a');
+    const first = await openAuction({ inventoryId: reserveInventoryId, startPrice: 6250 });
+    assert.deepEqual(await boardOf(), ['AUCTION', 0, first.auctionId]);
+    await api.manageWisShop(asTeacher({ action: 'cancelAuction', auctionId: first.auctionId, expectedRevision: 1, reason: '' }));
+    assert.deepEqual(await boardOf(), ['OPEN', 0, '']);
+    await reserve('stu-b');
+    assert.deepEqual(await boardOf(), ['OPEN', 1, '']);
+    const second = await openAuction({ inventoryId: reserveInventoryId, startPrice: 6250 });
+    assert.equal(second.refunded, 1);
+    await join('stu-a', second.auctionId);
+    await api.manageWisShop(asTeacher({ action: 'startAuction', auctionId: second.auctionId, startPrice: 6250, endAtMs: clock + 3_600_000 }));
+    await bid('stu-a', second.auctionId, 6250);
+    const closed = await api.manageWisShop(asTeacher({ action: 'closeAuction', auctionId: second.auctionId }));
+    assert.equal(closed.winnerCount, 1);
+    assert.deepEqual(await boardOf(), ['OPEN', 0, '']);
+    // 다른 경매가 잡은 현황판은 건드리지 않는다.
+    await seed();
+    await reserve('stu-a');
+    const held = await openAuction({ inventoryId: reserveInventoryId, startPrice: 6250 });
+    const other = await openAuction();
+    await api.manageWisShop(asTeacher({ action: 'cancelAuction', auctionId: other.auctionId, expectedRevision: 1, reason: '' }));
+    assert.deepEqual(await boardOf(), ['AUCTION', 0, held.auctionId]);
+    await assertIntegrity();
+  });
+
   await check('rules: board and layout readable with a session, bidder docs only by their owner, no client writes', async () => {
     await seed();
     const { auctionId } = await createAuction();

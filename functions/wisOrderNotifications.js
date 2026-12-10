@@ -77,7 +77,8 @@ const createWisOrderNotificationService = ({ db, now = Date.now }) => {
         productName: text(after.productName, 80, '상품'),
         quantity: String(quantity),
         studentName: text(after.studentName, 40, '학생'),
-        reason: text(after.reviewReason, 200),
+        // 교사가 사유를 적지 않으면 화면이 채워 보내는 기본 문구는 학생에게 보이지 않게 한다.
+        reason: /^교사 주문 (반려|취소)$/.test(text(after.reviewReason, 200)) ? '' : text(after.reviewReason, 200),
       };
       const at = Timestamp.fromMillis(now());
       const targetUrl = /\{([a-zA-Z0-9_]+)\}/.test(String(policy.targetUrl || ''))

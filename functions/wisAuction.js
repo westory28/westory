@@ -394,6 +394,12 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
   };
 
   // ── 교사: 취소(묶인 보증금 모두 환불, 재고 되돌림) ───────────────
+  // 경매가 끝나면(취소·정산) 그 경매가 잡고 있던 예약 현황판을 다시 예약 받는 상태로 돌린다.
+  const reopenBoard = (tx, boardSnap, auctionId, timestamp) => {
+    if (boardSnap.exists && boardSnap.data().auctionId === auctionId)
+      tx.set(boardSnap.ref, { status: 'OPEN', auctionId: '', updatedAt: timestamp }, { merge: true });
+  };
+
   const cancelAuction = async (request, scope, actor) => {
     const data = request.data;
     if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'auctionId', 'expectedRevision', 'reason'])
@@ -411,7 +417,8 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       if (!OPEN_STATUSES.includes(auction.status)) fail('failed-precondition', '이미 끝난 경매입니다.', 'WIS_AUCTION_CLOSED');
       const bidders = await readLeaders(tx, data.auctionId, auction);
       const accountSnaps = bidders.length ? await tx.getAll(...bidders.map(({ bidder }) => ref(`semester_wis_accounts/${bidder.accountId}`))) : [];
-      const inventorySnap = await tx.get(ref(`semester_wis_inventory/${auction.inventoryId}`));
+      const [inventorySnap, boardSnap] = await tx.getAll(ref(`semester_wis_inventory/${auction.inventoryId}`),
+        ref(`${BOARDS}/${auction.inventoryId}`));
       const inventory = inventorySnap.data() || {};
       if (!inventorySnap.exists || !safe(inventory.reserved, auction.quantity) || !safe(inventory.revision) || !safe(inventory.available))
         fail('failed-precondition', '경매 재고를 확인하지 못했습니다.', 'WIS_INVENTORY_INCONSISTENT');
@@ -432,6 +439,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
         ...reopenSale(auction, inventory),
         updatedAt: timestamp, updatedBy: actor.uid,
       }, { merge: true });
+      reopenBoard(tx, boardSnap, data.auctionId, timestamp);
       tx.set(snapshot.ref, { status: 'CANCELLED', cancelReason: reason, cancelledAt: timestamp, cancelledByRole: actor.role,
         pendingSettlementAt: FieldValue.delete(), standing: [], revision: auction.revision + 1, updatedAt: timestamp }, { merge: true });
       return { auctionId: data.auctionId, status: 'CANCELLED', refunded: bidders.length };
@@ -699,8 +707,8 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       });
       const orderSnaps = winners.length ? await tx.getAll(...winners.map(({ bidder }) => ref(`semester_wis_orders/${bidder.bidId}`))) : [];
       if (orderSnaps.some((snap) => snap.exists)) fail('failed-precondition', '이미 만들어진 낙찰 주문이 있습니다.', 'WIS_AUCTION_INVALID');
-      const [inventorySnap, economySnap] = await tx.getAll(ref(`semester_wis_inventory/${auction.inventoryId}`),
-        ref(`semester_wis_economies/${scopeId}`));
+      const [inventorySnap, economySnap, boardSnap] = await tx.getAll(ref(`semester_wis_inventory/${auction.inventoryId}`),
+        ref(`semester_wis_economies/${scopeId}`), ref(`${BOARDS}/${auction.inventoryId}`));
       const inventory = inventorySnap.data() || {}, economy = economySnap.data() || {};
       if (!inventorySnap.exists || !safe(inventory.reserved, auction.quantity) || !safe(inventory.revision) || !safe(inventory.available)
         || inventory.productId !== auction.productId)
@@ -732,6 +740,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       }, { merge: true });
       if (winners.length) tx.set(economySnap.ref, { orderCount: Number(economy.orderCount || 0) + winners.length,
         updatedAt: timestamp, updatedBy: actorUid }, { merge: true });
+      reopenBoard(tx, boardSnap, auctionId, timestamp);
       tx.set(snapshot.ref, {
         status: 'SETTLED', settledAt: timestamp, settledByRole: actorRole,
         ...(force && nowMs < millis(auction.endAt) ? { endAt: timestamp, closedEarly: true } : {}),
