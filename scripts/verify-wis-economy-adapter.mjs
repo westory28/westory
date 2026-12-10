@@ -901,6 +901,265 @@ await test("Reloading an unresolved grant keeps the original command and source 
     0,
   );
 });
+const batchAccounts = [
+  { ...account },
+  {
+    ...account,
+    accountId: "account-b",
+    studentUid: "student-b",
+    displayName: "합성학생B",
+    revision: 2,
+  },
+  {
+    ...account,
+    accountId: "account-c",
+    studentUid: "student-c",
+    displayName: "합성학생C",
+    revision: 9,
+  },
+];
+const batchScope = {
+  semesterId: "2026-2",
+  expectedSemesterRevision: 7,
+  expectedEconomyRevision: 8,
+};
+// The adapter runs in its own realm; compare its arrays as plain data.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const refusal = (reason, code = "functions/failed-precondition") =>
+  Object.assign(Error(reason), { code, details: { reason } });
+const batchService = ({ insufficient = [], fail = {}, economyRevision = 8 } = {}) => {
+  const revisions = new Map(
+    batchAccounts.map((item) => [item.accountId, item.revision]),
+  );
+  let inFlight = 0;
+  const service = async (name, payload) => {
+    inFlight++;
+    service.maxInFlight = Math.max(service.maxInFlight, inFlight);
+    try {
+      await Promise.resolve();
+      if (name === "getWisEconomyState") {
+        const found = batchAccounts.find(
+          (item) => item.studentUid === payload.studentUid,
+        );
+        const current = found && {
+          ...found,
+          revision: revisions.get(found.accountId),
+        };
+        return state({
+          economy: { revision: economyRevision, status: "ACTIVE_OPEN" },
+          account: current || null,
+          accounts: current ? [current] : [],
+        });
+      }
+      if (name !== "executeCommand") throw Error(`Unexpected ${name}`);
+      const command = payload.payload;
+      if (fail[command.accountId]) throw fail[command.accountId];
+      if (command.expectedEconomyRevision !== economyRevision)
+        throw refusal("WIS_ECONOMY_REVISION_CONFLICT");
+      if (revisions.get(command.accountId) !== command.expectedAccountRevision)
+        throw refusal("WIS_ACCOUNT_REVISION_CONFLICT");
+      if (insufficient.includes(command.accountId))
+        throw refusal("WIS_INSUFFICIENT_BALANCE");
+      const next = revisions.get(command.accountId) + 1;
+      revisions.set(command.accountId, next);
+      return {
+        status: "SUCCEEDED",
+        result: {
+          accountId: command.accountId,
+          ledgerEntryId: `ledger-${command.accountId}-${next}`,
+          balance: 100 + next,
+          accountRevision: next,
+        },
+      };
+    } finally {
+      inFlight--;
+    }
+  };
+  service.maxInFlight = 0;
+  return service;
+};
+const knownTargets = (revisions = {}) =>
+  batchAccounts.map((item) => ({
+    uid: item.studentUid,
+    accountId: item.accountId,
+    revision: revisions[item.studentUid] ?? item.revision,
+  }));
+const batchHarness = (options) => {
+  const service = batchService(options);
+  const h = harness(service);
+  h.auth.currentUser = makeUser("teacher");
+  h.service = service;
+  h.commands = () => h.calls.filter((call) => call.name === "executeCommand");
+  h.reads = () => h.calls.filter((call) => call.name === "getWisEconomyState");
+  return h;
+};
+await test("A teacher overview page returns the grant scope and account ids it already read", async () => {
+  const h = harness(async () => state({ accounts: batchAccounts }));
+  h.auth.currentUser = makeUser("teacher");
+  const page = await h.adapter.getCanonicalPointWalletPage(
+    config,
+    { grade: "1", classNumber: "2" },
+    "",
+    50,
+  );
+  assert.deepEqual(plain(page.adjustScope), batchScope);
+  assert.deepEqual(plain(page.accountIds), {
+    "student-a": "account-a",
+    "student-b": "account-b",
+    "student-c": "account-c",
+  });
+  assert.equal(h.calls[0].payload.limit, 50);
+});
+await test("A group grant from a list sends one command per student, one at a time, with no reads", async () => {
+  const h = batchHarness();
+  const progress = [];
+  const outcome = await h.adapter.adjustCanonicalPointsBatch({
+    config,
+    targets: [...knownTargets(), knownTargets()[0]],
+    delta: 5,
+    reason: " 발표 ",
+    actor: { uid: "teacher" },
+    scope: batchScope,
+    onProgress: (settled, total) => progress.push(`${settled}/${total}`),
+  });
+  assert.equal(h.reads().length, 0);
+  assert.equal(h.commands().length, 3);
+  assert.equal(h.service.maxInFlight, 1);
+  assert.deepEqual(
+    h.commands().map((call) => [
+      call.transportName,
+      call.payload.commandType,
+      call.payload.payload.accountId,
+      call.payload.payload.expectedAccountRevision,
+      call.payload.payload.amount,
+      call.payload.payload.reason,
+    ]),
+    [
+      ["executeWisCommandFast", "grantWis", "account-a", 4, 5, "발표"],
+      ["executeWisCommandFast", "grantWis", "account-b", 2, 5, "발표"],
+      ["executeWisCommandFast", "grantWis", "account-c", 9, 5, "발표"],
+    ],
+  );
+  assert.deepEqual(
+    plain(outcome.succeeded.map((item) => [item.uid, item.accountRevision])),
+    [
+      ["student-a", 5],
+      ["student-b", 3],
+      ["student-c", 10],
+    ],
+  );
+  assert.deepEqual(progress, ["1/3", "2/3", "3/3"]);
+  assert.equal(outcome.failed.length, 0);
+  assert.equal(outcome.stopped, null);
+  assert.equal(h.storage.size, 0, "completed commands are not retained");
+});
+await test("A stale list revision costs one account read for that student only", async () => {
+  const h = batchHarness();
+  const outcome = await h.adapter.adjustCanonicalPointsBatch({
+    config,
+    targets: knownTargets({ "student-b": 1 }),
+    delta: 3,
+    reason: "모둠 활동",
+    actor: { uid: "teacher" },
+    scope: batchScope,
+  });
+  assert.equal(outcome.succeeded.length, 3);
+  assert.deepEqual(
+    h.reads().map((call) => call.payload.studentUid),
+    ["student-b"],
+  );
+  assert.equal(h.reads()[0].payload.includeLedger, false);
+  assert.equal(h.commands().length, 4);
+});
+await test("A stale economy revision is refreshed once and reused for the rest of the batch", async () => {
+  const h = batchHarness({ economyRevision: 9 });
+  const outcome = await h.adapter.adjustCanonicalPointsBatch({
+    config,
+    targets: knownTargets(),
+    delta: 2,
+    reason: "청소",
+    actor: { uid: "teacher" },
+    scope: batchScope,
+  });
+  assert.equal(outcome.succeeded.length, 3);
+  assert.equal(h.reads().length, 1);
+  assert.equal(outcome.scope.expectedEconomyRevision, 9);
+  assert.equal(h.commands().length, 4);
+});
+await test("Students without list data are read once each before their command", async () => {
+  const h = batchHarness();
+  const outcome = await h.adapter.adjustCanonicalPointsBatch({
+    config,
+    targets: [{ uid: "student-a" }, { uid: "student-b" }],
+    delta: 1,
+    reason: "참여",
+    actor: { uid: "teacher" },
+  });
+  assert.equal(outcome.succeeded.length, 2);
+  assert.deepEqual(
+    h.calls.map((call) => call.name),
+    ["getWisEconomyState", "executeCommand", "getWisEconomyState", "executeCommand"],
+  );
+});
+await test("A refusal for one student keeps the batch going", async () => {
+  const h = batchHarness({ insufficient: ["account-a"] });
+  const outcome = await h.adapter.adjustCanonicalPointsBatch({
+    config,
+    targets: knownTargets(),
+    delta: -50,
+    reason: "오지급 정정",
+    actor: { uid: "teacher" },
+    scope: batchScope,
+  });
+  assert.equal(h.commands()[0].payload.commandType, "deductWis");
+  assert.equal(h.commands()[0].payload.payload.amount, 50);
+  assert.deepEqual(
+    plain(outcome.failed.map((item) => [item.uid, item.error.message])),
+    [["student-a", "보유 위스가 부족합니다."]],
+  );
+  assert.deepEqual(
+    plain(outcome.succeeded.map((item) => item.uid)),
+    ["student-b", "student-c"],
+  );
+  assert.equal(outcome.stopped, null);
+});
+await test("A failure that concerns every student stops before the remaining students", async () => {
+  const h = batchHarness({
+    fail: {
+      "account-b": refusal("WIS_PERMISSION_DENIED", "functions/permission-denied"),
+    },
+  });
+  const outcome = await h.adapter.adjustCanonicalPointsBatch({
+    config,
+    targets: knownTargets(),
+    delta: 4,
+    reason: "참여",
+    actor: { uid: "teacher" },
+    scope: batchScope,
+  });
+  assert.deepEqual(plain(outcome.succeeded.map((item) => item.uid)), ["student-a"]);
+  assert.equal(outcome.stopped.uid, "student-b");
+  assert.deepEqual(plain(outcome.pending), ["student-c"]);
+  assert.equal(h.commands().length, 2);
+});
+await test("Stopping a batch leaves the unsent students pending", async () => {
+  const h = batchHarness();
+  let stop = false;
+  const outcome = await h.adapter.adjustCanonicalPointsBatch({
+    config,
+    targets: knownTargets(),
+    delta: 4,
+    reason: "참여",
+    actor: { uid: "teacher" },
+    scope: batchScope,
+    onResult: () => (stop = true),
+    shouldStop: () => stop,
+  });
+  assert.deepEqual(plain(outcome.succeeded.map((item) => item.uid)), ["student-a"]);
+  assert.deepEqual(plain(outcome.pending), ["student-b", "student-c"]);
+  assert.equal(outcome.stopped, null);
+  assert.equal(h.commands().length, 1);
+});
 await test("Student and teacher history pages preserve negative game entries and cursors", async () => {
   const h = harness(async (_name, payload) =>
     state({

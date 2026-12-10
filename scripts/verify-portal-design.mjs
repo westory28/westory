@@ -122,7 +122,7 @@ async function verifyWisManagement(page, width, label) {
   assert(mobile ? navBox.y + navBox.height <= contentBox.y + 1 : navBox.x + navBox.width <= contentBox.x + 1,
     'Management uses a desktop left sidebar and a mobile disclosure');
   const sections = [
-    ['overview', '위스 현황'], ['grant', '지급 및 환수'], ['policy', '운영 정책'], ['ranks', '등급 관리'],
+    ['overview', '위스 현황·지급'], ['policy', '운영 정책'], ['ranks', '등급 관리'],
   ];
   if (mobile) await toggle.press('Enter');
   assert.deepEqual(await menu.locator('a > span').allTextContents(), sections.map(([, name]) => name));
@@ -505,10 +505,11 @@ async function sidebarChecks(page, portal, width) {
   assert.equal(await sidebar.getByRole("button", { name: "위스 마을", exact: true }).count(), 0);
   if (portal === "teacher") {
     assert.equal(await sidebar.getByRole("button", { name: "위스 관리", exact: true }).count(), 0);
-    for (const label of ["위스 현황", "지급 및 환수", "운영 정책", "등급 관리"]) {
+    for (const label of ["위스 현황·지급", "지급 및 환수", "운영 정책", "등급 관리"]) {
       assert.equal(await sidebar.getByRole("link", { name: label, exact: true }).count(), 0, `${label} belongs to the internal management menu`);
     }
     await navigateLink("위스 관리");
+    // The former grant tab now opens the merged overview.
     for (const tab of ["overview", "grant", "policy", "ranks"]) {
       await navigateHash(`#/teacher/points?tab=${tab}`);
       await expanded(points, true, "A management deep link keeps Wis open");

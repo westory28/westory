@@ -157,6 +157,17 @@ for (const portal of ['student', 'teacher']) {
   assert.equal(afterWispi[portal].find(item => item.url === `/${portal}/wispi`).hidden === true, portal === 'student', `${portal} WsPI keeps the saved hidden state`);
   assert.deepEqual(Array.from(sanitizeMenuConfig(afterWispi)[portal], item => item.url), urls, `${portal} WsPI placement is stable once saved`);
 }
+// A menu saved before 지급 및 환수 merged into 위스 현황·지급 (2026-12-10).
+const beforeGrantMerge = cloneDefaultMenus();
+const savedPoints = beforeGrantMerge.teacher.find(item => item.url === '/teacher/points');
+savedPoints.children.find(child => child.url === '/teacher/points').name = '위스 현황';
+savedPoints.children.splice(1, 0, { name: '지급 및 환수', url: '/teacher/points?tab=grant' });
+const mergedPoints = sanitizeMenuConfig(beforeGrantMerge).teacher.find(item => item.url === '/teacher/points');
+assert(!mergedPoints.children.some(child => child.url === '/teacher/points?tab=grant'), 'The former grant child leaves a saved menu');
+assert.equal(mergedPoints.children.find(child => child.url === '/teacher/points').name, '위스 현황·지급', 'The overview child takes the merged name');
+const renamedPoints = cloneDefaultMenus();
+Object.assign(renamedPoints.teacher.find(item => item.url === '/teacher/points').children.find(child => child.url === '/teacher/points'), { name: '우리 반 위스', nameCustomized: true });
+assert.equal(sanitizeMenuConfig(renamedPoints).teacher.find(item => item.url === '/teacher/points').children.find(child => child.url === '/teacher/points').name, '우리 반 위스', 'A custom overview name stays');
 const studentMarkup = renderNavigation('student', 'student@fixture.invalid');
 assert(studentMarkup.indexOf('aria-label="위플레이"') < studentMarkup.indexOf('aria-label="위스"'), 'Weplay precedes Wis by default');
 assert.match(studentMarkup, /teacher-sidebar-bottom[\s\S]*<a(?=[^>]*href="#\/student\/mypage")(?=[^>]*aria-label="마이페이지")[^>]*>/, 'MyPage is a direct bottom link');
@@ -174,4 +185,4 @@ for (const portal of ['teacher', 'student']) {
   const group = html.slice(html.indexOf(`id="${portal}-menu-points"`));
   assert(group.indexOf(`href="#${shop.url}"`) < group.indexOf(`href="#/${portal}/points"`), `${portal} Wis children respect the saved order after consolidation`);
 }
-console.log('PASS: default menu migration, saved custom order, WsPI top-level move, rhythm entry, bottom MyPage and both portals\' configured sidebar order.');
+console.log('PASS: default menu migration, saved custom order, WsPI top-level move, grant merge, rhythm entry, bottom MyPage and both portals\' configured sidebar order.');

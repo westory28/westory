@@ -97,6 +97,18 @@ export type WisOverviewSelection = {
   sortField?: "balance" | "earnedTotal" | "rankEarnedTotal" | "spentTotal";
   direction?: "asc" | "desc";
 };
+export type WisAdjustScope = {
+  semesterId: string;
+  expectedSemesterRevision: number;
+  expectedEconomyRevision: number;
+};
+const readAdjustScope = (state: WisState): WisAdjustScope | null => {
+  try {
+    return wisRevisionScope(state);
+  } catch {
+    return null;
+  }
+};
 export const getCanonicalPointWalletPage = async (
   config: WisConfig,
   overview: WisOverviewSelection,
@@ -111,6 +123,17 @@ export const getCanonicalPointWalletPage = async (
   return {
     wallets: state.accounts.map(wisWallet),
     nextCursor: state.nextCursor,
+    // Grants from this page reuse these revisions instead of reading each
+    // account again; the server still rejects any stale revision.
+    adjustScope: readAdjustScope(state),
+    accountIds: Object.fromEntries(
+      state.accounts
+        .filter((account) => account.studentUid && account.accountId)
+        .map((account) => [
+          String(account.studentUid),
+          String(account.accountId),
+        ]),
+    ) as Record<string, string>,
   };
 };
 export const listCanonicalPointStudentTargets = async (config: WisConfig) =>
@@ -241,6 +264,163 @@ export const adjustCanonicalPoints = async (input: {
       };
     },
   );
+};
+export type WisAdjustTarget = {
+  uid: string;
+  /** Known from a list read; without both values the account is read first. */
+  accountId?: string;
+  revision?: number;
+};
+export type WisAdjustBatchResult = {
+  uid: string;
+  balance: number;
+  accountRevision: number;
+  transactionId: string;
+};
+export type WisAdjustBatchOutcome = {
+  succeeded: WisAdjustBatchResult[];
+  /** Refusals that concern one student only; the batch continued. */
+  failed: Array<{ uid: string; error: Error }>;
+  /** A failure that applies to every student; later students were not sent. */
+  stopped: { uid: string; error: Error } | null;
+  /** Students never sent because the batch stopped or was cancelled. */
+  pending: string[];
+  /** The newest revision scope seen, for the next batch to start from. */
+  scope: WisAdjustScope | null;
+};
+const isWisAccountRevisionConflict = (error: any) =>
+  String(error?.details?.reason || "") === "WIS_ACCOUNT_REVISION_CONFLICT";
+const isWisStudentScopedFailure = (error: any) =>
+  /^WIS_(?:INSUFFICIENT_BALANCE|ACCOUNT_[A-Z_]+|LEDGER_SOURCE_EXISTS)$/.test(
+    String(error?.details?.reason || ""),
+  );
+// Grants and deductions change only the account and the economy's ledger
+// counter, never the semester or economy revision. One list read therefore
+// supplies the revision scope and every account revision, so each student
+// costs exactly one command. Commands run one at a time because every grant
+// commits to the same economy document; parallel commits would only contend
+// and retry on the server. Each student keeps the same exactly-once intent as
+// the single grant path, so a retried batch resumes an unresolved command.
+export const adjustCanonicalPointsBatch = async (input: {
+  config: WisConfig;
+  targets: WisAdjustTarget[];
+  delta: number;
+  reason: string;
+  actor: { uid: string };
+  scope?: WisAdjustScope | null;
+  onResult?: (result: WisAdjustBatchResult) => void;
+  /** Called after each student is settled (committed or refused). */
+  onProgress?: (settled: number, total: number) => void;
+  shouldStop?: () => boolean;
+}): Promise<WisAdjustBatchOutcome> => {
+  assertWisOwner(input.actor.uid);
+  if (!Number.isSafeInteger(input.delta) || !input.delta)
+    throw new Error("위스는 0이 아닌 정수로 입력해 주세요.");
+  const semesterId = wisSemesterId(input.config);
+  const intentReason = input.reason.trim();
+  const reason = intentReason || "교사 직접 조정";
+  const seen = new Set<string>();
+  const targets = input.targets.filter(
+    (target) =>
+      Boolean(target.uid) &&
+      !seen.has(target.uid) &&
+      Boolean(seen.add(target.uid)),
+  );
+  let scope =
+    input.scope && input.scope.semesterId === semesterId ? input.scope : null;
+  const outcome: WisAdjustBatchOutcome = {
+    succeeded: [],
+    failed: [],
+    stopped: null,
+    pending: [],
+    scope,
+  };
+  for (let index = 0; index < targets.length; index++) {
+    const target = targets[index];
+    if (input.shouldStop?.()) {
+      outcome.pending = targets.slice(index).map((item) => item.uid);
+      break;
+    }
+    let known =
+      target.accountId && Number.isSafeInteger(target.revision)
+        ? { accountId: target.accountId, revision: Number(target.revision) }
+        : null;
+    const send = () =>
+      runWisOperation(
+        ["adjust", semesterId, target.uid, input.delta, intentReason],
+        true,
+        async (step) => {
+          const result = await step("adjust", async () => {
+            let payloadScope = scope,
+              account = known;
+            if (!payloadScope || !account) {
+              const state = await accountState(input.config, target.uid, {
+                includeLedger: false,
+              });
+              if (!state.account)
+                throw Object.assign(
+                  new Error("학생의 위스 계정을 확인하지 못했습니다."),
+                  { details: { reason: "WIS_ACCOUNT_NOT_FOUND" } },
+                );
+              payloadScope = wisRevisionScope(state);
+              scope = payloadScope;
+              account = {
+                accountId: String(state.account.accountId),
+                revision: Number(state.account.revision),
+              };
+            }
+            return {
+              commandType: input.delta > 0 ? "grantWis" : "deductWis",
+              payload: {
+                ...payloadScope,
+                accountId: account.accountId,
+                expectedAccountRevision: account.revision,
+                amount: Math.abs(input.delta),
+                sourceId: `manual-${crypto.randomUUID()}`,
+                reason,
+              },
+            };
+          });
+          return {
+            uid: target.uid,
+            balance: Number(result.balance),
+            accountRevision: Number(result.accountRevision),
+            transactionId: String(result.ledgerEntryId || ""),
+          };
+        },
+      );
+    try {
+      assertWisOwner(input.actor.uid);
+      let result: WisAdjustBatchResult;
+      try {
+        result = await send();
+      } catch (error) {
+        if (!isWisRevisionConflict(error)) throw error;
+        // The list read is older than this account or the economy. The saved
+        // command was discarded as uncommitted; re-read this one account.
+        known = null;
+        if (!isWisAccountRevisionConflict(error)) scope = null;
+        result = await send();
+      }
+      outcome.succeeded.push(result);
+      input.onResult?.(result);
+      input.onProgress?.(index + 1, targets.length);
+    } catch (error) {
+      const failure = (error as Error)?.message
+        ? (error as Error)
+        : new Error("위스를 처리하지 못했습니다.");
+      if (isWisStudentScopedFailure(error)) {
+        outcome.failed.push({ uid: target.uid, error: failure });
+        input.onProgress?.(index + 1, targets.length);
+        continue;
+      }
+      outcome.stopped = { uid: target.uid, error: failure };
+      outcome.pending = targets.slice(index + 1).map((item) => item.uid);
+      break;
+    }
+  }
+  outcome.scope = scope;
+  return outcome;
 };
 export const upsertCanonicalPointProduct = async (
   config: WisConfig,

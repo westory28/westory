@@ -159,8 +159,7 @@ export const MENUS: MenuConfig = {
       url: "/teacher/points",
       icon: "M12 8c-2.761 0-5 1.567-5 3.5S9.239 15 12 15s5-1.567 5-3.5S14.761 8 12 8zm0 0V5m0 10v4m-7-7H3m18 0h-2",
       children: [
-        { name: "위스 현황", url: "/teacher/points" },
-        { name: "지급 및 환수", url: "/teacher/points?tab=grant" },
+        { name: "위스 현황·지급", url: "/teacher/points" },
         { name: "운영 정책", url: "/teacher/points?tab=policy" },
         { name: "명예의 전당 관리", url: "/teacher/points?tab=hall-of-fame" },
         { name: "위스 상점", url: "/teacher/points?tab=products" },
@@ -265,6 +264,13 @@ const isLegacyRemovedUrl = (value: unknown) => {
   ) {
     return true;
   }
+  // 2026-12-10: 지급 및 환수 merged into the 위스 현황·지급 screen.
+  if (
+    pathOnly === "/teacher/points" &&
+    new URLSearchParams(queryPart).get("tab") === "grant"
+  ) {
+    return true;
+  }
   return LEGACY_MENU_URL_PREFIXES.some(
     (prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`),
   );
@@ -283,6 +289,8 @@ const normalizeMenuName = (
     return "공부의 神문고";
   if (customized) return name;
   if (url === "/teacher/points" && name === "위스 관리") return "위스";
+  if (url === "/teacher/points" && name === "위스 현황")
+    return "위스 현황·지급";
   if (url === "/student/mypage?menu=avatar" && name === "아바타 꾸미기")
     return "아바타 옷장";
   const [path, query = ""] = url.split("?");

@@ -100,7 +100,7 @@ const createPage = (audience, { tab = 'hall-of-fame', ready = true, archive = fa
     getPointWalletCumulativeEarned: value => value.rankEarnedTotal,
   };
   const children = ['StudentPointHallOfFameTab', 'StudentPointOrdersTab', 'StudentPointShopTab', 'StudentPointSummaryTab',
-    'PointGrantTab', 'PointPolicyTab', 'PointRanksTab', 'PointProductsTab', 'PointRequestsTab', 'PointsOverviewTab', 'HallOfFameManagementTab',
+    'StudentWisAuctionView', 'WisAuctionManagementTab', 'WisOptionGroupsDialog', 'PointPolicyTab', 'PointRanksTab', 'PointProductsTab', 'PointRequestsTab', 'PointsOverviewTab', 'HallOfFameManagementTab',
     'StudentPointNavigation', 'StudentAvatarShopPage', 'TeacherWisStocks', 'TeacherAvatarShopPage', 'TeacherPointManagementLayout', 'PortalSubNavigation'];
   const require = name => {
     if (name === 'react') return { __esModule: true, default: React, ...React };
@@ -121,8 +121,12 @@ const createPage = (audience, { tab = 'hall-of-fame', ready = true, archive = fa
     };
     if (name.endsWith('/pointRanks')) return rankHelpers;
     if (name.endsWith('/pointEconomyAdapter')) return { getPendingCanonicalPointAdjustment: () => null,
+      adjustCanonicalPointsBatch: request('adjustBatch'),
       getCanonicalPointWalletPage: request('walletPage'), getCanonicalPointTransactionPage: request('transactionPage'), getCanonicalPointWallet: request('wallet') };
     if (name.endsWith('/wisHallOfFame')) return { findWisHallOfFameEntryByUid: () => null };
+    // Shop layout and auctions load beside the shop; they are not Wis wallet reads.
+    if (name.endsWith('/wisAuction')) return { fetchActiveWisAuctions: async () => [], fetchWisShopLayout: async () => null,
+      wisSemesterIdOf: () => '2026-2' };
     if (name.endsWith('/permissions')) return { canReadPoints: data => data.staffPermissions?.includes('point_read'), canManagePoints: () => true };
     if (name.endsWith('/semesterArchive')) return { isSemesterArchive: archive };
     if (name.endsWith('/semesterScope')) return { getYearSemester: config => config };

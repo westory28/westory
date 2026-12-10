@@ -1,33 +1,47 @@
-import RefreshButton from "../../../../components/common/RefreshButton";
-import {
-  LoadingOverlay,
-  InlineLoading,
-} from "../../../../components/common/LoadingState";
-import NumericInput from "../../../../components/common/NumericInput";
-import React from "react";
-import "../teacher-list-controls.css";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { InlineLoading } from "../../../../components/common/LoadingState";
 import PointRankBadge from "../../../../components/common/PointRankBadge";
-import InfoHelp from "../../../../components/common/InfoHelp";
-import {
-  POINT_TRANSACTION_TYPE_LABELS,
-  getPointDeltaToneClass,
-} from "../../../../constants/pointLabels";
 import {
   getPointRankDisplay,
   getPointWalletCumulativeEarned,
 } from "../../../../lib/pointRanks";
 import {
   formatPointDateShortTime,
-  formatPointDateTime,
   formatPointStudentLabel,
   formatWisAmount,
-  formatWisDelta,
 } from "../../../../lib/pointFormatters";
+import { readStorage, writeStorage } from "../../../../lib/safeStorage";
 import type {
   PointRankPolicy,
   PointTransaction,
   PointWallet,
 } from "../../../../types";
+import WisGrantPanel, {
+  parseWisGrantAmount,
+  type WisGrantDraft,
+  type WisGrantIssue,
+  type WisGrantMode,
+  type WisGrantProgress,
+  type WisPickedStudent,
+} from "./WisGrantPanel";
+import WisSheetDialog from "./WisSheetDialog";
+import WisStudentDetail from "./WisStudentDetail";
+import "./TeacherWisOverview.css";
+
+export type {
+  WisGrantDraft,
+  WisGrantIssue,
+  WisGrantMode,
+  WisGrantProgress,
+  WisPickedStudent,
+};
 
 type OverviewSortKey =
   | "none"
@@ -36,6 +50,13 @@ type OverviewSortKey =
   | "earnedTotal"
   | "spentTotal";
 type OverviewSortDirection = "asc" | "desc";
+type SortableKey = "balance" | "earnedTotal" | "spentTotal";
+
+export type WisGrantRequest = {
+  mode: WisGrantMode;
+  amount: number;
+  reason: string;
+};
 
 interface PointsOverviewTabProps {
   wallets: PointWallet[];
@@ -73,12 +94,71 @@ interface PointsOverviewTabProps {
   onNameSearchChange: (value: string) => void;
   onSortChange: (sortKey: Exclude<OverviewSortKey, "none">) => void;
   onPageChange: (page: number) => void;
+  /** Opens a student's history; an empty uid closes it. */
   onSelectWallet: (uid: string) => void;
   onSelectEditableTransaction: (transactionId: string) => void;
   onAdjustmentDraftChange: (value: string) => void;
   onSubmitAdjustmentUpdate: () => void;
   onSubmitAdjustmentCancel: () => void;
+  actorUid?: string;
+  manualAdjustEnabled?: boolean;
+  picked?: WisPickedStudent[];
+  onPickedChange?: (next: WisPickedStudent[]) => void;
+  grantProgress?: WisGrantProgress | null;
+  grantIssues?: WisGrantIssue[];
+  /** Resolves with the number of students that were granted. */
+  onSubmitGrant?: (request: WisGrantRequest) => Promise<number>;
+  onStopGrant?: () => void;
 }
+
+const WIDE_BOARD_MIN = 700;
+const RECENT_REASON_LIMIT = 6;
+const recentReasonsKey = (uid: string) => `westoryWisGrantReasons:${uid}`;
+const readRecentReasons = (uid: string) => {
+  try {
+    const value = JSON.parse(readStorage(recentReasonsKey(uid)) || "null");
+    return {
+      grant: Array.isArray(value?.grant)
+        ? value.grant.filter((item: unknown) => typeof item === "string")
+        : [],
+      reclaim: Array.isArray(value?.reclaim)
+        ? value.reclaim.filter((item: unknown) => typeof item === "string")
+        : [],
+    } as Record<WisGrantMode, string[]>;
+  } catch {
+    return { grant: [], reclaim: [] } as Record<WisGrantMode, string[]>;
+  }
+};
+
+const toPicked = (wallet: PointWallet): WisPickedStudent => ({
+  uid: wallet.uid,
+  studentName: wallet.studentName || "",
+  grade: String(wallet.grade || ""),
+  class: String(wallet.class || ""),
+  number: String(wallet.number || ""),
+  balance: Number(wallet.balance || 0),
+});
+
+const SortIcon: React.FC<{ state: "none" | "asc" | "desc" }> = ({ state }) => (
+  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M5 6.5L8 3.5l3 3"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity={state === "desc" ? 0.25 : 1}
+    />
+    <path
+      d="M5 9.5l3 3 3-3"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity={state === "asc" ? 0.25 : 1}
+    />
+  </svg>
+);
 
 const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
   wallets,
@@ -98,7 +178,6 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
   nameSearch,
   gradeOptions,
   classOptions,
-  numberOptions,
   transactions,
   transactionsLoading = false,
   transactionsError = "",
@@ -121,36 +200,174 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
   onAdjustmentDraftChange,
   onSubmitAdjustmentUpdate,
   onSubmitAdjustmentCancel,
+  actorUid = "",
+  manualAdjustEnabled = true,
+  picked = [],
+  onPickedChange,
+  grantProgress = null,
+  grantIssues = [],
+  onSubmitGrant,
+  onStopGrant,
 }) => {
-  const sortIndicatorClass = (targetKey: Exclude<OverviewSortKey, "none">) => {
-    if (sortKey !== targetKey) return "fa-sort text-gray-300";
-    return sortDirection === "desc"
-      ? "fa-sort-down text-blue-600"
-      : "fa-sort-up text-blue-600";
+  const canGrant = canManage && Boolean(onPickedChange && onSubmitGrant);
+  const running = grantProgress !== null;
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 1024,
+  );
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [draft, setDraft] = useState<WisGrantDraft>({
+    mode: "grant",
+    amount: "",
+    reason: "",
+  });
+  const [recentReasons, setRecentReasons] = useState(() =>
+    readRecentReasons(actorUid),
+  );
+  useEffect(() => setRecentReasons(readRecentReasons(actorUid)), [actorUid]);
+
+  useLayoutEffect(() => {
+    const board = boardRef.current;
+    if (!board) return;
+    const measure = () => setWide(board.clientWidth >= WIDE_BOARD_MIN);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(board);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (wide || !picked.length) setSheetOpen(false);
+  }, [wide, picked.length]);
+
+  const pickedUids = useMemo(
+    () => new Set(picked.map((student) => student.uid)),
+    [picked],
+  );
+  const walletByUid = useMemo(
+    () => new Map(wallets.map((wallet) => [wallet.uid, wallet])),
+    [wallets],
+  );
+  // Chips show the newest balance this page knows for each picked student.
+  const pickedView = useMemo(
+    () =>
+      picked.map((student) => {
+        const wallet = walletByUid.get(student.uid);
+        return wallet
+          ? { ...student, balance: Number(wallet.balance || 0) }
+          : student;
+      }),
+    [picked, walletByUid],
+  );
+  const pageAllPicked =
+    wallets.length > 0 && wallets.every((wallet) => pickedUids.has(wallet.uid));
+  const pageSomePicked =
+    !pageAllPicked && wallets.some((wallet) => pickedUids.has(wallet.uid));
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (selectAllRef.current)
+      selectAllRef.current.indeterminate = pageSomePicked;
+  }, [pageSomePicked]);
+
+  const togglePicked = (wallet: PointWallet) => {
+    if (!onPickedChange || running) return;
+    onPickedChange(
+      pickedUids.has(wallet.uid)
+        ? picked.filter((student) => student.uid !== wallet.uid)
+        : [...picked, toPicked(wallet)],
+    );
+  };
+  const togglePage = () => {
+    if (!onPickedChange || running || !wallets.length) return;
+    if (pageAllPicked) {
+      const pageUids = new Set(wallets.map((wallet) => wallet.uid));
+      onPickedChange(picked.filter((student) => !pageUids.has(student.uid)));
+      return;
+    }
+    onPickedChange([
+      ...picked,
+      ...wallets.filter((wallet) => !pickedUids.has(wallet.uid)).map(toPicked),
+    ]);
   };
 
+  const submitGrant = async () => {
+    if (!onSubmitGrant || running) return;
+    const amount = parseWisGrantAmount(draft.amount);
+    const reason = draft.reason.trim();
+    if (!amount || !reason || !picked.length) return;
+    const succeeded = await onSubmitGrant({ mode: draft.mode, amount, reason });
+    if (succeeded <= 0 || !actorUid) return;
+    const current = readRecentReasons(actorUid);
+    current[draft.mode] = [
+      reason,
+      ...current[draft.mode].filter((item) => item !== reason),
+    ].slice(0, RECENT_REASON_LIMIT);
+    writeStorage(recentReasonsKey(actorUid), JSON.stringify(current));
+    setRecentReasons(current);
+  };
+
+  const sortState = (key: SortableKey) =>
+    sortKey !== key ? "none" : sortDirection;
+  const sortButton = (key: SortableKey, label: string, short: string) => (
+    <button
+      type="button"
+      onClick={() => onSortChange(key)}
+      disabled={!!nameSearch.trim()}
+      className={`wis-sort-button${sortKey === key ? " is-active" : ""}`}
+      aria-label={label}
+      aria-pressed={sortKey === key}
+    >
+      <span className="wis-sort-long">{label}</span>
+      <span className="wis-sort-short">{short}</span>
+      <SortIcon state={sortState(key)} />
+    </button>
+  );
+
+  const grantPanel = (
+    <WisGrantPanel
+      draft={draft}
+      onDraftChange={(patch) =>
+        setDraft((previous) => ({ ...previous, ...patch }))
+      }
+      picked={pickedView}
+      onRemove={(uid) =>
+        onPickedChange?.(picked.filter((student) => student.uid !== uid))
+      }
+      onClear={() => onPickedChange?.([])}
+      manualAdjustEnabled={manualAdjustEnabled}
+      progress={grantProgress}
+      issues={grantIssues}
+      recentReasons={recentReasons[draft.mode]}
+      onSubmit={() => void submitGrant()}
+      onStop={() => onStopGrant?.()}
+    />
+  );
+  const showDock = canGrant && !wide && (picked.length > 0 || running);
+
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.28fr)_minmax(360px,0.92fr)]">
-      <div className="min-w-0">
-        <div className="points-student-filter-header ws-flat-section mb-4">
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h2 className="text-lg font-extrabold text-gray-800">
-                학생별 위스 현황
-              </h2>
-            </div>
-            <div className="text-sm font-bold text-gray-500">
+    <>
+      <div
+        ref={boardRef}
+        className={`wis-board${canGrant && wide ? " is-wide" : ""}${showDock ? " has-dock teacher-floating-bar-space" : ""}`}
+      >
+        <div className="wis-board-main">
+          <div className="wis-board-heading">
+            <h2>학생별 위스 현황</h2>
+            <div className="wis-board-status" aria-live="polite">
               {loading
                 ? "불러오는 중"
                 : `현재 페이지 ${totalWalletCount}명${nameSearch.trim() ? " · 이름순" : ""}`}
             </div>
           </div>
-          <div className="points-student-filters mt-4 grid gap-3 md:grid-cols-4">
+          <div className="wis-board-filters">
             <select
               aria-label="학년 필터"
               value={gradeFilter}
               onChange={(event) => onGradeFilterChange(event.target.value)}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-bold text-gray-700 md:min-h-11"
             >
               <option value="all">전체 학년</option>
               {gradeOptions.map((option) => (
@@ -162,7 +379,6 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
               value={classFilter}
               disabled={gradeFilter === "all"}
               onChange={(event) => onClassFilterChange(event.target.value)}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-bold text-gray-700 md:min-h-11"
             >
               <option value="all">전체 반</option>
               {classOptions.map((option) => (
@@ -182,9 +398,9 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
                     "all",
                 )
               }
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-bold text-gray-700 md:min-h-11"
             />
             <input
+              type="search"
               lang="ko"
               inputMode="text"
               aria-label="학생 이름 앞부분 검색"
@@ -192,352 +408,241 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
               value={nameSearch}
               onChange={(event) => onNameSearchChange(event.target.value)}
               placeholder="이름 앞부분 검색"
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm md:min-h-11"
             />
           </div>
-        </div>
 
-        <div
-          className="points-student-table overflow-x-auto rounded-xl border border-gray-200 bg-white"
-          role="region"
-          aria-label="학생별 위스 목록"
-          tabIndex={0}
-        >
-          <div className="grid grid-cols-[minmax(220px,1.65fr)_minmax(108px,0.95fr)_114px_124px_124px] gap-3 border-b border-gray-100 px-5 py-3 text-xs font-bold uppercase tracking-wide text-gray-500">
-            <div>학생</div>
-            <div>소속</div>
-            <div className="text-right">
-              <button
-                type="button"
-                onClick={() => onSortChange("balance")}
-                disabled={!!nameSearch.trim()}
-                className="inline-flex items-center justify-end gap-1 text-right transition hover:text-blue-600"
-              >
-                보유 위스
-                <i
-                  className={`fas ${sortIndicatorClass("balance")} text-xs`}
-                  aria-hidden="true"
-                ></i>
-              </button>
+          <div
+            className={`wis-student-list${canGrant ? "" : " is-readonly"}`}
+            role="region"
+            aria-label="학생별 위스 목록"
+          >
+            <div className="wis-list-head">
+              <div className="wis-list-head-grid">
+                {canGrant && (
+                  <label className="wis-check-cell">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      aria-label="현재 페이지 전체 선택"
+                      checked={pageAllPicked}
+                      disabled={running || loading || !wallets.length}
+                      onChange={togglePage}
+                    />
+                  </label>
+                )}
+                <span>학생</span>
+                <span className="wis-head-sorts">
+                  {sortButton("balance", "보유 위스", "보유")}
+                  {sortButton("earnedTotal", "누적 적립", "누적")}
+                  {sortButton("spentTotal", "상점 사용", "사용")}
+                </span>
+              </div>
+              {canGrant && (
+                <span className="wis-head-detail-space" aria-hidden="true" />
+              )}
             </div>
-            <div className="text-right">
-              <button
-                type="button"
-                onClick={() => onSortChange("earnedTotal")}
-                disabled={!!nameSearch.trim()}
-                className="inline-flex items-center justify-end gap-1 text-right transition hover:text-blue-600"
-              >
-                누적 적립
-                <i
-                  className={`fas ${sortIndicatorClass("earnedTotal")} text-xs`}
-                  aria-hidden="true"
-                ></i>
-              </button>
-            </div>
-            <div className="text-right">
-              <button
-                type="button"
-                onClick={() => onSortChange("spentTotal")}
-                disabled={!!nameSearch.trim()}
-                className="inline-flex items-center justify-end gap-1 text-right transition hover:text-blue-600"
-              >
-                상점 사용
-                <i
-                  className={`fas ${sortIndicatorClass("spentTotal")} text-xs`}
-                  aria-hidden="true"
-                ></i>
-              </button>
-            </div>
-          </div>
-          <div className="divide-y divide-gray-100">
             {loading && <InlineLoading />}
             {!loading && totalWalletCount === 0 && (
-              <div className="px-5 py-12 text-center text-sm text-gray-400">
-                조건에 맞는 학생이 없습니다.
-              </div>
+              <div className="wis-list-empty">조건에 맞는 학생이 없습니다.</div>
             )}
-            {wallets.map((wallet) => {
-              const rank = getPointRankDisplay({
-                rankPolicy,
-                wallet,
-                earnedPointsFromTransactions:
-                  rankManualAdjustEarnedPointsByUid[wallet.uid] || 0,
-              });
-
-              return (
-                <button
-                  key={wallet.uid}
-                  type="button"
-                  onClick={() => onSelectWallet(wallet.uid)}
-                  className={`grid w-full grid-cols-[minmax(220px,1.65fr)_minmax(108px,0.95fr)_114px_124px_124px] gap-3 px-5 py-4 text-left transition ${wallet.uid === selectedUid ? "bg-blue-50" : "hover:bg-gray-50"}`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <div className="truncate font-bold text-gray-800">
-                        {wallet.studentName || "(이름 없음)"}
-                      </div>
-                      <PointRankBadge rank={rank} size="sm" />
-                    </div>
-                    <div className="mt-1 whitespace-nowrap text-xs text-gray-500">{`(${formatPointDateShortTime(wallet.lastTransactionAt)})`}</div>
-                  </div>
-                  <div className="truncate text-sm text-gray-600">
-                    {[
-                      wallet.grade ? `${wallet.grade}학년` : "",
-                      wallet.class ? `${wallet.class}반` : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || "-"}
-                  </div>
-                  <div className="text-right text-sm font-black text-blue-700 whitespace-nowrap">
-                    {formatWisAmount(wallet.balance || 0)}
-                  </div>
-                  <div className="text-right text-sm font-bold text-emerald-600 whitespace-nowrap">
-                    {formatWisAmount(getPointWalletCumulativeEarned(wallet))}
-                  </div>
-                  <div className="text-right text-sm font-bold text-rose-500 whitespace-nowrap">
-                    {formatWisAmount(wallet.spentTotal || 0)}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          {(currentPage > 1 || totalPages > currentPage) && (
-            <div className="flex items-center justify-center gap-1.5 border-t border-gray-100 bg-white px-5 py-3">
-              <button
-                type="button"
-                className="min-h-11 rounded-md px-3 text-sm font-bold text-blue-700 disabled:text-gray-400"
-                disabled={loading || currentPage <= 1}
-                onClick={() => onPageChange(currentPage - 1)}
-              >
-                이전
-              </button>
-              <span className="px-3 text-sm" aria-current="page">
-                {currentPage}페이지
-              </span>
-              <button
-                type="button"
-                className="min-h-11 rounded-md px-3 text-sm font-bold text-blue-700 disabled:text-gray-400"
-                disabled={loading || totalPages <= currentPage}
-                onClick={() => onPageChange(currentPage + 1)}
-              >
-                다음
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-        {!selectedWallet ? (
-          <div className="py-16 text-center text-gray-400">
-            왼쪽 목록에서 학생을 선택해 주세요.
-          </div>
-        ) : (
-          <>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-xl font-extrabold text-gray-900">
-                    {selectedWallet.studentName || "(이름 없음)"}
-                  </h3>
-                  <PointRankBadge
-                    rank={getPointRankDisplay({
-                      rankPolicy,
-                      wallet: selectedWallet,
-                      earnedPointsFromTransactions:
-                        rankManualAdjustEarnedPointsByUid[selectedWallet.uid] ||
-                        0,
-                    })}
-                  />
-                </div>
-                <div className="mt-1 text-sm text-gray-500">
-                  {formatPointStudentLabel(selectedWallet) || "소속 정보 없음"}
-                </div>
-              </div>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-right">
-                <div className="text-xs font-bold text-blue-500">
-                  현재 보유 위스
-                </div>
-                <div className="mt-1 whitespace-nowrap text-2xl font-black text-blue-700">
-                  {formatWisAmount(selectedWallet.balance || 0)}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
-                <div className="flex items-center gap-1 text-xs font-bold text-gray-500">
-                  누적 획득 위스
-                  <InfoHelp label="누적 획득 위스 기준">
-                    초기 지급 위스도 포함합니다. 게임·상점에서 사용해도 누적
-                    획득 위스는 줄지 않습니다.
-                  </InfoHelp>
-                </div>
-                <div className="mt-1 whitespace-nowrap text-lg font-extrabold text-emerald-600">
-                  {formatWisAmount(
-                    getPointWalletCumulativeEarned(selectedWallet),
-                  )}
-                </div>
-              </div>
-              <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
-                <div className="flex items-center gap-1 text-xs font-bold text-gray-500">
-                  상점 사용 위스
-                  <InfoHelp label="상점 사용 위스 기준">
-                    상품·아바타 구매에서 환불을 뺀 금액입니다. 게임 비용과 교사
-                    환수는 거래 내역에서 확인할 수 있습니다.
-                  </InfoHelp>
-                </div>
-                <div className="mt-1 whitespace-nowrap text-lg font-extrabold text-rose-500">
-                  {formatWisAmount(selectedWallet.spentTotal || 0)}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <div className="whitespace-nowrap font-bold text-gray-800">
-                  거래 내역
-                </div>
-                {onReloadTransactions && (
-                  <RefreshButton
-                    onClick={onReloadTransactions}
-                    loading={transactionsLoading}
-                    label="거래 내역 새로고침"
-                  />
-                )}
-                {canManage && (
-                  <div className="text-[11px] font-bold text-gray-400">
-                    최신 교사 직접 지급/환수 항목만 수정·취소 가능
-                  </div>
-                )}
-              </div>
-              <div className="max-h-[480px] overflow-y-auto rounded-xl border border-gray-200">
-                {transactionsError && (
-                  <div role="alert" className="p-4 text-sm text-red-700">
-                    {transactionsError}
-                  </div>
-                )}
-                {transactionsLoading && <LoadingOverlay />}
-                {!transactionsLoading &&
-                  !transactionsError &&
-                  transactions.length === 0 && (
-                    <div className="p-6 text-center text-sm text-gray-400">
-                      거래 내역이 없습니다.
-                    </div>
-                  )}
-                {transactions.map((transaction, index) => {
-                  const labelKey = transaction.activityType || transaction.type;
-                  const label =
-                    POINT_TRANSACTION_TYPE_LABELS[labelKey] || transaction.type;
-                  const isEditable =
-                    canManage &&
-                    transaction.canReverse === true &&
-                    ["manual_adjust", "manual_reclaim"].includes(
-                      transaction.type,
-                    ) &&
-                    index === 0;
-                  const isSelected =
-                    selectedEditableTransactionId === transaction.id;
-
+            {wallets.length > 0 && (
+              <ul>
+                {wallets.map((wallet) => {
+                  const name = wallet.studentName || "(이름 없음)";
+                  const rank = getPointRankDisplay({
+                    rankPolicy,
+                    wallet,
+                    earnedPointsFromTransactions:
+                      rankManualAdjustEarnedPointsByUid[wallet.uid] || 0,
+                  });
+                  const isPicked = pickedUids.has(wallet.uid);
+                  const affiliation = formatPointStudentLabel(wallet) || "-";
+                  const cells = (
+                    <>
+                      <span className="wis-row-name">
+                        <span className="wis-row-title">
+                          <strong>{name}</strong>
+                          <PointRankBadge rank={rank} size="sm" />
+                        </span>
+                        <span className="wis-row-meta">
+                          {affiliation}
+                          {wallet.lastTransactionAt ? (
+                            <span className="wis-row-date">
+                              {` · ${formatPointDateShortTime(wallet.lastTransactionAt)}`}
+                            </span>
+                          ) : null}
+                        </span>
+                      </span>
+                      <span className="wis-row-balance">
+                        {formatWisAmount(wallet.balance || 0)}
+                      </span>
+                      <span className="wis-row-totals">
+                        <span className="wis-row-earned">
+                          <span className="wis-compact-label">누적 </span>
+                          <span>
+                            {formatWisAmount(
+                              getPointWalletCumulativeEarned(wallet),
+                            )}
+                          </span>
+                        </span>
+                        <span className="wis-row-spent">
+                          <span className="wis-compact-label">사용 </span>
+                          <span>{formatWisAmount(wallet.spentTotal || 0)}</span>
+                        </span>
+                      </span>
+                    </>
+                  );
                   return (
-                    <div
-                      key={transaction.id}
-                      className="border-b border-gray-100 p-4 last:border-0"
+                    <li
+                      key={wallet.uid}
+                      className={`wis-row${isPicked ? " is-picked" : ""}`}
                     >
-                      <button
-                        type="button"
-                        disabled={!isEditable}
-                        onClick={() =>
-                          onSelectEditableTransaction(
-                            isSelected ? "" : transaction.id,
-                          )
-                        }
-                        className={`w-full text-left ${isEditable ? "cursor-pointer" : "cursor-default"}`}
-                      >
-                        <div className="flex items-center justify-between gap-4">
-                          <div>
-                            <div className="font-bold text-gray-800">
-                              {transaction.sourceLabel || label}
-                            </div>
-                            <div className="mt-1 text-xs text-gray-500">
-                              {label}
-                              {transaction.targetMonth
-                                ? ` · ${transaction.targetMonth}`
-                                : ""}
-                              {isEditable ? " · 클릭해 수정" : ""}
-                            </div>
-                          </div>
-                          <div
-                            className={`text-sm font-extrabold ${getPointDeltaToneClass(transaction.delta)}`}
+                      {canGrant ? (
+                        <>
+                          <label
+                            className={`wis-row-pick${running ? " is-disabled" : ""}`}
                           >
-                            {formatWisDelta(transaction.delta)}
-                          </div>
-                        </div>
-                        <div className="mt-1 whitespace-nowrap text-[11px] text-gray-500">{`잔액 ${formatWisAmount(transaction.balanceAfter)} · ${formatPointDateTime(transaction.createdAt)}`}</div>
-                      </button>
-                      {isSelected && isEditable && (
-                        <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 p-3">
-                          <div className="flex flex-col gap-3 md:flex-row md:items-end">
-                            <label className="flex-1">
-                              <div className="mb-1 text-xs font-bold text-blue-700">
-                                수정 위스
-                              </div>
-                              <NumericInput
-                                allowEmpty
-                                type="number"
-                                value={adjustmentDraftValue}
-                                onChange={(event) =>
-                                  onAdjustmentDraftChange(event.target.value)
-                                }
-                                className="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm"
-                                disabled={adjustmentSaving}
+                            <span className="wis-check-cell">
+                              <input
+                                type="checkbox"
+                                aria-label={`${name} 선택`}
+                                checked={isPicked}
+                                disabled={running}
+                                onChange={() => togglePicked(wallet)}
                               />
-                            </label>
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                onClick={onSubmitAdjustmentUpdate}
-                                disabled={adjustmentSaving}
-                                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:bg-blue-300"
-                              >
-                                {adjustmentSaving ? "처리 중..." : "위스 수정"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={onSubmitAdjustmentCancel}
-                                disabled={adjustmentSaving}
-                                className="rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-600 disabled:text-rose-300"
-                              >
-                                내역 취소
-                              </button>
-                            </div>
-                          </div>
-                          {adjustmentFeedback && (
-                            <div className="mt-2 text-xs font-bold text-blue-700">
-                              {adjustmentFeedback}
-                            </div>
-                          )}
-                        </div>
+                            </span>
+                            {cells}
+                          </label>
+                          <button
+                            type="button"
+                            className="wis-row-detail"
+                            aria-label={`${name} 위스 내역`}
+                            onClick={() => onSelectWallet(wallet.uid)}
+                          >
+                            내역
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="wis-row-pick"
+                          aria-label={`${name} 위스 내역`}
+                          onClick={() => onSelectWallet(wallet.uid)}
+                        >
+                          {cells}
+                        </button>
                       )}
-                    </div>
+                    </li>
                   );
                 })}
-                {transactionsHasMore && (
-                  <button
-                    type="button"
-                    className="min-h-11 w-full border-t border-gray-200 bg-white px-4 text-sm font-bold text-blue-700 disabled:opacity-50"
-                    onClick={onLoadMoreTransactions}
-                    disabled={transactionsLoading}
-                  >
-                    이전 기록 더 보기
-                  </button>
-                )}
+              </ul>
+            )}
+            {(currentPage > 1 || totalPages > currentPage) && (
+              <div className="wis-pagination">
+                <button
+                  type="button"
+                  disabled={loading || currentPage <= 1}
+                  onClick={() => onPageChange(currentPage - 1)}
+                >
+                  이전
+                </button>
+                <span aria-current="page">{currentPage}페이지</span>
+                <button
+                  type="button"
+                  disabled={loading || totalPages <= currentPage}
+                  onClick={() => onPageChange(currentPage + 1)}
+                >
+                  다음
+                </button>
               </div>
-            </div>
-          </>
+            )}
+          </div>
+        </div>
+
+        {canGrant && wide && (
+          <aside className="wis-board-side" aria-label="위스 지급·환수">
+            <div className="wis-board-side-title">위스 지급·환수</div>
+            {grantPanel}
+          </aside>
         )}
       </div>
-    </div>
+
+      {showDock &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="teacher-floating-bar-above-patch fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-1rem)] max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-2xl border border-gray-200 bg-white px-3 py-2.5 shadow-2xl"
+            role="region"
+            aria-label="위스 지급·환수 선택"
+          >
+            <span className="wis-dock-count">
+              {running
+                ? `${grantProgress?.settled || 0}/${grantProgress?.total || 0}명`
+                : `${picked.length}명 선택`}
+            </span>
+            {!running && (
+              <button
+                type="button"
+                className="wis-dock-clear"
+                onClick={() => onPickedChange?.([])}
+              >
+                선택 해제
+              </button>
+            )}
+            <button
+              type="button"
+              className="wis-dock-open"
+              onClick={() => setSheetOpen(true)}
+            >
+              {running ? "진행 상황 보기" : "지급·환수"}
+            </button>
+          </div>,
+          document.body,
+        )}
+
+      <WisSheetDialog
+        open={canGrant && !wide && sheetOpen}
+        title="위스 지급·환수"
+        closeLabel="위스 지급·환수 닫기"
+        onClose={() => setSheetOpen(false)}
+      >
+        {grantPanel}
+      </WisSheetDialog>
+
+      <WisSheetDialog
+        open={Boolean(selectedUid && selectedWallet)}
+        title={selectedWallet?.studentName || "학생 위스 내역"}
+        closeLabel="학생 위스 내역 닫기"
+        onClose={() => onSelectWallet("")}
+        drawer
+        busy={adjustmentSaving}
+      >
+        {selectedWallet && (
+          <WisStudentDetail
+            wallet={selectedWallet}
+            rankPolicy={rankPolicy}
+            manualAdjustEarnedPoints={
+              rankManualAdjustEarnedPointsByUid[selectedWallet.uid] || 0
+            }
+            transactions={transactions}
+            transactionsLoading={transactionsLoading}
+            transactionsError={transactionsError}
+            transactionsHasMore={transactionsHasMore}
+            onLoadMoreTransactions={onLoadMoreTransactions}
+            onReloadTransactions={onReloadTransactions}
+            canManage={canManage}
+            selectedEditableTransactionId={selectedEditableTransactionId}
+            adjustmentDraftValue={adjustmentDraftValue}
+            adjustmentFeedback={adjustmentFeedback}
+            adjustmentSaving={adjustmentSaving}
+            onSelectEditableTransaction={onSelectEditableTransaction}
+            onAdjustmentDraftChange={onAdjustmentDraftChange}
+            onSubmitAdjustmentUpdate={onSubmitAdjustmentUpdate}
+            onSubmitAdjustmentCancel={onSubmitAdjustmentCancel}
+          />
+        )}
+      </WisSheetDialog>
+    </>
   );
 };
 

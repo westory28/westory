@@ -7,8 +7,7 @@ import type {
 } from "../types";
 
 export const TEACHER_POINT_TAB_LABELS = {
-  overview: "위스 현황",
-  grant: "지급 및 환수",
+  overview: "위스 현황·지급",
   policy: "운영 정책",
   ranks: "등급 관리",
   "hall-of-fame": "명예의 전당 관리",

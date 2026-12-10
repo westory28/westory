@@ -84,28 +84,14 @@
   padding-bottom: 8px;
 }
 
-.points-student-table > div {
-  min-width: 680px;
-}
-
-.points-student-table:focus-visible {
-  outline: 2px solid var(--ws-ring, #3b82f6);
-  outline-offset: 2px;
-}
-
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .student-list-row .student-list-row__action {
     min-height: 32px;
   }
 }
 
-.student-list-controls,
-.points-student-filter-header {
+.student-list-controls {
   padding: 20px;
-}
-
-.points-student-filter-header.ws-flat-section {
-  padding: 0;
 }
 
 .student-list-toolbar {
@@ -191,31 +177,5 @@
 @media (max-width: 767px) {
   .student-list-controls {
     padding: 12px;
-  }
-
-  .points-student-filter-header {
-    padding: 12px;
-  }
-
-  .points-student-filter-header .points-student-filters {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .points-student-filters select {
-    width: 100%;
-    min-width: 0;
-    height: 40px;
-    padding: 8px 4px;
-    font-size: 12px;
-    text-align: center;
-    text-align-last: center;
-  }
-
-  .points-student-filters input {
-    grid-column: 1 / -1;
-    min-width: 0;
-    height: 40px;
   }
 }

@@ -8,7 +8,6 @@ import "./teacherPointManagement.css";
 
 const managementSections = [
   { id: "overview", icon: "wis" },
-  { id: "grant", icon: "students" },
   { id: "policy", icon: "sliders" },
   { id: "ranks", icon: "score" },
 ] as const;

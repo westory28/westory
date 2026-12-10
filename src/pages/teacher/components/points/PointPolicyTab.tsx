@@ -382,7 +382,7 @@ const PointPolicyTab: React.FC<PointPolicyTabProps> = ({
             <QuickPolicyToggle
               badge="교사 권한"
               title={POINT_POLICY_FIELD_LABELS.manualAdjustEnabled}
-              description="지급 및 환수 탭의 실행 가능 여부를 정합니다."
+              description="위스 현황·지급 화면의 지급·환수 실행 가능 여부를 정합니다."
               checked={policy.manualAdjustEnabled}
               disabled={!canManage}
               onChange={(checked) =>

@@ -4,6 +4,7 @@ import { getFirebaseStorage } from "../../lib/firebase";
 import { ensureSensitiveOperation } from "../../lib/sensitiveOperation";
 import { latestWisWallet } from "../../lib/wisEconomyClient";
 import {
+  adjustCanonicalPointsBatch,
   getPendingCanonicalPointAdjustment,
   getCanonicalPointTransactionPage,
   getCanonicalPointWalletPage,
@@ -11,6 +12,10 @@ import {
   reviewCanonicalPointOrders,
   type PointOrderBatchReviewOutcome,
   type PointOrderReviewItem,
+  type WisAdjustBatchOutcome,
+  type WisAdjustBatchResult,
+  type WisAdjustScope,
+  type WisOverviewSelection,
 } from "../../lib/pointEconomyAdapter";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { TEACHER_POINT_TAB_LABELS } from "../../constants/pointLabels";
@@ -19,7 +24,6 @@ import { InlineLoading } from "../../components/common/LoadingState";
 import { useAuth } from "../../contexts/AuthContext";
 import { subscribePointsUpdated } from "../../lib/appEvents";
 import {
-  adjustPoints,
   deletePointProduct,
   getPointSchoolOptions,
   getPointPolicy,
@@ -52,11 +56,9 @@ import type {
   PointRankEmojiRegistryEntry,
   PointRankPolicy,
   PointRankPolicyTier,
-  PointStudentTarget,
   PointTransaction,
   PointWallet,
 } from "../../types";
-import PointGrantTab from "./components/points/PointGrantTab";
 import PointPolicyTab from "./components/points/PointPolicyTab";
 import PointRanksTab, {
   type RankEmojiCollectionDraft,
@@ -68,7 +70,12 @@ import PointProductsTab from "./components/points/PointProductsTab";
 import PointRequestsTab from "./components/points/PointRequestsTab";
 import WisAuctionManagementTab from "./components/points/WisAuctionManagementTab";
 import WisOptionGroupsDialog from "./components/points/WisOptionGroupsDialog";
-import PointsOverviewTab from "./components/points/PointsOverviewTab";
+import PointsOverviewTab, {
+  type WisGrantIssue,
+  type WisGrantProgress,
+  type WisGrantRequest,
+  type WisPickedStudent,
+} from "./components/points/PointsOverviewTab";
 import HallOfFameManagementTab from "./components/points/HallOfFameManagementTab";
 import TeacherAvatarShopPage from "./components/points/TeacherAvatarShopPage";
 import TeacherPointManagementLayout from "./components/points/TeacherPointManagementLayout";
@@ -119,6 +126,8 @@ const createEmptyProductForm = (): ProductFormState => ({
 
 const normalizeValue = (value: unknown) => String(value || "").trim();
 const OVERVIEW_PAGE_SIZE = 20;
+// A whole class fits one read, so selecting the page selects the class.
+const OVERVIEW_CLASS_PAGE_SIZE = 50;
 const useDebouncedWisSearch = (value: string) => {
   const [debounced, setDebounced] = useState(value.trim());
   useEffect(() => {
@@ -131,6 +140,33 @@ const createLocalPointTimestamp = () => ({
   seconds: Math.floor(Date.now() / 1000),
   nanoseconds: 0,
 });
+// A committed grant's totals follow from the account it was applied to, so the
+// list updates without a read when that account was the one just shown.
+const applyWisAdjustment = (
+  wallet: PointWallet,
+  result: WisAdjustBatchResult,
+  delta: number,
+): PointWallet => {
+  const revision = Number(wallet.revision || 0);
+  if (revision >= result.accountRevision) return wallet;
+  const next: PointWallet = {
+    ...wallet,
+    balance: result.balance,
+    revision: result.accountRevision,
+    lastTransactionAt: createLocalPointTimestamp(),
+  };
+  if (revision + 1 !== result.accountRevision) return next;
+  next.adjustedTotal = Number(wallet.adjustedTotal || 0) + delta;
+  if (delta > 0) {
+    next.earnedTotal = Number(wallet.earnedTotal || 0) + delta;
+    if (wallet.rankEarnedTotal !== undefined)
+      next.rankEarnedTotal = Number(wallet.rankEarnedTotal || 0) + delta;
+  }
+  return next;
+};
+const isOverviewLimitRefused = (error: any) =>
+  error?.details?.reason === "WIS_QUERY_INVALID" ||
+  String(error?.code || "").endsWith("invalid-argument");
 
 const sortPointProducts = (items: PointProduct[]) =>
   [...items].sort((left, right) => {
@@ -300,8 +336,17 @@ const ManagePoints: React.FC = () => {
   currentScopeRef.current = requestScope;
   const isCurrentScope = () => currentScopeRef.current === requestScope;
   const [wallets, setWallets] = useState<PointWallet[]>([]);
-  const [students, setStudents] = useState<PointStudentTarget[]>([]);
-  const [grantLoading, setGrantLoading] = useState(false);
+  const walletsRef = useRef(wallets);
+  walletsRef.current = wallets;
+  const [picked, setPicked] = useState<WisPickedStudent[]>([]);
+  const [grantProgress, setGrantProgress] = useState<WisGrantProgress | null>(
+    null,
+  );
+  const [grantIssues, setGrantIssues] = useState<WisGrantIssue[]>([]);
+  const grantStopRef = useRef(false);
+  const adjustScopeRef = useRef<WisAdjustScope | null>(null);
+  const accountIdsRef = useRef(new Map<string, string>());
+  const classPageSizeRef = useRef(OVERVIEW_CLASS_PAGE_SIZE);
   const [selectedUid, setSelectedUid] = useState("");
   const [transactions, setTransactions] = useState<PointTransaction[]>([]);
   const [transactionCursor, setTransactionCursor] = useState("");
@@ -372,33 +417,13 @@ const ManagePoints: React.FC = () => {
     page: 1,
   });
   const [overviewNextCursor, setOverviewNextCursor] = useState("");
-  const [grantGradeFilter, setGrantGradeFilter] = useState("all");
-  const [grantClassFilter, setGrantClassFilter] = useState("all");
-  const [grantNumberFilter, setGrantNumberFilter] = useState("all");
-  const [grantNameSearch, setGrantNameSearch] = useState("");
   const debouncedNameSearch = useDebouncedWisSearch(nameSearch);
-  const debouncedGrantNameSearch = useDebouncedWisSearch(grantNameSearch);
-  const [grantPages, setGrantPages] = useState({
-    key: "",
-    cursors: [""],
-    page: 1,
-  });
-  const [grantNextCursor, setGrantNextCursor] = useState("");
-  const [grantReadError, setGrantReadError] = useState("");
-  const [grantReadRefresh, setGrantReadRefresh] = useState(0);
-  const [grantSelectedUid, setGrantSelectedUid] = useState("");
-  const [grantAmount, setGrantAmount] = useState("");
-  const [grantReason, setGrantReason] = useState("");
-  const grantIntentRef = useRef<{ key: string; sourceId: string } | null>(null);
-  const [grantFeedback, setGrantFeedback] = useState("");
-  const [grantSubmittingMode, setGrantSubmittingMode] =
-    useState<GrantMode | null>(null);
-  const [grantGradeOptions, setGrantGradeOptions] = useState<SchoolOption[]>([
+  const [schoolGradeOptions, setSchoolGradeOptions] = useState<SchoolOption[]>([
     { value: "1", label: "1학년" },
     { value: "2", label: "2학년" },
     { value: "3", label: "3학년" },
   ]);
-  const [grantClassOptions, setGrantClassOptions] = useState<SchoolOption[]>(
+  const [schoolClassOptions, setSchoolClassOptions] = useState<SchoolOption[]>(
     Array.from({ length: 12 }, (_, index) => ({
       value: String(index + 1),
       label: `${index + 1}반`,
@@ -427,7 +452,7 @@ const ManagePoints: React.FC = () => {
   const [adjustmentDraftValue, setAdjustmentDraftValue] = useState("");
   const [adjustmentFeedback, setAdjustmentFeedback] = useState("");
   const [adjustmentSaving, setAdjustmentSaving] = useState(false);
-  const overviewSelection = {
+  const overviewSelection: WisOverviewSelection = {
     grade: gradeFilter === "all" ? "" : gradeFilter,
     classNumber:
       gradeFilter === "all" || classFilter === "all" ? "" : classFilter,
@@ -461,27 +486,6 @@ const ManagePoints: React.FC = () => {
     activeTab !== "stocks" &&
     activeTab !== "auctions" &&
     (pointLoading || loadedScope !== requestScope || loadedView !== viewKey);
-  const grantSelection = {
-    grade: grantGradeFilter === "all" ? "" : grantGradeFilter,
-    classNumber:
-      grantGradeFilter === "all" || grantClassFilter === "all"
-        ? ""
-        : grantClassFilter,
-    studentNumber:
-      grantClassFilter === "all" || grantNumberFilter === "all"
-        ? ""
-        : grantNumberFilter,
-    namePrefix: debouncedGrantNameSearch,
-    sortField: "balance" as const,
-    direction: "desc" as const,
-  };
-  const grantSelectionKey = JSON.stringify(grantSelection);
-  const currentGrantPage =
-    grantPages.key === grantSelectionKey ? grantPages.page : 1;
-  const grantCursor =
-    grantPages.key === grantSelectionKey
-      ? grantPages.cursors[currentGrantPage - 1]
-      : "";
 
   const actor = useMemo(
     () => ({
@@ -549,8 +553,8 @@ const ManagePoints: React.FC = () => {
     );
   };
 
-  const gradeOptions = grantGradeOptions.map((option) => option.value);
-  const classOptions = grantClassOptions.map((option) => option.value);
+  const gradeOptions = schoolGradeOptions.map((option) => option.value);
+  const classOptions = schoolClassOptions.map((option) => option.value);
   const numberOptions: string[] = [];
   // The server owns filtering and ordering. This array is exactly one page.
   const filteredWallets = wallets;
@@ -584,53 +588,6 @@ const ManagePoints: React.FC = () => {
       }),
     [orders, walletMap],
   );
-  const isGlobalGrantSearch = debouncedGrantNameSearch.length > 0;
-
-  const grantNumberOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          students
-            .filter(
-              (student) =>
-                grantGradeFilter === "all" ||
-                normalizeValue(student.grade) === grantGradeFilter,
-            )
-            .filter(
-              (student) =>
-                grantClassFilter === "all" ||
-                normalizeValue(student.class) === grantClassFilter,
-            )
-            .map((student) => normalizeValue(student.number))
-            .filter(Boolean),
-        ),
-      ).sort((a, b) => Number(a) - Number(b)),
-    [grantClassFilter, grantGradeFilter, students],
-  );
-
-  const filteredGrantStudents = useMemo(
-    () =>
-      students.map((student) => ({
-        ...student,
-        wallet: walletMap.get(student.uid) || null,
-      })),
-    [students, walletMap],
-  );
-
-  const selectedGrantStudent = useMemo(() => {
-    const matchedFilteredStudent = filteredGrantStudents.find(
-      (student) => student.uid === grantSelectedUid,
-    );
-    if (matchedFilteredStudent) return matchedFilteredStudent;
-    const matchedStudent = students.find(
-      (student) => student.uid === grantSelectedUid,
-    );
-    if (!matchedStudent) return null;
-    return {
-      ...matchedStudent,
-      wallet: walletMap.get(grantSelectedUid) || null,
-    };
-  }, [filteredGrantStudents, grantSelectedUid, students, walletMap]);
 
   const filteredOrders = useMemo(
     () =>
@@ -733,6 +690,41 @@ const ManagePoints: React.FC = () => {
         transactionRequestRef.current = null;
         setTransactionsLoading(false);
       }
+    }
+  };
+
+  // Grants reuse what the list read already returned: the revision scope and
+  // each account's id. Picked students from earlier pages keep their ids.
+  const rememberOverviewPage = (page: {
+    adjustScope?: WisAdjustScope | null;
+    accountIds?: Record<string, string>;
+  }) => {
+    if (page.adjustScope) adjustScopeRef.current = page.adjustScope;
+    for (const [uid, accountId] of Object.entries(page.accountIds || {}))
+      accountIdsRef.current.set(uid, accountId);
+  };
+  const readOverviewPage = async () => {
+    const size = overviewSelection.classNumber
+      ? classPageSizeRef.current
+      : OVERVIEW_PAGE_SIZE;
+    try {
+      return await getCanonicalPointWalletPage(
+        config,
+        overviewSelection,
+        overviewCursor,
+        size,
+      );
+    } catch (error) {
+      // A server that still caps the list at the general size keeps working.
+      if (size <= OVERVIEW_PAGE_SIZE || !isOverviewLimitRefused(error))
+        throw error;
+      classPageSizeRef.current = OVERVIEW_PAGE_SIZE;
+      return getCanonicalPointWalletPage(
+        config,
+        overviewSelection,
+        overviewCursor,
+        OVERVIEW_PAGE_SIZE,
+      );
     }
   };
 
@@ -842,10 +834,8 @@ const ManagePoints: React.FC = () => {
         }
         return;
       }
-      const needsSchool = ["overview", "grant"].includes(activeTab);
-      const needsPolicy = ["overview", "grant", "policy", "ranks"].includes(
-        activeTab,
-      );
+      const needsSchool = activeTab === "overview";
+      const needsPolicy = ["overview", "policy", "ranks"].includes(activeTab);
       const [
         walletPage,
         nextSchoolOptions,
@@ -853,14 +843,7 @@ const ManagePoints: React.FC = () => {
         nextProducts,
         nextOrders,
       ] = await Promise.all([
-        activeTab === "overview"
-          ? getCanonicalPointWalletPage(
-              config,
-              overviewSelection,
-              overviewCursor,
-              OVERVIEW_PAGE_SIZE,
-            )
-          : null,
+        activeTab === "overview" ? readOverviewPage() : null,
         needsSchool && (force || schoolLoadedScopeRef.current !== requestScope)
           ? getPointSchoolOptions()
           : null,
@@ -882,8 +865,8 @@ const ManagePoints: React.FC = () => {
       const walletListCommitted =
         walletPage && commitWalletList(nextWallets, walletListRequest);
       if (nextSchoolOptions) {
-        setGrantGradeOptions(nextSchoolOptions.grades);
-        setGrantClassOptions(nextSchoolOptions.classes);
+        setSchoolGradeOptions(nextSchoolOptions.grades);
+        setSchoolClassOptions(nextSchoolOptions.classes);
         schoolLoadedScopeRef.current = requestScope;
       }
       if (nextPolicy) {
@@ -897,14 +880,16 @@ const ManagePoints: React.FC = () => {
       }
       if (nextOrders) setOrders(nextOrders);
       if (walletListCommitted) {
+        rememberOverviewPage(walletPage);
         setOverviewNextCursor(walletPage.nextCursor);
         setRankManualAdjustEarnedPointsByUid(
           nextRankManualAdjustEarnedPointsByUid,
         );
+        // History is read only when a teacher opens it.
         setSelectedUid((current) =>
           current && nextWallets.some((wallet) => wallet.uid === current)
             ? current
-            : nextWallets[0]?.uid || "",
+            : "",
         );
       }
     } catch (error: any) {
@@ -934,14 +919,18 @@ const ManagePoints: React.FC = () => {
   };
 
   useEffect(() => {
-    setGrantFeedback("");
     setProductFeedback("");
     setOrderFeedback("");
   }, [searchParams]);
 
   useEffect(() => {
     setWallets([]);
-    setStudents([]);
+    setPicked([]);
+    setGrantProgress(null);
+    setGrantIssues([]);
+    grantStopRef.current = true;
+    adjustScopeRef.current = null;
+    accountIdsRef.current.clear();
     setTransactions([]);
     setTransactionCursor("");
     setTransactionsError("");
@@ -968,9 +957,6 @@ const ManagePoints: React.FC = () => {
     setLoadedView("");
     setOverviewPages({ key: "", cursors: [""], page: 1 });
     setOverviewNextCursor("");
-    setGrantPages({ key: "", cursors: [""], page: 1 });
-    setGrantNextCursor("");
-    setGrantReadError("");
     setShopLoadError("");
   }, [requestScope]);
 
@@ -1048,136 +1034,6 @@ const ManagePoints: React.FC = () => {
   }, [classFilter, classOptions]);
 
   useEffect(() => {
-    if (activeTab !== "overview") return;
-    if (sortedWallets.length === 0) {
-      if (selectedUid) setSelectedUid("");
-      return;
-    }
-
-    if (!selectedUid) {
-      setSelectedUid(paginatedWallets[0]?.uid || sortedWallets[0]?.uid || "");
-      return;
-    }
-
-    if (!filteredWallets.some((wallet) => wallet.uid === selectedUid)) {
-      setSelectedUid(paginatedWallets[0]?.uid || sortedWallets[0]?.uid || "");
-      return;
-    }
-
-    if (!paginatedWallets.some((wallet) => wallet.uid === selectedUid)) {
-      setSelectedUid(paginatedWallets[0]?.uid || "");
-    }
-  }, [
-    activeTab,
-    filteredWallets,
-    paginatedWallets,
-    selectedUid,
-    sortedWallets,
-  ]);
-
-  useEffect(() => {
-    if (
-      grantClassFilter !== "all" &&
-      !grantClassOptions.some((option) => option.value === grantClassFilter)
-    )
-      setGrantClassFilter("all");
-  }, [grantClassFilter, grantClassOptions]);
-
-  useEffect(() => {
-    if (
-      grantSelectedUid &&
-      !filteredGrantStudents.some((student) => student.uid === grantSelectedUid)
-    ) {
-      setGrantSelectedUid(filteredGrantStudents[0]?.uid || "");
-    }
-  }, [filteredGrantStudents, grantSelectedUid]);
-
-  useEffect(() => {
-    if (!scopeReady || !canRead || activeTab !== "grant") return;
-    if (
-      !isGlobalGrantSearch &&
-      (grantGradeFilter === "all" || grantClassFilter === "all")
-    ) {
-      setStudents([]);
-      setGrantSelectedUid("");
-      setGrantNextCursor("");
-      setGrantLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    const loadGrantStudents = async () => {
-      setGrantLoading(true);
-      setGrantReadError("");
-      setStudents([]);
-      setGrantSelectedUid("");
-      setGrantNextCursor("");
-      try {
-        const page = await getCanonicalPointWalletPage(
-          config,
-          grantSelection,
-          grantCursor,
-          OVERVIEW_PAGE_SIZE,
-        );
-        if (cancelled || !isCurrentScope()) return;
-        const nextStudents = page.wallets.map((wallet) => ({
-          uid: wallet.uid,
-          studentName: wallet.studentName,
-          grade: wallet.grade,
-          class: wallet.class,
-          number: wallet.number,
-          email: "",
-        }));
-        setWallets(
-          page.wallets.map(
-            (wallet) =>
-              latestWisWallet(
-                walletSnapshotsRef.current.get(wallet.uid) || null,
-                wallet,
-              )!,
-          ),
-        );
-        setGrantNextCursor(page.nextCursor);
-        setStudents(nextStudents);
-        setGrantSelectedUid((prev) =>
-          prev && nextStudents.some((student) => student.uid === prev)
-            ? prev
-            : nextStudents[0]?.uid || "",
-        );
-      } catch (error: any) {
-        if (
-          !cancelled &&
-          isCurrentScope() &&
-          grantCursor &&
-          error?.details?.reason === "WIS_OVERVIEW_PAGE_CHANGED"
-        ) {
-          setGrantPages({ key: grantSelectionKey, cursors: [""], page: 1 });
-          return;
-        }
-        if (!cancelled && isCurrentScope())
-          setGrantReadError(
-            error?.message ||
-              "학생 명단을 불러오지 못했습니다. 다시 시도해 주세요.",
-          );
-      } finally {
-        if (!cancelled) setGrantLoading(false);
-      }
-    };
-
-    void loadGrantStudents();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    requestScope,
-    activeTab,
-    canRead,
-    grantSelectionKey,
-    grantCursor,
-    grantReadRefresh,
-  ]);
-
-  useEffect(() => {
     setOrderMemo(selectedOrder?.reviewReason || "");
   }, [selectedOrder?.id, selectedOrder?.memo]);
 
@@ -1220,21 +1076,6 @@ const ManagePoints: React.FC = () => {
       };
     });
   };
-  const handleGrantPageChange = (page: number) => {
-    if (grantLoading || (page > currentGrantPage && !grantNextCursor)) return;
-    setGrantPages((previous) => {
-      const cursors =
-        previous.key === grantSelectionKey ? [...previous.cursors] : [""];
-      if (page === currentGrantPage + 1)
-        cursors[currentGrantPage] = grantNextCursor;
-      return {
-        key: grantSelectionKey,
-        cursors,
-        page: Math.max(1, Math.min(page, cursors.length)),
-      };
-    });
-  };
-
   const updatePolicyDraft = (updater: (prev: PointPolicy) => PointPolicy) => {
     setPolicyDraft((prev) => updater(prev));
     setPolicyDirty(true);
@@ -1408,134 +1249,169 @@ const ManagePoints: React.FC = () => {
     return rawMessage;
   };
 
-  const handleSaveGrant = async (
-    event: React.FormEvent,
-    mode: GrantMode = "grant",
-  ) => {
-    event.preventDefault();
-    if (!selectedGrantStudent || !canManage || grantSubmittingMode) return;
+  // A follow-up read only for listed accounts the grant could not update
+  // exactly; it never changes the outcome the teacher was already shown.
+  const refreshWalletQuietly = (uid: string) => {
+    const refreshToken = {};
+    walletRefreshRef.current.set(uid, refreshToken);
+    void getCanonicalPointWallet(config, uid)
+      .then((nextWallet) => {
+        if (
+          !nextWallet ||
+          !isCurrentScope() ||
+          walletRefreshRef.current.get(uid) !== refreshToken ||
+          Number(nextWallet.revision || 0) <
+            (walletRevisionsRef.current.get(uid) || 0)
+        )
+          return;
+        walletRevisionsRef.current.set(uid, Number(nextWallet.revision || 0));
+        setWallets((previous) =>
+          previous.map((wallet) =>
+            wallet.uid === uid ? latestWisWallet(wallet, nextWallet)! : wallet,
+          ),
+        );
+      })
+      .catch(() => undefined);
+  };
 
-    const numericAmount = Number(grantAmount);
-    if (!numericAmount || numericAmount < 1) {
-      setGrantFeedback("위스 수량은 1 이상으로 입력해 주세요.");
-      return;
-    }
-    if (!grantReason.trim()) {
-      setGrantFeedback(
-        mode === "grant"
-          ? "위스 지급 사유를 입력해 주세요."
-          : "위스 환수 사유를 입력해 주세요.",
-      );
-      return;
-    }
-
-    const actionLabel = mode === "grant" ? "지급" : "환수";
-    setGrantSubmittingMode(mode);
-    setGrantFeedback("");
+  const handleSubmitGrant = async ({
+    mode,
+    amount,
+    reason,
+  }: WisGrantRequest): Promise<number> => {
+    if (!canManage || grantProgress || !picked.length) return 0;
+    const students = picked;
+    const names = new Map(
+      students.map((student) => [student.uid, student.studentName]),
+    );
+    const targets = students.map((student) => {
+      const accountId = accountIdsRef.current.get(student.uid);
+      const revision = walletRevisionsRef.current.get(student.uid) || 0;
+      return accountId && revision > 0
+        ? { uid: student.uid, accountId, revision }
+        : { uid: student.uid };
+    });
+    const delta = mode === "reclaim" ? -amount : amount;
+    const actionLabel = mode === "reclaim" ? "환수" : "지급";
+    const inexact = new Set<string>();
+    grantStopRef.current = false;
+    setGrantIssues([]);
+    setGrantProgress({ settled: 0, total: targets.length });
+    let outcome: WisAdjustBatchOutcome;
     try {
-      const intentKey = JSON.stringify([
-        actor.uid,
-        config?.year,
-        config?.semester,
-        selectedGrantStudent.uid,
-        mode,
-        numericAmount,
-        grantReason.trim(),
-      ]);
-      if (grantIntentRef.current?.key !== intentKey)
-        grantIntentRef.current = {
-          key: intentKey,
-          sourceId: `manual_${crypto.randomUUID()}`,
-        };
-      const result = await adjustPoints({
+      outcome = await adjustCanonicalPointsBatch({
         config,
-        uid: selectedGrantStudent.uid,
-        delta: mode === "reclaim" ? -numericAmount : numericAmount,
-        sourceId: grantIntentRef.current.sourceId,
-        sourceLabel: grantReason.trim(),
-        mode,
+        targets,
+        delta,
+        reason,
         actor,
-      });
-      if (!isCurrentScope()) return;
-      grantIntentRef.current = null;
-      setGrantAmount("");
-      setGrantReason("");
-      const grantedUid = selectedGrantStudent.uid;
-      walletRevisionsRef.current.set(
-        grantedUid,
-        Math.max(
-          walletRevisionsRef.current.get(grantedUid) || 0,
-          Number(result.accountRevision || 0),
-        ),
-      );
-      // Only use the committed server balance. A later read failure must never
-      // turn an acknowledged grant into a failed grant or prompt a second one.
-      setWallets((previous) =>
-        previous.map((wallet) =>
-          wallet.uid === grantedUid
-            ? latestWisWallet(wallet, {
-                ...wallet,
-                balance: result.balance,
-                revision: result.accountRevision,
-              })!
-            : wallet,
-        ),
-      );
-      setSelectedUid(grantedUid);
-      showToast({
-        tone: "success",
-        title: `${actionLabel}되었습니다.`,
-        message: `${selectedGrantStudent.studentName} · 잔액 ${Number(result.balance).toLocaleString("ko-KR")} 위스`,
-      });
-      const refreshToken = {};
-      walletRefreshRef.current.set(grantedUid, refreshToken);
-      void getCanonicalPointWallet(config, grantedUid)
-        .then((nextWallet) => {
-          if (
-            !isCurrentScope() ||
-            walletRefreshRef.current.get(grantedUid) !== refreshToken
-          )
-            return;
-          if (
-            Number(nextWallet?.revision || 0) <
-            (walletRevisionsRef.current.get(grantedUid) || 0)
-          )
-            return;
+        scope: adjustScopeRef.current,
+        shouldStop: () => grantStopRef.current || !isCurrentScope(),
+        onProgress: (settled, total) => {
+          if (isCurrentScope()) setGrantProgress({ settled, total });
+        },
+        onResult: (result) => {
+          if (!isCurrentScope()) return;
           walletRevisionsRef.current.set(
-            grantedUid,
-            Number(nextWallet?.revision || 0),
+            result.uid,
+            Math.max(
+              walletRevisionsRef.current.get(result.uid) || 0,
+              result.accountRevision,
+            ),
           );
-          if (nextWallet)
-            setWallets((previous) =>
-              previous.map((wallet) =>
-                wallet.uid === grantedUid
-                  ? latestWisWallet(wallet, nextWallet)!
-                  : wallet,
-              ),
-            );
-        })
-        .catch(() => {
+          const known = walletSnapshotsRef.current.get(result.uid);
           if (
-            !isCurrentScope() ||
-            walletRefreshRef.current.get(grantedUid) !== refreshToken
+            !known ||
+            Number(known.revision || 0) + 1 !== result.accountRevision
           )
-            return;
-          setGrantFeedback(
-            `${actionLabel}은 완료되었습니다. 최신 내역은 위스 현황에서 다시 불러와 주세요.`,
+            inexact.add(result.uid);
+          if (known)
+            walletSnapshotsRef.current.set(
+              result.uid,
+              applyWisAdjustment(known, result, delta),
+            );
+          setWallets((previous) =>
+            previous.map((wallet) =>
+              wallet.uid === result.uid
+                ? applyWisAdjustment(wallet, result, delta)
+                : wallet,
+            ),
           );
-        });
+        },
+      });
     } catch (error: any) {
-      console.error("Failed to adjust points:", error);
-      if (!isCurrentScope()) return;
-      const failureMessage = getGrantFailureMessage(error, mode);
+      if (!isCurrentScope()) return 0;
+      setGrantProgress(null);
       showToast({
         tone: "error",
         title: `위스 ${actionLabel}에 실패했습니다.`,
-        message: failureMessage,
+        message: getGrantFailureMessage(error, mode),
       });
-    } finally {
-      if (isCurrentScope()) setGrantSubmittingMode(null);
+      return 0;
     }
+    if (!isCurrentScope()) return 0;
+    if (outcome.scope) adjustScopeRef.current = outcome.scope;
+    const succeeded = new Set(outcome.succeeded.map((result) => result.uid));
+    setGrantProgress(null);
+    setPicked((previous) =>
+      previous.filter((student) => !succeeded.has(student.uid)),
+    );
+    const issues: WisGrantIssue[] = outcome.failed.map((failure) => ({
+      uid: failure.uid,
+      studentName: names.get(failure.uid) || "",
+      message: getGrantFailureMessage(failure.error, mode),
+    }));
+    if (outcome.stopped)
+      issues.push({
+        uid: outcome.stopped.uid,
+        studentName: names.get(outcome.stopped.uid) || "",
+        message: getGrantFailureMessage(outcome.stopped.error, mode),
+      });
+    setGrantIssues(issues);
+
+    const visible = new Set(walletsRef.current.map((wallet) => wallet.uid));
+    const refresh = [...inexact].filter((uid) => visible.has(uid));
+    if (refresh.length > 3) void refreshOverviewData().catch(() => undefined);
+    else refresh.forEach(refreshWalletQuietly);
+
+    const done = outcome.succeeded.length;
+    const amountText = `${amount.toLocaleString("ko-KR")}위스`;
+    const unsent = outcome.pending.length;
+    if (done === targets.length) {
+      showToast({
+        tone: "success",
+        title: `${done}명에게 ${amountText}를 ${actionLabel}했습니다.`,
+        message: reason,
+      });
+    } else if (!outcome.stopped && !outcome.failed.length) {
+      showToast({
+        tone: "info",
+        title: `${done}명 ${actionLabel} 후 중지했습니다.`,
+        message: `남은 ${unsent}명은 선택된 상태로 두었습니다.`,
+      });
+    } else if (done > 0) {
+      showToast({
+        tone: "warning",
+        title: `${done}명만 ${actionLabel}했습니다.`,
+        message: [
+          `처리하지 못한 학생 ${issues.length}명`,
+          unsent ? `보내지 않은 학생 ${unsent}명` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      });
+    } else {
+      showToast({
+        tone: "error",
+        title: `위스 ${actionLabel}에 실패했습니다.`,
+        message: issues[0]?.message || "잠시 후 다시 시도해 주세요.",
+      });
+    }
+    return done;
+  };
+
+  const handleStopGrant = () => {
+    grantStopRef.current = true;
   };
 
   const handleSavePolicy = async () => {
@@ -2066,12 +1942,7 @@ const ManagePoints: React.FC = () => {
     if (!isCurrentScope()) return;
     const request = {};
     walletListRequestRef.current = request;
-    const page = await getCanonicalPointWalletPage(
-      config,
-      overviewSelection,
-      overviewCursor,
-      OVERVIEW_PAGE_SIZE,
-    );
+    const page = await readOverviewPage();
     const nextWallets = page.wallets;
     if (
       !isCurrentScope() ||
@@ -2085,6 +1956,7 @@ const ManagePoints: React.FC = () => {
       ? await getPointRankManualAdjustEarnedPointsMap(config)
       : {};
     if (!commitWalletList(nextWallets, request)) return;
+    rememberOverviewPage(page);
     setOverviewNextCursor(page.nextCursor);
     setRankManualAdjustEarnedPointsByUid(nextRankManualAdjustEarnedPointsByUid);
     if (selectedUidRef.current) {
@@ -2202,6 +2074,9 @@ const ManagePoints: React.FC = () => {
   // 위스피 moved to its own top-level menu; keep old bookmarks working.
   if (requestedTab === "stocks")
     return <Navigate to="/teacher/wispi" replace />;
+  // 지급 및 환수 merged into 위스 현황·지급 (2026-12-10).
+  if (requestedTab === "grant")
+    return <Navigate to="/teacher/points" replace />;
 
   if (!canRead) {
     return (
@@ -2333,53 +2208,17 @@ const ManagePoints: React.FC = () => {
               onAdjustmentDraftChange={setAdjustmentDraftValue}
               onSubmitAdjustmentUpdate={handleSubmitAdjustmentUpdate}
               onSubmitAdjustmentCancel={handleSubmitAdjustmentCancel}
-            />
-          )}
-
-          {!loading && activeTab === "grant" && (
-            <PointGrantTab
-              students={filteredGrantStudents}
-              selectedStudent={selectedGrantStudent}
-              selectedUid={grantSelectedUid}
-              rankPolicy={savedPolicy.rankPolicy}
-              rankManualAdjustEarnedPointsByUid={
-                rankManualAdjustEarnedPointsByUid
-              }
-              canManage={canManage}
-              manualAdjustEnabled={savedPolicy.manualAdjustEnabled}
-              allowNegativeBalance={savedPolicy.allowNegativeBalance}
-              loading={grantLoading}
-              currentPage={currentGrantPage}
-              hasNextPage={!!grantNextCursor}
-              onPageChange={handleGrantPageChange}
-              readError={grantReadError}
-              onRetry={() => setGrantReadRefresh((value) => value + 1)}
-              gradeFilter={grantGradeFilter}
-              classFilter={grantClassFilter}
-              numberFilter={grantNumberFilter}
-              nameSearch={grantNameSearch}
-              gradeOptions={grantGradeOptions.map((option) => option.value)}
-              classOptions={grantClassOptions.map((option) => option.value)}
-              numberOptions={grantNumberOptions}
-              amount={grantAmount}
-              reason={grantReason}
-              feedback={grantFeedback}
-              submittingMode={grantSubmittingMode}
-              onGradeFilterChange={(value) => {
-                setGrantGradeFilter(value);
-                setGrantClassFilter("all");
-                setGrantNumberFilter("all");
+              actorUid={actor.uid}
+              manualAdjustEnabled={savedPolicy.manualAdjustEnabled !== false}
+              picked={picked}
+              onPickedChange={(next) => {
+                setPicked(next);
+                if (!next.length) setGrantIssues([]);
               }}
-              onClassFilterChange={(value) => {
-                setGrantClassFilter(value);
-                setGrantNumberFilter("all");
-              }}
-              onNumberFilterChange={setGrantNumberFilter}
-              onNameSearchChange={setGrantNameSearch}
-              onSelectStudent={setGrantSelectedUid}
-              onAmountChange={setGrantAmount}
-              onReasonChange={setGrantReason}
-              onSubmit={handleSaveGrant}
+              grantProgress={grantProgress}
+              grantIssues={grantIssues}
+              onSubmitGrant={handleSubmitGrant}
+              onStopGrant={handleStopGrant}
             />
           )}
 
@@ -2527,7 +2366,7 @@ const ManagePoints: React.FC = () => {
       </main>
     </div>
   );
-  return ["overview", "grant", "policy", "ranks"].includes(activeTab) ? (
+  return ["overview", "policy", "ranks"].includes(activeTab) ? (
     <TeacherPointManagementLayout>{content}</TeacherPointManagementLayout>
   ) : (
     content
