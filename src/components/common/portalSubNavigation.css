@@ -483,3 +483,42 @@
 @media (max-width: 767px) {
   .teacher-sub-workspace--tabs { padding: 16px 16px 0; }
 }
+
+/* 2026-12-10 사용자 지시: 메뉴가 몇 개뿐인 화면은 왼쪽 레일 대신 위스피처럼 상단 탭.
+   그 안에서 한 번 더 나뉘는 구획 탭(nested)은 같은 밑줄 탭을 겹치지 않도록
+   위스피 국내/해외 전환과 같은 테두리 버튼으로 낮춰 보인다. */
+.teacher-sub-navigation.teacher-sub-navigation--nested .teacher-settings-sections {
+  gap: 6px;
+  margin-bottom: 20px;
+  padding-block: 4px;
+  border-bottom: 0;
+}
+
+/* 사용자 지시로 보이는 높이는 36px로 낮추고, 누르는 영역은 위아래 4px씩 넓혀 44px를 지킨다. */
+.teacher-sub-navigation--nested .ws-page-tabs > :is(button, a) {
+  position: relative;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--ws-border, #e5e7eb);
+  border-radius: 8px;
+  color: var(--ws-text, #1f2937);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.teacher-sub-navigation--nested .ws-page-tabs > :is(button, a)::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
+.teacher-sub-navigation--nested .ws-page-tabs > :is(button, a):hover {
+  border-color: var(--ws-border-blue, #bfdbfe);
+}
+
+.teacher-sub-navigation--nested .ws-page-tabs > :is(button, a):is(.is-active, [aria-current="page"], [aria-pressed="true"]) {
+  border-color: var(--ws-primary, #2563eb);
+  background: var(--ws-primary-soft, #eff6ff);
+  color: var(--ws-primary, #2563eb);
+  font-weight: 700;
+}

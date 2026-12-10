@@ -265,18 +265,51 @@
 .teacher-wis-shop__inventory-label .ws-info-help {
   margin: 0;
 }
+/* 학생 상점과 같은 칸 수: 실제 목록 너비 860px 이상 5열, 600~859 4열,
+   420~599 3열, 그보다 좁으면 2열(280px 미만 1열). */
+.teacher-wis-shop__products-frame {
+  container: wis-products / inline-size;
+}
+
 .teacher-wis-shop__products {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+@container wis-products (min-width: 420px) {
+  .teacher-wis-shop__products {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container wis-products (min-width: 600px) {
+  .teacher-wis-shop__products {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px 14px;
+  }
+}
+
+@container wis-products (min-width: 860px) {
+  .teacher-wis-shop__products {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 28px 16px;
+  }
+}
+
+@container wis-products (max-width: 279.98px) {
+  .teacher-wis-shop__products {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .teacher-wis-shop__product {
+  container: wis-product-card / inline-size;
   display: grid;
   grid-template-rows: auto 1fr;
   min-width: 0;
-  gap: 16px;
-  padding: 16px;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--ws-border, #e5e7eb);
   border-radius: 12px;
   background: var(--ws-surface, #ffffff);
@@ -310,11 +343,15 @@
   gap: 8px 12px;
 }
 .teacher-wis-shop__product-title h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   margin: 0;
   color: var(--ws-text-strong, #111827);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  line-height: 1.6;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .teacher-wis-shop__badge {
@@ -346,9 +383,9 @@
 }
 .teacher-wis-shop__price {
   display: block;
-  margin-top: 8px;
+  margin-top: 4px;
   color: var(--ws-text-strong, #111827);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 800;
 }
 .teacher-wis-shop__description {
@@ -356,19 +393,19 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   color: var(--ws-text-muted, #6b7280);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .teacher-wis-shop__stock {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 16px 0 0;
+  gap: 8px;
+  margin: 12px 0 0;
 }
 .teacher-wis-shop__stock div {
-  min-width: 48px;
+  min-width: 0;
 }
 .teacher-wis-shop__stock dt {
   color: var(--ws-text-muted, #6b7280);
@@ -378,9 +415,9 @@
   display: flex;
   align-items: baseline;
   gap: 4px;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   color: var(--ws-text-strong, #111827);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -414,6 +451,18 @@
 }
 .teacher-wis-shop__product-actions .teacher-wis-shop__button.is-danger {
   border-color: var(--ws-danger-border, #fecaca);
+}
+/* 5열 격자에서 카드 폭이 220px보다 좁으면 수정 버튼을 한 줄 전체로 두고
+   숨기기(판매 재개)·보관이 다음 줄을 나눈다: 글자가 세 줄로 접히지 않게. */
+@container wis-product-card (max-width: 219.98px) {
+  .teacher-wis-shop__product-actions .teacher-wis-shop__button:first-child {
+    flex-basis: 100%;
+    white-space: nowrap;
+  }
+  .teacher-wis-shop__product-actions .teacher-wis-shop__button {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
 }
 .teacher-wis-shop__empty {
   display: flex;
@@ -991,19 +1040,8 @@
   .teacher-wis-shop__toolbar--sticky .teacher-wis-shop__search {
     width: 180px;
   }
-  .teacher-wis-shop__products {
-    gap: 16px;
-  }
   .teacher-wis-shop__product-title h3 {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
     font-size: 14px;
-    line-height: 1.5;
-  }
-  .teacher-wis-shop__price {
-    font-size: 18px;
   }
   .teacher-wis-shop__editor {
     padding: 16px;

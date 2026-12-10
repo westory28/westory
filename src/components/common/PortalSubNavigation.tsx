@@ -11,6 +11,8 @@ interface PortalSubNavigationProps {
   onOpenChange?: (open: boolean) => void;
   className?: string;
   variant?: "tree" | "tabs";
+  /** Section tabs under a page's own tabs: the title is for screen readers only. */
+  nested?: boolean;
 }
 
 /** Flat page choices or a hierarchical content tree, shared by both portals. */
@@ -23,6 +25,7 @@ const PortalSubNavigation: React.FC<PortalSubNavigationProps> = ({
   onOpenChange,
   className = "",
   variant = "tree",
+  nested = false,
 }) => {
   const [localOpen, setLocalOpen] = useState(false);
   const expanded = open ?? localOpen;
@@ -65,7 +68,7 @@ const PortalSubNavigation: React.FC<PortalSubNavigationProps> = ({
 
   return (
     <aside
-      className={`teacher-settings-navigation teacher-sub-navigation${variant === "tabs" ? " teacher-sub-navigation--tabs" : ""} ${className}`}
+      className={`teacher-settings-navigation teacher-sub-navigation${variant === "tabs" ? " teacher-sub-navigation--tabs" : ""}${nested ? " teacher-sub-navigation--nested" : ""} ${className}`}
       aria-label={title}
       onKeyDown={(event) => {
         if (event.key === "Escape" && expanded) {
@@ -78,12 +81,22 @@ const PortalSubNavigation: React.FC<PortalSubNavigationProps> = ({
       }}
     >
       <div className="teacher-settings-navigation-inner">
-        <div className="teacher-settings-heading">
-          {variant === "tabs" ? <h1>{title}</h1> : <h2>{title}</h2>}
-          {actions && (
-            <div className="teacher-sub-navigation-actions">{actions}</div>
-          )}
-        </div>
+        {nested && !actions ? (
+          <h2 className="sr-only">{title}</h2>
+        ) : (
+          <div className="teacher-settings-heading">
+            {nested ? (
+              <h2 className="sr-only">{title}</h2>
+            ) : variant === "tabs" ? (
+              <h1>{title}</h1>
+            ) : (
+              <h2>{title}</h2>
+            )}
+            {actions && (
+              <div className="teacher-sub-navigation-actions">{actions}</div>
+            )}
+          </div>
+        )}
         {variant === "tree" && (
           <button
             ref={toggleRef}

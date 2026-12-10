@@ -126,7 +126,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) repeat(3, 96px);
+  grid-template-columns: 44px minmax(0, 1fr) repeat(3, 88px);
   align-items: center;
   column-gap: 12px;
   padding-right: 4px;
@@ -134,8 +134,8 @@
 
 .wis-student-list.is-readonly .wis-list-head-grid,
 .wis-student-list.is-readonly .wis-row-pick {
-  grid-template-columns: minmax(0, 1fr) repeat(3, 96px);
-  padding-left: 16px;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 88px);
+  padding-left: 12px;
 }
 
 .wis-head-sorts,
@@ -225,36 +225,6 @@
   cursor: default;
 }
 
-.wis-row-name {
-  min-width: 0;
-}
-
-.wis-row-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.wis-row-title strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ws-text-strong, #111827);
-}
-
-.wis-row-meta {
-  display: block;
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--ws-text-muted, #6b7280);
-}
-
 .wis-row-balance,
 .wis-row-earned,
 .wis-row-spent {
@@ -278,11 +248,10 @@
   color: #e11d48;
 }
 
-.wis-compact-label {
-  display: none;
-}
-
 .wis-row-detail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   border: 1px solid var(--ws-border, #e5e7eb);
   border-radius: 8px;
@@ -297,6 +266,10 @@
   background: var(--ws-primary-soft, #eff6ff);
 }
 
+.wis-row-detail .ws-info-help__icon {
+  display: none;
+}
+
 .wis-list-empty {
   padding: 48px 20px;
   text-align: center;
@@ -304,20 +277,35 @@
   color: var(--ws-text-soft, #9ca3af);
 }
 
+/* 좁은 목록: 학년·반·번호·이름과 보유 위스만 표로 두고, 나머지(누적·사용·등급·
+   거래 내역)는 오른쪽 i 버튼의 학생 위스 정보에서 본다. */
 @container wis-list (max-width: 599px) {
+  .wis-list-head,
+  .wis-row {
+    --wis-student-grade: 28px;
+    --wis-student-class: 24px;
+    --wis-student-number: 28px;
+    --wis-student-gap: 2px;
+  }
   .wis-list-head-grid {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 40px auto minmax(0, 1fr);
+    column-gap: 8px;
   }
   .wis-student-list.is-readonly .wis-list-head-grid {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
   }
   .wis-head-sorts {
     display: flex;
     justify-content: flex-end;
-    gap: 2px;
+    gap: 0;
   }
   .wis-sort-button {
-    padding: 0 6px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .wis-sort-button svg {
+    width: 12px;
+    height: 12px;
   }
   .wis-sort-long {
     display: none;
@@ -326,52 +314,39 @@
     display: inline;
   }
   .wis-head-detail-space {
-    display: none;
+    width: 44px;
+    margin-right: 4px;
   }
   .wis-row-pick {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    grid-template-areas:
-      "check name balance"
-      "check name totals";
-    row-gap: 2px;
-    min-height: 64px;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    column-gap: 8px;
+    min-height: 52px;
+    padding-top: 4px;
+    padding-bottom: 4px;
   }
   .wis-student-list.is-readonly .wis-row-pick {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "name balance"
-      "name totals";
+    padding-right: 12px;
   }
-  .wis-row-pick > .wis-check-cell {
-    grid-area: check;
-  }
-  .wis-row-name {
-    grid-area: name;
-  }
-  .wis-row-balance {
-    grid-area: balance;
-    font-size: 15px;
-  }
-  .wis-row-totals {
-    grid-area: totals;
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-  .wis-row-earned,
-  .wis-row-spent {
-    font-size: 12px;
-  }
-  .wis-compact-label {
-    display: inline;
-    font-weight: 600;
-    color: var(--ws-text-muted, #6b7280);
-  }
-  .wis-row-date {
+  .wis-row-totals,
+  .wis-student-cells__extra {
     display: none;
   }
+  .wis-row-balance {
+    font-size: 14px;
+  }
   .wis-row-detail {
-    width: 56px;
+    width: 44px;
+    margin-right: 4px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ws-text-muted, #6b7280);
+  }
+  .wis-row-detail-text {
+    display: none;
+  }
+  .wis-row-detail .ws-info-help__icon {
+    display: block;
   }
 }
 

@@ -12,11 +12,8 @@ import {
   getPointRankDisplay,
   getPointWalletCumulativeEarned,
 } from "../../../../lib/pointRanks";
-import {
-  formatPointDateShortTime,
-  formatPointStudentLabel,
-  formatWisAmount,
-} from "../../../../lib/pointFormatters";
+import { InfoHelpIcon } from "../../../../components/common/InfoHelp";
+import { formatWisAmount } from "../../../../lib/pointFormatters";
 import { readStorage, writeStorage } from "../../../../lib/safeStorage";
 import type {
   PointRankPolicy,
@@ -32,6 +29,7 @@ import WisGrantPanel, {
   type WisPickedStudent,
 } from "./WisGrantPanel";
 import WisSheetDialog from "./WisSheetDialog";
+import { WisStudentCells, WisStudentHeadCells } from "./WisStudentCells";
 import WisStudentDetail from "./WisStudentDetail";
 import "./TeacherWisOverview.css";
 
@@ -430,7 +428,7 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
                     />
                   </label>
                 )}
-                <span>학생</span>
+                <WisStudentHeadCells />
                 <span className="wis-head-sorts">
                   {sortButton("balance", "보유 위스", "보유")}
                   {sortButton("earnedTotal", "누적 적립", "누적")}
@@ -456,38 +454,23 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
                       rankManualAdjustEarnedPointsByUid[wallet.uid] || 0,
                   });
                   const isPicked = pickedUids.has(wallet.uid);
-                  const affiliation = formatPointStudentLabel(wallet) || "-";
                   const cells = (
                     <>
-                      <span className="wis-row-name">
-                        <span className="wis-row-title">
-                          <strong>{name}</strong>
-                          <PointRankBadge rank={rank} size="sm" />
-                        </span>
-                        <span className="wis-row-meta">
-                          {affiliation}
-                          {wallet.lastTransactionAt ? (
-                            <span className="wis-row-date">
-                              {` · ${formatPointDateShortTime(wallet.lastTransactionAt)}`}
-                            </span>
-                          ) : null}
-                        </span>
-                      </span>
+                      <WisStudentCells
+                        student={wallet}
+                        nameExtra={<PointRankBadge rank={rank} size="sm" />}
+                      />
                       <span className="wis-row-balance">
                         {formatWisAmount(wallet.balance || 0)}
                       </span>
                       <span className="wis-row-totals">
                         <span className="wis-row-earned">
-                          <span className="wis-compact-label">누적 </span>
-                          <span>
-                            {formatWisAmount(
-                              getPointWalletCumulativeEarned(wallet),
-                            )}
-                          </span>
+                          {formatWisAmount(
+                            getPointWalletCumulativeEarned(wallet),
+                          )}
                         </span>
                         <span className="wis-row-spent">
-                          <span className="wis-compact-label">사용 </span>
-                          <span>{formatWisAmount(wallet.spentTotal || 0)}</span>
+                          {formatWisAmount(wallet.spentTotal || 0)}
                         </span>
                       </span>
                     </>
@@ -519,7 +502,8 @@ const PointsOverviewTab: React.FC<PointsOverviewTabProps> = ({
                             aria-label={`${name} 위스 내역`}
                             onClick={() => onSelectWallet(wallet.uid)}
                           >
-                            내역
+                            <span className="wis-row-detail-text">내역</span>
+                            <InfoHelpIcon />
                           </button>
                         </>
                       ) : (

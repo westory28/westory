@@ -113,48 +113,63 @@ async function verifyWisManagement(page, width, label) {
   const navigation = page.locator('.teacher-wis-management-workspace > .teacher-sub-navigation');
   const content = page.locator('.teacher-wis-management-workspace > .teacher-sub-content');
   const menu = navigation.locator('nav[aria-label="위스 관리 메뉴"]');
-  const toggle = navigation.locator('.teacher-settings-menu-toggle');
-  const mobile = width < 768;
   await navigation.waitFor();
-  assert.equal(await menu.isVisible(), !mobile);
+  // Three pages only: top tabs like 위스피 at every width, never a rail or a disclosure.
+  assert.equal(await menu.isVisible(), true);
+  assert.equal(await navigation.locator('.teacher-settings-menu-toggle').count(), 0);
+  assert.equal(await navigation.locator('h1').textContent(), '위스 관리');
   const navBox = await navigation.boundingBox();
   const contentBox = await content.boundingBox();
-  assert(mobile ? navBox.y + navBox.height <= contentBox.y + 1 : navBox.x + navBox.width <= contentBox.x + 1,
-    'Management uses a desktop left sidebar and a mobile disclosure');
+  assert(navBox.y + navBox.height <= contentBox.y + 1, 'Management tabs sit above the content');
+  assert(Math.abs(navBox.x - contentBox.x) <= 1, 'Tabs and content share the left edge');
   const sections = [
     ['overview', '위스 현황·지급'], ['policy', '운영 정책'], ['ranks', '등급 관리'],
   ];
-  if (mobile) await toggle.press('Enter');
   assert.deepEqual(await menu.locator('a > span').allTextContents(), sections.map(([, name]) => name));
-  if (mobile) await toggle.press('Enter');
+  const row = await menu.locator('a').evaluateAll(links => links.map(link => Math.round(link.getBoundingClientRect().top)));
+  assert.equal(new Set(row).size, 1, 'All three tabs share one row');
   for (const [tab, name] of sections) {
-    if (mobile) await toggle.press('Enter');
-    const link = menu.getByRole('link', { name, exact: true, includeHidden: true });
+    const link = menu.getByRole('link', { name, exact: true });
     await link.focus();
     const box = await link.boundingBox();
     assert(box.width >= 44 && box.height >= 44, `${name}: target is at least 44px`);
     await link.press('Enter');
     await page.waitForFunction((expected) => document.querySelector('[data-testid="selected-management"]')?.textContent === expected, name);
     assert.equal(await link.getAttribute('aria-current'), 'page');
-    if (mobile) {
-      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-      assert.equal(await toggle.evaluate(el => el === document.activeElement), true, 'Closing the menu restores keyboard focus');
+    if (tab !== 'overview') {
+      // Section choices of 운영 정책·등급 관리: bordered buttons below the page tabs, one page title.
+      const inner = content.locator('.teacher-sub-navigation--nested');
+      const sectionsNav = inner.locator('nav');
+      await sectionsNav.waitFor();
+      assert.equal(await page.locator('h1').count(), 1, `${tab}: one page title`);
+      assert.equal(await inner.locator('h2.sr-only').count(), 1, `${tab}: section title is for screen readers`);
+      const innerBox = await sectionsNav.boundingBox();
+      const tabsBox = await menu.boundingBox();
+      assert(tabsBox.y + tabsBox.height <= innerBox.y + 1, `${tab}: sections sit below the page tabs`);
+      assert(Math.abs(tabsBox.x - innerBox.x) <= 1, `${tab}: sections share the left edge`);
+      const second = sectionsNav.getByRole('button').nth(1);
+      await second.focus();
+      await second.press('Enter');
+      assert.equal(await second.getAttribute('aria-current'), 'page');
+      const style = await second.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const css = getComputedStyle(element);
+        const x = box.left + box.width / 2;
+        // Compact 36px chips keep a 44px pointer target through their ::after.
+        const hits = [box.top - 3.5, box.bottom + 3.5].map((y) => element.contains(document.elementFromPoint(x, y)));
+        return { border: css.borderTopWidth, bottom: css.borderBottomWidth, radius: css.borderTopLeftRadius, height: Math.round(box.height), hits };
+      });
+      assert.deepEqual(style, { border: '1px', bottom: '1px', radius: '8px', height: 36, hits: [true, true] }, `${tab}: compact section buttons with a 44px target`);
+      await page.screenshot({ path: path.join(evidence, `${label}-${tab}.png`) });
     }
     await noOverflow(page, `${label}-${tab}`);
   }
   await page.goBack();
   await page.waitForFunction(() => location.hash.endsWith('tab=policy'));
-  assert.equal(await menu.getByRole('link', { name: '운영 정책', exact: true, includeHidden: true }).getAttribute('aria-current'), 'page');
+  assert.equal(await menu.getByRole('link', { name: '운영 정책', exact: true }).getAttribute('aria-current'), 'page');
   await page.goForward();
   await page.waitForFunction(() => location.hash.endsWith('tab=ranks'));
-  assert.equal(await menu.getByRole('link', { name: '등급 관리', exact: true, includeHidden: true }).getAttribute('aria-current'), 'page');
-  if (mobile) {
-    await toggle.press('Enter');
-    await menu.getByRole('link').first().focus();
-    await page.keyboard.press('Escape');
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-    assert.equal(await toggle.evaluate(el => el === document.activeElement), true);
-  }
+  assert.equal(await menu.getByRole('link', { name: '등급 관리', exact: true }).getAttribute('aria-current'), 'page');
   const titleStyle = await content.locator('header.ws-page-header').evaluate(el => ({
     background: getComputedStyle(el).backgroundColor,
     position: getComputedStyle(el).position,
@@ -164,7 +179,7 @@ async function verifyWisManagement(page, width, label) {
   assert.equal(titleStyle.position, 'static');
   assert.equal(titleStyle.shadow, 'none');
   await page.screenshot({ path: path.join(evidence, `${label}.png`), fullPage: true });
-  checks.push({ label, leftSidebar: !mobile, mobileDisclosure: mobile, keyboard: true, backForward: true, titleStyle });
+  checks.push({ label, topTabs: true, keyboard: true, backForward: true, titleStyle });
 }
 async function verifyStudentLearning(page, label) {
   const url = (path, mode = "") =>

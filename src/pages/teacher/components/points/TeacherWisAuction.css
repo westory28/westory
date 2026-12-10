@@ -258,6 +258,31 @@
   color: var(--ws-success-text, #166534);
   font-weight: 700;
 }
+/* 학생은 다른 위스 목록과 같이 학년 | 반 | 번호 | 이름 칸으로 나눈다. */
+.teacher-wis-auction__bidders .is-num {
+  width: 44px;
+  text-align: center;
+}
+.teacher-wis-auction__bidders td.is-name {
+  max-width: 160px;
+  overflow: hidden;
+  color: var(--ws-text-strong, #111827);
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+.teacher-wis-auction__bidders .is-amount {
+  text-align: right;
+}
+.teacher-wis-auction__bidders .is-info {
+  display: none;
+  width: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  text-align: right;
+}
+.teacher-wis-auction__bidders .is-info .ws-info-help {
+  margin: 0;
+}
 @media (max-width: 767px) {
   .teacher-wis-auction__finish {
     flex-wrap: wrap;
@@ -284,6 +309,18 @@
   .teacher-wis-auction__edit,
   .teacher-wis-auction__bidders {
     grid-column: 1 / -1;
+  }
+  /* 좁은 화면: 상태·입찰 횟수는 i 안에 둔다. */
+  .teacher-wis-auction__bidders .is-extra {
+    display: none;
+  }
+  .teacher-wis-auction__bidders .is-info {
+    display: table-cell;
+  }
+  .teacher-wis-auction__bidders .is-num {
+    width: 36px;
+    padding-right: 4px;
+    padding-left: 4px;
   }
 }
 

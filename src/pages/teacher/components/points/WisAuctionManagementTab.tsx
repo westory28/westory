@@ -475,28 +475,66 @@ export default function WisAuctionManagementTab({ config, canManage }: Props) {
           <table>
             <thead>
               <tr>
-                <th scope="col">패들</th>
-                <th scope="col">학생</th>
-                <th scope="col">상태</th>
-                <th scope="col">금액</th>
-                <th scope="col">입찰</th>
+                <th scope="col" className="is-num">
+                  패들
+                </th>
+                <th scope="col" className="is-num">
+                  학년
+                </th>
+                <th scope="col" className="is-num">
+                  반
+                </th>
+                <th scope="col" className="is-num">
+                  번호
+                </th>
+                <th scope="col">이름</th>
+                <th scope="col" className="is-extra">
+                  상태
+                </th>
+                <th scope="col" className="is-amount">
+                  금액
+                </th>
+                <th scope="col" className="is-extra is-amount">
+                  입찰
+                </th>
+                <th scope="col" className="is-info">
+                  <span className="sr-only">상태와 입찰 횟수</span>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {bidders.rows.map((row) => (
-                <tr key={row.bidderId} data-status={row.status}>
-                  <td>{row.paddle}</td>
-                  <td>
-                    {[row.grade, row.class, row.number]
-                      .filter(Boolean)
-                      .join("-")}{" "}
-                    {row.studentName}
-                  </td>
-                  <td>{BIDDER_STATUS[row.status] || row.status}</td>
-                  <td>{row.amount ? formatWisAmount(row.amount) : "-"}</td>
-                  <td>{row.bids}회</td>
-                </tr>
-              ))}
+              {bidders.rows.map((row) => {
+                const status = BIDDER_STATUS[row.status] || row.status;
+                return (
+                  <tr key={row.bidderId} data-status={row.status}>
+                    <td className="is-num">{row.paddle}</td>
+                    <td className="is-num">{row.grade || "–"}</td>
+                    <td className="is-num">{row.class || "–"}</td>
+                    <td className="is-num">{row.number || "–"}</td>
+                    <td className="is-name">
+                      {row.studentName || "이름 없음"}
+                    </td>
+                    <td className="is-extra">{status}</td>
+                    <td className="is-amount">
+                      {row.amount ? formatWisAmount(row.amount) : "-"}
+                    </td>
+                    <td className="is-extra is-amount">{row.bids}회</td>
+                    <td className="is-info">
+                      <InfoHelp
+                        label={`${row.studentName || "이름 없음"} 입찰 정보`}
+                        sections={[
+                          {
+                            rows: [
+                              { label: "상태", content: status },
+                              { label: "입찰", content: `${row.bids}회` },
+                            ],
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

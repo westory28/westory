@@ -103,6 +103,52 @@ function NavigationFixture({ tree = false }: { tree?: boolean }) {
   );
 }
 
+// Same structure as PointPolicyTab/RankSettingsSidebar: a page workspace with nested section tabs.
+const sectionLabels = [
+  "시작 위스",
+  "출석·과제 보상",
+  "아주 긴 한글 이름으로 등록한 보상 구획",
+  "상점 운영",
+  "환수 기준",
+];
+function WisManagementSections({ label }: { label: string }) {
+  const [active, setActive] = useState(0);
+  return (
+    <PortalWorkspace
+      footerActive={false}
+      className="teacher-sub-workspace teacher-sub-workspace--page teacher-sub-workspace--tabs"
+    >
+      <PortalSubNavigation
+        variant="tabs"
+        nested
+        title={label === "운영 정책" ? "위스 운영 정책" : label}
+        activeLabel={sectionLabels[active]}
+      >
+        {sectionLabels.map((item, index) => (
+          <button
+            key={item}
+            type="button"
+            className={`teacher-settings-section${active === index ? " is-active" : ""}`}
+            aria-current={active === index ? "page" : undefined}
+            onClick={() => setActive(index)}
+          >
+            <span>{item}</span>
+          </button>
+        ))}
+      </PortalSubNavigation>
+      <div className="teacher-sub-content">
+        <header className="ws-page-header">
+          <h2>{label}</h2>
+        </header>
+        <section className="ws-surface">
+          <p data-testid="selected-management">{label}</p>
+          <p data-testid="selected-section">{sectionLabels[active]}</p>
+        </section>
+      </div>
+    </PortalWorkspace>
+  );
+}
+
 function Fixture() {
   const location = useLocation();
   const portal = location.pathname.startsWith("/student")
@@ -110,8 +156,12 @@ function Fixture() {
     : "teacher";
   const [collapsed, setCollapsed] = useState(false);
   const kind = new URLSearchParams(window.location.search).get("kind") || "map";
-  const pointTab = new URLSearchParams(location.search).get("tab") || "overview";
-  const pointLabel = TEACHER_POINT_TAB_LABELS[pointTab as keyof typeof TEACHER_POINT_TAB_LABELS] || TEACHER_POINT_TAB_LABELS.overview;
+  const pointTab =
+    new URLSearchParams(location.search).get("tab") || "overview";
+  const pointLabel =
+    TEACHER_POINT_TAB_LABELS[
+      pointTab as keyof typeof TEACHER_POINT_TAB_LABELS
+    ] || TEACHER_POINT_TAB_LABELS.overview;
   return (
     <PortalWorkspaceFooterProvider>
       <div
@@ -126,15 +176,23 @@ function Fixture() {
         <main className="min-h-0 w-full flex-1">
           {kind === "wis-management" ? (
             <TeacherPointManagementLayout>
-              <div className="ws-page">
-                <header className="ws-page-header"><h1>{pointLabel}</h1></header>
-                <section className="ws-surface">
-                  <h2>선택한 관리 화면</h2>
-                  <p data-testid="selected-management">{pointLabel}</p>
-                  <p>학생별 위스 현황과 지급 내역을 확인하는 긴 한글 검증 자료</p>
-                  <button type="button">자료 확인</button>
-                </section>
-              </div>
+              {pointTab === "policy" || pointTab === "ranks" ? (
+                <WisManagementSections label={pointLabel} />
+              ) : (
+                <div className="ws-page">
+                  <header className="ws-page-header">
+                    <h1>{pointLabel}</h1>
+                  </header>
+                  <section className="ws-surface">
+                    <h2>선택한 관리 화면</h2>
+                    <p data-testid="selected-management">{pointLabel}</p>
+                    <p>
+                      학생별 위스 현황과 지급 내역을 확인하는 긴 한글 검증 자료
+                    </p>
+                    <button type="button">자료 확인</button>
+                  </section>
+                </div>
+              )}
             </TeacherPointManagementLayout>
           ) : kind === "learning" ? (
             location.pathname.endsWith("/think-cloud") ? (

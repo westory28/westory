@@ -5,3 +5,16 @@
 .teacher-wis-management-workspace > .teacher-sub-content > div {
   min-height: 0;
 }
+
+/* 상단 탭 아래 내용은 바깥 작업 영역의 여백을 그대로 쓴다: 안쪽 ws-page와
+   운영 정책·등급 관리의 구획 탭 작업 영역이 여백을 한 번 더 두지 않게 한다. */
+.teacher-wis-management-workspace > .teacher-sub-content .ws-page {
+  max-width: none;
+  padding: 0 0 24px;
+}
+
+.teacher-wis-management-workspace > .teacher-sub-content .teacher-sub-workspace--tabs {
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+}

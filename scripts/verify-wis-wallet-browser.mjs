@@ -31,7 +31,7 @@ const imp = (file) =>
   JSON.stringify(path.join(root, file).replaceAll("\\", "/"));
 const service = `
 const teacher=new URLSearchParams(location.search).has('teacher');
-export const qa=window.wisWalletQa={calls:[],toasts:[],balance:100,revision:4,failRead:false,failCoreRead:false,holdNext:false,grantCount:0};
+export const qa=window.wisWalletQa={calls:[],toasts:[],balance:100,revision:4,failRead:false,failCoreRead:false,holdNext:false,grantCount:0,products:[],orders:[],...(window.__wisSeed||{})};
 const user={uid:teacher?'teacher':'student-a',email:'fixture@example.invalid',getIdTokenResult:async()=>({claims:{auth_time:1}})};
 let config={year:'2026',semester:'2'};
 qa.setSemester=semester=>{config={...config,semester};window.renderWalletFixture()};
@@ -76,7 +76,7 @@ if(qa.holdRosterNext){qa.holdRosterNext=false;await new Promise(resolve=>qa.rele
 export const listPointStudentTargets=async()=>[wallet()],listPointStudentTargetsByClass=async()=>[wallet()];
 export const getPointSchoolOptions=async()=>{qa.calls.push({kind:'school'});return{grades:[{value:'3',label:'3학년'}],classes:[{value:'1',label:'1반'},{value:'2',label:'2반'}]}};
 export const listStudentPointOrders=async()=>{qa.calls.push({kind:'orders'});return[]},listStudentPointProducts=async()=>{qa.calls.push({kind:'products'});return[]};
-export const listPointProducts=async()=>{qa.calls.push({kind:'products'});return[]},listPointOrders=async()=>{qa.calls.push({kind:'orders'});return[]},listPointTransactionsByUid=async()=>[];
+export const listPointProducts=async()=>{qa.calls.push({kind:'products'});return qa.products.map(row=>({...row}))},listPointOrders=async()=>{qa.calls.push({kind:'orders'});return qa.orders.map(row=>({...row}))},listPointTransactionsByUid=async()=>[];
 export const getStudentPointHallOfFame=async()=>null;
 export const getPendingCanonicalPointAdjustment=()=>null;
 export const latestWisWallet=(current,next)=>current&&next&&current.uid===next.uid&&current.revision>next.revision?current:next;
@@ -182,8 +182,9 @@ const errors = [],
   checks = [],
   layouts = [];
 let failure;
-async function open(width = 1280, teacher = false, tab = "overview") {
+async function open(width = 1280, teacher = false, tab = "overview", seed = null) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
+  if (seed) await page.addInitScript((value) => { window.__wisSeed = value; }, seed);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) =>
     route.request().url().startsWith(origin) ? route.continue() : route.abort(),
@@ -1002,6 +1003,121 @@ try {
   checks.push(
     "A completed abandoned tab request cannot block re-entry or launch hidden ledger reads; an account switch resets cached revisions and rejects a held prior-account overview response.",
   );
+  // Shared seed: products for the grid, one order per step for the tables.
+  const at = (minute) => ({ seconds: 1796860800 + minute * 60, nanoseconds: 0 });
+  const shopSeed = {
+    products: Array.from({ length: 7 }, (_, index) => ({
+      id: "product-" + index,
+      name: index === 2 ? "아주 긴 이름의 합성 상품 세트 두 줄 확인" : "합성 상품 " + (index + 1),
+      description: "합성 설명 " + (index + 1),
+      price: 120 * (index + 1),
+      stock: 12,
+      availableStock: index === 4 ? 0 : 9 - index,
+      reservedStock: 1,
+      soldStock: 2,
+      isActive: index !== 6,
+      sortOrder: index,
+      imageUrl: "",
+    })),
+    orders: [
+      ["order-1", "student-a", "합성학생", "3", "1", "7", "requested", "색동 공기", 300, "빨강으로 주세요"],
+      ["order-2", "student-b", "나학생", "2", "4", "21", "requested", "역사 연필", 150, ""],
+      ["order-3", "student-c", "다학생", "1", "2", "3", "approved", "색동 공기", 300, ""],
+      ["order-4", "student-d", "라학생", "3", "1", "12", "approved", "색동 공기", 600, "경매 낙찰 · 패들 3"],
+      ["order-5", "student-e", "마학생", "3", "3", "5", "ready", "역사 연필", 150, ""],
+      ["order-6", "student-f", "바학생", "2", "1", "9", "fulfilled", "역사 연필", 150, ""],
+      ["order-7", "student-g", "사학생", "1", "5", "30", "rejected", "색동 공기", 300, ""],
+    ].map(([id, uid, studentName, grade, classNumber, number, status, productName, price, memo], index) => ({
+      id, uid, studentName, grade, class: classNumber, number, status, productName,
+      productId: productName, priceSnapshot: price, quantity: price === 600 ? 2 : 1, memo,
+      reviewedBy: "", reviewReason: status === "rejected" ? "재고 부족" : "",
+      requestedAt: at(index), reviewedAt: status === "requested" ? null : at(index + 10),
+      fulfilledAt: status === "fulfilled" ? at(index + 20) : null,
+    })),
+  };
+  for (const [width, columns] of [[1280, 5], [768, 4], [390, 2]]) {
+    const products = await open(width, true, "products", shopSeed);
+    await products.getByRole("heading", { name: "합성 상품 1", exact: true }).waitFor();
+    const grid = await products.evaluate(() => {
+      const element = document.querySelector(".teacher-wis-shop__products");
+      return {
+        columns: getComputedStyle(element).gridTemplateColumns.split(" ").length,
+        scroll: document.documentElement.scrollWidth,
+        firstRow: [...element.children].filter((card) => card.offsetTop === element.children[0].offsetTop).length,
+      };
+    });
+    assert.equal(grid.columns, columns, `${width}: product grid has ${columns} columns`);
+    assert.equal(grid.firstRow, columns, `${width}: the first row holds ${columns} cards`);
+    assert(grid.scroll <= width, `${width}: product grid does not overflow`);
+    const wrapped = await products.evaluate(() =>
+      [...document.querySelectorAll(".teacher-wis-shop__product-actions .teacher-wis-shop__button")]
+        .filter((button) => button.getBoundingClientRect().height > 48 || button.scrollWidth > button.clientWidth + 1)
+        .map((button) => button.textContent));
+    assert.deepEqual(wrapped, [], `${width}: product buttons keep one line of text`);
+    await products.screenshot({ path: path.join(evidence, `teacher-products-${width}.png`), fullPage: true });
+    await products.close();
+  }
+  checks.push("Teacher product management uses the student shop's columns: 5 at 1280, 4 at 768, 2 at 390, without overflow.");
+  for (const width of [1280, 390]) {
+    const orders = await open(width, true, "requests", shopSeed);
+    const panel = orders.locator("#wis-orders-panel");
+    await panel.getByText("합성학생", { exact: true }).waitFor();
+    const wide = width >= 1024;
+    for (const [step, name] of [["requested", "합성학생"], ["approved", "다학생"], ["ready", "마학생"], ["history", "바학생"]]) {
+      if (step !== "requested")
+        await orders.locator(".teacher-wis-orders__steps button").filter({ hasText: step === "approved" ? "상품 준비" : step === "ready" ? "전달" : "완료·취소 내역" }).first().click();
+      await panel.getByText(name, { exact: true }).waitFor();
+      const row = panel.locator(".teacher-wis-orders__row").filter({ hasText: name }).first();
+      const cells = await row.locator(".wis-student-cells > span").allInnerTexts();
+      assert.equal(cells.length, 4, `${width} ${step}: four student cells`);
+      const head = await panel.locator(".teacher-wis-orders__columns .wis-student-cells.is-head").first().innerText();
+      assert.equal(head.replace(/\s+/g, " ").trim(), "학년 반 번호 이름", `${width} ${step}: student column titles`);
+      const xs = await panel.evaluate(() => {
+        const headCells = [...document.querySelectorAll("#wis-orders-panel .wis-student-cells.is-head > span")].slice(0, 4);
+        const rowCells = [...document.querySelector("#wis-orders-panel .teacher-wis-orders__row .wis-student-cells").children];
+        return headCells.map((cell, index) => Math.round(cell.getBoundingClientRect().left - rowCells[index].getBoundingClientRect().left));
+      });
+      assert.deepEqual(xs, [0, 0, 0, 0], `${width} ${step}: titles line up with the cells`);
+      if (step === "requested" || step === "history") {
+        const info = row.locator(".teacher-wis-orders__info button");
+        const time = row.locator(".teacher-wis-orders__time");
+        assert.equal(await info.isVisible(), !wide, `${width} ${step}: the i holds the time only when narrow`);
+        assert.equal(await time.isVisible(), wide, `${width} ${step}: the time column shows only when wide`);
+      }
+      assert((await orders.evaluate(() => document.documentElement.scrollWidth)) <= width, `${width} ${step}: no overflow`);
+      await orders.screenshot({ path: path.join(evidence, `teacher-orders-${step}-${width}.png`), fullPage: true });
+    }
+    if (!wide) {
+      await orders.locator(".teacher-wis-orders__steps button").filter({ hasText: "새 주문" }).first().click();
+      const info = panel.locator(".teacher-wis-orders__row").filter({ hasText: "합성학생" }).locator(".teacher-wis-orders__info button");
+      await info.click();
+      await orders.getByRole("tooltip").filter({ hasText: "주문 시각" }).waitFor();
+      await orders.screenshot({ path: path.join(evidence, `teacher-orders-info-${width}.png`) });
+    }
+    await orders.close();
+  }
+  checks.push("Purchase requests at 1280 and 390: every step shows grade/class/number/name cells aligned under their titles; narrow rows move the time into an i popover, wide rows show it as a column; no overflow.");
+  for (const width of [1280, 390]) {
+    const roster = await open(width, true);
+    await listReady(roster);
+    const row = roster.locator(".wis-row").first();
+    assert.equal(
+      (await row.locator(".wis-student-cells > span").allInnerTexts()).map((text) => text.split("\n")[0]).join("|"),
+      "3|1|7|합성학생",
+    );
+    const xs = await roster.evaluate(() => {
+      const head = [...document.querySelectorAll(".wis-list-head .wis-student-cells > span")];
+      const cells = [...document.querySelector(".wis-row .wis-student-cells").children];
+      return head.map((cell, index) => Math.round(cell.getBoundingClientRect().left - cells[index].getBoundingClientRect().left));
+    });
+    assert.deepEqual(xs, [0, 0, 0, 0], `${width}: overview titles line up with the cells`);
+    assert.equal(await row.locator(".wis-row-earned").isVisible(), width >= 1024, `${width}: cumulative column only when wide`);
+    const detail = roster.getByRole("button", { name: "합성학생 위스 내역", exact: true });
+    assert((await detail.boundingBox()).height >= 44, `${width}: the detail control stays 44px`);
+    await roster.screenshot({ path: path.join(evidence, `teacher-roster-table-${width}.png`), fullPage: true });
+    await roster.close();
+  }
+  checks.push("Overview rows use the same grade/class/number/name cells aligned with the header; phones keep balance and move the rest behind the i detail button.");
   assert.deepEqual(errors, []);
 } catch (error) {
   failure = error;

@@ -1,0 +1,63 @@
+/* 교사 위스 목록 공통 학생 칸: 학년 | 반 | 번호 | 이름.
+   칸 너비는 고정이라 같은 열에 놓인 행과 머리줄이 표처럼 맞는다.
+   좁은 목록은 조상 요소에서 --wis-student-* 값만 줄인다. */
+.wis-student-cells {
+  display: grid;
+  grid-template-columns:
+    var(--wis-student-grade, 36px) var(--wis-student-class, 32px)
+    var(--wis-student-number, 36px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--wis-student-gap, 4px);
+  min-width: 0;
+}
+
+.wis-student-cells > span {
+  min-width: 0;
+}
+
+.wis-student-cells__num {
+  color: var(--ws-text, #1f2937);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.wis-student-cells__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 4px;
+}
+
+.wis-student-cells__name-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ws-text-strong, #111827);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wis-student-cells__extra {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.wis-student-cells.is-head > span {
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.wis-student-cells.is-head > span:last-child {
+  padding-left: 4px;
+  text-align: left;
+}

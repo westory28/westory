@@ -340,8 +340,16 @@
   white-space: nowrap;
 }
 
+/* 열 제목: 학년·반·번호·이름 칸은 행과 같은 너비로 맞춘다. */
 .teacher-wis-orders__columns {
-  display: none;
+  display: grid;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--ws-border, #e5e7eb);
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .teacher-wis-orders__row {
@@ -394,17 +402,22 @@
 .teacher-wis-orders__row .teacher-wis-orders__result {
   grid-area: result;
 }
+.teacher-wis-orders__row .teacher-wis-orders__info {
+  grid-area: info;
+}
 
-/* 좁은 본문: 학생·시각 / 상품·금액 / 처리 버튼 순서 */
+/* 좁은 본문: 학년·반·번호·이름(시각은 i) / 상품·금액 / 처리 버튼 순서 */
+.teacher-wis-orders__columns.is-requested,
 .teacher-wis-orders__row.is-requested {
   grid-template-columns: 44px minmax(0, 1fr) auto;
   grid-template-areas:
-    "check student time"
+    "check student info"
     "check product amount"
     ". actions actions";
   padding-left: 0;
 }
 
+.teacher-wis-orders__columns.is-approved,
 .teacher-wis-orders__row.is-approved {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
@@ -413,6 +426,7 @@
     "actions actions";
 }
 
+.teacher-wis-orders__columns.is-ready,
 .teacher-wis-orders__row.is-ready {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
@@ -420,12 +434,12 @@
     "items items";
 }
 
+.teacher-wis-orders__columns.is-history,
 .teacher-wis-orders__row.is-history {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
-    "student result"
-    "product amount"
-    "time time";
+    "student result info"
+    "product amount amount";
 }
 
 .teacher-wis-orders__student {
@@ -489,8 +503,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.teacher-wis-orders__row.is-history .teacher-wis-orders__time {
-  text-align: left;
+.teacher-wis-orders__info {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.teacher-wis-orders__info .ws-info-help {
+  margin: 0;
 }
 
 .teacher-wis-orders__note-line {
@@ -592,6 +611,29 @@
   list-style: disc;
 }
 
+/* 좁은 본문: 열 제목은 학생 칸(과 상품 준비의 수량)만, 시각은 i 안에 둔다. */
+@container wis-orders (max-width: 879.98px) {
+  .teacher-wis-orders__columns.is-requested > :nth-child(n + 3),
+  .teacher-wis-orders__columns.is-approved > :nth-child(n + 3),
+  .teacher-wis-orders__columns.is-ready > :nth-child(n + 2),
+  .teacher-wis-orders__columns.is-history > :nth-child(n + 2) {
+    display: none;
+  }
+
+  .teacher-wis-orders__columns.is-approved > :nth-child(2) {
+    text-align: right;
+  }
+
+  .teacher-wis-orders__columns {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .teacher-wis-orders__row .teacher-wis-orders__time {
+    display: none;
+  }
+}
+
 @container wis-orders (max-width: 599px) {
   .teacher-wis-orders .teacher-wis-orders__search {
     flex: 1 1 100%;
@@ -607,23 +649,16 @@
   }
 }
 
-/* 넓은 본문: 열을 맞춘 표 형태 */
+/* 넓은 본문: 열을 맞춘 표 형태(모든 열이 보여 i는 숨긴다) */
 @container wis-orders (min-width: 880px) {
-  .teacher-wis-orders__columns {
-    display: grid;
-    align-items: center;
-    column-gap: 12px;
-    padding: 8px 16px;
-    border-bottom: 1px solid var(--ws-border, #e5e7eb);
-    color: var(--ws-text-muted, #6b7280);
-    font-size: 12px;
-    font-weight: 700;
+  .teacher-wis-orders__info {
+    display: none;
   }
 
   .teacher-wis-orders__columns.is-requested,
   .teacher-wis-orders__row.is-requested {
     grid-template-columns:
-      44px minmax(132px, 1fr) minmax(0, 2.4fr)
+      44px minmax(200px, 1.1fr) minmax(0, 2fr)
       96px 128px 136px;
     grid-template-areas: "check student product amount time actions";
     padding-left: 0;
@@ -631,13 +666,13 @@
 
   .teacher-wis-orders__columns.is-requested > :nth-child(4),
   .teacher-wis-orders__columns.is-requested > :nth-child(5),
-  .teacher-wis-orders__columns.is-history > :nth-child(4),
-  .teacher-wis-orders__columns.is-history > :nth-child(5) {
+  .teacher-wis-orders__columns.is-history > :nth-child(n + 3) {
     text-align: right;
   }
 
+  .teacher-wis-orders__columns.is-approved,
   .teacher-wis-orders__row.is-approved {
-    grid-template-columns: minmax(140px, 1fr) 56px minmax(0, 2fr) 272px;
+    grid-template-columns: minmax(200px, 1fr) 56px minmax(0, 2fr) 272px;
     grid-template-areas: "student qty detail actions";
   }
 
@@ -645,15 +680,18 @@
     display: block;
   }
 
+  .teacher-wis-orders__columns.is-ready,
   .teacher-wis-orders__row.is-ready {
-    grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) 128px;
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) 128px;
     grid-template-areas: "student items actions";
   }
 
   .teacher-wis-orders__columns.is-history,
   .teacher-wis-orders__row.is-history {
-    grid-template-columns: 120px minmax(132px, 1fr) minmax(0, 2.4fr) 96px 104px;
-    grid-template-areas: "time student product amount result";
+    grid-template-columns:
+      minmax(200px, 1.1fr) minmax(0, 2.2fr) 96px 104px
+      120px;
+    grid-template-areas: "student product amount result time";
   }
 }
 

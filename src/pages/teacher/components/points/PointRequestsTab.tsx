@@ -13,6 +13,7 @@ import type {
   PointOrderReviewItem,
 } from "../../../../lib/pointEconomyAdapter";
 import type { PointOrder, PointOrderStatus } from "../../../../types";
+import { WisStudentCells, WisStudentHeadCells } from "./WisStudentCells";
 import "./TeacherWisShop.css";
 import "./TeacherWisOrders.css";
 
@@ -151,6 +152,29 @@ const OrderNote: React.FC<{ order: PointOrder }> = ({ order }) => {
     </span>
   );
 };
+
+/** Narrow lists keep only the table cells; the time moves behind an i. */
+const OrderInfo: React.FC<{ order: PointOrder; label: string; value: any }> = ({
+  order,
+  label,
+  value,
+}) => (
+  <span className="teacher-wis-orders__info">
+    <InfoHelp
+      label={`${studentName(order)} ${order.productName} ${label}`}
+      sections={[
+        {
+          rows: [
+            {
+              label,
+              content: millis(value) ? formatPointDateTime(value) : "기록 없음",
+            },
+          ],
+        },
+      ]}
+    />
+  </span>
+);
 
 const StepChevron = () => (
   <svg
@@ -515,7 +539,7 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
             aria-hidden="true"
           >
             <span />
-            <span>학생</span>
+            <WisStudentHeadCells />
             <span>상품</span>
             <span>금액</span>
             <span>주문 시각</span>
@@ -544,9 +568,15 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                   />
                   <span className="sr-only">{describeOrder(order)} 선택</span>
                 </label>
-                <span className="teacher-wis-orders__student">
-                  <strong>{studentCode(order)}</strong> {studentName(order)}
-                </span>
+                <WisStudentCells
+                  student={order}
+                  className="teacher-wis-orders__student"
+                />
+                <OrderInfo
+                  order={order}
+                  label="주문 시각"
+                  value={order.requestedAt}
+                />
                 <span className="teacher-wis-orders__product">
                   <span className="teacher-wis-orders__product-name">
                     <strong>{order.productName}</strong>
@@ -648,6 +678,15 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                     </button>
                   </div>
                 </div>
+                <div
+                  className="teacher-wis-orders__columns is-approved"
+                  aria-hidden="true"
+                >
+                  <WisStudentHeadCells />
+                  <span>수량</span>
+                  <span>메모</span>
+                  <span />
+                </div>
                 <ul>
                   {group.orders.map((order) => (
                     <li
@@ -655,10 +694,10 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                       className={`teacher-wis-orders__row is-approved${rowBusy(order) ? " is-busy" : ""}`}
                       aria-busy={rowBusy(order)}
                     >
-                      <span className="teacher-wis-orders__student">
-                        <strong>{studentCode(order)}</strong>{" "}
-                        {studentName(order)}
-                      </span>
+                      <WisStudentCells
+                        student={order}
+                        className="teacher-wis-orders__student"
+                      />
                       <span className="teacher-wis-orders__qty-cell">
                         × {quantityOf(order)}
                       </span>
@@ -740,6 +779,14 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                   </div>
                 )}
               </div>
+              <div
+                className="teacher-wis-orders__columns is-ready"
+                aria-hidden="true"
+              >
+                <WisStudentHeadCells />
+                <span>상품</span>
+                <span />
+              </div>
               <ul>
                 {students.map((studentOrders) => {
                   const first = studentOrders[0];
@@ -750,14 +797,10 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                       className={`teacher-wis-orders__row is-ready${busyRow ? " is-busy" : ""}`}
                       aria-busy={busyRow}
                     >
-                      <span className="teacher-wis-orders__student">
-                        <strong>
-                          {group.key && first.number
-                            ? `${first.number}번`
-                            : studentCode(first)}
-                        </strong>{" "}
-                        {studentName(first)}
-                      </span>
+                      <WisStudentCells
+                        student={first}
+                        className="teacher-wis-orders__student"
+                      />
                       <ul className="teacher-wis-orders__items">
                         {studentOrders.map((order) => (
                           <li key={order.id}>
@@ -854,33 +897,31 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
             className="teacher-wis-orders__columns is-history"
             aria-hidden="true"
           >
-            <span>처리 시각</span>
-            <span>학생</span>
+            <WisStudentHeadCells />
             <span>상품</span>
             <span>금액</span>
             <span>결과</span>
+            <span>처리 시각</span>
           </div>
           <ul>
             {historyRows.slice(0, historyLimit).map((order) => {
               const result = HISTORY_RESULT[order.status];
               const refunded =
                 order.status === "rejected" || order.status === "cancelled";
+              const handledAt =
+                order.fulfilledAt ||
+                order.cancelledAt ||
+                order.reviewedAt ||
+                order.requestedAt;
               return (
                 <li
                   key={order.id}
                   className="teacher-wis-orders__row is-history"
                 >
-                  <OrderTime
-                    value={
-                      order.fulfilledAt ||
-                      order.cancelledAt ||
-                      order.reviewedAt ||
-                      order.requestedAt
-                    }
+                  <WisStudentCells
+                    student={order}
+                    className="teacher-wis-orders__student"
                   />
-                  <span className="teacher-wis-orders__student">
-                    <strong>{studentCode(order)}</strong> {studentName(order)}
-                  </span>
                   <span className="teacher-wis-orders__product">
                     <span className="teacher-wis-orders__product-name">
                       <strong>{order.productName}</strong>
@@ -906,6 +947,12 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                       {result?.label || order.status}
                     </span>
                   </span>
+                  <OrderTime value={handledAt} />
+                  <OrderInfo
+                    order={order}
+                    label="처리 시각"
+                    value={handledAt}
+                  />
                 </li>
               );
             })}

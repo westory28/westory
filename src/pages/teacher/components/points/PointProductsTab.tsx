@@ -326,137 +326,141 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
           </div>
 
           {filteredProducts.length ? (
-            <div className="teacher-wis-shop__products">
-              {filteredProducts.map((product) => {
-                const available = availableStock(product);
-                const hasStockLedger =
-                  typeof product.reservedStock === "number" &&
-                  typeof product.soldStock === "number";
-                const status =
-                  product.isActive === false
-                    ? "숨김"
-                    : available === 0
-                      ? "품절"
-                      : "판매 중";
-                return (
-                  <article
-                    className="teacher-wis-shop__product"
-                    key={product.id}
-                  >
-                    <button
-                      type="button"
-                      className="teacher-wis-shop__product-image"
-                      onClick={() =>
-                        setPreviewSelectedProduct({
-                          ...product,
-                          stock: available,
-                        })
-                      }
-                      aria-label={`${product.name} 상세 보기`}
+            <div className="teacher-wis-shop__products-frame">
+              <div className="teacher-wis-shop__products">
+                {filteredProducts.map((product) => {
+                  const available = availableStock(product);
+                  const hasStockLedger =
+                    typeof product.reservedStock === "number" &&
+                    typeof product.soldStock === "number";
+                  const status =
+                    product.isActive === false
+                      ? "숨김"
+                      : available === 0
+                        ? "품절"
+                        : "판매 중";
+                  return (
+                    <article
+                      className="teacher-wis-shop__product"
+                      key={product.id}
                     >
-                      {getProductCardImage(product) ? (
-                        <img
-                          src={getProductCardImage(product)}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      ) : (
-                        <i className="fas fa-gift" aria-hidden="true" />
-                      )}
-                    </button>
-                    <div className="teacher-wis-shop__product-main">
-                      <div className="teacher-wis-shop__product-title">
-                        <h3>{product.name}</h3>
-                        <span
-                          className={`teacher-wis-shop__badge ${status === "판매 중" ? "is-selling" : status === "품절" ? "is-warning" : ""}`}
-                        >
-                          {status}
-                        </span>
-                      </div>
-                      <strong className="teacher-wis-shop__price">
-                        {formatWisAmount(product.price)}
-                      </strong>
-                      {product.description && (
-                        <p className="teacher-wis-shop__description">
-                          {product.description}
-                        </p>
-                      )}
-                      <dl className="teacher-wis-shop__stock">
-                        <div className={available <= 3 ? "is-low" : ""}>
-                          <dt>
-                            {product.readOnly && !hasStockLedger
-                              ? "보관된 재고"
-                              : "판매 가능"}
-                          </dt>
-                          <dd>
-                            {available}
-                            <span>개</span>
-                          </dd>
-                        </div>
-                        {hasStockLedger && (
-                          <>
-                            <div>
-                              <dt>주문 확보</dt>
-                              <dd>
-                                {product.reservedStock}
-                                <span>개</span>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>지급 완료</dt>
-                              <dd>
-                                {product.soldStock}
-                                <span>개</span>
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>총 입고</dt>
-                              <dd>
-                                {product.stock}
-                                <span>개</span>
-                              </dd>
-                            </div>
-                          </>
+                      <button
+                        type="button"
+                        className="teacher-wis-shop__product-image"
+                        onClick={() =>
+                          setPreviewSelectedProduct({
+                            ...product,
+                            stock: available,
+                          })
+                        }
+                        aria-label={`${product.name} 상세 보기`}
+                      >
+                        {getProductCardImage(product) ? (
+                          <img
+                            src={getProductCardImage(product)}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        ) : (
+                          <i className="fas fa-gift" aria-hidden="true" />
                         )}
-                      </dl>
-                    </div>
-                    {canManage && (
-                      <div className="teacher-wis-shop__product-actions">
-                        <button
-                          type="button"
-                          className="teacher-wis-shop__button"
-                          disabled={productImageUploading}
-                          onClick={(event) =>
-                            openEditor(event.currentTarget, product)
-                          }
-                        >
-                          상품·재고 수정
-                        </button>
-                        <button
-                          type="button"
-                          className="teacher-wis-shop__button"
-                          disabled={productImageUploading}
-                          onClick={() => onToggleProduct(product)}
-                        >
-                          {product.isActive !== false ? "숨기기" : "판매 재개"}
-                        </button>
-                        {available <= 0 &&
-                          Number(product.reservedStock || 0) === 0 && (
-                            <button
-                              type="button"
-                              className="teacher-wis-shop__button is-danger"
-                              disabled={productImageUploading}
-                              onClick={() => onDeleteProduct(product)}
-                            >
-                              보관
-                            </button>
+                      </button>
+                      <div className="teacher-wis-shop__product-main">
+                        <div className="teacher-wis-shop__product-title">
+                          <h3>{product.name}</h3>
+                          <span
+                            className={`teacher-wis-shop__badge ${status === "판매 중" ? "is-selling" : status === "품절" ? "is-warning" : ""}`}
+                          >
+                            {status}
+                          </span>
+                        </div>
+                        <strong className="teacher-wis-shop__price">
+                          {formatWisAmount(product.price)}
+                        </strong>
+                        {product.description && (
+                          <p className="teacher-wis-shop__description">
+                            {product.description}
+                          </p>
+                        )}
+                        <dl className="teacher-wis-shop__stock">
+                          <div className={available <= 3 ? "is-low" : ""}>
+                            <dt>
+                              {product.readOnly && !hasStockLedger
+                                ? "보관된 재고"
+                                : "판매 가능"}
+                            </dt>
+                            <dd>
+                              {available}
+                              <span>개</span>
+                            </dd>
+                          </div>
+                          {hasStockLedger && (
+                            <>
+                              <div>
+                                <dt>주문 확보</dt>
+                                <dd>
+                                  {product.reservedStock}
+                                  <span>개</span>
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>지급 완료</dt>
+                                <dd>
+                                  {product.soldStock}
+                                  <span>개</span>
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>총 입고</dt>
+                                <dd>
+                                  {product.stock}
+                                  <span>개</span>
+                                </dd>
+                              </div>
+                            </>
                           )}
+                        </dl>
                       </div>
-                    )}
-                  </article>
-                );
-              })}
+                      {canManage && (
+                        <div className="teacher-wis-shop__product-actions">
+                          <button
+                            type="button"
+                            className="teacher-wis-shop__button"
+                            disabled={productImageUploading}
+                            onClick={(event) =>
+                              openEditor(event.currentTarget, product)
+                            }
+                          >
+                            상품·재고 수정
+                          </button>
+                          <button
+                            type="button"
+                            className="teacher-wis-shop__button"
+                            disabled={productImageUploading}
+                            onClick={() => onToggleProduct(product)}
+                          >
+                            {product.isActive !== false
+                              ? "숨기기"
+                              : "판매 재개"}
+                          </button>
+                          {available <= 0 &&
+                            Number(product.reservedStock || 0) === 0 && (
+                              <button
+                                type="button"
+                                className="teacher-wis-shop__button is-danger"
+                                disabled={productImageUploading}
+                                onClick={() => onDeleteProduct(product)}
+                              >
+                                보관
+                              </button>
+                            )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <div className="teacher-wis-shop__empty">

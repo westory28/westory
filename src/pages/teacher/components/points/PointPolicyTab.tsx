@@ -302,6 +302,7 @@ const PointPolicyTab: React.FC<PointPolicyTabProps> = ({
       >
         <TeacherSubNavigation
           variant="tabs"
+          nested
           title="위스 운영 정책"
           activeLabel={activeSection.label}
           open={menuOpen}
