@@ -396,12 +396,21 @@
   padding-top: 16px;
   border-top: 1px solid var(--ws-border, #e5e7eb);
 }
-.teacher-wis-shop__product-actions .teacher-wis-shop__button:first-child {
-  flex: 1 0 100%;
-}
+/* 수정·숨기기(판매 재개)·보관을 한 줄의 테두리 버튼으로 둔다 (2026-12-10).
+   기준 폭 0에서 늘려 좁은 카드에서도 먼저 한 줄에 맞추고, 수정 버튼이 두 배로 넓다. */
 .teacher-wis-shop__product-actions .teacher-wis-shop__button {
-  padding-right: 12px;
-  padding-left: 12px;
+  flex: 1 1 0;
+  padding-right: 10px;
+  padding-left: 10px;
+  white-space: nowrap;
+}
+.teacher-wis-shop__product-actions .teacher-wis-shop__button:first-child {
+  flex-grow: 2;
+  white-space: normal;
+  word-break: keep-all;
+}
+.teacher-wis-shop__product-actions .teacher-wis-shop__button.is-danger {
+  border-color: var(--ws-danger-border, #fecaca);
 }
 .teacher-wis-shop__empty {
   display: flex;

@@ -435,7 +435,7 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
                         </button>
                         <button
                           type="button"
-                          className="teacher-wis-shop__button is-quiet"
+                          className="teacher-wis-shop__button"
                           disabled={productImageUploading}
                           onClick={() => onToggleProduct(product)}
                         >
