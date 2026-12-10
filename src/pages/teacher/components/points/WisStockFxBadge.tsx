@@ -23,21 +23,31 @@ export default function WisStockFxBadge({
     );
   const previous =
     fx.history.filter((point) => point.dayKey < fx.dayKey).at(-1) ?? null;
+  // The day's notice small on top, then 1,000어스, then the rate itself
+  // (= N위스) largest, in orange, with the day-over-day change at its right.
   return (
-    <p className="wis-exchange__fx-badge">
-      <span className="wis-exchange__fx-label">오늘의 환율</span>
-      <strong className="wis-exchange__fx-value">
-        <span className="sr-only">1,000어스는 {money(fx.rate)}위스</span>
-        <span aria-hidden="true">
-          1,000<small>어스</small> = {money(fx.rate)}
-          <small>위스</small>
+    <div className="wis-exchange__fx-badge">
+      <p className="wis-exchange__fx-meta">
+        <span className="wis-exchange__fx-label">오늘의 환율</span>
+        <span className="wis-exchange__fx-notice">
+          {notice(fx.dayKey)}
+          {!fx.current && " · 최신 고시 전"}
         </span>
-      </strong>
-      <Movement price={fx.rate} previous={previous?.rate ?? null} />
-      <span className="wis-exchange__fx-notice">
-        {notice(fx.dayKey)}
-        {!fx.current && " · 최신 고시 전"}
-      </span>
-    </p>
+      </p>
+      <p className="wis-exchange__fx-value">
+        <span className="sr-only">1,000어스는 {money(fx.rate)}위스</span>
+        <span className="wis-exchange__fx-base" aria-hidden="true">
+          1,000<small>어스</small>
+        </span>
+        <span className="wis-exchange__fx-rate-line">
+          <strong className="wis-exchange__fx-rate" aria-hidden="true">
+            = {money(fx.rate)}
+            <small>위스</small>
+          </strong>
+          <span className="sr-only">, 전일 대비 </span>
+          <Movement price={fx.rate} previous={previous?.rate ?? null} />
+        </span>
+      </p>
+    </div>
   );
 }
