@@ -1,5 +1,17 @@
 # 운영 배포 절차
 
+## 위스 상점 상태 필터 버튼형, 구매 승인·전달 완료 학생 알림 (2026-12-10)
+
+- 사용자 지시: ① 상품 관리의 `전체·판매 중…` 필터가 위 탭과 같은 모양이라 구분이 안 되니, 위스피처럼 버튼으로 바꾸되 높이는 크지 않게 ② 구매를 승인하면 그 학생에게 교무실 방재석 선생님께 받으러 오라고, 전달을 완료하면 구매가 완료됐다고 알림. 기존 알림 설정에 연결.
+- 화면(커밋 `43e327b9`, `TeacherWisShop.css`): 필터는 1px 테두리·모서리 8px 버튼이다. 선택하면 파란 글자·테두리에 연한 파란 배경이 된다. 높이는 `UI_RULES.md`의 44px 대신 사용자 지시대로 36px이다. 운영 화면에 임시 스타일로 넣어 1920px에서 74~94×36px 한 줄을 확인하고 지웠다.
+- 알림(같은 커밋): 기존 캐노니컬 주문 처리(`executeWisCommandFast`의 `reviewWisOrder`)와 경매 정산은 학생 알림을 보내지 않았다. `위스 상점 신청 결과`(`point_order_reviewed`)는 옛 서울 주문 함수에만 연결돼 있었다. 운영 `executeWisCommandFast`는 저장소와 소스가 달라 재배포하지 않는다. 대신 새 Firestore 트리거 `notifyWisOrderStatusChange`(us-central1, `semester_wis_orders/{orderId}` 쓰기, 재시도 켬)를 추가했다(`functions/wisOrderNotifications.js`).
+  - 보내는 때: 상태가 `APPROVED`로 바뀔 때 `wis_order_approved`를 보낸다. 경매 낙찰로 승인 상태로 만들어진 주문도 포함한다. 기본 문구는 "{productName} 구매가 승인되었습니다. 교무실로 방재석 선생님께 받으러 오세요."이고 중요도는 높음이다. 상태가 `FULFILLED`로 바뀔 때는 `wis_order_fulfilled`를 보낸다. 기본 문구는 "{productName} 전달을 마쳐 구매가 완료되었습니다."이다.
+  - 받는 곳: 학생 개인 알림함 `years/{y}/semesters/{s}/notification_inboxes/{uid}/items`에 넣고 안 읽은 수를 1 올린다. 이동 주소는 `/student/points?tab=orders`다.
+  - 설정·중복 방지: 교사 `알림 설정`에 두 항목을 추가했다(켜기·제목·본문·중요도, 토큰 `productName`·`quantity`·`studentName`). 전체 알림·학생 알림 끄기도 따른다. 알림 ID는 `종류:주문 ID` 해시라 같은 주문·상태는 한 번만 간다. 상태가 그대로인 저장(메모·학기 정리)과 반려·취소·준비 단계는 보내지 않는다.
+- 검증: `npm run typecheck`·`npm run build` 통과. `npm --prefix functions run check` 전체 통과(새 `verify-wis-order-notifications.cjs` 7건 포함: 승인 1회·재시도 무중복, 전달 완료, 경매 생성, 다른 상태 무시, 끄기 3종, 교사 문구·잘못된 토큰 대체, 잘못된 주문 무시). 에뮬레이터와 운영 실제 주문으로는 아직 확인하지 않았다.
+- 배포: GitHub `43e327b9`를 푸시했다. 함수 배포 명령 `firebase deploy --only functions:notifyWisOrderStatusChange --project history-quiz-yongsin`은 자동 권한 검사에 막혀 사용자 지시를 기다린다. 함수가 배포되기 전에는 알림이 가지 않는다(설정 화면 항목만 보인다).
+- 되돌리기: `firebase functions:delete notifyWisOrderStatusChange --region us-central1 --project history-quiz-yongsin`, 또는 알림 설정에서 두 항목을 끈다. 화면은 `git revert 43e327b9` 후 프론트 재배포.
+
 ## 위스 상점 [예약] 상품 실제 수량, 상품 카드 버튼 한 줄 (2026-12-10)
 
 - 사용자 지시: ① 국립박물관 문화상품 견적서(2026-12-03, 18줄·435,500원)대로 상점 수량을 실제와 맞출 것("왜 수량이 너 멋대로야?") ② 상품 카드의 `상품·재고 수정`과 `숨기기`를 한 줄에, 숨기기도 테두리 버튼.
