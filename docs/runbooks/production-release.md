@@ -1,5 +1,17 @@
 # 운영 배포 절차
 
+## 위스 상점 주문 승인 멈춤(보안 확인 시간 제한), 승인·거절 버튼, 처리 중 로딩창 (2026-12-10)
+
+- 사용자 지시: ① 구매 요청 관리에서 `승인 … 처리 중`만 뜨고 승인으로 넘어가지 않으니 백엔드 과정을 살필 것(개별·선택 승인 모두 멈췄다가, 잠시 뒤에는 저절로 됨) ② 버튼을 승인·거절 순서로, 승인은 파랑·거절은 빨강 ③ 승인 중이면 그 컨테이너에 위스토리 로딩창. 이후 지시: 웹 확인은 앞으로도 Claude가 직접 Chrome 방재석 프로필에 새 탭을 열어 한다.
+- 원인: 서버 주문 처리는 정상이었다. 멈춘 동안 운영 로그에는 App Check가 유효한 `getWisEconomyStateFast`·`executeWisCommandFast` 호출이 하나도 도착하지 않았다. 다시 된 때(04:34:57Z)는 App Check 유효 조회 직후 승인 2건이 04:35:01~02Z에 처리됐다. 교사 보호 작업은 요청 전에 `ensureWestoryAppCheck()`를 거친다. 그런데 Firebase App Check SDK(12.9.0)의 reCAPTCHA Enterprise 스크립트 로드에는 실패 처리와 시간 제한이 없다. Functions SDK의 70초 제한도 토큰을 받은 뒤에야 시작한다. 우리 코드도 시간 제한 없이 같은 대기(`flight`)를 재사용했다. 그래서 스크립트가 늦거나 실패하면 새로고침 전까지 모든 보호 작업이 `처리 중`에서 멈췄다. 교사 계정은 개발자 경로라 재인증(`beginApplicationSessionReauthentication`)을 부르지 않았다. `SESSION_IDLE_EXPIRED` 기록은 관찰 전용이라 막지 않았다.
+- 수정(커밋 `b5eb851c`, `src/lib/appCheck.ts`): reCAPTCHA Enterprise 스크립트를 직접 불러(실패하면 태그 제거) 15초 안에 준비된 뒤에만 App Check를 초기화한다. 토큰 대기는 20초로 제한한다. 넘으면 "보안 확인이 응답하지 않습니다. 인터넷 연결을 확인하고 화면을 새로고침한 뒤 다시 시도해 주세요."(`app-check/unavailable`)로 끝나고, 대기를 비워 다음 시도가 새로 시작한다.
+- 화면(같은 커밋, `PointRequestsTab.tsx`·`TeacherWisShop.css`): 새 주문 행 버튼을 `승인`(파랑 `is-primary`) → `거절`(`is-danger-fill`, `--ws-danger-text` #b91c1c 바탕) 순서로 바꿨다. 처리 중에는 새 주문 목록 상자에 `LoadingOverlay`가 뜬다. 같은 파일을 다른 세션도 고치고 있어, HEAD 기준 내 변경만 `git update-index --cacheinfo`로 올려 커밋했다.
+- 검증: 깨끗한 worktree(`b5eb851c`)에서 `tsc --noEmit`, `npm run verify:app-check`, `npm run build`를 통과했다. `verify:app-check`는 새 `scripts/verify-app-check-timeout.mjs`의 3건이다: 스크립트 실패 뒤 재시도 성공, 15초 정지 뒤 같은 스크립트로 재시도, 토큰 20초 정지 뒤 재요청.
+  - 운영(Vercel `dpl_5ZU8LHGqwz6uZ34LJE12gEVfC49N`, `93e1e76b`, 이 커밋 포함)은 Chrome 방재석 교사 화면에서 확인했다. 새 주문 7행 모두 승인(파랑, 흰 글자 대비 5.17:1, 높이 44px) → 거절(빨강, 대비 6.47:1, 44px) 순서였다. 번들 `main-C1WzJqBI.js`에 새 안내 문구가, `ManagePoints-BAkRkLUZ.js`에 `is-danger-fill`이 있었고, 새로고침 뒤 콘솔 메시지는 없었다.
+  - 실제 주문 승인·거절은 학생 데이터가 바뀌어 누르지 않았다.
+- 남은 위험: 이미 초기화된 App Check의 자동 갱신이 나중에 멈추면 20초 뒤 안내가 뜨고, 새로고침해야 풀린다.
+- 되돌리기: `git revert b5eb851c` 후 프론트 재배포. 함수·규칙·데이터 변경 없음.
+
 ## 위스 상점 상태 필터 버튼형, 구매 승인·전달 완료 학생 알림 (2026-12-10)
 
 - 사용자 지시: ① 상품 관리의 `전체·판매 중…` 필터가 위 탭과 같은 모양이라 구분이 안 되니, 위스피처럼 버튼으로 바꾸되 높이는 크지 않게 ② 구매를 승인하면 그 학생에게 교무실 방재석 선생님께 받으러 오라고, 전달을 완료하면 구매가 완료됐다고 알림. 기존 알림 설정에 연결.
