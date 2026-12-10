@@ -552,8 +552,10 @@ export default function WisStockExchangeDisplay({
               </div>
             )}
           </section>
+          {/* Sibling of the quote pages (keyed by venue): a shared key would
+              leave the previous venue's quote board mounted underneath. */}
           <WisStockTradeFeed
-            key={venue}
+            key={`trades-${venue}`}
             trades={trades}
             rows={rows.trades}
             classKey={classKey}
