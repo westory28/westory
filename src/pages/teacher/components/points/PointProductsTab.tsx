@@ -9,7 +9,9 @@ import { getProductCardImage } from "../../../../lib/pointProductImages";
 import type { ProductImageCrop } from "../../../../lib/pointProductCrop";
 import ProductImageCropper from "./ProductImageCropper";
 import ProductImageWatermark from "./ProductImageWatermark";
-import TeacherShopStudentPreview from "./TeacherShopStudentPreview";
+import TeacherShopStudentPreview, {
+  type StudentShopPreviewExtras,
+} from "./TeacherShopStudentPreview";
 import type { PointProduct } from "../../../../types";
 import "./TeacherWisShop.css";
 
@@ -52,6 +54,8 @@ interface PointProductsTabProps {
   onOpenOptionGroups?: () => void;
   /** 옵션 묶음을 저장하고 닫을 때마다 바뀐다. 학생 상점 미리보기를 다시 읽게 한다. */
   shopLayoutVersion?: number;
+  /** 학생 상점 미리보기의 옵션 묶음·경매·예약 현황 읽기(서버 연결은 상위 화면이 맡는다). */
+  loadStudentPreviewExtras?: () => Promise<StudentShopPreviewExtras>;
 }
 
 type ProductFilter = "all" | "selling" | "low" | "soldout" | "hidden";
@@ -94,6 +98,7 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
   onSubmit,
   onOpenOptionGroups,
   shopLayoutVersion = 0,
+  loadStudentPreviewExtras,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<ProductFilter>("all");
@@ -266,6 +271,7 @@ const PointProductsTab: React.FC<PointProductsTabProps> = ({
           <TeacherShopStudentPreview
             key={shopLayoutVersion}
             products={products}
+            loadExtras={loadStudentPreviewExtras}
           />
         </div>
       ) : (

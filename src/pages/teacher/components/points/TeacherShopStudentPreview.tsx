@@ -1,20 +1,24 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "../../../../components/common/AppToastProvider";
-import { useAuth } from "../../../../contexts/AuthContext";
-import {
-  fetchActiveWisAuctions,
-  fetchWisReservationBoards,
-  fetchWisShopLayout,
-  wisSemesterIdOf,
-  type WisAuction,
-  type WisReservationBoard,
-  type WisShopOptionGroup,
+import type {
+  WisAuction,
+  WisReservationBoard,
+  WisShopOptionGroup,
 } from "../../../../lib/wisAuction";
 import StudentPointShopTab from "../../../student/components/points/StudentPointShopTab";
 import type { PointProduct, PointWallet } from "../../../../types";
 
+/** 학생 상점이 상품 목록과 함께 읽는 부가 정보(옵션 묶음·경매·예약 현황판). */
+export interface StudentShopPreviewExtras {
+  optionGroups: WisShopOptionGroup[] | null;
+  activeAuctions: WisAuction[] | null;
+  reservationBoards: WisReservationBoard[] | null;
+}
+
 interface Props {
   products: PointProduct[];
+  /** 미리보기를 열 때 한 번 부른다. 서버 읽기는 상위 화면이 맡는다. */
+  loadExtras?: () => Promise<StudentShopPreviewExtras>;
 }
 
 /** 미리보기 잔액: 가장 비싼 상품도 고를 수 있게 넉넉히 잡는다(천 단위 올림, 최소 1만). */
@@ -30,12 +34,12 @@ const previewBalanceOf = (products: PointProduct[]) =>
 /**
  * 학생 상점 화면 그대로(옵션 묶음·드롭다운·주문·예약 버튼)를 교사가 본다.
  * 학생 화면과 같은 컴포넌트를 쓰고, 주문·예약·경매 이동은 서버에 보내지 않는다.
- * 옵션 묶음·경매·예약 현황판은 미리보기를 열 때 한 번씩만 읽는다.
  */
-export default function TeacherShopStudentPreview({ products }: Props) {
-  const { config } = useAuth();
+export default function TeacherShopStudentPreview({
+  products,
+  loadExtras,
+}: Props) {
   const { showToast } = useAppToast();
-  const semesterId = wisSemesterIdOf(config);
   const [optionGroups, setOptionGroups] = useState<WisShopOptionGroup[]>([]);
   const [activeAuctions, setActiveAuctions] = useState<WisAuction[]>([]);
   const [reservationBoards, setReservationBoards] = useState<
@@ -45,32 +49,23 @@ export default function TeacherShopStudentPreview({ products }: Props) {
   const [purchaseMemo, setPurchaseMemo] = useState("");
   const [purchaseQuantity, setPurchaseQuantity] = useState(1);
 
+  // 미리보기를 열 때 한 번만 읽는다(옵션 묶음 저장 뒤에는 상위 화면이 다시 마운트한다).
+  const loadExtrasRef = useRef(loadExtras);
   useEffect(() => {
+    const load = loadExtrasRef.current;
+    if (!load) return;
     let current = true;
-    // 학생 화면과 같이, 부가 정보는 실패해도 상품 목록은 보여 준다.
-    void Promise.all([
-      fetchWisShopLayout(semesterId).catch((error) => {
-        console.warn("Failed to load wis shop layout:", error);
-        return null;
-      }),
-      fetchActiveWisAuctions(semesterId).catch((error) => {
-        console.warn("Failed to load wis auctions:", error);
-        return null;
-      }),
-      fetchWisReservationBoards(semesterId).catch((error) => {
-        console.warn("Failed to load wis reservation boards:", error);
-        return null;
-      }),
-    ]).then(([layout, auctions, boards]) => {
+    void load().then((extras) => {
       if (!current) return;
-      if (layout) setOptionGroups(layout.optionGroups);
-      if (auctions) setActiveAuctions(auctions);
-      if (boards) setReservationBoards(boards);
+      if (extras.optionGroups) setOptionGroups(extras.optionGroups);
+      if (extras.activeAuctions) setActiveAuctions(extras.activeAuctions);
+      if (extras.reservationBoards)
+        setReservationBoards(extras.reservationBoards);
     });
     return () => {
       current = false;
     };
-  }, [semesterId]);
+  }, []);
 
   // 학생 상점과 같은 목록: 판매 중인 상품만, 재고는 지금 살 수 있는 수량.
   const studentProducts = useMemo(

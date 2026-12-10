@@ -48,6 +48,12 @@ import {
 } from "../../lib/pointShopArchive";
 import { optimizeProductImage } from "../../lib/pointProductImages";
 import { getYearSemester } from "../../lib/semesterScope";
+import {
+  fetchActiveWisAuctions,
+  fetchWisReservationBoards,
+  fetchWisShopLayout,
+  wisSemesterIdOf,
+} from "../../lib/wisAuction";
 import type {
   PointOrder,
   PointOrderStatus,
@@ -431,6 +437,29 @@ const ManagePoints: React.FC = () => {
   );
   const [optionGroupsOpen, setOptionGroupsOpen] = useState(false);
   const [shopLayoutVersion, setShopLayoutVersion] = useState(0);
+  // 학생 상점 미리보기: 학생 화면과 같은 부가 정보를 같은 방식으로 읽는다(실패해도 상품은 보인다).
+  const loadStudentPreviewExtras = async () => {
+    const semesterId = wisSemesterIdOf(config);
+    const [layout, activeAuctions, reservationBoards] = await Promise.all([
+      fetchWisShopLayout(semesterId).catch((error) => {
+        console.warn("Failed to load wis shop layout:", error);
+        return null;
+      }),
+      fetchActiveWisAuctions(semesterId).catch((error) => {
+        console.warn("Failed to load wis auctions:", error);
+        return null;
+      }),
+      fetchWisReservationBoards(semesterId).catch((error) => {
+        console.warn("Failed to load wis reservation boards:", error);
+        return null;
+      }),
+    ]);
+    return {
+      optionGroups: layout?.optionGroups ?? null,
+      activeAuctions,
+      reservationBoards,
+    };
+  };
   const [productForm, setProductForm] = useState<ProductFormState>(() =>
     createEmptyProductForm(),
   );
@@ -2342,6 +2371,7 @@ const ManagePoints: React.FC = () => {
               onSubmit={handleSaveProductWithUpload}
               onOpenOptionGroups={() => setOptionGroupsOpen(true)}
               shopLayoutVersion={shopLayoutVersion}
+              loadStudentPreviewExtras={loadStudentPreviewExtras}
             />
           )}
           {activeTab === "products" && optionGroupsOpen && (
