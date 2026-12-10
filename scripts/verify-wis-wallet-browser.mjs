@@ -1012,8 +1012,9 @@ try {
       description: "합성 설명 " + (index + 1),
       price: 120 * (index + 1),
       stock: 12,
-      availableStock: index === 4 ? 0 : 9 - index,
-      reservedStock: 1,
+      // The hidden sold-out product without orders shows three buttons (edit, resume, archive).
+      availableStock: index === 4 || index === 6 ? 0 : 9 - index,
+      reservedStock: index === 6 ? 0 : 1,
       soldStock: 2,
       isActive: index !== 6,
       sortOrder: index,
@@ -1054,6 +1055,13 @@ try {
         .filter((button) => button.getBoundingClientRect().height > 48 || button.scrollWidth > button.clientWidth + 1)
         .map((button) => button.textContent));
     assert.deepEqual(wrapped, [], `${width}: product buttons keep one line of text`);
+    assert.equal(await products.locator(".teacher-wis-shop__product-actions").filter({ hasText: "보관" }).locator("button").count(), 3, `${width}: the archive case has three buttons`);
+    // Two buttons share one row whenever they fit (wide 5 columns); phones and tablets stack the edit button.
+    const twoRow = await products.evaluate(() => {
+      const actions = [...document.querySelectorAll(".teacher-wis-shop__product-actions")].find((row) => row.children.length === 2);
+      return actions ? new Set([...actions.children].map((button) => Math.round(button.getBoundingClientRect().top))).size : 0;
+    });
+    assert.equal(twoRow, width >= 1024 ? 1 : 2, `${width}: two product buttons ${width >= 1024 ? "share one row" : "stack"}`);
     await products.screenshot({ path: path.join(evidence, `teacher-products-${width}.png`), fullPage: true });
     await products.close();
   }
