@@ -78,7 +78,7 @@ test('auction orders created as approved also get the pickup notice', async () =
 test('other statuses, unchanged status and deletes send nothing', async () => {
   const db = createDb();
   for (const [before, after] of [[undefined, order('REQUESTED')], [order('APPROVED'), order('READY')],
-    [order('REQUESTED'), order('REJECTED')], [order('APPROVED'), order('CANCELLED')],
+    [order('REQUESTED'), order('CANCELLED', { reviewedBy: 'student-1' })], [order('REJECTED'), order('REJECTED')],
     [order('APPROVED'), order('APPROVED', { memo: '바뀐 메모' })], [order('FULFILLED'), order('FULFILLED')]]) {
     assert.equal((await service(db).notifyTransition('order-1', before, after)).status, 'skipped');
   }
@@ -86,6 +86,34 @@ test('other statuses, unchanged status and deletes send nothing', async () => {
     before: { exists: true, data: () => order('APPROVED') }, after: { exists: false } } });
   assert.equal(deleted.reason, 'deleted');
   assert.equal(db.store.size, 0);
+});
+
+test('teacher rejection and teacher cancellation tell the student why, once', async () => {
+  const db = createDb();
+  const rejected = await service(db).notifyTransition('order-1', order('REQUESTED'),
+    order('REJECTED', { reviewReason: '  색을 고르지 않아 취소했어요.\n원하는 색으로 다시 신청해 주세요. ' }));
+  assert.equal(rejected.status, 'created');
+  const item = db.store.get(itemPath('wis_order_rejected'));
+  assert.equal(item.title, '구매 신청이 취소되었습니다');
+  assert.equal(item.body, '[예약] 금관 머리띠 신청이 취소되어 위스를 돌려드렸습니다. 색을 고르지 않아 취소했어요. 원하는 색으로 다시 신청해 주세요.');
+  assert.equal(item.priority, 'high');
+  assert.equal(item.targetUrl, '/student/points?tab=orders');
+  assert.equal(db.store.get(inbox).unreadCount, 1);
+  assert.deepEqual(await service(db).notifyTransition('order-1', order('REQUESTED'), order('REJECTED')),
+    { status: 'skipped', reason: 'duplicate' });
+  // 교사 취소(승인 뒤 취소 포함)는 같은 알림, 사유가 없으면 사유 없이.
+  const cancelled = await service(db).notifyTransition('order-2', order('APPROVED'), order('CANCELLED', { reviewReason: '' }));
+  assert.equal(cancelled.status, 'created');
+  assert.equal(db.store.get(itemPath('wis_order_rejected', 'order-2')).body, '[예약] 금관 머리띠 신청이 취소되어 위스를 돌려드렸습니다.');
+  assert.equal(db.store.get(inbox).unreadCount, 2);
+  // 학생 본인 취소는 알리지 않는다.
+  assert.equal((await service(db).notifyTransition('order-3', order('REQUESTED'),
+    order('CANCELLED', { reviewedBy: 'student-1' }))).status, 'skipped');
+  // 교사가 문구를 바꿔도 사유 토큰을 쓸 수 있다.
+  const custom = createDb({ 'site_settings/notification_config': { eventPolicies: {
+    wis_order_rejected: { bodyTemplate: '{studentName}: {productName} 취소. {reason}' } } } });
+  await service(custom).notifyTransition('order-1', order('REQUESTED'), order('REJECTED', { reviewReason: '재고 없음' }));
+  assert.equal(custom.store.get(itemPath('wis_order_rejected')).body, '김학생: [예약] 금관 머리띠 취소. 재고 없음');
 });
 
 test('global, student and per-event switches turn the notice off', async () => {

@@ -285,6 +285,7 @@ export type WestoryNotificationType =
   | "point_order_reviewed"
   | "wis_order_approved"
   | "wis_order_fulfilled"
+  | "wis_order_rejected"
   | "wis_auction_invite"
   | "wis_auction_started"
   | "wis_granted"

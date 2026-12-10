@@ -475,14 +475,15 @@
       "sourceFile": "wisEconomy.js",
       "file": "wisEconomy.js",
       "originalSha256": "f6267e1d62b1e977b86cbac8de07b310b9ec4d220a46537550343978631986b4",
-      "sha256": "35eea6b7ed505b896cf9f8a4510e4e765f618701933d7bba964bd14b5d322c2d",
+      "sha256": "8078018cc849dfae20b9d5cfb3a48de0ad51abbc2588f21cd4366dbd4f988749",
       "changes": [
         "2026-10-18: Wis shop preserves stock=available+reserved+sold, receipt-safe student/teacher cancellation with original-payment refund, READY/fulfilled timestamps, current-semester write guard, HTTPS original/preview images and semester product snapshots.",
         "2026-10-18: Return sold inventory count and preserve optional product display order in commands, student projection and semester snapshots.",
         "2026-10-18: Orders freeze student name, grade, class and number from canonical enrollment for historical direct reads; own-order projection preserves this snapshot without exposing actor IDs.",
         "2026-10-27: Preserve per-account/order/inventory CAS while allowing unrelated economy revisions; fail closed on malformed scope, frozen accounts and unsafe amounts.",
         "2026-11-09: Overlap independent assessment reward enrollment/class/policy reads with settled results; preserve existing validation/error priority, legacy-ID sequential reads, policy calculation and atomic reward/result/receipt writes.",
-        "2026-11-14: Manual grantWis prepares a policy-controlled student notification and commits its inbox/unread counter with the payment and receipt; automatic assessment rewards and other financial commands remain unchanged."
+        "2026-11-14: Manual grantWis prepares a policy-controlled student notification and commits its inbox/unread counter with the payment and receipt; automatic assessment rewards and other financial commands remain unchanged.",
+        "2026-12-10: placeWisOrder rejects products whose name carries [예약] (WIS_RESERVATION_REQUIRED) before any write; those are sold only through reservation/auction in wisAuction.js. Deployed to executeCommand and executeWisCommandFast from each live source archive with this one block."
       ]
     },
     {

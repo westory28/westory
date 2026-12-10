@@ -21,6 +21,18 @@ const EVENTS = {
     body: '{productName} 전달을 마쳐 구매가 완료되었습니다.',
     priority: 'normal',
   },
+  // 교사가 반려하거나 취소한 주문: 사유(reviewReason)를 함께 알린다. 학생 본인 취소는 알리지 않는다.
+  REJECTED: {
+    type: 'wis_order_rejected',
+    title: '구매 신청이 취소되었습니다',
+    body: '{productName} 신청이 취소되어 위스를 돌려드렸습니다. {reason}',
+    priority: 'high',
+  },
+};
+const eventFor = order => {
+  if (order?.status === 'CANCELLED')
+    return order.reviewedBy && order.reviewedBy !== order.studentUid ? EVENTS.REJECTED : undefined;
+  return EVENTS[order?.status];
 };
 const TYPES = Object.values(EVENTS).map(event => event.type);
 
@@ -38,10 +50,10 @@ const notificationIdFor = (type, orderId) =>
   `n_${createHash('sha1').update(`${type}:${orderId}`).digest('hex')}`;
 
 const createWisOrderNotificationService = ({ db, now = Date.now }) => {
-  // Only a change INTO approved/fulfilled notifies: later merges that keep the
+  // Only a change INTO approved/fulfilled/rejected notifies: later merges that keep the
   // status (cutover metadata, memo edits) and retries of the same event do not.
   const notifyTransition = async (orderId, before, after) => {
-    const event = EVENTS[after?.status];
+    const event = eventFor(after);
     const skipped = reason => ({ status: 'skipped', reason });
     if (!event) return skipped('status_not_notified');
     if (before?.status === after.status) return skipped('status_unchanged');
@@ -65,6 +77,7 @@ const createWisOrderNotificationService = ({ db, now = Date.now }) => {
         productName: text(after.productName, 80, '상품'),
         quantity: String(quantity),
         studentName: text(after.studentName, 40, '학생'),
+        reason: text(after.reviewReason, 200),
       };
       const at = Timestamp.fromMillis(now());
       const targetUrl = /\{([a-zA-Z0-9_]+)\}/.test(String(policy.targetUrl || ''))

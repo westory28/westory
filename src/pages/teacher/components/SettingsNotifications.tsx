@@ -234,6 +234,29 @@ const NOTIFICATION_EVENTS: NotificationEventDefinition[] = [
     ],
   },
   {
+    key: "wis_order_rejected",
+    label: "위스 상점 구매 반려·취소",
+    audience: "students",
+    description:
+      "교사가 위스 상점 구매 요청을 반려하거나 취소했을 때 사유와 함께 위스를 돌려드렸다고 안내합니다.",
+    triggerLabel: "위스 상점 구매 요청을 반려하거나 취소했을 때",
+    recipientLabel: "구매 학생",
+    status: "connected",
+    defaultEnabled: true,
+    defaultPriority: "high",
+    titleTemplate: "구매 신청이 취소되었습니다",
+    bodyTemplate:
+      "{productName} 신청이 취소되어 위스를 돌려드렸습니다. {reason}",
+    targetUrl: "/student/points?tab=orders",
+    targetLabel: "학생 위스 상점 화면",
+    tokens: [
+      { key: "productName", label: "상품 이름" },
+      { key: "quantity", label: "수량" },
+      { key: "studentName", label: "학생 이름" },
+      { key: "reason", label: "반려·취소 사유" },
+    ],
+  },
+  {
     key: "wis_auction_invite",
     label: "위스 경매 참여 안내",
     audience: "students",

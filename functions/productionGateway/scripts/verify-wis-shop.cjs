@@ -325,6 +325,20 @@ const runCommands = async (moduleName) => {
   assert.equal(simultaneous.filter((result) => result.status === "rejected").length, 1);
   assert.equal((await inventory()).available, 0);
   await invariant();
+  // 예약 상품([예약])은 일반 주문으로 살 수 없다. 조회 전용 사본(wisEconomyQuery)은 명령을 받지 않아 제외한다.
+  if (moduleName === "wisEconomy") {
+    await editInventory(4); // one available again
+    await apply("upsertWisProduct", { ...productInput, name: "[예약] 연필",
+      expectedProductRevision: (await data("wis_product_catalog", "pencil")).revision });
+    assert.equal((await inventory()).available, 1);
+    assert.equal((await inventory()).active, true);
+    await noChange(() => place(1), "WIS_RESERVATION_REQUIRED");
+    await apply("upsertWisProduct", { ...productInput, name: "연필",
+      expectedProductRevision: (await data("wis_product_catalog", "pencil")).revision });
+    await place(1);
+    assert.equal((await inventory()).available, 0);
+    await invariant();
+  }
   console.log("PASS " + moduleName + ": transitions, ownership, lifecycle timestamps, no duplicate refund, stock accounting, stale concurrent revisions, image URL contract");
 };
 

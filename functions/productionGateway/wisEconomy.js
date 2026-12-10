@@ -2358,6 +2358,13 @@ const createWisCommandAdapter = ({ projectId, now } = {}) => ({
           "Product is not available for ordering.",
           "WIS_PRODUCT_UNAVAILABLE",
         );
+      // 예약 상품([예약])은 예약·경매(manageWisShop/bidWisAuction)로만 판다.
+      if (/\[예약\]/.test(String(product.name || inventory.productName || "")))
+        fail(
+          "failed-precondition",
+          "예약 상품은 예약으로 신청해 주세요.",
+          "WIS_RESERVATION_REQUIRED",
+        );
       assertInventoryIntegrity(inventory);
       if (!Number.isSafeInteger(inventory.price) || inventory.price < 1)
         fail("failed-precondition", "상품 가격을 확인해 주세요.", "WIS_PRODUCT_UNAVAILABLE");
