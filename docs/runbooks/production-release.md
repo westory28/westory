@@ -121,6 +121,11 @@
   - 공개 문서 `overseas_market`은 19:40 회차(revision 360)부터 `upcoming`이 없다.
   - 운영 번들: 교사 `ManageWispi` 청크에 해외 피드 컬렉션, CSS에 `wis-exchange__fx-badge`가 있고, 학생 `WisStocks` 청크의 `upcoming` 참조는 0건이다.
   - Chrome(방재석) 교사 전광판 해외 탭: `실시간 연결`, 가운데 위 환율 배지(1,000어스 = 1,319위스, 12월 10일 고시), 오른쪽 `실시간 체결 · 전체 학급 · 최근 20건`(배포 직후라 빈 목록)이 보였다.
+- 후속 수정(커밋 `e7797881`, 사용자 보고 "어스랑 위스피 전광판이 겹쳐보여"):
+  - 원인: `a7f75dd0`에서 오른쪽 `WisStockTradeFeed`에 붙인 `key={venue}`가 같은 부모(`.wis-exchange__columns`)의 `WisStockQuotePages key={venue}`와 겹쳤다. React 18은 형제 key가 같으면 이전 시세 영역을 지우지 못해, 국내·해외를 바꿀 때마다 시세 영역이 같은 칸에 한 벌씩 쌓였다(운영 DOM에서 3~4벌 확인).
+  - 수정: 체결 목록 key를 `trades-${venue}`로 바꿨다. 같은 구조의 React 18 재현에서 같은 key는 1→2→3→4벌, 다른 key는 항상 1벌이었다.
+  - 배포: Vercel `dpl_4WZprbfUsHFVG9KjyBPan7R1hyuR`(`e7797881`)를 승격했다(이전 `dpl_4a3oZg5z1yYseYoNU5JSx2Bq1vRC`, 다른 세션의 위스 상점 배포이며 `e7797881`에 포함). 운영 번들은 `main-DG6QWZ1p.js`다.
+  - 운영 확인(Chrome 방재석): 국내·해외를 네 번 바꾼 뒤에도 시세 영역은 1벌이었다. 페이지 넘김 층은 넘길 때 약 1초만 생겼다가 사라졌다.
 - 남은 위험:
   - 이미 학생 화면에서 옛 시각을 본 학생은 그 시각에 맞춰 기다릴 수 있으나, 실제 상장은 위 새 일정으로만 일어난다.
 
