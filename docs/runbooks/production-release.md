@@ -21,7 +21,15 @@
   - 받는 곳: 학생 개인 알림함 `years/{y}/semesters/{s}/notification_inboxes/{uid}/items`에 넣고 안 읽은 수를 1 올린다. 이동 주소는 `/student/points?tab=orders`다.
   - 설정·중복 방지: 교사 `알림 설정`에 두 항목을 추가했다(켜기·제목·본문·중요도, 토큰 `productName`·`quantity`·`studentName`). 전체 알림·학생 알림 끄기도 따른다. 알림 ID는 `종류:주문 ID` 해시라 같은 주문·상태는 한 번만 간다. 상태가 그대로인 저장(메모·학기 정리)과 반려·취소·준비 단계는 보내지 않는다.
 - 검증: `npm run typecheck`·`npm run build` 통과. `npm --prefix functions run check` 전체 통과(새 `verify-wis-order-notifications.cjs` 7건 포함: 승인 1회·재시도 무중복, 전달 완료, 경매 생성, 다른 상태 무시, 끄기 3종, 교사 문구·잘못된 토큰 대체, 잘못된 주문 무시). 에뮬레이터와 운영 실제 주문으로는 아직 확인하지 않았다.
-- 배포: GitHub `43e327b9`를 푸시했다. 함수 배포 명령 `firebase deploy --only functions:notifyWisOrderStatusChange --project history-quiz-yongsin`은 자동 권한 검사에 막혀 사용자 지시를 기다린다. 함수가 배포되기 전에는 알림이 가지 않는다(설정 화면 항목만 보인다).
+- 배포(사용자 승인 "둘 다 배포해" 뒤):
+  - 프론트: `dpl_BjeP9QhSU6RdakD2rHwYQ31GsUhA`(`7d71d2d3`)를 승격했다. 이때 다른 세션이 막 승격한 더 새 배포 `93e1e76b`를 이 승격이 이전 버전으로 되돌렸다. 아래 `위스 관리·상점 학생 칸 통일` 항목의 "누가 승격했는지 확인 못 함"은 이 승격이다. 그 세션이 모든 커밋을 포함한 `dpl_C6QscVi4AzhHKntwPCMqy9bAbD8g`(`8c87080a`)를 다시 승격했고, `list_deployment_aliases`로 www.westory.kr·westory.kr가 그 배포인 것을 확인했다. 교훈: 승격 전에 `list_deployment_aliases`로 지금 운영 배포를 확인하고, 그보다 오래된 배포는 승격하지 않는다.
+  - 함수: `notifyWisOrderStatusChange` 생성(us-central1·2세대·Node 22·ACTIVE, 재시도 켬, 256MiB, 최대 5). 운영 함수 수는 226에서 227로 늘었고 지운 함수는 없다. 배포 전에 `functions:list`로 같은 이름 함수가 없어 `--force`의 삭제 대상이 없음을 확인했다(`--force`는 새 트리거 재시도 정책 승인용).
+  - 함수 배포 실패와 대응:
+    - Google API 일시 오류로 여러 번 실패했다: eventarc·pubsub 서비스 신원 생성 실패, `adminSdkConfig` TLS 끊김, `Cloud Runtime Config is currently experiencing issues` 3회.
+    - Node 22의 `--use-system-ca --tls-max-v1.2 --dns-result-order=ipv4first`를 썼다. 인증서 검증은 끄지 않았다.
+    - 공유 `firebase.json`은 그대로 두고, `functions.disallowLegacyRuntimeConfig: true`만 더한 임시 설정 파일을 `--config`로 썼다. 함수 코드가 `functions.config()`를 쓰지 않고 `.runtimeconfig.json`도 없다. 두 번째 시도에서 `Successful create operation`이 나왔고, 임시 파일은 지웠다.
+  - 운영 확인(방재석 Chrome, `main-BevULF4g.js`=`8c87080a`, 1920px): 필터 5개는 높이 36px·테두리 1px다. `상품·재고 수정`+`숨기기` 카드 15개는 모두 한 줄이고, `숨기기`는 테두리 버튼이다. 숨김 상품 3개(수정·판매 재개·보관)는 다른 세션 보정(`8c87080a`)대로 수정 버튼이 윗줄 전체다. `설정 → 알림 관리`에 두 항목이 보인다. 새로고침 뒤 콘솔 오류는 없다.
+  - 남은 확인: 배포 뒤 실제 주문 승인·전달은 아직 없어 학생 알림함 도착은 보지 못했다(`functions:log` 조회도 Google 응답 실패).
 - 되돌리기: `firebase functions:delete notifyWisOrderStatusChange --region us-central1 --project history-quiz-yongsin`, 또는 알림 설정에서 두 항목을 끈다. 화면은 `git revert 43e327b9` 후 프론트 재배포.
 
 ## 위스 상점 [예약] 상품 실제 수량, 상품 카드 버튼 한 줄 (2026-12-10)
@@ -31,7 +39,7 @@
 - 남은 일: 예약 상품 설명에는 아직 "예약은 10명까지"가 있지만, 이제 판매 가능 수(1~2)만큼만 주문할 수 있다. 설명을 고칠지는 사용자 결정을 기다린다.
 - 화면(커밋 `18f5844e`, `PointProductsTab.tsx`·`TeacherWisShop.css`): `상품·재고 수정`·`숨기기`(숨김 상품은 `판매 재개`)·`보관`을 한 줄에 둔다. 버튼은 `flex: 1 1 0`이고 수정 버튼은 `flex-grow: 2`다. 그래서 좁은 카드에서도 먼저 한 줄에 맞추고, 칸이 모자라면 수정 버튼 글자만 두 줄로 접는다. 숨기기는 글자만 있던 `is-quiet` 대신 기본 테두리 버튼이고, 보관은 연한 빨강 테두리다. 같은 두 파일을 다른 세션(교사 상품 격자 5열)도 고치고 있어, HEAD 기준 내 변경만 `git update-index --cacheinfo`로 올려 커밋했다.
 - 검증: `npm run typecheck`·`npm run build` 통과. 운영 교사 화면(1920px)에 5열 격자와 새 버튼 규칙을 임시 스타일로 넣었다. 18개 카드 모두 버튼이 한 줄이었다(2개는 160·91px, 3개는 99·83·61px로 수정 글자 두 줄). 임시 스타일은 지웠다.
-- 배포: Vercel `dpl_HGmrXEecXpzsfE4oPc7azpXDDexH`(`18f5844e`, `b5eb851c` 포함)가 Ready 뒤 운영 별칭 없이 대기했다. 승격 요청은 자동 권한 검사에 막혀 사용자 지시를 기다린다.
+- 배포: Vercel `dpl_HGmrXEecXpzsfE4oPc7azpXDDexH`(`18f5844e`, `b5eb851c` 포함)가 Ready 뒤 운영 별칭 없이 대기했다. 처음 승격 요청은 자동 권한 검사에 막혔다. 사용자 승인 뒤 이 커밋이 든 `7d71d2d3`, 이어서 다른 세션이 `8c87080a`를 승격해 운영에 있다(위 항목 참고).
 - 되돌리기: `git revert 18f5844e` 후 프론트 재배포. 수량은 각 카드 `상품·재고 수정`에서 다시 바꾼다.
 
 ## 위스 관리·상점 학생 칸 통일, 상품 관리 5열, 위스 관리 상단 탭 (2026-12-10)
@@ -40,7 +48,7 @@
 - 화면(커밋 `93e1e76b`, 보정 `8c87080a`): 공통 `WisStudentCells`로 위스 현황·지급, 구매 요청 관리 네 단계, 경매 입찰자의 학생 칸과 머리글을 맞췄다. 좁은 화면에서는 누적·사용, 주문·처리 시각, 입찰 상태·횟수가 행의 i 안에 있다. 상품 관리는 컨테이너 기준 5/4/3/2열이다. 카드 버튼은 둘이면 내용 폭 190px 미만(휴대폰 2열·태블릿 4열)에서만, 셋(수정·판매 재개·보관)이면 300px 미만에서 수정 버튼을 윗줄 전체로 나눠 글자가 접히지 않는다(운영 1920px 5열에서 버튼 셋 카드의 수정 글자가 두 줄로 접혀 `8c87080a`로 보정). `위스 관리`의 세 메뉴는 제목 아래 밑줄 탭, 운영 정책·등급 관리의 구획은 그 아래 36px 테두리 버튼(누름 영역 44px, `PortalSubNavigation nested`)이다.
 - 서버 부담: 함수·규칙·조회 변경 없음(화면 배치만).
 - 검증: `npm run build`, `verify-wis-wallet-browser`(상품 1280 5열·768 4열·390 2열과 버튼 한 줄, 주문 단계별 학생 칸 정렬과 i, 현황 칸 정렬 추가), `verify:portal-design` 전체 54건(위스 관리 상단 탭·구획 버튼 36px/44px 누름 영역 추가), `verify-teacher-nav`, `verify-wis-hall-loading`. `verify-teacher-sub-navigation-browser`는 원격 최신(`03c4ee8e`)에서도 설정 사이드바 너비 240≠256으로 이미 실패하던 상태라 이번 변경과 무관하다.
-- 배포: `dpl_5ZU8LHGqwz6uZ34LJE12gEVfC49N`(`93e1e76b`)를 사용자 승인 뒤 승격했으나, 그 사이 운영 별칭이 이전 배포 `dpl_BjeP…`(`7d71d2d3`)로 돌아가 있었다(누가 승격했는지 확인 못 함). 앞선 커밋을 모두 포함한 `dpl_C6QscVi4AzhHKntwPCMqy9bAbD8g`(`8c87080a`)를 승격하고 `list_deployment_aliases`로 www.westory.kr·westory.kr 별칭을 확인했다. 방재석 Chrome(교사 로그인)에서 운영 `main-BevULF4g.js`로 위스 관리 상단 탭·제목 하나·구획 버튼 36px, 현황 20행과 구매 요청 13행의 학생 칸 정렬(머리글과 0px 차이), 1920px 상품 18개 5열·버튼 글자 접힘 0개·가로 넘침 없음, 콘솔 오류 없음을 확인했다. 운영 휴대폰 폭과 경매 입찰자 표는 운영 화면에서 보지 못했다(로컬 390px 검증만). `get_deployment`에 운영 도메인을 넣으면 최신 배포가 나올 수 있어 실제 운영 배포는 `list_deployment_aliases`로 확인한다.
+- 배포: `dpl_5ZU8LHGqwz6uZ34LJE12gEVfC49N`(`93e1e76b`)를 사용자 승인 뒤 승격했으나, 그 사이 운영 별칭이 이전 배포 `dpl_BjeP…`(`7d71d2d3`)로 돌아가 있었다(누가 승격했는지 확인 못 함 → 위 `상태 필터 버튼형·구매 알림` 세션의 승격으로 확인). 앞선 커밋을 모두 포함한 `dpl_C6QscVi4AzhHKntwPCMqy9bAbD8g`(`8c87080a`)를 승격하고 `list_deployment_aliases`로 www.westory.kr·westory.kr 별칭을 확인했다. 방재석 Chrome(교사 로그인)에서 운영 `main-BevULF4g.js`로 위스 관리 상단 탭·제목 하나·구획 버튼 36px, 현황 20행과 구매 요청 13행의 학생 칸 정렬(머리글과 0px 차이), 1920px 상품 18개 5열·버튼 글자 접힘 0개·가로 넘침 없음, 콘솔 오류 없음을 확인했다. 운영 휴대폰 폭과 경매 입찰자 표는 운영 화면에서 보지 못했다(로컬 390px 검증만). `get_deployment`에 운영 도메인을 넣으면 최신 배포가 나올 수 있어 실제 운영 배포는 `list_deployment_aliases`로 확인한다.
 - 되돌리기: `git revert 8c87080a 93e1e76b` 후 프론트 재배포. 데이터 변경 없음.
 
 ## 위스 현황·지급 통합과 여러 학생 일괄 지급·환수 (2026-12-10)
