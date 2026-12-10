@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAppDialog } from "../../../../components/common/AppDialogProvider";
 import { useAppToast } from "../../../../components/common/AppToastProvider";
 import InfoHelp from "../../../../components/common/InfoHelp";
@@ -148,6 +148,16 @@ type ReservationGroup = {
   rows: WisReservationRow[];
 };
 
+type SectionKey = "reservations" | "recruiting" | "active" | "done";
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+/** 표 칸에 맞춘 짧은 시각: 12/10 (목) 16:30 */
+const formatDayClock = (ms: number) => {
+  if (!ms) return "-";
+  const date = new Date(ms);
+  return `${date.getMonth() + 1}/${date.getDate()} (${WEEKDAYS[date.getDay()]}) ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
 const Thumb = ({ src }: { src?: string }) => (
   <div className="teacher-wis-auction__thumb">
     {src ? (
@@ -156,6 +166,51 @@ const Thumb = ({ src }: { src?: string }) => (
       <i className="fas fa-gift" aria-hidden="true" />
     )}
   </div>
+);
+
+/** 상품명 앞의 [예약]은 떼어 내고 작은 배지로 따로 보인다. 확인 창·알림은 원래 이름을 그대로 쓴다. */
+const ProductName = ({ name }: { name: string }) => (
+  <strong className="teacher-wis-auction__name">
+    {name.replace(RESERVED, "").replace(/\s+/g, " ").trim() || name}
+  </strong>
+);
+const ReservedTag = ({ name }: { name: string }) =>
+  RESERVED.test(name) ? (
+    <span className="teacher-wis-auction__tag is-reserved">예약</span>
+  ) : null;
+
+/** 한 칸: 넓은 표에서는 열 제목 아래 값만, 카드에서는 이름과 값을 함께 보인다. */
+const Fact = ({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) => (
+  <div className={`teacher-wis-auction__cell ${className}`.trim()}>
+    <dt>{label}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
+const Chevron = ({ open }: { open: boolean }) => (
+  <svg
+    className={`teacher-wis-auction__chevron${open ? " is-open" : ""}`}
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d="M4 6l4 4 4-4" />
+  </svg>
 );
 
 export default function WisAuctionManagementTab({ config, canManage }: Props) {
@@ -199,6 +254,26 @@ export default function WisAuctionManagementTab({ config, canManage }: Props) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [reservationBusy, setReservationBusy] = useState("");
   const reservationTicket = useRef(0);
+  // 좁은 화면에서만 쓰는 모집 폼 펼침 상태와, 현황 줄이 옮겨 갈 구역 제목.
+  const [formOpen, setFormOpen] = useState(false);
+  const formBodyId = useId();
+  const headings = useRef<Partial<Record<SectionKey, HTMLHeadingElement>>>({});
+  const headingRef = (key: SectionKey) => (node: HTMLHeadingElement | null) => {
+    if (node) headings.current[key] = node;
+    else delete headings.current[key];
+  };
+  const jumpTo = (key: SectionKey) => {
+    const heading = headings.current[key];
+    if (!heading) return;
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heading.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+    heading.focus({ preventScroll: true });
+  };
 
   const loadProducts = async () => {
     setProductError("");
@@ -979,36 +1054,33 @@ export default function WisAuctionManagementTab({ config, canManage }: Props) {
         key={group.inventoryId}
         className="teacher-wis-auction__row is-reservation"
       >
-        <Thumb src={product?.previewImageUrl || product?.imageUrl} />
-        <div className="teacher-wis-auction__summary">
-          <strong>{group.productName}</strong>
-          <span>
-            예약 {group.rows.length}/{RESERVATION_LIMIT}
-            {product
-              ? ` · 정가 ${formatWisAmount(product.price)} · 판매 가능 ${stock}개`
-              : ` · 보증금 ${formatWisAmount(group.rows[0]?.amount || 0)}`}
-          </span>
+        <div className="teacher-wis-auction__head">
+          <Thumb src={product?.previewImageUrl || product?.imageUrl} />
+          <div className="teacher-wis-auction__title">
+            <ProductName name={group.productName} />
+          </div>
         </div>
+        <dl className="teacher-wis-auction__facts">
+          {product ? (
+            <Fact label="정가" className="is-price">
+              <strong>{formatWisAmount(product.price)}</strong>
+            </Fact>
+          ) : (
+            <Fact label="보증금" className="is-price is-labelled">
+              <strong>{formatWisAmount(group.rows[0]?.amount || 0)}</strong>
+            </Fact>
+          )}
+          <Fact label="판매 가능">
+            <strong>{product ? `${stock}개` : "–"}</strong>
+          </Fact>
+          <Fact label="예약">
+            <strong>
+              {group.rows.length}/{RESERVATION_LIMIT}
+            </strong>
+          </Fact>
+        </dl>
         {canManage && (
           <div className="teacher-wis-auction__actions">
-            <button
-              type="button"
-              className="teacher-wis-shop__button"
-              disabled={locked || pickedCount === 0}
-              aria-label={
-                !busy && pickedCount > 0
-                  ? `판매 확정 ${pickedCount}명`
-                  : undefined
-              }
-              onClick={() => void confirmSale(group)}
-            >
-              {busy ? "처리 중…" : "판매 확정"}
-              {!busy && pickedCount > 0 && (
-                <span className="teacher-wis-auction__count">
-                  {pickedCount}
-                </span>
-              )}
-            </button>
             <button
               type="button"
               className="teacher-wis-shop__button is-danger"
@@ -1024,6 +1096,24 @@ export default function WisAuctionManagementTab({ config, canManage }: Props) {
               onClick={() => void moveToAuction(group)}
             >
               경매로 넘기기
+            </button>
+            <button
+              type="button"
+              className="teacher-wis-shop__button is-primary"
+              disabled={locked || pickedCount === 0}
+              aria-label={
+                !busy && pickedCount > 0
+                  ? `판매 확정 ${pickedCount}명`
+                  : undefined
+              }
+              onClick={() => void confirmSale(group)}
+            >
+              {busy ? "처리 중…" : "판매 확정"}
+              {!busy && pickedCount > 0 && (
+                <span className="teacher-wis-auction__count">
+                  {pickedCount}
+                </span>
+              )}
             </button>
           </div>
         )}
@@ -1102,272 +1192,160 @@ export default function WisAuctionManagementTab({ config, canManage }: Props) {
     );
   };
 
+  const reservationsLoaded = reservations !== null && !reservationError;
+  const auctionsLoaded = auctions !== null && !auctionError;
+  const statusItems: {
+    key: SectionKey;
+    label: string;
+    count: number | null;
+  }[] = [
+    ...(canManage
+      ? [
+          {
+            key: "reservations" as const,
+            label: "예약",
+            count: reservationsLoaded ? reservationTotal : null,
+          },
+        ]
+      : []),
+    {
+      key: "recruiting",
+      label: "모집 중",
+      count: auctionsLoaded ? recruiting.length : null,
+    },
+    {
+      key: "active",
+      label: "진행 중",
+      count: auctionsLoaded ? active.length : null,
+    },
+    { key: "done", label: "끝난 경매", count: auctions ? done.length : null },
+  ];
+  const countOf = (key: SectionKey) =>
+    statusItems.find((item) => item.key === key)?.count ?? null;
+  // 아직 못 읽은 구역은 0 대신 줄표로 둔다.
+  const tally = (key: SectionKey) => {
+    const count = countOf(key);
+    return (
+      <span
+        className="teacher-wis-auction__tally"
+        data-has={count ? "" : undefined}
+      >
+        {count ?? "–"}
+      </span>
+    );
+  };
+  // 좁은 화면에서 접혀 있어도 상품을 못 읽은 오류는 바로 보인다.
+  const createOpen = formOpen || Boolean(productError);
+
   return (
     <div className="teacher-wis-auction">
-      {canManage && (
-        <form className="teacher-wis-auction__create" onSubmit={create}>
-          <h3>
-            경매 모집
-            <InfoHelp
-              label="경매 규칙"
-              sections={[
-                {
-                  rows: [
-                    {
-                      label: "모집",
-                      content:
-                        "모집을 열면 그 상품의 예약 보증금을 돌려주고, 예약자와 시작가 이상 위스를 가진 학생에게 참여 알림을 보냅니다. 예약자가 5명을 넘으면 자동으로 모집이 열립니다.",
-                    },
-                    {
-                      label: "참여",
-                      content:
-                        "참여를 누른 학생만 입찰합니다. 경매가 진행 중일 때도 참여할 수 있습니다.",
-                    },
-                    {
-                      label: "시작",
-                      content:
-                        "모집 중 목록에서 교사가 시작가와 마감을 정해 시작합니다. 참여자에게 시작 알림이 갑니다.",
-                    },
-                    {
-                      label: "입찰",
-                      content:
-                        "입찰 금액은 보증금으로 빠지고, 밀리면 바로 환불됩니다.",
-                    },
-                    {
-                      label: "호가",
-                      content:
-                        "가격대별로 최소 올림 폭이 정해져 있습니다(500 미만 20 … 1만 이상 500).",
-                    },
-                    {
-                      label: "연장",
-                      content:
-                        "마감 2분 안에 입찰이 들어오면 2분씩, 최대 30분 연장됩니다.",
-                    },
-                    {
-                      label: "마감",
-                      content:
-                        "마감 때(또는 교사가 지금 마감하면) 상위 입찰자가 낙찰되고, 승인된 주문으로 구매 요청 관리 ② 상품 준비에 올라갑니다. 유찰 재고는 판매 가능으로 돌아갑니다.",
-                    },
-                  ],
-                },
-              ]}
-            />
-          </h3>
-          {productError ? (
-            <p className="teacher-wis-auction__error" role="alert">
-              {productError}
-            </p>
-          ) : (
-            <div className="teacher-wis-auction__fields">
-              <label className="is-wide">
-                <span>상품</span>
-                <select
-                  value={form.productId}
-                  onChange={(event) => chooseProduct(event.target.value)}
-                  disabled={!products || creating}
-                  required
-                >
-                  <option value="">
-                    {products ? "경매에 올릴 상품 선택" : "불러오는 중…"}
-                  </option>
-                  {candidates.reserved.length > 0 && (
-                    <optgroup label="예약 상품">
-                      {candidates.reserved.map(productOption)}
-                    </optgroup>
-                  )}
-                  {candidates.others.length > 0 && (
-                    <optgroup label="다른 상품">
-                      {candidates.others.map(productOption)}
-                    </optgroup>
-                  )}
-                </select>
-                {selected && (
-                  <small className="teacher-wis-auction__hint">
-                    정가 {formatWisAmount(selected.price)} · 판매 가능{" "}
-                    {available}개
-                    {selectedReservations
-                      ? ` · 예약 ${selectedReservations}명`
-                      : ""}
-                  </small>
-                )}
-              </label>
-              <label>
-                <span>시작가</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={10}
-                  step={10}
-                  value={form.startPrice}
-                  disabled={creating}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      startPrice: event.target.value,
-                    }))
-                  }
-                  required
-                />
-              </label>
-              <label>
-                <span>수량</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={Math.max(1, maxQuantity)}
-                  value={form.quantity}
-                  disabled={creating || maxQuantity < 2}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      quantity: event.target.value,
-                    }))
-                  }
-                  required
-                />
-              </label>
-              <div className="teacher-wis-auction__finish is-wide">
-                <label className="teacher-wis-auction__note">
-                  <span className="sr-only">안내</span>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={form.note}
-                    disabled={creating}
-                    placeholder="안내 (선택) 예: 수령은 다음 주 화요일 점심"
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        note: event.target.value,
-                      }))
-                    }
-                  />
-                </label>
-                <label className="teacher-wis-auction__check">
-                  <input
-                    type="checkbox"
-                    checked={form.stopSale}
-                    disabled={creating}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        stopSale: event.target.checked,
-                      }))
-                    }
-                  />
-                  경매 동안 일반 구매 막기
-                </label>
+      <div className="teacher-wis-auction__layout">
+        {canManage && (
+          <div className="teacher-wis-auction__aside">
+            <form
+              className="teacher-wis-auction__create ws-surface"
+              data-open={createOpen || undefined}
+              onSubmit={create}
+            >
+              <h3 className="teacher-wis-auction__create-head">
+                <span className="teacher-wis-auction__create-label">
+                  경매 모집
+                </span>
                 <button
-                  type="submit"
-                  className="teacher-wis-shop__button is-primary"
-                  disabled={creating || !selected || maxQuantity < 1}
+                  type="button"
+                  className="teacher-wis-auction__create-toggle"
+                  aria-expanded={createOpen}
+                  aria-controls={formBodyId}
+                  onClick={() => setFormOpen((value) => !value)}
                 >
                   <i className="fas fa-gavel" aria-hidden="true" />
-                  {creating ? "여는 중…" : "모집 열기"}
+                  경매 모집
+                  <Chevron open={createOpen} />
                 </button>
-              </div>
-            </div>
-          )}
-        </form>
-      )}
-
-      {canManage && (
-        <section className="teacher-wis-auction__list" aria-label="예약">
-          <h3>
-            예약 <span>{reservationTotal}</span>
-            <RefreshButton
-              label="예약 새로고침"
-              className="teacher-wis-auction__refresh"
-              onClick={() => Promise.all([loadReservations(), loadProducts()])}
-            />
-          </h3>
-          {reservationError ? (
-            <p className="teacher-wis-auction__error" role="alert">
-              {reservationError}
-            </p>
-          ) : reservations === null ? (
-            <p className="teacher-wis-auction__empty">불러오는 중입니다.</p>
-          ) : reservationGroups.length === 0 ? (
-            <p className="teacher-wis-auction__empty">예약이 없습니다.</p>
-          ) : (
-            reservationGroups.map(renderReservationGroup)
-          )}
-        </section>
-      )}
-
-      <section
-        className="teacher-wis-auction__list"
-        aria-label="모집 중인 경매"
-      >
-        <h3>
-          모집 중 <span>{recruiting.length}</span>
-        </h3>
-        {auctionError ? (
-          <p className="teacher-wis-auction__error" role="alert">
-            {auctionError}
-          </p>
-        ) : auctions === null ? (
-          <p className="teacher-wis-auction__empty">불러오는 중입니다.</p>
-        ) : recruiting.length === 0 ? (
-          <p className="teacher-wis-auction__empty">
-            모집 중인 경매가 없습니다.
-          </p>
-        ) : (
-          recruiting.map((auction) => {
-            const busy = busyId === auction.id;
-            const draft = starting?.auctionId === auction.id ? starting : null;
-            return (
-              <article
-                key={auction.id}
-                className="teacher-wis-auction__row is-recruiting"
-              >
-                <Thumb src={auction.previewImageUrl || auction.imageUrl} />
-                <div className="teacher-wis-auction__summary">
-                  <strong>{auction.productName}</strong>
-                  <span>
-                    참여 {auction.participantCount}명 · 예약자{" "}
-                    {auction.reservationCount}명
-                  </span>
-                  <span>
-                    시작가 {formatWisAmount(auction.startPrice)} ·{" "}
-                    {auction.quantity}개
-                    {auction.stopSale ? " · 일반 구매 막음" : ""}
-                  </span>
-                </div>
-                <div className="teacher-wis-auction__actions">
-                  <button
-                    type="button"
-                    className="teacher-wis-shop__button"
-                    aria-expanded={bidders?.auctionId === auction.id}
-                    onClick={() => void toggleBidders(auction)}
-                  >
-                    참여자
-                  </button>
-                  {canManage && (
-                    <>
-                      <button
-                        type="button"
-                        className="teacher-wis-shop__button"
-                        disabled={busy}
-                        aria-expanded={Boolean(draft)}
-                        onClick={() => toggleStart(auction)}
+                <InfoHelp
+                  label="경매 규칙"
+                  sections={[
+                    {
+                      rows: [
+                        {
+                          label: "모집",
+                          content:
+                            "모집을 열면 그 상품의 예약 보증금을 돌려주고, 예약자와 시작가 이상 위스를 가진 학생에게 참여 알림을 보냅니다. 예약자가 5명을 넘으면 자동으로 모집이 열립니다.",
+                        },
+                        {
+                          label: "참여",
+                          content:
+                            "참여를 누른 학생만 입찰합니다. 경매가 진행 중일 때도 참여할 수 있습니다.",
+                        },
+                        {
+                          label: "시작",
+                          content:
+                            "모집 중 목록에서 교사가 시작가와 마감을 정해 시작합니다. 참여자에게 시작 알림이 갑니다.",
+                        },
+                        {
+                          label: "입찰",
+                          content:
+                            "입찰 금액은 보증금으로 빠지고, 밀리면 바로 환불됩니다.",
+                        },
+                        {
+                          label: "호가",
+                          content:
+                            "가격대별로 최소 올림 폭이 정해져 있습니다(500 미만 20 … 1만 이상 500).",
+                        },
+                        {
+                          label: "연장",
+                          content:
+                            "마감 2분 안에 입찰이 들어오면 2분씩, 최대 30분 연장됩니다.",
+                        },
+                        {
+                          label: "마감",
+                          content:
+                            "마감 때(또는 교사가 지금 마감하면) 상위 입찰자가 낙찰되고, 승인된 주문으로 구매 요청 관리 ② 상품 준비에 올라갑니다. 유찰 재고는 판매 가능으로 돌아갑니다.",
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </h3>
+              <div id={formBodyId} className="teacher-wis-auction__create-body">
+                {productError ? (
+                  <p className="teacher-wis-auction__error" role="alert">
+                    {productError}
+                  </p>
+                ) : (
+                  <div className="teacher-wis-auction__fields">
+                    <label className="is-wide">
+                      <span>상품</span>
+                      <select
+                        value={form.productId}
+                        onChange={(event) => chooseProduct(event.target.value)}
+                        disabled={!products || creating}
+                        required
                       >
-                        경매 시작
-                      </button>
-                      <button
-                        type="button"
-                        className="teacher-wis-shop__button is-danger"
-                        disabled={busy}
-                        onClick={() => void cancel(auction)}
-                      >
-                        취소
-                      </button>
-                    </>
-                  )}
-                </div>
-                {canManage && draft && (
-                  <div className="teacher-wis-auction__edit teacher-wis-auction__start">
+                        <option value="">
+                          {products ? "경매에 올릴 상품 선택" : "불러오는 중…"}
+                        </option>
+                        {candidates.reserved.length > 0 && (
+                          <optgroup label="예약 상품">
+                            {candidates.reserved.map(productOption)}
+                          </optgroup>
+                        )}
+                        {candidates.others.length > 0 && (
+                          <optgroup label="다른 상품">
+                            {candidates.others.map(productOption)}
+                          </optgroup>
+                        )}
+                      </select>
+                      {selected && (
+                        <small className="teacher-wis-auction__hint">
+                          정가 {formatWisAmount(selected.price)} · 판매 가능{" "}
+                          {available}개
+                          {selectedReservations
+                            ? ` · 예약 ${selectedReservations}명`
+                            : ""}
+                        </small>
+                      )}
+                    </label>
                     <label>
                       <span>시작가</span>
                       <input
@@ -1375,341 +1353,716 @@ export default function WisAuctionManagementTab({ config, canManage }: Props) {
                         inputMode="numeric"
                         min={10}
                         step={10}
-                        value={draft.startPrice}
-                        disabled={busy}
+                        value={form.startPrice}
+                        disabled={creating}
                         onChange={(event) =>
-                          setStarting({
-                            ...draft,
+                          setForm((current) => ({
+                            ...current,
                             startPrice: event.target.value,
-                          })
+                          }))
                         }
+                        required
                       />
                     </label>
                     <label>
-                      <span>마감</span>
+                      <span>수량</span>
                       <input
-                        type="datetime-local"
-                        value={draft.endAt}
-                        disabled={busy}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={Math.max(1, maxQuantity)}
+                        value={form.quantity}
+                        disabled={creating || maxQuantity < 2}
                         onChange={(event) =>
-                          setStarting({
-                            ...draft,
-                            endAt: event.target.value,
-                            preset: "",
-                          })
+                          setForm((current) => ({
+                            ...current,
+                            quantity: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
+                    <label className="is-wide">
+                      <span>안내 (선택)</span>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={form.note}
+                        disabled={creating}
+                        placeholder="예: 수령은 다음 주 화요일 점심"
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            note: event.target.value,
+                          }))
                         }
                       />
                     </label>
-                    <div
-                      className="teacher-wis-auction__chips"
-                      role="group"
-                      aria-label="마감 빠른 선택"
+                    <label className="teacher-wis-auction__check is-wide">
+                      <input
+                        type="checkbox"
+                        checked={form.stopSale}
+                        disabled={creating}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            stopSale: event.target.checked,
+                          }))
+                        }
+                      />
+                      경매 동안 일반 구매 막기
+                    </label>
+                    <button
+                      type="submit"
+                      className="teacher-wis-shop__button is-primary is-wide"
+                      disabled={creating || !selected || maxQuantity < 1}
                     >
-                      {START_PRESETS.map((preset) => (
+                      <i className="fas fa-gavel" aria-hidden="true" />
+                      {creating ? "여는 중…" : "모집 열기"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </form>
+          </div>
+        )}
+
+        <div className="teacher-wis-auction__main">
+          <nav className="teacher-wis-auction__status" aria-label="경매 현황">
+            {statusItems.map((item) => (
+              <button
+                type="button"
+                key={item.key}
+                data-has={item.count ? "" : undefined}
+                onClick={() => jumpTo(item.key)}
+              >
+                <span>{item.label}</span>
+                <strong>{item.count ?? "–"}</strong>
+              </button>
+            ))}
+          </nav>
+
+          {canManage && (
+            <section className="teacher-wis-auction__list" aria-label="예약">
+              <div className="teacher-wis-auction__list-head">
+                <h3 ref={headingRef("reservations")} tabIndex={-1}>
+                  예약 {tally("reservations")}
+                </h3>
+                {reservationError ? null : reservations === null ? (
+                  <p className="teacher-wis-auction__empty">
+                    불러오는 중입니다.
+                  </p>
+                ) : reservationGroups.length === 0 ? (
+                  <p className="teacher-wis-auction__empty">예약이 없습니다.</p>
+                ) : null}
+                <RefreshButton
+                  label="예약 새로고침"
+                  className="teacher-wis-auction__refresh"
+                  onClick={() =>
+                    Promise.all([loadReservations(), loadProducts()])
+                  }
+                />
+              </div>
+              {reservationError ? (
+                <p className="teacher-wis-auction__error" role="alert">
+                  {reservationError}
+                </p>
+              ) : reservations !== null && reservationGroups.length > 0 ? (
+                <div className="teacher-wis-auction__table is-reservations">
+                  <div
+                    className="teacher-wis-auction__columns"
+                    aria-hidden="true"
+                  >
+                    <span>상품</span>
+                    <span className="is-price">정가</span>
+                    <span>판매 가능</span>
+                    <span>예약</span>
+                    <span className="is-actions" />
+                  </div>
+                  {reservationGroups.map(renderReservationGroup)}
+                </div>
+              ) : null}
+            </section>
+          )}
+
+          <section
+            className="teacher-wis-auction__list"
+            aria-label="모집 중인 경매"
+          >
+            <div className="teacher-wis-auction__list-head">
+              <h3 ref={headingRef("recruiting")} tabIndex={-1}>
+                모집 중 {tally("recruiting")}
+              </h3>
+              {auctionError ? null : auctions === null ? (
+                <p className="teacher-wis-auction__empty">불러오는 중입니다.</p>
+              ) : recruiting.length === 0 ? (
+                <p className="teacher-wis-auction__empty">
+                  모집 중인 경매가 없습니다.
+                </p>
+              ) : null}
+            </div>
+            {auctionError ? (
+              <p className="teacher-wis-auction__error" role="alert">
+                {auctionError}
+              </p>
+            ) : auctions !== null && recruiting.length > 0 ? (
+              <div
+                className={`teacher-wis-auction__table is-recruiting${canManage ? "" : " is-readonly"}`}
+              >
+                <div
+                  className="teacher-wis-auction__columns"
+                  aria-hidden="true"
+                >
+                  <span>상품</span>
+                  <span className="is-price">시작가</span>
+                  <span>수량</span>
+                  <span>참여</span>
+                  <span>예약자</span>
+                  <span className="is-actions" />
+                </div>
+                {recruiting.map((auction) => {
+                  const busy = busyId === auction.id;
+                  const draft =
+                    starting?.auctionId === auction.id ? starting : null;
+                  return (
+                    <article
+                      key={auction.id}
+                      className="teacher-wis-auction__row is-recruiting"
+                    >
+                      <div className="teacher-wis-auction__head">
+                        <Thumb
+                          src={auction.previewImageUrl || auction.imageUrl}
+                        />
+                        <div className="teacher-wis-auction__title">
+                          <ProductName name={auction.productName} />
+                          <span className="teacher-wis-auction__tag is-status is-recruiting is-redundant">
+                            모집 중
+                          </span>
+                          <span className="teacher-wis-auction__tags">
+                            <ReservedTag name={auction.productName} />
+                            {auction.stopSale && (
+                              <span className="teacher-wis-auction__tag">
+                                일반 구매 막음
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                      <dl className="teacher-wis-auction__facts">
+                        <Fact label="시작가" className="is-price">
+                          <strong>{formatWisAmount(auction.startPrice)}</strong>
+                        </Fact>
+                        <Fact label="수량">
+                          <strong>{auction.quantity}개</strong>
+                        </Fact>
+                        <Fact label="참여">
+                          <strong>{auction.participantCount}명</strong>
+                        </Fact>
+                        <Fact label="예약자">
+                          <strong>{auction.reservationCount}명</strong>
+                        </Fact>
+                      </dl>
+                      <div className="teacher-wis-auction__actions">
                         <button
                           type="button"
-                          key={preset.key}
-                          aria-pressed={draft.preset === preset.key}
-                          disabled={busy}
-                          onClick={() =>
-                            setStarting({
-                              ...draft,
-                              endAt: toLocalInput(presetEnd(preset.key)),
-                              preset: preset.key,
-                            })
-                          }
+                          className="teacher-wis-shop__button"
+                          aria-expanded={bidders?.auctionId === auction.id}
+                          onClick={() => void toggleBidders(auction)}
                         >
-                          {preset.label}
+                          참여자
                         </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      className="teacher-wis-shop__button is-primary"
-                      disabled={busy}
-                      onClick={() => void startNow(auction)}
-                    >
-                      {busy ? "시작하는 중…" : "지금 시작"}
-                    </button>
-                  </div>
-                )}
-                {renderBidders(auction)}
-              </article>
-            );
-          })
-        )}
-      </section>
+                        {canManage && (
+                          <>
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button is-danger"
+                              disabled={busy}
+                              onClick={() => void cancel(auction)}
+                            >
+                              취소
+                            </button>
+                            <button
+                              type="button"
+                              className={`teacher-wis-shop__button${draft ? " is-open" : " is-primary"}`}
+                              disabled={busy}
+                              aria-expanded={Boolean(draft)}
+                              onClick={() => toggleStart(auction)}
+                            >
+                              경매 시작
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {canManage && draft && (
+                        <div className="teacher-wis-auction__edit teacher-wis-auction__start">
+                          <label className="is-price">
+                            <span>시작가</span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={10}
+                              step={10}
+                              value={draft.startPrice}
+                              disabled={busy}
+                              onChange={(event) =>
+                                setStarting({
+                                  ...draft,
+                                  startPrice: event.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="is-time">
+                            <span>마감</span>
+                            <input
+                              type="datetime-local"
+                              value={draft.endAt}
+                              disabled={busy}
+                              onChange={(event) =>
+                                setStarting({
+                                  ...draft,
+                                  endAt: event.target.value,
+                                  preset: "",
+                                })
+                              }
+                            />
+                          </label>
+                          <div
+                            className="teacher-wis-auction__chips"
+                            role="group"
+                            aria-label="마감 빠른 선택"
+                          >
+                            {START_PRESETS.map((preset) => (
+                              <button
+                                type="button"
+                                key={preset.key}
+                                aria-pressed={draft.preset === preset.key}
+                                disabled={busy}
+                                onClick={() =>
+                                  setStarting({
+                                    ...draft,
+                                    endAt: toLocalInput(presetEnd(preset.key)),
+                                    preset: preset.key,
+                                  })
+                                }
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="teacher-wis-auction__panel-actions">
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button"
+                              disabled={busy}
+                              onClick={() => setStarting(null)}
+                            >
+                              닫기
+                            </button>
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button is-primary"
+                              disabled={busy}
+                              onClick={() => void startNow(auction)}
+                            >
+                              {busy ? "시작하는 중…" : "지금 시작"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {renderBidders(auction)}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
 
-      <section
-        className="teacher-wis-auction__list"
-        aria-label="진행 중인 경매"
-      >
-        <h3>
-          진행 중 <span>{active.length}</span>
-        </h3>
-        {auctionError ? (
-          <p className="teacher-wis-auction__error" role="alert">
-            {auctionError}
-          </p>
-        ) : auctions === null ? (
-          <p className="teacher-wis-auction__empty">불러오는 중입니다.</p>
-        ) : active.length === 0 ? (
-          <p className="teacher-wis-auction__empty">
-            진행 중인 경매가 없습니다.
-          </p>
-        ) : (
-          active.map((auction) => {
-            const phase = wisAuctionPhase(auction, nowMs);
-            const top = auction.standing[0]?.amount || 0;
-            const isEditing = editing?.auctionId === auction.id;
-            const busy = busyId === auction.id;
-            return (
-              <article
-                key={auction.id}
-                className={`teacher-wis-auction__row is-${phase.toLowerCase()}`}
+          <section
+            className="teacher-wis-auction__list"
+            aria-label="진행 중인 경매"
+          >
+            <div className="teacher-wis-auction__list-head">
+              <h3 ref={headingRef("active")} tabIndex={-1}>
+                진행 중 {tally("active")}
+              </h3>
+              {auctionError ? null : auctions === null ? (
+                <p className="teacher-wis-auction__empty">불러오는 중입니다.</p>
+              ) : active.length === 0 ? (
+                <p className="teacher-wis-auction__empty">
+                  진행 중인 경매가 없습니다.
+                </p>
+              ) : null}
+            </div>
+            {auctionError ? (
+              <p className="teacher-wis-auction__error" role="alert">
+                {auctionError}
+              </p>
+            ) : auctions !== null && active.length > 0 ? (
+              <div
+                className={`teacher-wis-auction__table is-live${canManage ? "" : " is-readonly"}`}
               >
-                <Thumb src={auction.previewImageUrl || auction.imageUrl} />
-                <div className="teacher-wis-auction__summary">
-                  <strong>{auction.productName}</strong>
-                  <span>
-                    <em
-                      className={`teacher-wis-auction__phase is-${phase.toLowerCase()}`}
-                    >
-                      {phase === "UPCOMING"
-                        ? "시작 전"
-                        : phase === "CLOSING"
-                          ? "마감 처리 중"
-                          : "진행 중"}
-                    </em>
-                    {phase === "UPCOMING"
-                      ? `${formatLeft(auction.startAtMs - nowMs)} 뒤 시작`
-                      : phase === "LIVE"
-                        ? `${formatLeft(auction.endAtMs - nowMs)} 남음`
-                        : ""}
-                    {auction.extensionCount > 0 &&
-                      ` · 연장 ${auction.extensionCount}회`}
-                  </span>
-                  <span>
-                    {top
-                      ? `현재가 ${formatWisAmount(top)}`
-                      : `시작가 ${formatWisAmount(auction.startPrice)}`}{" "}
-                    · 다음 최소 {formatWisAmount(wisMinimumBid(auction))} · 입찰{" "}
-                    {auction.bidCount}회 · {auction.bidderCount}명 ·{" "}
-                    {auction.quantity}개
-                  </span>
-                  <small>
-                    {formatClock(auction.startAtMs)} ~{" "}
-                    {formatClock(auction.endAtMs)}
-                    {auction.stopSale ? " · 일반 구매 막음" : ""}
-                  </small>
+                <div
+                  className="teacher-wis-auction__columns"
+                  aria-hidden="true"
+                >
+                  <span>상품</span>
+                  <span className="is-price">시작가</span>
+                  <span className="is-price">현재가</span>
+                  <span>수량</span>
+                  <span>입찰</span>
+                  <span>남은 시간</span>
+                  <span className="is-actions" />
                 </div>
-                <div className="teacher-wis-auction__actions">
-                  <button
-                    type="button"
-                    className="teacher-wis-shop__button"
-                    aria-expanded={bidders?.auctionId === auction.id}
-                    onClick={() => void toggleBidders(auction)}
-                  >
-                    입찰자
-                  </button>
-                  {canManage && (
-                    <>
-                      <button
-                        type="button"
-                        className="teacher-wis-shop__button"
-                        disabled={busy}
-                        aria-expanded={isEditing}
-                        onClick={() =>
-                          setEditing(
-                            isEditing
-                              ? null
-                              : {
-                                  auctionId: auction.id,
-                                  startAt: toLocalInput(auction.startAtMs),
-                                  endAt: toLocalInput(auction.endAtMs),
-                                  startPrice: String(auction.startPrice),
-                                },
-                          )
-                        }
-                      >
-                        시간 변경
-                      </button>
-                      <button
-                        type="button"
-                        className="teacher-wis-shop__button"
-                        disabled={busy || phase === "UPCOMING"}
-                        onClick={() => void closeNow(auction)}
-                      >
-                        지금 마감
-                      </button>
-                      <button
-                        type="button"
-                        className="teacher-wis-shop__button is-danger"
-                        disabled={busy}
-                        onClick={() => void cancel(auction)}
-                      >
-                        취소
-                      </button>
-                    </>
-                  )}
-                </div>
-                {isEditing && editing && (
-                  <div className="teacher-wis-auction__edit">
-                    {phase === "UPCOMING" && (
-                      <label>
-                        <span>시작</span>
-                        <input
-                          type="datetime-local"
-                          value={editing.startAt}
-                          onChange={(event) =>
-                            setEditing({
-                              ...editing,
-                              startAt: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                    )}
-                    <label>
-                      <span>마감</span>
-                      <input
-                        type="datetime-local"
-                        value={editing.endAt}
-                        onChange={(event) =>
-                          setEditing({ ...editing, endAt: event.target.value })
-                        }
-                      />
-                    </label>
-                    {auction.bidCount === 0 && (
-                      <label>
-                        <span>시작가</span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={10}
-                          value={editing.startPrice}
-                          onChange={(event) =>
-                            setEditing({
-                              ...editing,
-                              startPrice: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                    )}
-                    <div className="teacher-wis-auction__chips">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditing({
-                            ...editing,
-                            endAt: toLocalInput(
-                              Math.max(auction.endAtMs, Date.now()) +
-                                10 * MINUTE,
-                            ),
-                          })
-                        }
-                      >
-                        +10분
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditing({
-                            ...editing,
-                            endAt: toLocalInput(
-                              Math.max(auction.endAtMs, Date.now()) +
-                                60 * MINUTE,
-                            ),
-                          })
-                        }
-                      >
-                        +1시간
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className="teacher-wis-shop__button is-primary"
-                      disabled={busy}
-                      onClick={() => void saveEdit(auction)}
+                {active.map((auction) => {
+                  const phase = wisAuctionPhase(auction, nowMs);
+                  const top = auction.standing[0]?.amount || 0;
+                  const isEditing = editing?.auctionId === auction.id;
+                  const busy = busyId === auction.id;
+                  return (
+                    <article
+                      key={auction.id}
+                      className={`teacher-wis-auction__row is-${phase.toLowerCase()}`}
                     >
-                      저장
-                    </button>
-                  </div>
-                )}
-                {renderBidders(auction)}
-              </article>
-            );
-          })
-        )}
-      </section>
+                      <div className="teacher-wis-auction__head">
+                        <Thumb
+                          src={auction.previewImageUrl || auction.imageUrl}
+                        />
+                        <div className="teacher-wis-auction__title">
+                          <ProductName name={auction.productName} />
+                          <span
+                            className={`teacher-wis-auction__tag is-status is-${phase.toLowerCase()}`}
+                          >
+                            {phase === "UPCOMING"
+                              ? "시작 전"
+                              : phase === "CLOSING"
+                                ? "마감 처리 중"
+                                : "진행 중"}
+                          </span>
+                          <span className="teacher-wis-auction__tags">
+                            <ReservedTag name={auction.productName} />
+                            {auction.extensionCount > 0 && (
+                              <span className="teacher-wis-auction__tag">
+                                연장 {auction.extensionCount}회
+                              </span>
+                            )}
+                            {auction.stopSale && (
+                              <span className="teacher-wis-auction__tag">
+                                일반 구매 막음
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                      <dl className="teacher-wis-auction__facts">
+                        <Fact label="시작가" className="is-price">
+                          <strong>{formatWisAmount(auction.startPrice)}</strong>
+                        </Fact>
+                        <Fact label="현재가" className="is-price">
+                          <strong>{top ? formatWisAmount(top) : "–"}</strong>
+                          <small>
+                            다음 최소 {formatWisAmount(wisMinimumBid(auction))}
+                          </small>
+                        </Fact>
+                        <Fact label="수량">
+                          <strong>{auction.quantity}개</strong>
+                        </Fact>
+                        <Fact label="입찰">
+                          <strong>
+                            {auction.bidCount}회 · {auction.bidderCount}명
+                          </strong>
+                        </Fact>
+                        <Fact
+                          label={
+                            phase === "UPCOMING" ? "시작까지" : "남은 시간"
+                          }
+                          className="is-time is-wide"
+                        >
+                          <strong
+                            className={phase === "LIVE" ? "is-live" : undefined}
+                          >
+                            {phase === "UPCOMING"
+                              ? `${formatLeft(auction.startAtMs - nowMs)} 뒤 시작`
+                              : phase === "LIVE"
+                                ? `${formatLeft(auction.endAtMs - nowMs)} 남음`
+                                : "마감 처리 중"}
+                          </strong>
+                          <small
+                            className={
+                              phase === "UPCOMING" ? undefined : "is-minor"
+                            }
+                          >
+                            시작 {formatDayClock(auction.startAtMs)}
+                          </small>
+                          <small>마감 {formatDayClock(auction.endAtMs)}</small>
+                        </Fact>
+                      </dl>
+                      <div className="teacher-wis-auction__actions">
+                        <button
+                          type="button"
+                          className="teacher-wis-shop__button"
+                          aria-expanded={bidders?.auctionId === auction.id}
+                          onClick={() => void toggleBidders(auction)}
+                        >
+                          입찰자
+                        </button>
+                        {canManage && (
+                          <>
+                            <button
+                              type="button"
+                              className={`teacher-wis-shop__button${isEditing ? " is-open" : ""}`}
+                              disabled={busy}
+                              aria-expanded={isEditing}
+                              onClick={() =>
+                                setEditing(
+                                  isEditing
+                                    ? null
+                                    : {
+                                        auctionId: auction.id,
+                                        startAt: toLocalInput(
+                                          auction.startAtMs,
+                                        ),
+                                        endAt: toLocalInput(auction.endAtMs),
+                                        startPrice: String(auction.startPrice),
+                                      },
+                                )
+                              }
+                            >
+                              시간 변경
+                            </button>
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button is-danger"
+                              disabled={busy}
+                              onClick={() => void cancel(auction)}
+                            >
+                              취소
+                            </button>
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button is-primary"
+                              disabled={busy || phase === "UPCOMING"}
+                              onClick={() => void closeNow(auction)}
+                            >
+                              지금 마감
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {isEditing && editing && (
+                        <div className="teacher-wis-auction__edit">
+                          {phase === "UPCOMING" && (
+                            <label className="is-time">
+                              <span>시작</span>
+                              <input
+                                type="datetime-local"
+                                value={editing.startAt}
+                                onChange={(event) =>
+                                  setEditing({
+                                    ...editing,
+                                    startAt: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          )}
+                          <label className="is-time">
+                            <span>마감</span>
+                            <input
+                              type="datetime-local"
+                              value={editing.endAt}
+                              onChange={(event) =>
+                                setEditing({
+                                  ...editing,
+                                  endAt: event.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          {auction.bidCount === 0 && (
+                            <label className="is-price">
+                              <span>시작가</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min={10}
+                                value={editing.startPrice}
+                                onChange={(event) =>
+                                  setEditing({
+                                    ...editing,
+                                    startPrice: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          )}
+                          <div className="teacher-wis-auction__chips">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditing({
+                                  ...editing,
+                                  endAt: toLocalInput(
+                                    Math.max(auction.endAtMs, Date.now()) +
+                                      10 * MINUTE,
+                                  ),
+                                })
+                              }
+                            >
+                              +10분
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditing({
+                                  ...editing,
+                                  endAt: toLocalInput(
+                                    Math.max(auction.endAtMs, Date.now()) +
+                                      60 * MINUTE,
+                                  ),
+                                })
+                              }
+                            >
+                              +1시간
+                            </button>
+                          </div>
+                          <div className="teacher-wis-auction__panel-actions">
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button"
+                              disabled={busy}
+                              onClick={() => setEditing(null)}
+                            >
+                              닫기
+                            </button>
+                            <button
+                              type="button"
+                              className="teacher-wis-shop__button is-primary"
+                              disabled={busy}
+                              onClick={() => void saveEdit(auction)}
+                            >
+                              저장
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {renderBidders(auction)}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
 
-      <section className="teacher-wis-auction__list" aria-label="끝난 경매">
-        <h3>
-          끝난 경매 <span>{done.length}</span>
-          {done.length > 0 && (
-            <button
-              type="button"
-              className="teacher-wis-shop__button is-quiet"
-              aria-expanded={showDone}
-              onClick={() => setShowDone((value) => !value)}
-            >
-              {showDone ? "접기" : "펼치기"}
-            </button>
-          )}
-        </h3>
-        {showDone &&
-          done.map((auction) => {
-            const finishedAt = auction.settledAtMs || auction.endAtMs;
-            return (
-              <article
-                key={auction.id}
-                className="teacher-wis-auction__row is-done"
-              >
-                <Thumb src={auction.previewImageUrl || auction.imageUrl} />
-                <div className="teacher-wis-auction__summary">
-                  <strong>{auction.productName}</strong>
-                  <span>
-                    <em
-                      className={`teacher-wis-auction__phase is-${auction.status.toLowerCase()}`}
+          <section className="teacher-wis-auction__list" aria-label="끝난 경매">
+            <div className="teacher-wis-auction__list-head">
+              <h3 ref={headingRef("done")} tabIndex={-1}>
+                끝난 경매 {tally("done")}
+              </h3>
+              {done.length > 0 && (
+                <button
+                  type="button"
+                  className="teacher-wis-shop__button is-quiet teacher-wis-auction__done-toggle"
+                  aria-expanded={showDone}
+                  onClick={() => setShowDone((value) => !value)}
+                >
+                  {showDone ? "접기" : "펼치기"}
+                  <Chevron open={showDone} />
+                </button>
+              )}
+            </div>
+            {showDone && done.length > 0 && (
+              <div className="teacher-wis-auction__table is-done">
+                <div
+                  className="teacher-wis-auction__columns"
+                  aria-hidden="true"
+                >
+                  <span>상품</span>
+                  <span className="is-text">결과</span>
+                  <span>입찰</span>
+                  <span>끝난 시각</span>
+                  <span className="is-actions" />
+                </div>
+                {done.map((auction) => {
+                  const finishedAt = auction.settledAtMs || auction.endAtMs;
+                  const cancelled = auction.status === "CANCELLED";
+                  return (
+                    <article
+                      key={auction.id}
+                      className="teacher-wis-auction__row is-done"
                     >
-                      {auction.status === "CANCELLED"
-                        ? "취소"
-                        : auction.winners.length
-                          ? "낙찰"
-                          : "유찰"}
-                    </em>
-                    {auction.status === "CANCELLED"
-                      ? auction.cancelReason
-                      : auction.winners
-                          .map(
-                            (winner) =>
-                              `패들 ${winner.paddle} ${formatWisAmount(winner.amount)}`,
-                          )
-                          .join(" · ")}
-                  </span>
-                  <small>
-                    입찰 {auction.bidCount}회 · {auction.bidderCount}명
-                    {/* 모집 중에 취소한 경매는 시작·마감 시각이 없다. */}
-                    {finishedAt ? ` · ${formatClock(finishedAt)}` : ""}
-                    {auction.closedEarly ? " · 조기 마감" : ""}
-                  </small>
-                </div>
-                <div className="teacher-wis-auction__actions">
-                  <button
-                    type="button"
-                    className="teacher-wis-shop__button"
-                    aria-expanded={bidders?.auctionId === auction.id}
-                    onClick={() => void toggleBidders(auction)}
-                  >
-                    입찰자
-                  </button>
-                </div>
-                {renderBidders(auction)}
-              </article>
-            );
-          })}
-      </section>
+                      <div className="teacher-wis-auction__head">
+                        <Thumb
+                          src={auction.previewImageUrl || auction.imageUrl}
+                        />
+                        <div className="teacher-wis-auction__title">
+                          <ProductName name={auction.productName} />
+                          <span
+                            className={`teacher-wis-auction__tag is-status is-${auction.status.toLowerCase()}${!cancelled && !auction.winners.length ? " is-unsold" : ""}`}
+                          >
+                            {cancelled
+                              ? "취소"
+                              : auction.winners.length
+                                ? "낙찰"
+                                : "유찰"}
+                          </span>
+                          <span className="teacher-wis-auction__tags">
+                            <ReservedTag name={auction.productName} />
+                          </span>
+                        </div>
+                      </div>
+                      <dl className="teacher-wis-auction__facts">
+                        <Fact
+                          label={cancelled ? "취소 사유" : "낙찰"}
+                          className="is-text is-wide"
+                        >
+                          {cancelled ? (
+                            <span>{auction.cancelReason || "–"}</span>
+                          ) : auction.winners.length ? (
+                            auction.winners.map((winner, index) => (
+                              <span key={`${winner.paddle}-${index}`}>
+                                패들 {winner.paddle}{" "}
+                                <strong>
+                                  {formatWisAmount(winner.amount)}
+                                </strong>
+                              </span>
+                            ))
+                          ) : (
+                            <span>–</span>
+                          )}
+                        </Fact>
+                        <Fact label="입찰" className="is-wide">
+                          <strong>
+                            {auction.bidCount}회 · {auction.bidderCount}명
+                          </strong>
+                        </Fact>
+                        {/* 모집 중에 취소한 경매는 시작·마감 시각이 없다. */}
+                        <Fact label="끝난 시각" className="is-time is-wide">
+                          <strong>
+                            {finishedAt ? formatDayClock(finishedAt) : "–"}
+                          </strong>
+                          {auction.closedEarly && <small>조기 마감</small>}
+                        </Fact>
+                      </dl>
+                      <div className="teacher-wis-auction__actions">
+                        <button
+                          type="button"
+                          className="teacher-wis-shop__button"
+                          aria-expanded={bidders?.auctionId === auction.id}
+                          onClick={() => void toggleBidders(auction)}
+                        >
+                          입찰자
+                        </button>
+                      </div>
+                      {renderBidders(auction)}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
