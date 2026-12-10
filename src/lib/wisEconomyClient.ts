@@ -50,6 +50,8 @@ const serviceError = (error: any) => {
     "위스 자료를 처리하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.";
   if (reason === "WIS_INSUFFICIENT_BALANCE")
     message = "보유 위스가 부족합니다.";
+  else if (reason === "WIS_RESERVATION_REQUIRED")
+    message = "예약 상품은 예약으로 신청해 주세요.";
   else if (/STOCK|INVENTORY_RESERVED/.test(reason))
     message = "상품 재고가 변경되었습니다. 목록을 새로고침해 주세요.";
   else if (/REVISION_CONFLICT/.test(reason))

@@ -353,6 +353,8 @@ export interface WisMyReservation {
   id: string;
   inventoryId: string;
   productId: string;
+  /** 예약할 때의 상품 이름. 상품이 목록에서 빠져도 내 예약을 보여 줄 때 쓴다. */
+  productName: string;
   status: WisReservationStatus;
   amount: number;
   auctionId: string;
@@ -391,6 +393,7 @@ export const fetchMyWisReservations = async (
       id: item.id,
       inventoryId: String(item.data().inventoryId || ""),
       productId: String(item.data().productId || ""),
+      productName: String(item.data().productName || ""),
       status: String(item.data().status || "CANCELLED") as WisReservationStatus,
       amount: num(item.data().amount),
       auctionId: String(item.data().auctionId || ""),

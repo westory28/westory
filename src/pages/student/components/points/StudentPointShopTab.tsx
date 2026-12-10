@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import InfoHelp from "../../../../components/common/InfoHelp";
 import WisProductDetailModal from "../../../../components/common/WisProductDetailModal";
 import WisProductCard, {
@@ -83,7 +83,8 @@ interface StudentPointShopTabProps {
   myReservations?: WisMyReservation[];
   reservationSubmitting?: boolean;
   onReserve?: () => void;
-  onCancelReservation?: () => void;
+  /** inventoryId를 주면 목록에서 빠진 상품의 예약을, 없으면 열어 둔 상품의 예약을 취소한다. */
+  onCancelReservation?: (inventoryId?: string) => void;
   onOpenAuction?: () => void;
   selectedProduct: PointProduct | null;
   purchaseMemo: string;
@@ -151,6 +152,21 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
         : null,
     [entries, selectedProduct],
   );
+  const selectedGroup = selectedEntry?.kind === "group" ? selectedEntry : null;
+  // 옵션 묶음은 처음에 아무 옵션도 고르지 않은 상태로 연다. 학생이 고르기 전에는 주문·예약 버튼을 막는다.
+  const [chosenOptionId, setChosenOptionId] = useState("");
+  const selectedGroupKey = selectedGroup?.key || "";
+  useEffect(() => {
+    setChosenOptionId("");
+  }, [selectedGroupKey]);
+  const optionPending =
+    Boolean(selectedGroup) && chosenOptionId !== selectedProduct?.id;
+  const optionPricesDiffer =
+    new Set(
+      (selectedGroup?.options || []).map((option) =>
+        Number(option.product.price || 0),
+      ),
+    ).size > 1;
   // 같은 상품에 경매가 둘 보이면 진행 중인 쪽을 앞세운다.
   const auctionByProduct = useMemo(() => {
     const map = new Map<string, WisAuction>();
@@ -177,6 +193,16 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
     return (product: PointProduct) =>
       product.inventoryId ? mine.get(product.inventoryId) : undefined;
   }, [myReservations]);
+  // 판매가 멈춰 목록에서 빠진 상품의 예약: 상품 카드가 없으므로 따로 보여 취소할 수 있게 한다.
+  const hiddenReservations = useMemo(() => {
+    const listed = new Set(products.map((product) => product.inventoryId));
+    return myReservations.filter(
+      (reservation) =>
+        reservation.status === "ACTIVE" &&
+        Boolean(reservation.inventoryId) &&
+        !listed.has(reservation.inventoryId),
+    );
+  }, [products, myReservations]);
   const badgeFor = (options: PointProduct[]) => {
     const auctions = options.flatMap((product) => {
       const auction = auctionByProduct.get(product.id);
@@ -310,6 +336,28 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
           </span>
         </button>
       )}
+      {hiddenReservations.length > 0 && (
+        <ul className="mb-4 flex flex-col gap-2" aria-label="내 예약">
+          {hiddenReservations.map((reservation) => (
+            <li key={reservation.id} className="wis-shop-quantity">
+              <strong className="min-w-0 flex-1 truncate text-sm">
+                {reservation.productName || "예약 상품"}
+              </strong>
+              <span className="shrink-0 text-sm">
+                맡긴 보증금 {formatWisAmount(reservation.amount)}
+              </span>
+              <button
+                type="button"
+                className="wis-shop-button shrink-0"
+                onClick={() => onCancelReservation?.(reservation.inventoryId)}
+                disabled={busy || !onCancelReservation}
+              >
+                예약 취소
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {purchaseFeedback && !selectedProduct && (
         <p className="wis-shop-feedback" role="status">
           {purchaseFeedback}
@@ -396,47 +444,45 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
         footer={
           selectedProduct && (
             <div className="wis-shop-checkout">
-              {selectedEntry?.kind === "group" && (
-                <div className="wis-shop-option-field">
-                  <span id="wis-shop-option-label">
-                    {selectedEntry.group.name} 옵션
-                  </span>
-                  <div
-                    className="wis-shop-options"
-                    role="radiogroup"
-                    aria-labelledby="wis-shop-option-label"
+              {selectedGroup && (
+                <label className="wis-shop-option-field">
+                  옵션
+                  <select
+                    value={optionPending ? "" : selectedProduct.id}
+                    disabled={busy}
+                    onChange={(event) => {
+                      const productId = event.target.value;
+                      if (!productId) return;
+                      setChosenOptionId(productId);
+                      if (productId !== selectedProduct.id)
+                        onSelectProduct(productId);
+                    }}
                   >
-                    {selectedEntry.options.map((option) => {
-                      const optionStatus = getWisProductCardStatus(
+                    <option value="" disabled>
+                      옵션을 선택하세요
+                    </option>
+                    {selectedGroup.options.map((option) => {
+                      const soldOut = !getWisProductCardStatus(
                         option.product,
                         balance,
-                      );
-                      const selected = option.product.id === selectedProduct.id;
+                      ).hasStock;
                       return (
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
+                        <option
                           key={option.product.id}
-                          className="wis-shop-option"
-                          disabled={busy}
-                          onClick={() =>
-                            !selected && onSelectProduct(option.product.id)
-                          }
+                          value={option.product.id}
+                          // 품절이어도 내가 예약한 옵션은 골라서 취소할 수 있어야 한다.
+                          disabled={soldOut && !myReservationOf(option.product)}
                         >
-                          <span>{option.label}</span>
-                          <small>
-                            {optionStatus.hasStock
-                              ? option.product.price !== selectedProduct.price
-                                ? formatWisAmount(option.product.price)
-                                : `${optionStatus.stock}개`
-                              : "품절"}
-                          </small>
-                        </button>
+                          {option.label +
+                            (optionPricesDiffer
+                              ? " · " + formatWisAmount(option.product.price)
+                              : "") +
+                            (soldOut ? " (품절)" : "")}
+                        </option>
                       );
                     })}
-                  </div>
-                </div>
+                  </select>
+                </label>
               )}
               {selectedReserved ? (
                 selectedAuction ? (
@@ -521,9 +567,10 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                       <button
                         type="button"
                         className="wis-shop-button"
-                        onClick={onCancelReservation}
+                        onClick={() => onCancelReservation?.()}
                         disabled={
                           busy ||
+                          optionPending ||
                           !onCancelReservation ||
                           Boolean(selectedProduct.readOnly)
                         }
@@ -535,7 +582,9 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                         type="button"
                         className="wis-shop-button wis-shop-button--primary"
                         onClick={onReserve}
-                        disabled={busy || !canReserve || !onReserve}
+                        disabled={
+                          busy || optionPending || !canReserve || !onReserve
+                        }
                       >
                         {reservationSubmitting ? "예약 중…" : "예약하기"}
                       </button>
@@ -602,11 +651,7 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                       rows={2}
                       maxLength={500}
                       disabled={purchaseSubmitting}
-                      placeholder={
-                        selectedEntry
-                          ? "필요한 요청을 남겨 주세요. (선택)"
-                          : "색상 등 필요한 요청을 남겨 주세요. (선택)"
-                      }
+                      placeholder="요청 사항 (선택)"
                     />
                   </label>
                   <div className="wis-shop-total">
@@ -629,7 +674,7 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                     type="button"
                     className="wis-shop-button wis-shop-button--primary"
                     onClick={onSubmitPurchaseRequest}
-                    disabled={purchaseSubmitting || !canOrder}
+                    disabled={purchaseSubmitting || optionPending || !canOrder}
                   >
                     {purchaseSubmitting ? "주문 처리 중…" : "주문하기"}
                   </button>

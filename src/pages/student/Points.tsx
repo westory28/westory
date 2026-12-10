@@ -698,6 +698,7 @@ const Points: React.FC = () => {
             id: result.reservationId,
             inventoryId,
             productId: selectedProduct.id,
+            productName: selectedProduct.name,
             status: "ACTIVE",
             amount: Number(selectedProduct.price || 0),
             auctionId: "",
@@ -753,13 +754,39 @@ const Points: React.FC = () => {
     }
   };
 
-  const handleCancelReservation = async () => {
-    const inventoryId = selectedProduct?.inventoryId || "";
+  // hiddenInventoryId: 목록에서 빠진 상품의 예약을 상점 목록 위의 줄에서 취소할 때 넘어온다.
+  const handleCancelReservation = async (hiddenInventoryId?: string) => {
+    const inventoryId = hiddenInventoryId || selectedProduct?.inventoryId || "";
     if (!inventoryId || !uid || reservationSubmitting) return;
+    if (hiddenInventoryId) {
+      // 목록에서 빠진 상품은 다시 예약할 수 없으므로 한 번 더 묻는다.
+      const reservation = myReservations.find(
+        (row) => row.inventoryId === hiddenInventoryId,
+      );
+      if (
+        !(await confirm({
+          title: "예약을 취소할까요?",
+          message:
+            (reservation?.productName || "예약 상품") +
+            " 예약을 취소하면 " +
+            Number(reservation?.amount || 0).toLocaleString() +
+            " 위스를 돌려받습니다.",
+          confirmLabel: "취소하고 환불받기",
+          tone: "warning",
+        })) ||
+        !isCurrentScope()
+      )
+        return;
+    }
     setReservationSubmitting(true);
     try {
       const result = await cancelWisReservation(config, inventoryId);
       if (!isCurrentScope()) return;
+      // 응답이 왔으면 서버에 묶인 예약이 없다. 상점을 다시 읽기 전에 줄을 먼저 지운다.
+      if (hiddenInventoryId)
+        setMyReservations((current) =>
+          current.filter((row) => row.inventoryId !== hiddenInventoryId),
+        );
       // 바뀐 것이 없으면 그사이 선생님 처리·경매 전환으로 예약 상태가 달라진 것이다.
       showToast(
         result.changed
@@ -1070,7 +1097,9 @@ const Points: React.FC = () => {
                 myReservations={myReservations}
                 reservationSubmitting={reservationSubmitting}
                 onReserve={() => void handleReserveProduct()}
-                onCancelReservation={() => void handleCancelReservation()}
+                onCancelReservation={(inventoryId) =>
+                  void handleCancelReservation(inventoryId)
+                }
                 onOpenAuction={() => {
                   setSelectedProductId("");
                   setPurchaseMemo("");

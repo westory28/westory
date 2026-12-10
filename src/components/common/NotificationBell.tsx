@@ -200,6 +200,42 @@ const getRealtimeToastKey = (notification: WestoryNotification) =>
 
 const shownRealtimeToastKeys = new Set<string>();
 
+// 참여한 경매 ID를 이 기기에 남겨 새로고침 뒤에도 '참여함'으로 보인다(서버 조회 없음).
+// 계정·학기별로 따로 두고 최근 50개만 남긴다.
+const JOINED_AUCTIONS_KEY = "westory:wis-auction:joined";
+const JOINED_AUCTIONS_LIMIT = 50;
+const readJoinedAuctionIds = (storageKey: string): string[] => {
+  if (!storageKey) return [];
+  try {
+    const value: unknown = JSON.parse(
+      window.localStorage.getItem(storageKey) || "[]",
+    );
+    return Array.isArray(value)
+      ? value
+          .filter((id): id is string => typeof id === "string" && id !== "")
+          .slice(-JOINED_AUCTIONS_LIMIT)
+      : [];
+  } catch {
+    return [];
+  }
+};
+const rememberJoinedAuctionId = (storageKey: string, auctionId: string) => {
+  if (!storageKey || !auctionId) return;
+  try {
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify(
+        [
+          ...readJoinedAuctionIds(storageKey).filter((id) => id !== auctionId),
+          auctionId,
+        ].slice(-JOINED_AUCTIONS_LIMIT),
+      ),
+    );
+  } catch {
+    /* 저장하지 못해도 이번 화면의 참여 표시는 그대로다. */
+  }
+};
+
 const NotificationBell: React.FC<NotificationBellProps> = ({
   className = "",
   buttonClassName = "",
@@ -258,6 +294,16 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
       Object.keys(current).length ? {} : current,
     );
   }, [notificationScopeKey]);
+  const joinedAuctionsKey =
+    currentUser?.uid && config?.year && config?.semester
+      ? `${JOINED_AUCTIONS_KEY}:${currentUser.uid}:${config.year}-${config.semester}`
+      : "";
+  const [joinedAuctionsRevision, setJoinedAuctionsRevision] = useState(0);
+  // 패널을 열 때도 다시 읽어 다른 탭에서 참여한 경매를 반영한다.
+  const joinedAuctionIds = useMemo(
+    () => new Set(readJoinedAuctionIds(joinedAuctionsKey)),
+    [joinedAuctionsKey, joinedAuctionsRevision, open],
+  );
 
   const includeBroadcasts = String(userData?.role || "").trim() === "student";
   const teacherToastSecondsRef = useRef(DEFAULT_TEACHER_TOAST_SECONDS);
@@ -643,13 +689,17 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
     const auctionId = String(notification.entityId || "").trim();
     if (!config || !auctionId || auctionJoinStates[notification.id]) return;
     const scopeKey = notificationScopeKey;
+    const storageKey = joinedAuctionsKey;
     setAuctionJoinStates((current) => ({
       ...current,
       [notification.id]: "joining",
     }));
     try {
       const result = await joinWisAuction(config, auctionId);
+      // 이미 참여한 경매도 joined로 돌아온다. 요청을 보낸 계정·학기의 목록에 남긴다.
+      if (result.joined) rememberJoinedAuctionId(storageKey, auctionId);
       if (notificationScopeKeyRef.current !== scopeKey) return;
+      setJoinedAuctionsRevision((current) => current + 1);
       setAuctionJoinStates((current) => ({
         ...current,
         [notification.id]: "joined",
@@ -797,7 +847,12 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
                 includeBroadcasts &&
                 notification.type === "wis_auction_invite" &&
                 Boolean(String(notification.entityId || "").trim());
-              const auctionJoinState = auctionJoinStates[notification.id];
+              const auctionJoinState =
+                auctionJoinStates[notification.id] ||
+                (canJoinAuction &&
+                joinedAuctionIds.has(String(notification.entityId).trim())
+                  ? "joined"
+                  : undefined);
               const rowClassName = `flex w-full items-start gap-3 px-4 py-3 text-left ${
                 targetUrl || opensPrivacyPolicy
                   ? "transition hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
