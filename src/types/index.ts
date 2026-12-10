@@ -283,6 +283,8 @@ export type WestoryNotificationType =
   | "history_dictionary_rejected"
   | "point_order_requested"
   | "point_order_reviewed"
+  | "wis_order_approved"
+  | "wis_order_fulfilled"
   | "wis_granted"
   | "lesson_worksheet_published"
   | "privacy_policy_updated"

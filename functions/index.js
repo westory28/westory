@@ -8448,3 +8448,8 @@ exports.manageNotificationInbox = onCall({ region: REGION },
 
 Object.assign(exports, require('./studentRegistrationNotifications')
   .createStudentRegistrationNotificationTriggers({ db, auth: getAuth() }));
+
+// Wis shop approval (pickup notice) and delivery-complete notices follow the
+// order document, so executeWisCommandFast and auction settlement stay as deployed.
+Object.assign(exports, require('./wisOrderNotifications')
+  .createWisOrderNotificationTriggers({ db }));
