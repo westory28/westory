@@ -1,5 +1,58 @@
 # 운영 배포 절차
 
+## 위스피 해외 상장 일정 비공개·재조정, 전광판 해외 체결·환율 배지 (2026-12-10)
+
+- 사용자 지시:
+  1. "해외 주식은 왜 공개 날짜를 학생들에게 안내해? 저거 없애. 그리고 일정 다 조정해. 학생이 알게 하면 안돼." 상장 시각을 알면 학생이 그에 맞춰 위스를 준비하기 때문이다.
+  2. 전광판 해외 탭 오른쪽에도 매수·매도자(체결) 목록을 띄우고, 환율은 가운데 위 배지로 옮길 것.
+- 원인: 해외 시세 함수가 학생도 읽는 공개 문서 `wis_stock_public/overseas_market`에 `upcoming`(상장 예정 종목·시각)을 써 왔다. 학생 위스피 해외 화면과 교사 전광판 오른쪽이 이 값을 보여 줬다.
+- 코드(커밋 `a7f75dd0`):
+  - `functions/wisStockVenues.js`: OVERSEAS에 `publishUpcoming: false`를 넣어 공개 문서에 `upcoming`을 쓰지 않는다. 같은 곳에 `displayTrades: true`, `displayTradesCollection: 'wis_stock_overseas_display_trades'`를 넣었다.
+  - `functions/wisStockTrading.js`: 체결 시 전광판 기록을 시장별 컬렉션에 쓴다. 국내는 그대로 `wis_stock_display_trades`다.
+  - `functions/wisStockOverseasCatalog.json`: 남은 13종목의 상장·상승·하락(·종료) 세션을 다시 정했다. 학생에게 노출됐던 세션과 겹치지 않게 했고, 주차·상승/하락 간격과 이미 정해진 종료 세션은 유지했다.
+  - `firestore.rules`·`firestore.indexes.json`: `wis_stock_overseas_display_trades`는 전광판 교사만 `limit <= 20` 목록으로 읽는다. 쓰기는 서버만 한다. 색인은 `classKey ASC, atMs DESC`다.
+  - 학생: `upcoming` 파싱·타입·상장 예정 목록·CSS를 지웠다(`studentWisStockPublic.ts`, `studentWisStockTypes.ts`, `StudentWisStockMarketView.tsx`, `studentWisStocks.css`).
+  - 교사 전광판: 해외 탭도 오른쪽에 `WisStockTradeFeed`(어스 단위)를 쓴다. 환율은 새 `WisStockFxBadge`로 가운데 위에 둔다. `WisStockOverseasSide.tsx`는 삭제했다. 교사 종목 관리 화면의 일정 표시는 관리 함수 응답이라 그대로 보인다.
+- 새 상장 일정(KST, 괄호는 세션 상장/상승/하락/종료):
+
+  | 종목 | 상장 | 종료 |
+  | --- | --- | --- |
+  | 제니스피닝 | 12/14(월) 19:00 (74/77/88) | - |
+  | 핸드룸위버스 | 12/14(월) 22:00 (77/79/83/96) | 12/17 20:00 |
+  | 와트스팀파워 | 12/15(화) 17:00 (79/83/94) | - |
+  | 클러몬트스팀십 | 12/16(수) 17:00 (86/89/100/110) | 12/21 20:00 |
+  | 로켓레일웨이 | 12/16(수) 20:00 (89/93/104) | - |
+  | 공업도시하우징 | 12/17(목) 17:00 (93/97/107) | - |
+  | 수정궁엑스포 | 12/18(금) 18:00 (101/104/115) | - |
+  | 수에즈캐널 | 12/21(월) 19:00 (109/112/123) | - |
+  | 파나마캐널컴퍼니 | 12/21(월) 22:00 (112/116/122/132) | 12/24 21:00 |
+  | 케이프카이로레일 | 12/22(화) 17:00 (114/118/129/139) | 12/25 21:00 |
+  | 대서양케이블텔레콤 | 12/22(화) 20:00 (117/121/132) | - |
+  | 베서머스틸 | 12/23(수) 18:00 (122/126/137) | - |
+  | 에디슨라이트웍스 | 12/23(수) 20:00 (124/128/139) | - |
+
+  - 학생에게 노출됐던 세션: 3주차 71·72·73·76·78·80·83, 4주차 106·107·108·110·111·113(예: 제니스피닝 12/14 16:00, 와트스팀파워 17:00, 핸드룸위버스 18:00, 클러몬트스팀십 21:00, 로켓레일웨이 12/15 16:00).
+- 검증:
+  - `node --test functions/scripts/verify-wis-stock-overseas.cjs` 11/11: 공개 문서에 `upcoming` 키가 없고 미상장 종목 이름도 없다. 해외 체결은 해외 피드에만 기록된다.
+  - `npm run test:wispi-access` 통과(해외 피드 교사 목록 limit 20 허용, limit 없음·21·단건·쓰기·학생 차단, 운영 읽기·쓰기 0).
+  - `npm run build`(prebuild 전체) 통과.
+- 배포:
+  - 규칙: `node scripts/release-firestore-rules.mjs release` 사전 검사 4종 통과, `c3f98540-186d-41f7-9c9c-c9b02288ebcf`(이전 `4c8b78c3-533b-4c1d-95e9-995db51fec7d`).
+  - 색인: `gcloud firestore indexes composite create`로 `CICAgPjg7IcK` READY.
+  - 함수(`scripts/prepare-function-release.mjs`, 모두 deploy=0·verify=0):
+    - `advanceWisStockOverseasPrices`(`-00004-hok`), `setWisStockOverseasMarketHalted`(`-00004-xeb`), `saveWisStockOverseasMarketRules`(`-00004-jal`), `activateWisStockOverseasCatalogPlan`(`-00004-tiq`): 기준 `a4131f5c`에 venues·trading·카탈로그 3파일 hunk를 얹었다. 운영본의 단위 문구 차이(`유스`)는 보존했다.
+    - `getWisStockOverseasManagement`(`-00003-kif`): 운영 venues가 11/26판이라 hunk가 맞지 않아 카탈로그만 얹었다.
+    - `settleWisStockOverseasOrderTask`(`-00003-wer`, 이전 `-00002-xim`)·`recoverWisStockOverseasOrders`(`-00002-nix`, 이전 `-00001-juz`): 운영본(11/26판 venues)을 임시 기준 커밋 `b88ee3d7`로 두고 체결 피드 두 줄만 얹은 `6df69686`(로컬 전용, 푸시 안 함)에서 준비했다.
+    - 재배포하지 않은 해외 함수(주문·취소·조회·`onWisStockOverseasOrderCreated`·`onWisStockOverseasMarketTradingWrite`)는 운영본 그대로다.
+  - 프론트: Vercel `dpl_4ubk3dTHJTCTjjWs2ZNbjiooKAN2`(`a7f75dd0`)를 승격했다(이전 `dpl_3AGTxeqtq4t9qQtuUHsaM4Up3ZaC`). 운영 번들은 `main-BPejQH9l.js`다.
+- 운영 확인:
+  - 공개 문서 `overseas_market`은 19:40 회차(revision 360)부터 `upcoming`이 없다.
+  - 운영 번들: 교사 `ManageWispi` 청크에 해외 피드 컬렉션, CSS에 `wis-exchange__fx-badge`가 있고, 학생 `WisStocks` 청크의 `upcoming` 참조는 0건이다.
+  - Chrome(방재석) 교사 전광판 해외 탭: `실시간 연결`, 가운데 위 환율 배지(1,000어스 = 1,319위스, 12월 10일 고시), 오른쪽 `실시간 체결 · 전체 학급 · 최근 20건`(배포 직후라 빈 목록)이 보였다.
+- 남은 위험:
+  - `onWisStockOverseasMarketTradingWrite`(장 열림 때 대기 주문 일괄 처리)는 11/26판 그대로라, 그 경로로 체결된 주문은 전광판 해외 피드에 남지 않는다. 학생이 장중에 낸 주문(settle·recover 경로)만 피드에 뜬다.
+  - 이미 학생 화면에서 옛 시각을 본 학생은 그 시각에 맞춰 기다릴 수 있으나, 실제 상장은 위 새 일정으로만 일어난다.
+
 ## 위스 상점 예약·경매 모집·교사 시작 경매, 공기 경매 전환, 스프링 수첩 옵션, 그랜드 오픈 알림장 (2026-12-10)
 
 - 사용자 지시:
