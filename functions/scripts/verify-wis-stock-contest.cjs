@@ -257,6 +257,9 @@ test('교사가 학급 대회를 열고 끝내면 그 학급 체결만 집계해
   assert.equal(byName['학생3'].netProfit, 40); // (110-100)*4, 종료 뒤 200은 반영하지 않음
   assert.equal(byName['학생4'].netProfit, 20);
   assert.equal(byName['학생5'], undefined);
+  // 거래하지 않은 학생도 기록에 남는다(순위 없이 번호순). 게시 제외 학생(6)과 다른 반(7)은 빠진다.
+  assert.deepEqual(result.idle, [{ key: 'student_5', displayName: '학생5', studentNumber: '5' }]);
+  assert.equal(result.rows.length + result.idle.length, result.classSize);
   assert.equal(result.rows[0].displayName, '학생1');
   assert.ok(result.rows.filter(row => row.rank <= 3).every(row => row.avatarUrl));
   assert.ok(result.rows.filter(row => row.rank > 3).every(row => row.avatarUrl === undefined));

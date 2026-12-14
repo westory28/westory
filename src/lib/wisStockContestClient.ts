@@ -38,12 +38,20 @@ export interface WisStockContestRow {
   score: number;
   avatarUrl?: string;
 }
+/** A student of the class with no contest trade (kept since 2026-12-14). */
+export interface WisStockContestIdle {
+  key: string;
+  displayName: string;
+  studentNumber: string;
+}
 export interface WisStockContestResult {
   computedAtMs: number;
   classSize: number;
   participantCount: number;
   tradeCount: number;
   rows: WisStockContestRow[];
+  /** Missing in contests finished before 2026-12-14. */
+  idle?: WisStockContestIdle[];
 }
 export interface WisStockContest {
   id: string;
@@ -128,7 +136,17 @@ function parseContest(value: WisStockContest): WisStockContest {
       !int(result.classSize) ||
       !int(result.participantCount) ||
       !int(result.tradeCount) ||
-      !Array.isArray(result.rows)
+      !Array.isArray(result.rows) ||
+      (result.idle !== undefined &&
+        !(
+          Array.isArray(result.idle) &&
+          result.idle.every(
+            (item) =>
+              text(item?.key) &&
+              text(item.displayName) &&
+              text(item.studentNumber),
+          )
+        ))
     )
       throw invalid();
     result.rows.forEach(parseRow);

@@ -145,6 +145,8 @@ function ContestRanking({
 }) {
   const result = contest.result!;
   const { rows } = result;
+  // Students without a contest trade follow the ranking (kept since 2026-12-14).
+  const idle = result.idle ?? [];
   return (
     <>
       <div className="wis-contest-history__detail-head">
@@ -159,7 +161,7 @@ function ContestRanking({
           </button>
         )}
       </div>
-      {rows.length === 0 ? (
+      {rows.length + idle.length === 0 ? (
         <p className="wis-contest-history__none">
           대회 시간 동안 체결된 거래가 없습니다.
         </p>
@@ -209,6 +211,18 @@ function ContestRanking({
                     {percent(row.returnBps)}
                   </td>
                   <td>{points(row.score)}</td>
+                </tr>
+              ))}
+              {idle.map((student) => (
+                <tr key={student.key} className="is-idle">
+                  <td>—</td>
+                  <td>{student.studentNumber || "—"}</td>
+                  <td>
+                    <span className="wis-contest-history__name">
+                      <strong>{student.displayName}</strong>
+                    </span>
+                  </td>
+                  <td colSpan={3}>거래 없음</td>
                 </tr>
               ))}
             </tbody>

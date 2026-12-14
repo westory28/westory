@@ -42,6 +42,10 @@ const classPart = value => (typeof value === 'number' ? String(value) : value);
 const classValue = value => typeof value === 'string' && /^\d{1,2}$/.test(value);
 const rootPath = scope => `years/${scope.year}/semesters/${scope.semester}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const numberOrder = value => {
+  const number = Number.parseInt(String(value || ''), 10);
+  return Number.isSafeInteger(number) ? number : Number.MAX_SAFE_INTEGER;
+};
 
 function scopeInput(input) {
   if (!record(input) || !/^20\d{2}$/.test(input.year) || !/^[12]$/.test(input.semester)) invalid();
@@ -265,11 +269,18 @@ function createWisStockContest({ db, assertSession = assertScoreWorkflowSession,
       tradeCount: performance.tradeCount, volume: performance.volume,
     })), contest.profitWeight);
     const avatars = await Promise.all(ranked.map(row => (row.rank <= AVATAR_RANK_LIMIT ? avatarUrl(row.uid) : undefined)));
+    // Teacher instruction (2026-12-14): the record keeps every student of the class.
+    // Students without a contest trade are listed apart, unranked, by number.
+    const idle = performances.filter(({ performance }) => performance.tradeCount === 0).map(({ student }) => ({
+      key: student.studentKey || student.accountId,
+      displayName: String(student.displayName || '학생'), studentNumber: String(student.studentNumber || ''),
+    })).sort((a, b) => numberOrder(a.studentNumber) - numberOrder(b.studentNumber) || a.displayName.localeCompare(b.displayName, 'ko'));
     return {
       result: {
         computedAtMs: now(), classSize: students.length, participantCount: ranked.length,
         tradeCount: ranked.reduce((total, row) => total + row.tradeCount, 0),
         rows: ranked.map(({ uid, ...row }, index) => (avatars[index] ? { ...row, avatarUrl: avatars[index] } : row)),
+        idle,
       },
     };
   }

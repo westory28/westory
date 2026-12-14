@@ -197,13 +197,23 @@ try {
     await assertFails(deleteDoc(doc(student, target)));
   }
   await assertFails(getDocs(collection(student, `${prefix}/wis_stock_public`)));
+  // Contest records list every student of the class (2026-12-14): only manageWisStockContest reads them.
+  const contestPath = `${prefix}/wis_stock_contests/contest_${'a'.repeat(24)}`;
+  await db.doc(contestPath).set({ status: 'FINISHED', result: { rows: [], idle: [{ key: 'student_1', displayName: '학생', studentNumber: '1' }] } });
+  for (const uid of ['student', 'teacher']) {
+    await assertFails(getDoc(doc(client(uid), contestPath)));
+    await assertFails(getDocs(collection(client(uid), `${prefix}/wis_stock_contests`)));
+    await assertFails(setDoc(doc(client(uid), contestPath), { status: 'FINISHED' }));
+    await assertFails(updateDoc(doc(client(uid), contestPath), { 'result.idle': [] }));
+    await assertFails(deleteDoc(doc(client(uid), contestPath)));
+  }
   await db.doc(statusPath).update({ priceSeed: 'must-never-be-readable' }); await assertFails(getDoc(doc(student, statusPath)));
   // The teacher's exchange fee is the one extra status field students read.
   assert.equal(signal.exchangeFeeBps, 50);
   await db.doc(statusPath).set({ ...signal, exchangeFeeBps: '50' }); await assertFails(getDoc(doc(student, statusPath)));
   await db.doc(statusPath).set(signal);
   assert.equal((await assertSucceeds(getDoc(doc(student, statusPath)))).data().exchangeFeeBps, 50);
-  checks.push('Disabled/deleted/unapproved/old/external sessions, wrong scopes, private seeds/orders/supplies/receipts, extra publication fields, enumeration and all student writes are denied.');
+  checks.push('Disabled/deleted/unapproved/old/external sessions, wrong scopes, private seeds/orders/supplies/receipts, contest records, extra publication fields, enumeration and all student writes are denied.');
 
   // Overseas venue (2026-11-26): the 유스 account copies the domestic ownership
   // fence, the 유스 public documents copy the domestic shapes, and the daily

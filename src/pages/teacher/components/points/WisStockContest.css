@@ -170,16 +170,29 @@
   animation: wis-contest-fall calc(3.4s + var(--i) * .07s) linear calc(1.9s + var(--i) * .12s) infinite;
 }
 
+/* Every student from 4th place, two per line. A long class scrolls inside the list
+   so the podium keeps most of the screen. The list rises as one block and its lines
+   only fade in: a moving line would overflow the scroll box and flash a scrollbar. */
 .wis-contest-ceremony__rest {
   display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(4px, .8vh, 10px) clamp(16px, 2vw, 40px); align-self: center; width: min(100%, 1680px); margin: 0; padding: 0; list-style: none;
+  gap: clamp(4px, .8vh, 10px) clamp(16px, 2vw, 40px); align-self: center; flex: none; width: min(100%, 1680px); max-height: 42%;
+  margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; list-style: none;
+  animation: wis-contest-up .5s ease-out 2.7s both;
 }
+/* More than four lines: smaller lines so more of the class fits before it scrolls. */
+.wis-contest-ceremony__rest.is-dense { gap: clamp(3px, .5vh, 6px) clamp(16px, 2vw, 40px); max-height: 38%; }
+.wis-contest-ceremony__rest.is-dense li { padding: clamp(3px, .5vh, 7px) clamp(10px, 1vw, 18px); font-size: clamp(14px, 1.02vw, 24px); }
+.wis-contest-ceremony__rest:focus-visible { outline: 2px solid var(--contest-gold); outline-offset: 4px; }
 .wis-contest-ceremony__rest li {
   display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto auto auto auto; align-items: baseline; gap: .9em;
   padding: clamp(6px, .9vh, 12px) clamp(10px, 1vw, 20px); border: 1px solid var(--exchange-line); border-radius: 10px;
   background: rgb(32 43 54 / 72%); font-size: clamp(16px, 1.25vw, 30px); line-height: 1.3;
-  animation: wis-contest-up .5s ease-out calc(2.7s + var(--n) * 90ms) both;
+  animation: wis-contest-fade .5s ease-out calc(2.7s + min(var(--n), 14) * 90ms) both;
 }
+/* A student without a contest trade: rank mark, name and "거래 없음". */
+.wis-contest-ceremony__rest li.is-idle { grid-template-columns: 4.6em minmax(0, 1fr) auto; }
+.wis-contest-ceremony__rest li.is-idle strong { font-weight: 600; color: var(--exchange-muted); }
+.wis-contest-ceremony__rest li.is-idle .wis-contest-ceremony__rank { color: var(--exchange-muted); }
 .wis-contest-ceremony__rank { color: #a9d4ff; font-weight: 900; white-space: nowrap; }
 .wis-contest-ceremony__rest strong { min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
 .wis-contest-ceremony__rest b { color: var(--contest-gold); font-weight: 800; white-space: nowrap; }
@@ -225,6 +238,7 @@
   .wis-contest-ceremony__rest li > em:nth-of-type(1) { grid-area: profit; }
   .wis-contest-ceremony__rest li > em:nth-of-type(2) { grid-area: return; }
   .wis-contest-ceremony__rest li > .wis-contest-ceremony__trades { grid-area: trades; justify-self: end; }
+  .wis-contest-ceremony__rest li.is-idle { grid-template-columns: 3.4em minmax(0, 1fr) auto; grid-template-areas: "rank name trades"; }
 }
 @media (max-width: 639px) {
   /* Four buttons share one phone row: the contest button keeps only its trophy. */
@@ -235,7 +249,7 @@
   .wis-contest-ceremony__stage { flex: none; }
   .wis-contest-ceremony__hall { flex: none; container: contest-hall / inline-size; }
   .wis-contest-ceremony__scene { width: 100cqw; }
-  .wis-contest-ceremony__rest { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); }
+  .wis-contest-ceremony__rest, .wis-contest-ceremony__rest.is-dense { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; }
   .wis-contest-ceremony__close-text { display: none; }
   .wis-contest-panel__field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }

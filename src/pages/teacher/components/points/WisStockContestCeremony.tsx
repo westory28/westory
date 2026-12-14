@@ -62,7 +62,8 @@ function ContestAvatar({ row }: { row: WisStockContestRow }) {
   );
 }
 
-/** 두구두구 → 시상대(1~3위) → 4~10위 두 열 목록. Covers the whole display. */
+/** 두구두구 → 시상대(1~3위) → 4위부터 모든 학생의 두 열 목록(거래 없는 학생은
+ * 끝에). Covers the whole display. */
 export default function WisStockContestCeremony({
   ceremony,
   sound,
@@ -138,7 +139,9 @@ export default function WisStockContestCeremony({
 
   const rows = result?.rows ?? [];
   const podium = rows.slice(0, 3);
-  const rest = rows.slice(3, 10);
+  // Teacher instruction (2026-12-14): every student's record stays listed.
+  const rest = rows.slice(3);
+  const idle = result?.idle ?? [];
   const title = `${contestClassLabel(contest)} 위스피 대회`;
   return (
     <section
@@ -271,15 +274,20 @@ export default function WisStockContestCeremony({
                   </div>
                 </div>
               </div>
-              {rest.length > 0 && (
+              {rest.length + idle.length > 0 && (
                 <ol
-                  className="wis-contest-ceremony__rest"
+                  className={
+                    "wis-contest-ceremony__rest" +
+                    (rest.length + idle.length > 8 ? " is-dense" : "")
+                  }
                   style={
                     {
-                      "--rows": Math.ceil(rest.length / 2),
+                      "--rows": Math.ceil((rest.length + idle.length) / 2),
                     } as CSSProperties
                   }
-                  aria-label="4위부터 10위까지"
+                  // A long class scrolls inside the list; the keyboard can too.
+                  tabIndex={0}
+                  aria-label="4위 이하와 거래 없는 학생"
                 >
                   {rest.map((row, index) => (
                     <li key={row.key} style={{ "--n": index } as CSSProperties}>
@@ -297,6 +305,19 @@ export default function WisStockContestCeremony({
                       </em>
                       <small className="wis-contest-ceremony__trades">
                         거래 {row.tradeCount}회
+                      </small>
+                    </li>
+                  ))}
+                  {idle.map((student, index) => (
+                    <li
+                      key={student.key}
+                      className="is-idle"
+                      style={{ "--n": rest.length + index } as CSSProperties}
+                    >
+                      <span className="wis-contest-ceremony__rank">—</span>
+                      <strong>{student.displayName}</strong>
+                      <small className="wis-contest-ceremony__trades">
+                        거래 없음
                       </small>
                     </li>
                   ))}
