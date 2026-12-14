@@ -33,6 +33,24 @@
       ]
     },
     {
+      "collectionGroup": "wis_stock_contests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "startedAtMs", "order": "DESCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "wis_stock_contests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "grade", "order": "ASCENDING"},
+        {"fieldPath": "classNumber", "order": "ASCENDING"},
+        {"fieldPath": "startedAtMs", "order": "DESCENDING"}
+      ]
+    },
+    {
       "collectionGroup": "wis_stock_history",
       "queryScope": "COLLECTION_GROUP",
       "fields": [

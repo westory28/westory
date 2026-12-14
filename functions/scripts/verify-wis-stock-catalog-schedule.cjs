@@ -17,10 +17,10 @@ const dueAt = entry => {
   return start + (Math.floor(day / 5) * 7 + day % 5) * DAY + ((entry.listingSession - 1) % 7) * HOUR;
 };
 
-test('the canonical catalog keeps 80 distinct valid IDs and six weekday listing weeks', () => {
-  assert.equal(catalog.length, 80);
-  assert.equal(new Set(catalog.map(entry => entry.id)).size, 80);
-  assert.equal(new Set(catalog.map(entry => entry.name)).size, 80);
+test('the canonical catalog keeps 100 distinct valid IDs and six weekday listing weeks', () => {
+  assert.equal(catalog.length, 100);
+  assert.equal(new Set(catalog.map(entry => entry.id)).size, 100);
+  assert.equal(new Set(catalog.map(entry => entry.name)).size, 100);
   for (const entry of catalog) {
     assert.match(entry.id, /^stock_[a-f0-9]{24}$/);
     assert(Number.isInteger(entry.listingSession) && entry.listingSession >= 1 && entry.listingSession <= 210);
@@ -77,8 +77,8 @@ test('the first opening adds only due stocks with one actual observation and no 
     assert.equal(stock.haltedUntilMs, 0);
   }
   const state = catalogScheduleState(result.market, start);
-  assert.deepEqual(state, { plan: plan(), totalCount: 80, listedCount: 11,
-    pendingCount: 69, dueCount: 0, nextListingAtMs: start + HOUR });
+  assert.deepEqual(state, { plan: plan(), totalCount: 100, listedCount: 11,
+    pendingCount: 89, dueCount: 0, nextListingAtMs: start + HOUR });
   assert.equal(applyDueCatalogListings(result.market, start + HOUR / 2).market, result.market);
   const next = applyDueCatalogListings(result.market, start + HOUR);
   assert.deepEqual(next.addedIds, catalog.filter(entry => entry.listingSession === 2).map(entry => entry.id));
@@ -161,16 +161,16 @@ test('listing uses current trading days and minute boundaries, independently of 
   assert.equal(catalogScheduleState(current, open + 30 * 60_000).nextListingAtMs, open + 2 * DAY);
 });
 
-test('all 80 listings fit the existing history reservation and retain past plan exits as active stocks', () => {
+test('all 100 listings fit the existing history reservation and retain past plan exits as active stocks', () => {
   const atMs = start + 42 * DAY;
   const result = applyDueCatalogListings(market(), atMs);
-  assert.equal(result.addedIds.length, 80);
+  assert.equal(result.addedIds.length, 100);
   assert.equal(catalogScheduleState(result.market, atMs).nextListingAtMs, null);
   assert.equal(catalogScheduleState(result.market, atMs).pendingCount, 0);
   const scope = { year: '2026', semester: '2' };
   const bytes = reservedMarketBytes(result.market, scope);
   const legacy = { ...result.market, stocks: result.market.stocks.map(({ listedAtMs, ...stock }) => stock) };
-  assert.equal(bytes - reservedMarketBytes(legacy, scope), 80 * (Buffer.byteLength('listedAtMs') + 1 + 8));
+  assert.equal(bytes - reservedMarketBytes(legacy, scope), 100 * (Buffer.byteLength('listedAtMs') + 1 + 8));
   assert(bytes < MAX_MARKET_BYTES);
   for (const stock of result.market.stocks) {
     assert.equal(stock.settings.tradingStatus, 'ACTIVE', 'Exits and mergers are planning-only in this patch');

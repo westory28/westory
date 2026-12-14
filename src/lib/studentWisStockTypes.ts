@@ -29,6 +29,8 @@ export interface StudentWisStockStatus {
   tradingEpoch: number;
   revision: number;
   updatedAtMs: number;
+  /** Domestic status only: the teacher's 위스<>어스 exchange fee. */
+  exchangeFeeBps?: number;
 }
 export interface StudentWisStockMarket {
   schemaVersion: 1;
@@ -174,6 +176,9 @@ export interface StudentWisStockExchangeResult {
     direction: "WIS_TO_YUS" | "YUS_TO_WIS";
     debit: number;
     credit: number;
+    /** Present when the request carried a fee (absent on older receipts). */
+    fee?: number;
+    feeBps?: number;
     rate: number;
     fxDayKey: string;
     appliedAtMs: number;

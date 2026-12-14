@@ -18,6 +18,7 @@ import WisStockChartPreview from "./WisStockChartPreview";
 import WisStockMarketRules from "./WisStockMarketRules";
 import WisStockInvestmentBoard from "./WisStockInvestmentBoard";
 import WisStockExchangeDisplay from "./WisStockExchangeDisplay";
+import WisStockContestHistory from "./WisStockContestHistory";
 import WisStockMarketOverview from "./WisStockMarketOverview";
 import { catalogExitAtMs } from "../../../../../functions/wisStockCatalogTimeline.mjs";
 import {
@@ -66,6 +67,7 @@ export const TEACHER_WISPI_TABS = [
   { key: "rules", label: "시장 규칙" },
   { key: "preview", label: "주식 차트 관리" },
   { key: "investments", label: "학생 투자 현황" },
+  { key: "contests", label: "대회" },
   { key: "reports", label: "주식 보고서" },
 ] as const;
 export type TeacherWispiTab = (typeof TEACHER_WISPI_TABS)[number]["key"];
@@ -735,7 +737,7 @@ export default function TeacherWisStocks({
           <strong>6주 상장 일정</strong>
           <InfoHelp label="6주 상장 일정">
             <p>
-              시작일 오전 9시부터 기존 80개 기획 종목의 상장 순서를 적용합니다.
+              시작일 오전 9시부터 100개 기획 종목의 상장 순서를 적용합니다.
               시장이 열려 있는 거래 시간에 도래한 종목만 등록하며, 기존 종목
               설정은 유지합니다. 적용한 시작일은 바꿀 수 없습니다. 종료 일정은
               아래에서 별도로 적용합니다.
@@ -1298,7 +1300,7 @@ export default function TeacherWisStocks({
                     checked={draft.automatic}
                     onChange={(event) => set("automatic", event.target.checked)}
                   />
-                  거래 시간 중 10분마다 자동 가격 변동
+                  거래 시간 중 5분마다 자동 가격 변동
                 </label>
               </fieldset>
               {canManage && (
@@ -1405,6 +1407,13 @@ export default function TeacherWisStocks({
           classKey={boardClassKey}
           onClassKeyChange={setBoardClassKey}
           displayOpen={displayOpen && canDisplay}
+        />
+      )}
+      {tab === "contests" && (
+        <WisStockContestHistory
+          key={ownerKey}
+          year={year}
+          semester={semester}
         />
       )}
       {displayOpen && market && canDisplay && (

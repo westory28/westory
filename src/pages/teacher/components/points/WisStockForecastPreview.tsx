@@ -239,9 +239,9 @@ export default function WisStockForecastPreview({
                   </dl>
                   <div className="wis-stock-catalog__filters">
                     <label>
-                      10분 예정가
+                      5분 예정가
                       <select
-                        aria-label="10분 예정가 거래일"
+                        aria-label="5분 예정가 거래일"
                         value={activeDay}
                         onChange={(event) => setDay(event.target.value)}
                       >
@@ -257,10 +257,10 @@ export default function WisStockForecastPreview({
                     key={activeDay}
                     className="wis-stock-catalog__slots"
                     role="region"
-                    aria-label="거래일별 10분 예정가"
+                    aria-label="거래일별 5분 예정가"
                     tabIndex={0}
                   >
-                    <table aria-label="10분 예정가">
+                    <table aria-label="5분 예정가">
                       <thead>
                         <tr>
                           <th scope="col">예정 시각 (한국 시각)</th>

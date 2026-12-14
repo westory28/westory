@@ -5,11 +5,11 @@ const { sampleWisStockPriceStep, sampleWisStockMarketFactors, wisStockPriceModel
 const { createForecastReader, specialSessions, specialPrice, planWindow } = require('./wisStockQuotePlan');
 const { normalizeWisStockMarketRules, normalizeWisStockTradingSettings,
   isWisStockTradingSession, wisStockKstSession, wisStockDailyBounds,
-  WIS_STOCK_PRICE_INTERVAL_MS, wisStockPriceSlot, nextWisStockPriceTick } = require('./wisStockMarketRules');
+  WIS_STOCK_PRICE_INTERVAL_MS, wisStockPriceSlot } = require('./wisStockMarketRules');
 const { drawListingPrice, MIN_LISTING_PRICE, MAX_LISTING_PRICE, catalogHistoryTrendBps } = require('./wisStockCatalogSchedule');
 const { catalogExitAtMs, catalogSessionAtMs } = require('./wisStockCatalogTimeline');
 const { DOMESTIC } = require('./wisStockVenues');
-const { WIS_STOCK_FX_PATH, parseWisStockFxRate } = require('./wisStockFx');
+const { WIS_STOCK_FX_PATH, parseWisStockFxRate, WIS_STOCK_FX_DEFAULT_FEE_BPS, WIS_STOCK_FX_FEE_RANGE } = require('./wisStockFx');
 const { INDEX_HISTORY_LIMIT, emptyIndex, validWisStockIndex, updateWisStockIndex, wisStockIndexState } = require('./wisStockIndex');
 
 // Teacher market administration. Student orders remain separate server commands.
@@ -18,6 +18,29 @@ const HISTORY_LIMIT = 120;
 const MAX_PRICE = 1_000_000;
 const MAX_MARKET_BYTES = 960 * 1024;
 const HOUR = 3_600_000;
+// Each venue prices on its own clock (domestic 5 minutes, overseas 10). The
+// model, its seeds, regimes and shocks stay on the original 10-minute slot.
+const MODEL_INTERVAL_MS = WIS_STOCK_PRICE_INTERVAL_MS;
+const tickMs = venue => venue.priceIntervalMs ?? MODEL_INTERVAL_MS;
+const tickSlot = (atMs, venue) => Math.floor(atMs / tickMs(venue));
+const nextTickAt = (atMs, venue) => (tickSlot(atMs, venue) + 1) * tickMs(venue);
+// The last priced tick, from whichever slot fields the market's writers kept.
+function lastPricedTick(market, venue) {
+  const step = tickMs(venue);
+  const from = (value, ms) => (Number.isSafeInteger(value) && value >= 0 ? Math.floor(value * ms / step) : -1);
+  return Math.max(from(market.lastFiveMinutePriceSlot, 5 * 60_000), from(market.lastTenMinutePriceSlot, MODEL_INTERVAL_MS),
+    from(market.lastPriceSlot, 30 * 60_000));
+}
+// Delisting instruments close on a decline (teacher instruction, 2026-12-14):
+// over the last trading day's worth of ticks before the exit the price glides
+// to half its listing price, and at least 35% below where the glide began.
+// The starting price is kept on the stock (`delistFrom`), so the goal stays
+// fixed while the path is recomputed each tick; retries, forecasts and the
+// live job agree. The final tick lands on the goal.
+const DELIST_LOOKAHEAD_MS = 8 * 24 * HOUR;
+const DELIST_GOAL_RATIO = 0.5;
+const DELIST_MIN_DECLINE = 0.35;
+const KST_MS = 9 * HOUR, DAY_MS = 24 * HOUR;
 const ADMIN_EMAIL = 'westoria28@gmail.com';
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -54,7 +77,8 @@ function reservedMarketBytes(market, scope, venue = DOMESTIC) {
     + INDEX_HISTORY_LIMIT * fieldBytes({ atMs: Number.MAX_SAFE_INTEGER, value: 1000 });
   const pointSize = fieldBytes({ atMs: Number.MAX_SAFE_INTEGER, price: MAX_PRICE });
   return marketPath(scope, venue).split('/').reduce((sum, part) => sum + fieldBytes(part), 16)
-    + fieldBytes({ ...fields, lastPriceSlot: 0, lastTenMinutePriceSlot: 0 }) + indexBytes + fieldBytes('stocks') + stocks.reduce((sum, stock) => {
+    + fieldBytes({ ...fields, lastPriceSlot: 0, lastTenMinutePriceSlot: 0, lastFiveMinutePriceSlot: 0,
+      ...(venue.exchangeFee ? { exchangeFeeBps: 0 } : {}) }) + indexBytes + fieldBytes('stocks') + stocks.reduce((sum, stock) => {
       const { history, ...data } = stock;
       // Also reserve the model anchor for seedless legacy instruments.
       if (!data.priceModel) data.priceModel = { version: 1, anchorAtMs: 0, anchorPrice: MAX_PRICE };
@@ -103,9 +127,9 @@ function normalizeSettings(value, newListing = false) {
 }
 // Old writers stored 1/6/24-hour deadlines, and still consume those settings
 // in orders and receipts. Shorten the deadline without rewriting idle markets.
-function priceDueAt(stock) {
+function priceDueAt(stock, venue = DOMESTIC) {
   const since = Math.max(stock.updatedAtMs, stock.autoEnabledAtMs || 0, (stock.haltedUntilMs || 0) - 1);
-  return Math.min(stock.nextTickAtMs, nextWisStockPriceTick(since));
+  return Math.min(stock.nextTickAtMs, nextTickAt(since, venue));
 }
 function readMarket(snapshot, scope, venue = DOMESTIC) {
   if (!snapshot.exists) return blankMarket(scope, venue);
@@ -118,6 +142,8 @@ function readMarket(snapshot, scope, venue = DOMESTIC) {
       && safeInt(stock.updatedAtMs, 0, Number.MAX_SAFE_INTEGER) && safeInt(stock.nextTickAtMs, 0, Number.MAX_SAFE_INTEGER)
       && (stock.listedAtMs === undefined || safeInt(stock.listedAtMs, 0, stock.updatedAtMs))
       && (stock.autoEnabledAtMs === undefined || safeInt(stock.autoEnabledAtMs, 0, Number.MAX_SAFE_INTEGER))
+      && (stock.delistFrom === undefined || (record(stock.delistFrom) && safeInt(stock.delistFrom.exitAtMs, 1, Number.MAX_SAFE_INTEGER)
+        && safeInt(stock.delistFrom.price, 1, MAX_PRICE)))
       && Array.isArray(stock.history) && stock.history.length > 0 && stock.history.length <= HISTORY_LIMIT
       && stock.history.every(point => safeInt(point.atMs, 0, Number.MAX_SAFE_INTEGER) && safeInt(point.price, 1, MAX_PRICE));
   };
@@ -128,6 +154,8 @@ function readMarket(snapshot, scope, venue = DOMESTIC) {
     || (value.marketIndex !== undefined && !validWisStockIndex(value.marketIndex))
     || (value.lastPriceSlot !== undefined && !safeInt(value.lastPriceSlot, 0, Number.MAX_SAFE_INTEGER))
     || (value.lastTenMinutePriceSlot !== undefined && !safeInt(value.lastTenMinutePriceSlot, 0, Number.MAX_SAFE_INTEGER))
+    || (value.lastFiveMinutePriceSlot !== undefined && !safeInt(value.lastFiveMinutePriceSlot, 0, Number.MAX_SAFE_INTEGER))
+    || (value.exchangeFeeBps !== undefined && !safeInt(value.exchangeFeeBps, ...WIS_STOCK_FX_FEE_RANGE))
     || !safeInt(value.tradingEpoch ?? 0, 0, Number.MAX_SAFE_INTEGER - 1)
     || !safeInt(value.publicationRevision ?? 0, 0, Number.MAX_SAFE_INTEGER - 1)
     || !safeInt(value.publicationUpdatedAtMs ?? 0, 0, Number.MAX_SAFE_INTEGER)
@@ -146,14 +174,17 @@ function readMarket(snapshot, scope, venue = DOMESTIC) {
         || !safeInt(stock.priceModel.anchorPrice, 1, MAX_PRICE)))) {
       fail('failed-precondition', '주식 설정을 확인하지 못했습니다. 관리자에게 문의해 주세요.', 'WIS_STOCK_MARKET_INVALID');
     }
-    if (normalized.settings.automatic) normalized.nextTickAtMs = priceDueAt(normalized);
+    if (normalized.settings.automatic) normalized.nextTickAtMs = priceDueAt(normalized, venue);
     return normalized;
   });
   return { ...value, rules, stocks, tradingEpoch: value.tradingEpoch ?? 0,
     publicationRevision: value.publicationRevision ?? 0, publicationUpdatedAtMs: value.publicationUpdatedAtMs ?? 0 };
 }
+// A market without a stored fee charges the default (0.5%, teacher instruction 2026-12-14).
+const exchangeFeeOf = market => market.exchangeFeeBps ?? WIS_STOCK_FX_DEFAULT_FEE_BPS;
 const state = (market, atMs, venue = DOMESTIC) => ({ semesterId: market.semesterId, revision: market.revision, studentOpen: market.studentOpen,
   ...(venue === DOMESTIC ? {} : { venue: venue.id, unit: venue.unit }),
+  ...(venue.exchangeFee ? { exchangeFeeBps: exchangeFeeOf(market) } : {}),
   specialSessions: venue.specialSessions ? planWindow(market, atMs).specialSessions : [],
   catalogSchedule: venue.schedule.catalogScheduleState(market, atMs),
   marketIndex: wisStockIndexState(market, atMs),
@@ -161,10 +192,12 @@ const state = (market, atMs, venue = DOMESTIC) => ({ semesterId: market.semester
   rules: market.rules,
   maxStocks: MAX_STOCKS, historyLimit: HISTORY_LIMIT, updatedAtMs: market.updatedAtMs,
   stocks: market.stocks.map(({ id, settings, price, updatedAtMs, nextTickAtMs, history, dayKey, dayOpenPrice, haltedUntilMs, priceModel }) => ({ id, settings, price, updatedAtMs, nextTickAtMs, history, dayKey, dayOpenPrice, haltedUntilMs, ...(priceModel ? { priceModel } : {}) })) });
-const publicStockStatus = market => ({ schemaVersion: 1, semesterId: market.semesterId,
+const publicStockStatus = (market, venue = DOMESTIC) => ({ schemaVersion: 1, semesterId: market.semesterId,
   studentOpen: market.studentOpen, halted: !market.studentOpen || market.rules.halted,
   tradingEpoch: market.tradingEpoch ?? 0, revision: market.publicationRevision ?? 0,
-  updatedAtMs: market.publicationUpdatedAtMs ?? 0 });
+  updatedAtMs: market.publicationUpdatedAtMs ?? 0,
+  // Students preview the exchange with this fee; the server re-checks it.
+  ...(venue.exchangeFee ? { exchangeFeeBps: exchangeFeeOf(market) } : {}) });
 const publicStockSettings = settings => {
   const normalized = normalizeSettings(settings);
   return Object.fromEntries(['name', 'description', 'period', 'issuedShares', 'lotSize', 'tradingStatus']
@@ -203,8 +236,9 @@ function publishStudentMarket(tx, db, scope, previous, updated, venue = DOMESTIC
   // A first open installs both safe documents in the same canonical transaction.
   if (!updated.studentOpen) return;
   tx.set(db.doc(publicStockPath(scope, venue.publicMarketDoc)), publicStockMarket(updated, venue));
-  if (!previous.studentOpen || previous.publicationRevision !== updated.publicationRevision)
-    tx.set(db.doc(publicStockPath(scope, venue.publicStatusDoc)), publicStockStatus(updated));
+  if (!previous.studentOpen || previous.publicationRevision !== updated.publicationRevision
+    || (venue.exchangeFee && exchangeFeeOf(previous) !== exchangeFeeOf(updated)))
+    tx.set(db.doc(publicStockPath(scope, venue.publicStatusDoc)), publicStockStatus(updated, venue));
 }
 function queueCatalogGraduations(tx, db, scope, exited, venue = DOMESTIC) {
   for (const exit of exited) tx.create(db.doc(`${venue.graduations}/${scope.semesterId}_${exit.stockId}`), {
@@ -258,37 +292,94 @@ function nextPrice(stock, semesterId, slot, priceSeed = '', dailyPriceLimitBps, 
     factors = sampleWisStockMarketFactors(stock, semesterId, slot, priceSeed, context);
     context.sectorFactors.set(sector, factors);
   }
-  const { movementBps } = sampleWisStockPriceStep(sampled, semesterId, slot, priceSeed, sample, dailyPriceLimitBps, context, factors);
   const { volatilityBps, minimumPrice, maximumPrice } = stock.settings;
+  // A venue on a shorter clock splits each 10-minute model step into `steps`
+  // ticks (`part` 0, 1, ...): the drift and the open pull are divided and the
+  // independent wick shrinks by sqrt(steps), so a trading day keeps its range.
+  const steps = marketContext?.steps ?? 1, part = marketContext?.part ?? 0;
+  const scale = (dailyPriceLimitBps ?? 1000) / 1000;
+  const wick = part === 0
+    ? (sample.tick(slot, 6) * 2 - 1) * 0.12 + (factor(`intraday:${sector}:${slot}`) * 2 - 1) * 0.13
+    : (sample.tick(slot, 7) * 2 - 1) * 0.12 + (factor(`intraday:${sector}:${slot}:${part}`) * 2 - 1) * 0.13;
+  const glide = marketContext?.glide;
+  if (glide) {
+    // Delisting glide: the log-path to the fixed goal over the remaining ticks,
+    // plus a small wick except on the final tick. One step stays within 80% of
+    // the circuit breaker either way, so the descent reads as a steady slide.
+    const rate = Math.min(0, Math.log(glide.goal / stock.price) / glide.remaining);
+    const noise = volatilityBps && glide.remaining > 1 ? wick * volatilityBps * scale * 0.4 / Math.sqrt(steps) : 0;
+    const factorMove = Math.min(1 + glide.maxStepBps / 10000,
+      Math.max(1 - glide.maxStepBps / 10000, Math.exp(rate) * (10000 + noise) / 10000));
+    return Math.max(minimumPrice, Math.min(maximumPrice, Math.round(stock.price * factorMove)));
+  }
+  const { movementBps } = sampleWisStockPriceStep(sampled, semesterId, slot, priceSeed, sample, dailyPriceLimitBps, context, factors);
   // Faster observations retain a shared market/sector trend. Short individual
   // moves and a weak pull toward the day's open give intraday candles wicks
   // without tripling the drift each time the clock gets faster.
-  const scale = (dailyPriceLimitBps ?? 1000) / 1000;
   const open = marketContext?.dayOpenPrice ?? stock.price;
-  const wick = (sample.tick(slot, 6) * 2 - 1) * 0.12 + (factor(`intraday:${sector}:${slot}`) * 2 - 1) * 0.13;
-  const move = volatilityBps ? movementBps / 3 + wick * volatilityBps * scale
-    + (open / stock.price - 1) * 10000 * 0.06 : movementBps;
+  // A teacher's exact zero-volatility drift is applied once per model step.
+  const move = volatilityBps ? movementBps / (3 * steps) + wick * volatilityBps * scale / Math.sqrt(steps)
+    + (open / stock.price - 1) * 10000 * 0.06 / steps : part === 0 ? movementBps : 0;
   return Math.max(minimumPrice, Math.min(maximumPrice, Math.round(stock.price * (10000 + move) / 10000)));
 }
-function priceStock(stock, market, atMs, { dayKey, minute }, event, modelContext, samples) {
+// Trading ticks of the venue's clock in [fromMs, toMs), counted per KST day
+// from normalized rules (the same sessions isWisStockTradingSession accepts).
+function tradingTicks(rules, fromMs, toMs, venue) {
+  const step = tickMs(venue);
+  let count = 0;
+  for (let day = Math.floor((fromMs + KST_MS) / DAY_MS) * DAY_MS - KST_MS; day < toMs; day += DAY_MS) {
+    if (!rules.tradingDays.includes(new Date(day + KST_MS).getUTCDay())) continue;
+    const open = Math.max(fromMs, day + rules.openMinuteKst * 60_000), close = Math.min(toMs, day + rules.closeMinuteKst * 60_000);
+    if (close > open) count += Math.max(0, Math.floor((close - 1) / step) - Math.ceil(open / step) + 1);
+  }
+  return count;
+}
+// The glide for a catalog delisting in its last trading day of ticks, or null.
+// Exits need the activated exit schedule (as applyDueCatalogExits does); a
+// teacher override of the exit time moves the window with it, so a Monday
+// morning exit glides through Friday's session too.
+function delistGlide(venue, rules, plan, stock, boundary) {
+  const entry = venue.schedule.catalogEntry(stock.id);
+  if (!entry || entry.exitKind !== 'delist' || !plan?.exitsEnabledAtMs) return null;
+  const exitAtMs = catalogExitAtMs(entry, plan);
+  if (exitAtMs === null || plan.exitsEnabledAtMs > exitAtMs || boundary >= exitAtMs || exitAtMs - boundary > DELIST_LOOKAHEAD_MS) return null;
+  const window = Math.max(1, Math.floor((rules.closeMinuteKst - rules.openMinuteKst) * 60_000 / tickMs(venue)));
+  const remaining = tradingTicks(rules, boundary, exitAtMs, venue);
+  if (!remaining || remaining > window) return null;
+  // A teacher postponing the exit mid-glide keeps the original starting price.
+  const kept = stock.delistFrom && (stock.delistFrom.exitAtMs === exitAtMs || stock.delistFrom.exitAtMs > boundary);
+  const from = kept ? stock.delistFrom.price : stock.price;
+  const goal = Math.max(1, Math.min(Math.round(stock.settings.initialPrice * DELIST_GOAL_RATIO), Math.floor(from * (1 - DELIST_MIN_DECLINE))));
+  return { exitAtMs, from, goal, remaining, maxStepBps: Math.floor(rules.circuitBreakerBps * 0.8) };
+}
+function priceStock(input, market, atMs, { dayKey, minute }, specialEvent, modelContext, samples, venue = DOMESTIC) {
+  let stock = input;
   const { settings } = stock, rules = market.rules;
-  const slot = wisStockPriceSlot(atMs), boundary = slot * WIS_STOCK_PRICE_INTERVAL_MS;
-  if ((!settings.automatic && !event) || ['HALTED', 'GRADUATED'].includes(settings.tradingStatus)
-    || priceDueAt(stock) > boundary || (stock.haltedUntilMs || 0) > boundary) return stock;
+  const boundary = tickSlot(atMs, venue) * tickMs(venue), slot = wisStockPriceSlot(boundary);
+  const steps = Math.max(1, Math.round(MODEL_INTERVAL_MS / tickMs(venue))), part = tickSlot(atMs, venue) % steps;
+  if ((!settings.automatic && !specialEvent) || ['HALTED', 'GRADUATED'].includes(settings.tradingStatus)
+    || priceDueAt(stock, venue) > boundary || (stock.haltedUntilMs || 0) > boundary) return stock;
+  // A delisting's final day follows its glide, even through a special session.
+  const glide = settings.automatic ? modelContext?.delistFor?.(stock, boundary) ?? null : null;
+  // The first glide tick keeps its starting price, so the goal never drifts.
+  if (glide && stock.delistFrom?.exitAtMs !== glide.exitAtMs) stock = { ...stock, delistFrom: { exitAtMs: glide.exitAtMs, price: glide.from } };
+  const event = glide ? undefined : specialEvent;
   const dayOpenPrice = stock.dayKey === dayKey ? stock.dayOpenPrice : stock.price;
   const bounds = wisStockDailyBounds(dayOpenPrice, rules.dailyPriceLimitBps);
   const price = event ? specialPrice(event, minute, rules, dayOpenPrice)
     : Math.max(settings.minimumPrice, bounds.minimum, Math.min(settings.maximumPrice, bounds.maximum,
       nextPrice(modelStock(stock, modelContext, boundary), market.semesterId, slot, market.priceSeed, rules.dailyPriceLimitBps,
-        { ...modelContext, atMs: boundary, dayOpenPrice }, samples)));
+        { ...modelContext, atMs: boundary, dayOpenPrice, steps, part, ...(glide ? { glide } : {}) }, samples)));
   if (!event && (price < settings.minimumPrice || price > settings.maximumPrice || price < bounds.minimum || price > bounds.maximum)) return stock;
   // The first large move pauses discovery. Once that pause expires, admit one
   // freshly calculated, bounded price; otherwise a sustained correction could
   // retrigger forever without ever updating the price. Never backdate a print.
   const resumingCircuit = (stock.haltedUntilMs || 0) > 0 && stock.haltedUntilMs <= atMs;
-  if (!event && !resumingCircuit && Math.abs(price - stock.price) * 10000 >= stock.price * rules.circuitBreakerBps) {
+  // Like a special session, a delisting glide is a scheduled move: it keeps the
+  // daily limit but not the circuit pause (a low price rounds past the breaker).
+  if (!event && !glide && !resumingCircuit && Math.abs(price - stock.price) * 10000 >= stock.price * rules.circuitBreakerBps) {
     return { ...stock, dayKey, dayOpenPrice, haltedUntilMs: boundary + rules.circuitBreakerMinutes * 60000,
-      nextTickAtMs: nextWisStockPriceTick(atMs) };
+      nextTickAtMs: nextTickAt(atMs, venue) };
   }
   // The deterministic sample makes a flat retry a no-op too. History stores
   // price changes rather than fabricating points for unchanged prices.
@@ -298,7 +389,7 @@ function priceStock(stock, market, atMs, { dayKey, minute }, event, modelContext
   // tick does not snap the price back to the old band.
   const effectiveSettings = event && (price < settings.minimumPrice || price > settings.maximumPrice)
     ? { ...settings, minimumPrice: Math.min(settings.minimumPrice, price), maximumPrice: Math.max(settings.maximumPrice, price) } : settings;
-  return { ...stock, settings: effectiveSettings, price, priceModel: wisStockPriceModelAnchor(stock), dayKey, dayOpenPrice, haltedUntilMs: 0, updatedAtMs: atMs, nextTickAtMs: nextWisStockPriceTick(atMs),
+  return { ...stock, settings: effectiveSettings, price, priceModel: wisStockPriceModelAnchor(stock), dayKey, dayOpenPrice, haltedUntilMs: 0, updatedAtMs: atMs, nextTickAtMs: nextTickAt(atMs, venue),
     history: [...stock.history, { atMs, price }].slice(-HISTORY_LIMIT) };
 }
 // A catalog venue with history-led pricing replaces only the model's drift for
@@ -310,19 +401,27 @@ function modelStock(stock, modelContext, atMs) {
 }
 function advanceMarket(market, atMs, samples, venue = DOMESTIC) {
   const rules = normalizeWisStockMarketRules(market.rules);
-  const slot = wisStockPriceSlot(atMs);
-  const previousSlot = Math.max(market.lastTenMinutePriceSlot ?? -1, (market.lastPriceSlot ?? -1) * 3);
-  if (!rules.automaticPrices || rules.halted || slot <= previousSlot || !isWisStockTradingSession(rules, atMs)) return market;
-  const session = wisStockKstSession(slot * WIS_STOCK_PRICE_INTERVAL_MS);
+  const slot = tickSlot(atMs, venue);
+  if (!rules.automaticPrices || rules.halted || slot <= lastPricedTick(market, venue) || !isWisStockTradingSession(rules, atMs)) return market;
+  const session = wisStockKstSession(slot * tickMs(venue));
   const event = venue.specialSessions ? specialSessions.find(item => item.dayKey === session.dayKey) : undefined;
   const current = { ...market, rules };
   const plan = venue.historyTrend ? venue.schedule.readCatalogPlan(market) : null;
+  let exitPlan = plan;
+  if (!venue.historyTrend) {
+    try { exitPlan = venue.schedule.readCatalogPlan(market); } catch { exitPlan = null; }
+  }
   const modelContext = { priorMarketReturnBps: wisStockPreviousMarketReturn(market.marketIndex, atMs),
     marketStress: wisStockMarketStress(market.marketIndex, atMs), sectorFactors: new Map(),
-    ...(plan ? { trendFor: (stock, boundary) => catalogHistoryTrendBps(venue.schedule.catalogEntry(stock.id), plan, boundary) } : {}) };
-  const stocks = market.stocks.map(stock => priceStock(stock, current, atMs, session, event, modelContext, samples));
+    ...(plan ? { trendFor: (stock, boundary) => catalogHistoryTrendBps(venue.schedule.catalogEntry(stock.id), plan, boundary) } : {}),
+    ...(exitPlan?.exitsEnabledAtMs ? { delistFor: (stock, boundary) => delistGlide(venue, rules, exitPlan, stock, boundary) } : {}) };
+  const stocks = market.stocks.map(stock => priceStock(stock, current, atMs, session, event, modelContext, samples, venue));
+  // Older readers keep their 30- and 10-minute slot fields; a five-minute
+  // venue also records its own tick so the second half of a slot still prices.
   return stocks.some((stock, i) => stock !== market.stocks[i]) ? { ...current, stocks,
-    lastPriceSlot: Math.floor(slot / 3), lastTenMinutePriceSlot: slot, revision: market.revision + 1, updatedAtMs: atMs } : market;
+    lastPriceSlot: Math.floor(atMs / (3 * MODEL_INTERVAL_MS)), lastTenMinutePriceSlot: wisStockPriceSlot(atMs),
+    ...(tickMs(venue) < MODEL_INTERVAL_MS ? { lastFiveMinutePriceSlot: slot } : {}),
+    revision: market.revision + 1, updatedAtMs: atMs } : market;
 }
 function advanceScheduledSlot(current, atMs, samples, venue = DOMESTIC) {
   const { market: listed, addedIds } = venue.schedule.applyDueCatalogListings(current, atMs);
@@ -340,7 +439,7 @@ function createWisStockHandlers({ db, assertSession = assertScoreWorkflowSession
     const snapshot = await tx.get(db.doc(WIS_STOCK_FX_PATH));
     try { return snapshot.exists ? parseWisStockFxRate(snapshot.data(), now()) : null; } catch { return null; }
   };
-  const forecastStock = createForecastReader(advanceScheduledSlot);
+  const forecastStock = createForecastReader((market, atMs, samples) => advanceScheduledSlot(market, atMs, samples, venue), tickMs(venue));
   const identity = async (request, write = false) => {
     const session = await assertSession(request, write ? { highRisk: true, recentAuth: true } : {});
     const uid = request.auth?.uid;
@@ -446,10 +545,10 @@ function createWisStockHandlers({ db, assertSession = assertScoreWorkflowSession
       const stock = previous ? { ...previous, settings } : { id, settings, price: settings.initialPrice, listedAtMs: atMs,
         priceModel: { version: 1, anchorAtMs: atMs, anchorPrice: settings.initialPrice },
         dayKey: wisStockKstSession(atMs).dayKey, dayOpenPrice: settings.initialPrice, haltedUntilMs: 0,
-        updatedAtMs: atMs, nextTickAtMs: nextWisStockPriceTick(atMs), history: [{ atMs, price: settings.initialPrice }] };
+        updatedAtMs: atMs, nextTickAtMs: nextTickAt(atMs, venue), history: [{ atMs, price: settings.initialPrice }] };
       if (previous && !previous.settings.automatic && settings.automatic) {
         stock.autoEnabledAtMs = atMs;
-        stock.nextTickAtMs = nextWisStockPriceTick(atMs);
+        stock.nextTickAtMs = nextTickAt(atMs, venue);
       }
       if (previous && previous.settings.growthProfile !== settings.growthProfile) {
         stock.priceModel = { version: 1, anchorAtMs: atMs, anchorPrice: previous.price };
@@ -476,11 +575,15 @@ function createWisStockHandlers({ db, assertSession = assertScoreWorkflowSession
   };
   const saveWisStockMarketRules = async request => {
     const actor = await identity(request, true), input = request.data;
-    if (!allowed(input, ['year', 'semester', '_session', 'requestId', 'expectedRevision', 'rules'])
+    if (!allowed(input, ['year', 'semester', '_session', 'requestId', 'expectedRevision', 'rules', ...(venue.exchangeFee ? ['exchangeFeeBps'] : [])])
       || !safeInt(input.expectedRevision, 0, Number.MAX_SAFE_INTEGER - 1)
-      || typeof input.requestId !== 'string' || !/^[A-Za-z0-9_-]{16,80}$/.test(input.requestId) || !record(input.rules)) invalid();
+      || typeof input.requestId !== 'string' || !/^[A-Za-z0-9_-]{16,80}$/.test(input.requestId) || !record(input.rules)
+      || (input.exchangeFeeBps !== undefined && !safeInt(input.exchangeFeeBps, ...WIS_STOCK_FX_FEE_RANGE))) invalid();
     const scope = scopeInput(input), rules = ruleInput(input.rules);
-    const payloadHash = hash(JSON.stringify(['saveWisStockMarketRules', scope.semesterId, input.expectedRevision, rules]));
+    // An older screen sends no fee and keeps the stored one.
+    const feeInput = input.exchangeFeeBps;
+    const payloadHash = hash(JSON.stringify(['saveWisStockMarketRules', scope.semesterId, input.expectedRevision, rules,
+      ...(feeInput === undefined ? [] : [feeInput])]));
     const atMs = now(), newPriceSeed = randomBytes(32).toString('hex');
     return db.runTransaction(async tx => {
       await authority(tx, actor, true);
@@ -496,13 +599,15 @@ function createWisStockHandlers({ db, assertSession = assertScoreWorkflowSession
       // General rule saves (including old clients) never change the emergency
       // switch. Only the dedicated stop/resume command owns this flag.
       const effectiveRules = { ...rules, halted: market.rules.halted };
-      if (JSON.stringify(market.rules) === JSON.stringify(effectiveRules)) return { ...managementState(market), duplicate: false, changed: false };
+      const feeChanged = feeInput !== undefined && feeInput !== exchangeFeeOf(market);
+      if (JSON.stringify(market.rules) === JSON.stringify(effectiveRules) && !feeChanged) return { ...managementState(market), duplicate: false, changed: false };
       const updated = { ...market, rules: effectiveRules, priceSeed: market.priceSeed || newPriceSeed,
-        revision: market.revision + 1, updatedAtMs: atMs };
+        ...(feeChanged ? { exchangeFeeBps: feeInput } : {}), revision: market.revision + 1, updatedAtMs: atMs };
       tx.set(marketRef, updated);
       publishStudentMarket(tx, db, scope, market, updated, venue);
       tx.create(receiptRef, { schemaVersion: 1, commandType: 'saveWisStockMarketRules', semesterId: scope.semesterId,
-        actorUid: actor.uid, payloadHash, revision: updated.revision, previousRules: market.rules, rules: effectiveRules, createdAtMs: atMs });
+        actorUid: actor.uid, payloadHash, revision: updated.revision, previousRules: market.rules, rules: effectiveRules,
+        ...(feeChanged ? { previousExchangeFeeBps: exchangeFeeOf(market), exchangeFeeBps: feeInput } : {}), createdAtMs: atMs });
       return { ...managementState(updated), duplicate: false, changed: true };
     });
   };
@@ -664,18 +769,18 @@ function createWisStockHandlers({ db, assertSession = assertScoreWorkflowSession
     });
   };
   const advanceWisStockPrices = async event => {
-    const atMs = now(), slot = wisStockPriceSlot(atMs);
+    const atMs = now(), slot = tickSlot(atMs, venue);
     const scheduledMs = event?.scheduleTime === undefined ? atMs : Date.parse(event.scheduleTime);
-    if (wisStockPriceSlot(scheduledMs) !== slot) return { changed: false };
+    if (tickSlot(scheduledMs, venue) !== slot) return { changed: false };
     return db.runTransaction(async tx => {
-      if (wisStockPriceSlot(now()) !== slot) return { changed: false };
+      if (tickSlot(now(), venue) !== slot) return { changed: false };
       const config = await tx.get(db.doc('site_settings/config'));
       if (!config.exists) return { changed: false };
       const scope = scopeInput({ year: String(config.data().year), semester: String(config.data().semester) });
       const marketRef = db.doc(marketPath(scope, venue)), snapshot = await tx.get(marketRef);
       if (!snapshot.exists) return { changed: false };
       const current = readMarket(snapshot, scope, venue);
-      if (current.updatedAtMs > atMs || !isWisStockTradingSession(current.rules, slot * WIS_STOCK_PRICE_INTERVAL_MS)
+      if (current.updatedAtMs > atMs || !isWisStockTradingSession(current.rules, slot * tickMs(venue))
         || !isWisStockTradingSession(current.rules, atMs)) return { changed: false };
       const { updated, addedIds, exited } = advanceScheduledSlot(current, atMs, new Map(), venue);
       if (updated === current) return { changed: false };
@@ -688,7 +793,7 @@ function createWisStockHandlers({ db, assertSession = assertScoreWorkflowSession
       if (!pointer.exists || pointer.data().semesterId !== scope.semesterId || !manifest.exists
         || manifest.data().status !== 'ACTIVE') return { changed: false };
       const checkedAtMs = now();
-      if (wisStockPriceSlot(checkedAtMs) !== slot || !isWisStockTradingSession(current.rules, checkedAtMs)) return { changed: false };
+      if (tickSlot(checkedAtMs, venue) !== slot || !isWisStockTradingSession(current.rules, checkedAtMs)) return { changed: false };
       if (updated.stocks.length > MAX_STOCKS) fail('resource-exhausted', '종목 등록 한도를 초과합니다.', 'WIS_STOCK_CAPACITY');
       assertMarketCapacity(updated, scope, venue);
       tx.set(marketRef, updated);

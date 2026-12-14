@@ -300,7 +300,11 @@ function WalletTable({
               const detail = graduation
                 ? "거래 종료 정산"
                 : entry.kind === "EXCHANGE" && entry.fxRate
-                  ? `1,000어스 = ${money(entry.fxRate)}위스`
+                  ? `1,000어스 = ${money(entry.fxRate)}위스` +
+                    // The fee is taken in the currency received.
+                    (entry.fee
+                      ? ` · 수수료 ${money(entry.fee)}${entry.direction === "WIS_TO_YUS" ? "어스" : "위스"}`
+                      : "")
                   : "";
               const note =
                 entry.earnedDelta > 0

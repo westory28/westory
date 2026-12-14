@@ -9,7 +9,9 @@ const { readMarket, HISTORY_LIMIT, advanceScheduledSlot } = require('./wisStocks
 const { readCatalogPlan } = require('./wisStockCatalogSchedule');
 const { catalogSessionAtMs, catalogExitAtMs } = require('./wisStockCatalogTimeline');
 const { projectMarket, planWindow, specialSessions } = require('./wisStockQuotePlan');
-const { WIS_STOCK_PRICE_INTERVAL_MS } = require('./wisStockMarketRules');
+const { DOMESTIC } = require('./wisStockVenues');
+// The weekly report covers the domestic market, priced on its own clock.
+const PRICE_TICK_MS = DOMESTIC.priceIntervalMs;
 const catalog = require('./wisStockCatalog.json');
 
 const HOUR = 3_600_000, HALF = 12 * HOUR, DAY = 24 * HOUR, KST = 9 * HOUR;
@@ -146,16 +148,16 @@ function publicFlows(released, stockId) {
 }
 
 async function forecastWeek(market, asOfMs, start, end) {
-  const plan = planWindow(market, asOfMs);
+  const plan = planWindow(market, asOfMs, PRICE_TICK_MS);
   const from = Math.max(start, plan.startsAtMs), until = Math.min(end, plan.endsAtMs);
   if (from >= until || asOfMs >= until || market.rules.halted || !market.studentOpen || !market.rules.automaticPrices) return new Map();
-  const { first, paths } = await projectMarket(market, asOfMs, { startsAtMs: from, endsAtMs: until }, advanceScheduledSlot, () => true);
+  const { first, paths } = await projectMarket(market, asOfMs, { startsAtMs: from, endsAtMs: until }, advanceScheduledSlot, () => true, PRICE_TICK_MS);
   const forecasts = new Map();
   for (const [id, values] of paths) {
     const days = new Map();
     values.forEach((price, i) => {
       if (!price) return;
-      const atMs = first + i * WIS_STOCK_PRICE_INTERVAL_MS, key = dayKey(atMs);
+      const atMs = first + i * PRICE_TICK_MS, key = dayKey(atMs);
       const row = days.get(key) || { dayKey: key, firstAtMs: atMs, open: price, high: price, low: price, slots: 0 };
       row.high = Math.max(row.high, price); row.low = Math.min(row.low, price);
       row.close = price; row.lastAtMs = atMs; row.slots++; days.set(key, row);
@@ -182,7 +184,7 @@ function createWisStockWeeklyExport({ db, assertSession, now = Date.now, batchSi
   const { actorFor, assertAccess, weekRange } = createWisStockReportAccess({ db, assertSession });
   let forecastCache;
   function forecast(market, asOfMs, start, end) {
-    const key = [market.semesterId, market.revision, Math.floor(asOfMs / WIS_STOCK_PRICE_INTERVAL_MS), start, end].join('/');
+    const key = [market.semesterId, market.revision, Math.floor(asOfMs / PRICE_TICK_MS), start, end].join('/');
     if (forecastCache?.key !== key) {
       const projection = forecastWeek(market, asOfMs, start, end);
       forecastCache = { key, projection };

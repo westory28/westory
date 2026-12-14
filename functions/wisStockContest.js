@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomBytes } = require('node:crypto');
+const { FieldPath } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { sanitizePublicAvatar } = require('./studentAvatarCatalog');
@@ -26,6 +27,10 @@ const PENDING_WAIT_MS = 5 * 60_000;
 const AUTO_EARLY_MS = 15_000;
 const DURATIONS = new Set([5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
 const HISTORY_FIELDS = ['kind', 'atMs', 'sequence', 'orderId', 'stockId', 'side', 'quantity', 'unitPrice', 'stockCashDelta', 'automaticSettlement'];
+// 교사 위스피 `대회` 탭: 끝난 대회를 최신순으로 10개씩. 시작 시세·기록 번호는 읽지 않는다.
+const LIST_PAGE = 10;
+const LIST_FIELDS = ['schemaVersion', 'semesterId', 'grade', 'classNumber', 'status', 'startedAtMs', 'endsAtMs', 'endedAtMs',
+  'durationMinutes', 'profitWeight', 'result'];
 
 const record = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const safeInt = (value, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) =>
@@ -54,11 +59,12 @@ function contestView(id, value) {
   return view;
 }
 
-function validContest(value, scope) {
+/** `startState: false` for list reads, which leave out the start prices and revisions. */
+function validContest(value, scope, startState = true) {
   return record(value) && value.schemaVersion === 1 && value.semesterId === scope.semesterId
     && classValue(value.grade) && classValue(value.classNumber) && ['RUNNING', 'FINISHED', 'CANCELLED'].includes(value.status)
     && safeInt(value.startedAtMs, 1) && safeInt(value.endsAtMs, value.startedAtMs + 1) && safeInt(value.profitWeight, 0, 100)
-    && safeInt(value.durationMinutes, 1) && record(value.startPrices) && record(value.startRevisions);
+    && safeInt(value.durationMinutes, 1) && (!startState || (record(value.startPrices) && record(value.startRevisions)));
 }
 
 function createWisStockContest({ db, assertSession = assertScoreWorkflowSession, now = Date.now, wait = sleep }) {
@@ -317,9 +323,46 @@ function createWisStockContest({ db, assertSession = assertScoreWorkflowSession,
     return { nowMs: now(), cancelled: input.contestId };
   }
 
+  /**
+   * Finished contests of this semester, newest first, 10 at a time; optionally one
+   * class (grade and classNumber together). The cursor is the last listed contest's
+   * start time and id. The class list for the filter comes with the first
+   * unfiltered page only: the screen keeps it while the filter changes.
+   */
+  async function list(request) {
+    const actor = await identity(request), input = request.data;
+    if (!allowed(input, ['grade', 'classNumber', 'cursor'])) invalid();
+    const filtered = input.grade !== undefined || input.classNumber !== undefined;
+    if (filtered && (!classValue(input.grade) || !classValue(input.classNumber))) invalid();
+    const { cursor } = input;
+    if (cursor !== undefined && !(record(cursor) && Object.keys(cursor).every(key => ['startedAtMs', 'id'].includes(key))
+      && safeInt(cursor.startedAtMs, 1) && typeof cursor.id === 'string' && /^contest_[a-f0-9]{24}$/.test(cursor.id))) invalid();
+    const scope = scopeInput(input);
+    await checked(actor, scope, false);
+    let query = contests(scope).where('status', '==', 'FINISHED');
+    if (filtered) query = query.where('grade', '==', input.grade).where('classNumber', '==', input.classNumber);
+    query = query.orderBy('startedAtMs', 'desc').orderBy(FieldPath.documentId(), 'desc');
+    if (cursor) query = query.startAfter(cursor.startedAtMs, cursor.id);
+    const [page, classes] = await Promise.all([
+      query.select(...LIST_FIELDS).limit(LIST_PAGE + 1).get(),
+      cursor || filtered ? null : readClasses(scope),
+    ]);
+    const docs = page.docs.slice(0, LIST_PAGE), last = docs.at(-1);
+    const views = docs.flatMap(doc => {
+      const value = doc.data();
+      return validContest(value, scope, false) && value.status === 'FINISHED' && record(value.result) ? [contestView(doc.id, value)] : [];
+    });
+    return {
+      nowMs: now(), contests: views,
+      nextCursor: page.docs.length > LIST_PAGE ? { startedAtMs: last.data().startedAtMs, id: last.id } : null,
+      ...(classes ? { classes } : {}),
+    };
+  }
+
   async function manageWisStockContest(request) {
     const action = request.data?.action;
     if (action === 'STATE') return state(request);
+    if (action === 'LIST') return list(request);
     if (action === 'START') return start(request);
     if (action === 'FINISH') return finish(request);
     if (action === 'CANCEL') return cancel(request);

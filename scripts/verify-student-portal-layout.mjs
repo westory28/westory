@@ -168,7 +168,7 @@ for (const small of [false, true]) {
   location = { pathname: "/teacher/wispi", search: "?tab=exchange" };
   html = render("teacher");
   const wispi = submenu(html, "teacher", "wispi");
-  assert.deepEqual(urls(wispi), ["/teacher/wispi", "/teacher/wispi?tab=exchange", "/teacher/wispi?tab=rules", "/teacher/wispi?tab=preview", "/teacher/wispi?tab=investments", "/teacher/wispi?tab=reports"], "WsPI is its own group of tabs; 국내/해외 live inside 종목 관리");
+  assert.deepEqual(urls(wispi), ["/teacher/wispi", "/teacher/wispi?tab=exchange", "/teacher/wispi?tab=rules", "/teacher/wispi?tab=preview", "/teacher/wispi?tab=investments", "/teacher/wispi?tab=contests", "/teacher/wispi?tab=reports"], "WsPI is its own group of tabs; 국내/해외 live inside 종목 관리");
   assert(wispi.includes("종목 관리") && wispi.includes("환전소") && !wispi.includes("해외 시장"));
   assert.match(wispi, /<a(?=[^>]*href="#\/teacher\/wispi\?tab=exchange")(?=[^>]*aria-current="page")[^>]*>/);
   assert.doesNotMatch(wispi, /<a(?=[^>]*href="#\/teacher\/wispi")(?=[^>]*aria-current="page")[^>]*>/, "Stock management is not current on another tab");
@@ -182,7 +182,8 @@ for (const small of [false, true]) {
     { name: "주식 계좌", url: "/student/wispi?tab=account" }, { name: "환전", url: "/student/wispi?tab=exchange" },
     { name: "투자 랭킹", url: "/student/wispi?tab=ranking" }];
   const migrated = sanitizeMenuConfig(savedWispi);
-  assert.deepEqual(Array.from(migrated.teacher.find(item => item.url === "/teacher/wispi").children, child => child.name), ["종목 관리", "환전소", "시장 규칙", "주식 차트 관리", "학생 투자 현황", "주식 보고서"], "A saved teacher WsPI menu gets 환전소 in place of 해외 시장");
+  assert.deepEqual(Array.from(migrated.teacher.find(item => item.url === "/teacher/wispi").children, child => child.name), ["종목 관리", "환전소", "시장 규칙", "주식 차트 관리", "학생 투자 현황", "대회", "주식 보고서"], "A saved teacher WsPI menu gets 환전소 in place of 해외 시장 and 대회 before 주식 보고서");
+  assert.deepEqual(Array.from(sanitizeMenuConfig(migrated).teacher.find(item => item.url === "/teacher/wispi").children, child => child.url).filter(url => url === "/teacher/wispi?tab=contests").length, 1, "대회 is added once");
   assert.deepEqual(Array.from(migrated.student.find(item => item.url === "/student/wispi").children, child => child.name), ["주식 시장", "주식 계좌", "환전소", "투자 랭킹"], "A saved student WsPI menu drops 해외 주식 and renames the rest");
   const renamed = JSON.parse(JSON.stringify(auth.menuConfig));
   renamed.teacher = renamed.teacher.filter(item => item.url !== "/teacher/wispi");

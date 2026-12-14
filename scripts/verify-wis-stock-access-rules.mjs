@@ -128,7 +128,7 @@ try {
   reads.length = 0;
   assert.equal((await api.advanceWisStockPrices()).changed, false);
   assert.deepEqual(reads, ['site_settings/config', marketPath(scope)]); assert.equal(commits.at(-1).length, 0);
-  checks.push('Missing status and exact own account are readable before launch while page prices and other/missing-owner accounts are denied; first teacher open atomically publishes safe prices and status; a ten-minute tick reads four documents and writes two, a same-slot retry reads two and writes zero, and the menu signal stays unchanged.');
+  checks.push('Missing status and exact own account are readable before launch while page prices and other/missing-owner accounts are denied; first teacher open atomically publishes safe prices and status; a domestic price tick reads four documents and writes two, a same-slot retry reads two and writes zero, and the menu signal stays unchanged.');
 
   const closed = await api.setWisStockMarketHalted(request({ halted: true, expectedRevision: 0, requestId: 'synthetic-close-00001' }));
   await live.until(value => value.events.some(event => event.data()?.halted === true));
@@ -198,7 +198,11 @@ try {
   }
   await assertFails(getDocs(collection(student, `${prefix}/wis_stock_public`)));
   await db.doc(statusPath).update({ priceSeed: 'must-never-be-readable' }); await assertFails(getDoc(doc(student, statusPath)));
+  // The teacher's exchange fee is the one extra status field students read.
+  assert.equal(signal.exchangeFeeBps, 50);
+  await db.doc(statusPath).set({ ...signal, exchangeFeeBps: '50' }); await assertFails(getDoc(doc(student, statusPath)));
   await db.doc(statusPath).set(signal);
+  assert.equal((await assertSucceeds(getDoc(doc(student, statusPath)))).data().exchangeFeeBps, 50);
   checks.push('Disabled/deleted/unapproved/old/external sessions, wrong scopes, private seeds/orders/supplies/receipts, extra publication fields, enumeration and all student writes are denied.');
 
   // Overseas venue (2026-11-26): the 유스 account copies the domestic ownership

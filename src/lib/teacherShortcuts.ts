@@ -7,8 +7,12 @@ export const teacherShortcutOptions = [
   ...MENUS.teacher.flatMap((menu) =>
     (menu.children ?? [menu])
       // The saved-shortcut rule lists its allowed addresses; 환전소 (2026-12-02)
-      // is not among them yet, so it is not offered as a shortcut.
-      .filter((item) => item.url !== "/teacher/wispi?tab=exchange")
+      // and 대회 (2026-12-14) are not among them yet, so they are not offered.
+      .filter(
+        (item) =>
+          item.url !== "/teacher/wispi?tab=exchange" &&
+          item.url !== "/teacher/wispi?tab=contests",
+      )
       .map((item) => ({
         id: item.url,
         label: item.name,

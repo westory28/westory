@@ -1123,6 +1123,15 @@
 .student-wispi-exchange-counter > p {
   margin: 0;
 }
+.student-wispi-exchange .student-wispi-exchange-fee {
+  margin: -6px 0 0;
+  padding: 0 14px;
+  color: var(--ws-text-muted, #6b7280);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .student-wispi-exchange-counter > button.student-wispi-primary {
   min-height: 52px;
   font-size: 16px;

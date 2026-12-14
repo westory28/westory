@@ -54,10 +54,33 @@ const RELEASES = {
     added: [],
     liveFromBaseline: {},
   },
+  // Domestic prices every 5 minutes, the teacher's 위스<>어스 exchange fee,
+  // delisting glides and 20 more catalog stocks. The live market files come
+  // from different reviewed commits, so each names its own baseline. The slim
+  // production index.js changes in one line: the price schedule.
+  'fee-5min-20261214': {
+    baseline: '43f34db1be9c404ec2e9cda7dd4aa0c12679b3ca',
+    baselines: {
+      'wisStockVenues.js': '2405bb80668e1793af987ae87a4089a6a6314a0b',
+      'wisStockQuotePlan.js': 'aa6d16055a0b540a977e00bbc03c644350396cfe',
+      'wisStockFx.mjs': '2405bb80668e1793af987ae87a4089a6a6314a0b',
+      'wisStockCatalog.json': '534e74e01d1011717c941fcb05531336c9faef09',
+    },
+    out: 'output/wispi-fee-5min-20261214/release',
+    replaced: ['wisStocks.js', 'wisStockVenues.js', 'wisStockQuotePlan.js', 'wisStockFx.mjs', 'wisStockCatalog.json',
+      'wisStockOverseasCatalog.json'],
+    added: [],
+    liveFromBaseline: {},
+    patched: {
+      'index.js': [["exports.advanceWisStockPrices = onSchedule({ schedule: '*/10 * * * *',",
+        "exports.advanceWisStockPrices = onSchedule({ schedule: '*/5 * * * *',"]],
+    },
+  },
 };
 const release = RELEASES[releaseId];
 assert.ok(release, `Unknown --release ${releaseId}`);
 const { baseline, replaced, added, liveFromBaseline } = release;
+const baselines = release.baselines || {}, patched = release.patched || {};
 const out = path.join(root, release.out);
 const packageRoot = path.join(out, 'market');
 const manifestPath = path.join(out, 'market-manifest.json');
@@ -93,7 +116,7 @@ if (mode === 'prepare') {
   const reviewed = [];
   for (const file of replaced) {
     const liveText = normalize(byName.get(file)?.body.toString('utf8') ?? '');
-    const baseText = normalize(git('show', `${baseline}:functions/${file}`));
+    const baseText = normalize(git('show', `${baselines[file] || baseline}:functions/${file}`));
     assert.equal(liveText, (liveFromBaseline[file] || (text => text))(baseText), `Unreviewed live difference: ${file}`);
     reviewed.push({ file, liveSha256: sha(liveText), matchesBaseline: liveText === baseText });
   }
@@ -109,12 +132,23 @@ if (mode === 'prepare') {
     const body = execFileSync('git', ['show', `HEAD:functions/${file}`], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
     await fs.writeFile(path.join(packageRoot, 'functions', file), body);
   }
+  // A live file changed in place: every listed line must occur exactly once.
+  for (const [file, edits] of Object.entries(patched)) {
+    let text = byName.get(file)?.body.toString('utf8');
+    assert.ok(text !== undefined, `Missing live file: ${file}`);
+    for (const [from, to] of edits) {
+      assert.equal(text.split(from).length, 2, `Patch target must occur once in ${file}: ${from}`);
+      text = text.replace(from, to);
+    }
+    await fs.writeFile(path.join(packageRoot, 'functions', file), text);
+    reviewed.push({ file, patched: edits.length, liveSha256: sha(normalize(byName.get(file).body.toString('utf8'))) });
+  }
   await fs.writeFile(path.join(packageRoot, 'firebase.json'), JSON.stringify({ functions: { source: 'functions', codebase: 'default',
     ignore: ['node_modules', '.git', 'firebase-debug.log', 'firebase-debug.*.log'] } }, null, 2));
   const prepared = await inventory(path.join(packageRoot, 'functions'));
   const manifest = { preparedFromCommit: head, baseline, functions: live.map(({ name, source, archiveSha256, resources, revision }) =>
     ({ name, revision, generation: String(source.generation), archiveSha256, resources })),
-    replaced: reviewed, added, preservedFiles: live[0].entries.length - replaced.length, prepared };
+    replaced: reviewed, added, preservedFiles: live[0].entries.length - replaced.length - Object.keys(patched).length, prepared };
   await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
   console.log(JSON.stringify({ packageRoot, head, revision: manifest.functions.map(item => `${item.name}:${item.revision}`),
     replaced: reviewed, added, files: prepared.length }, null, 2));

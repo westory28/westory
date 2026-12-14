@@ -9,6 +9,11 @@ export const WIS_STOCK_FX_UNIT = 1000;
 export const WIS_STOCK_FX_RATE_RANGE = Object.freeze([500, 3000]);
 export const WIS_STOCK_FX_HISTORY_LIMIT = 30;
 export const WIS_STOCK_FX_DIRECTIONS = Object.freeze(['WIS_TO_YUS', 'YUS_TO_WIS']);
+// Exchange fee in basis points, set by the teacher on the domestic market
+// (default 0.5%, teacher instruction 2026-12-14). It is taken from the amount
+// received, rounded up to a whole unit, in both directions.
+export const WIS_STOCK_FX_DEFAULT_FEE_BPS = 50;
+export const WIS_STOCK_FX_FEE_RANGE = Object.freeze([0, 1000]);
 const KST_OFFSET = 9 * 3_600_000;
 const MAX = Number.MAX_SAFE_INTEGER;
 const int = (value, min = 0, max = MAX) => Number.isSafeInteger(value) && value >= min && value <= max;
@@ -70,17 +75,20 @@ export function nextWisStockFxDocument(previous, { krwPerUsd, sourceDate, source
 export const wisToYus = (wis, rate) => Number(BigInt(wis) * BigInt(WIS_STOCK_FX_UNIT) / BigInt(rate));
 export const yusToWis = (yus, rate) => Number(BigInt(yus) * BigInt(rate) / BigInt(WIS_STOCK_FX_UNIT));
 
-/** Converts the entered source amount. Both directions round down. */
-export function quoteWisStockExchange({ direction, amount, rate, available }) {
+/** Converts the entered source amount. Both directions round the converted
+ * amount down; the fee is then taken from it, rounded up. */
+export function quoteWisStockExchange({ direction, amount, rate, available, feeBps = 0 }) {
   if (!WIS_STOCK_FX_DIRECTIONS.includes(direction) || !int(amount, 1, 1_000_000_000_000)
-    || !int(rate, ...WIS_STOCK_FX_RATE_RANGE) || !int(available))
+    || !int(rate, ...WIS_STOCK_FX_RATE_RANGE) || !int(available) || !int(feeBps, ...WIS_STOCK_FX_FEE_RANGE))
     reject('WIS_STOCK_FX_INPUT_INVALID', '환전 금액을 확인해 주세요.');
   if (amount > available) reject('WIS_STOCK_FX_INSUFFICIENT', direction === 'WIS_TO_YUS'
     ? '환전할 수 있는 위스가 부족합니다. 매수 예약금과 이벤트 지원금 원금은 환전할 수 없습니다.'
     : '환전할 수 있는 어스가 부족합니다. 매수 예약금은 환전할 수 없습니다.');
-  const credit = direction === 'WIS_TO_YUS' ? wisToYus(amount, rate) : yusToWis(amount, rate);
+  const converted = direction === 'WIS_TO_YUS' ? wisToYus(amount, rate) : yusToWis(amount, rate);
+  const fee = Number((BigInt(converted) * BigInt(feeBps) + 9999n) / 10000n);
+  const credit = converted - fee;
   if (credit < 1) reject('WIS_STOCK_FX_TOO_SMALL', '환전 후 받을 금액이 1보다 작습니다. 금액을 늘려 주세요.');
-  return { direction, debit: amount, credit, rate,
+  return { direction, debit: amount, converted, fee, feeBps, credit, rate,
     debitUnit: direction === 'WIS_TO_YUS' ? 'WIS' : 'YUS', creditUnit: direction === 'WIS_TO_YUS' ? 'YUS' : 'WIS' };
 }
 

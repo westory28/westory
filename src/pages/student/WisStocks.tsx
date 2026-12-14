@@ -23,6 +23,7 @@ import StudentWisStockMarketView from "./components/wispi/StudentWisStockMarketV
 import StudentWisStockAccountView from "./components/wispi/StudentWisStockAccountView";
 import StudentWisStockExchangePanel from "./components/wispi/StudentWisStockExchangePanel";
 import { WisStockVenueContext } from "./components/wispi/wisStockVenueContext";
+import { WIS_STOCK_FX_DEFAULT_FEE_BPS } from "../../../functions/wisStockFx.mjs";
 import WisStockMarketSwitch, {
   type WisStockMarketVenue,
 } from "../../components/common/WisStockMarketSwitch";
@@ -255,6 +256,9 @@ export default function StudentWisStocks() {
                   ownerKey={ownerKey}
                   overseasOpened={overseasOpened}
                   exchangeOpen={tradingEnabled && overseasTradingEnabled}
+                  feeBps={
+                    status.data?.exchangeFeeBps ?? WIS_STOCK_FX_DEFAULT_FEE_BPS
+                  }
                 />
               )}
               {tab === "ranking" && tradingEnabled && (

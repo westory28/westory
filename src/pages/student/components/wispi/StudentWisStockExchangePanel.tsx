@@ -23,6 +23,8 @@ import {
 import StudentWisStockReadStatus from "./StudentWisStockReadStatus";
 
 const money = (value: number) => value.toLocaleString("ko-KR");
+const percent = (bps: number) =>
+  (bps / 100).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 const units = {
   WIS_TO_YUS: { from: "위스", to: "어스", label: "위스 → 어스" },
   YUS_TO_WIS: { from: "어스", to: "위스", label: "어스 → 위스" },
@@ -33,6 +35,7 @@ export default function StudentWisStockExchangePanel({
   ownerKey,
   exchangeOpen,
   overseasOpened,
+  feeBps,
 }: {
   scope: WisStockScope;
   ownerKey: string;
@@ -40,6 +43,8 @@ export default function StudentWisStockExchangePanel({
   exchangeOpen: boolean;
   /** The overseas market has been opened to students at least once. */
   overseasOpened: boolean;
+  /** The teacher's exchange fee, taken from the amount received. */
+  feeBps: number;
 }) {
   const { showToast } = useAppToast();
   const amountId = useId();
@@ -83,7 +88,7 @@ export default function StudentWisStockExchangePanel({
   const available =
     direction === "WIS_TO_YUS" ? homeAvailable : abroadAvailable;
   const parsed = /^[0-9]+$/.test(amount) ? Number(amount) : 0;
-  let preview: { credit: number } | null = null;
+  let preview: { credit: number; fee: number } | null = null;
   let problem = "";
   if (!overseasOpened) problem = "아직 해외 주식 시장이 열리지 않았습니다.";
   else if (!exchangeOpen) problem = "지금은 환전할 수 없습니다.";
@@ -96,6 +101,7 @@ export default function StudentWisStockExchangePanel({
         amount: parsed,
         rate,
         available,
+        feeBps,
       });
     } catch (cause) {
       problem = wisStockUnitText((cause as Error).message);
@@ -112,6 +118,7 @@ export default function StudentWisStockExchangePanel({
         direction,
         amount: parsed,
         rate,
+        feeBps,
       });
       if (!mounted.current || owner.current !== key) return;
       setAmount("");
@@ -119,7 +126,11 @@ export default function StudentWisStockExchangePanel({
       showToast({
         tone: "success",
         title: result.duplicate ? "이미 처리된 환전입니다." : "환전했습니다.",
-        message: `${money(result.receipt.debit)} ${unit.from} → ${money(result.receipt.credit)} ${unit.to}`,
+        message:
+          `${money(result.receipt.debit)} ${unit.from} → ${money(result.receipt.credit)} ${unit.to}` +
+          (result.receipt.fee
+            ? ` (수수료 ${money(result.receipt.fee)} ${unit.to})`
+            : ""),
       });
     } catch (cause) {
       if (mounted.current && owner.current === key)
@@ -181,6 +192,11 @@ export default function StudentWisStockExchangePanel({
                     "매일 오전 7시 무렵 실제 원/달러 기준환율을 받아 그날 하루 같은 환율을 씁니다.",
                     "1,000어스는 그날의 원/달러 환율 숫자만큼의 위스와 같습니다.",
                     "환전할 때 받는 금액은 소수점 아래를 버립니다.",
+                    ...(feeBps > 0
+                      ? [
+                          `받는 금액의 ${percent(feeBps)}%를 환전 수수료로 뗍니다. 1 미만은 1로 올려 받습니다.`,
+                        ]
+                      : []),
                     "매수 예약금과 이벤트 지원금 원금은 환전할 수 없습니다.",
                   ],
                 },
@@ -274,6 +290,11 @@ export default function StudentWisStockExchangePanel({
               <strong>{preview ? money(preview.credit) : "—"}</strong>
               <small>{unit.to}</small>
             </p>
+            {preview && preview.fee > 0 && (
+              <p className="student-wispi-exchange-fee">
+                수수료 {money(preview.fee)} {unit.to} ({percent(feeBps)}%) 제외
+              </p>
+            )}
           </div>
           {problem && parsed > 0 && (
             <p

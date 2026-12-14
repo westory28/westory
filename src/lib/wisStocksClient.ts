@@ -48,6 +48,8 @@ export interface WisStockManagement {
   updatedAtMs: number;
   stocks: WisStock[];
   rules: WisStockMarketRules;
+  /** Domestic market only: the 위스<>어스 exchange fee (default 0.5%). */
+  exchangeFeeBps?: number;
   specialSessions?: WisStockSpecialSession[];
   marketIndex?: WisStockMarketIndex;
   catalogSchedule?: {
@@ -184,10 +186,15 @@ export async function saveWisStockMarketRules(
   config: WisStockConfig,
   expectedRevision: number,
   rules: WisStockMarketRules,
+  /** Sent only when the teacher changed it; otherwise the stored fee stays. */
+  exchangeFeeBps?: number,
 ) {
   return saveManagement<
     WisStockManagement & { changed: boolean; duplicate: boolean }
-  >("saveWisStockMarketRules", config, expectedRevision, { rules });
+  >("saveWisStockMarketRules", config, expectedRevision, {
+    rules,
+    ...(exchangeFeeBps === undefined ? {} : { exchangeFeeBps }),
+  });
 }
 export async function setWisStockMarketHalted(
   config: WisStockConfig,

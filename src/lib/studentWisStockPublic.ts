@@ -46,7 +46,9 @@ export function parseStudentWisStockStatus(
     typeof value.halted !== "boolean" ||
     !safe(value.revision) ||
     !safe(value.tradingEpoch) ||
-    !safe(value.updatedAtMs)
+    !safe(value.updatedAtMs) ||
+    (value.exchangeFeeBps !== undefined &&
+      (!safe(value.exchangeFeeBps) || value.exchangeFeeBps > 1000))
   )
     throw invalid();
   return value;

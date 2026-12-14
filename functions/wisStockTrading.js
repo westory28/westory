@@ -19,7 +19,8 @@ const { getDepositBonusStatus, createDepositBonusReceipt, receiptPath: campaignR
 const { createWisStockGraduation } = require('./wisStockGraduation');
 const { buildWisStockInvestmentHistorySeries } = require('./wisStockInvestmentHistorySeries.mjs');
 const { DOMESTIC } = require('./wisStockVenues');
-const { WIS_STOCK_FX_PATH, parseWisStockFxRate, quoteWisStockExchange, WIS_STOCK_FX_DIRECTIONS, wisStockFxDayKey } = require('./wisStockFx');
+const { WIS_STOCK_FX_PATH, parseWisStockFxRate, quoteWisStockExchange, WIS_STOCK_FX_DIRECTIONS, wisStockFxDayKey,
+  WIS_STOCK_FX_DEFAULT_FEE_BPS } = require('./wisStockFx');
 const { validateWisStockBonusAccount, assertWisStockBonusReady, wisStockBonusFunding,
   grantWisStockRestrictedBonus, tagWisStockBonusOrder, applyWisStockBonusOrder } = require('./wisStockBonusAccounting');
 
@@ -485,14 +486,17 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
   // can never double-credit or spend reserved/bonus cash.
   const exchangeStudentWisStockCurrency = checked(async request => {
     const input = request.data;
-    validateInput(input, ['requestId', 'direction', 'amount', 'rate']);
+    validateInput(input, ['requestId', 'direction', 'amount', 'rate', 'feeBps']);
     const scope = scopeOf(input), actor = await actorFor(request);
     if (!exchangeVenue || !requestIdValid(input.requestId) || !WIS_STOCK_FX_DIRECTIONS.includes(input.direction)
-      || !safe(input.amount, 1) || !safe(input.rate, 1)) fail('WIS_STOCK_INPUT_INVALID', undefined, 'invalid-argument');
+      || !safe(input.amount, 1) || !safe(input.rate, 1) || (input.feeBps !== undefined && !safe(input.feeBps)))
+      fail('WIS_STOCK_INPUT_INVALID', undefined, 'invalid-argument');
     const id = `stockfx_${hash(`${scope.semesterId}\n${actor.uid}\n${input.requestId}`)}`;
-    const payloadHash = hash(JSON.stringify(['exchangeStudentWisStockCurrency', input.direction, input.amount, input.rate]));
-    const publicReceipt = value => Object.fromEntries(['id', 'direction', 'debit', 'credit', 'rate', 'fxDayKey', 'appliedAtMs']
-      .map(key => [key, value[key]]));
+    // A screen that showed no fee (an older app) keeps its original payload.
+    const payloadHash = hash(JSON.stringify(['exchangeStudentWisStockCurrency', input.direction, input.amount, input.rate,
+      ...(input.feeBps === undefined ? [] : [input.feeBps])]));
+    const publicReceipt = value => Object.fromEntries(['id', 'direction', 'debit', 'credit', 'rate', 'fxDayKey', 'appliedAtMs', 'fee', 'feeBps']
+      .filter(key => value[key] !== undefined).map(key => [key, value[key]]));
     const peerSummary = value => value ? { revision: value.revision, stockCash: value.stockCash, reservedCash: value.reservedCash } : null;
     return mutate(scope, async tx => {
       const context = await load(tx, scope, actor, now()), account = context.account;
@@ -516,6 +520,10 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
       try { fx = fxSnap.exists ? parseWisStockFxRate(fxSnap.data(), context.atMs) : null; } catch { fx = null; }
       if (!fx?.current) fail('WIS_STOCK_FX_UNAVAILABLE', '오늘의 환율을 아직 받지 못했습니다. 잠시 후 다시 시도해 주세요.');
       if (fx.rate !== input.rate) fail('WIS_STOCK_FX_RATE_CHANGED', '오늘의 환율이 바뀌었습니다. 새 환율을 확인한 뒤 다시 환전해 주세요.');
+      // The teacher's fee on the domestic market (default 0.5%). A student is
+      // never charged a fee other than the one the screen showed.
+      const feeBps = context.market.exchangeFeeBps ?? WIS_STOCK_FX_DEFAULT_FEE_BPS;
+      if ((input.feeBps ?? 0) !== feeBps) fail('WIS_STOCK_FX_FEE_CHANGED', '환전 수수료가 바뀌었습니다. 화면을 새로 고친 뒤 다시 환전해 주세요.');
       assertWisStockBonusReady(account);
       const out = input.direction === 'WIS_TO_YUS';
       if (out && !context.accountExists) fail('WIS_STOCK_ACCOUNT_REQUIRED', '먼저 주식 계좌에 위스를 입금해 주세요.');
@@ -526,7 +534,7 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
         lastDepositAtMs: account.lastDepositAtMs, ...wisStockBonusFunding(account) }, context.atMs).maximumWithdrawal
         : peerAccount.stockCash - peerAccount.reservedCash;
       let quote;
-      try { quote = quoteWisStockExchange({ direction: input.direction, amount: input.amount, rate: fx.rate, available }); }
+      try { quote = quoteWisStockExchange({ direction: input.direction, amount: input.amount, rate: fx.rate, available, feeBps }); }
       catch (error) { fail(error.reason || 'WIS_STOCK_FX_INPUT_INVALID', error.message); }
       const next = structuredClone(account), nextPeer = structuredClone(peerAccount);
       next.stockCash = sum([next.stockCash, out ? -quote.debit : quote.credit]);
@@ -542,18 +550,20 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
       const writeBoards = await prepareBoard(tx, scope, context.market, account, next);
       const receipt = { schemaVersion: 1, id, semesterId: scope.semesterId, accountId: account.accountId, studentUid: actor.uid,
         direction: input.direction, debit: quote.debit, credit: quote.credit, rate: fx.rate, fxDayKey: fx.dayKey,
-        fxSourceDate: fx.sourceDate, fxSource: fx.source, payloadHash, appliedAtMs: context.atMs, status: 'APPLIED' };
+        fxSourceDate: fx.sourceDate, fxSource: fx.source, payloadHash, appliedAtMs: context.atMs, status: 'APPLIED',
+        ...(input.feeBps === undefined ? {} : { fee: quote.fee, feeBps }) };
       tx.set(db.doc(accountPath(scope, actor.uid)), next);
       tx.set(peerAccountRef, nextPeer);
       tx.create(receiptRef, receipt);
       history(tx, context, next, 'EXCHANGE', id, { direction: input.direction, amount: out ? quote.debit : quote.credit,
-        counterAmount: out ? quote.credit : quote.debit, fxRate: fx.rate, stockCashDelta: out ? -quote.debit : quote.credit });
+        counterAmount: out ? quote.credit : quote.debit, fxRate: fx.rate, stockCashDelta: out ? -quote.debit : quote.credit,
+        ...(quote.fee ? { fee: quote.fee } : {}) });
       const peerHistoryId = `stockhist_${hash(`${nextPeer.accountId}\nEXCHANGE\n${id}`)}`;
       tx.create(db.doc(`${rootPath(scope)}/${exchangeVenue.history}/${peerHistoryId}`), { schemaVersion: 1, id: peerHistoryId,
         accountId: nextPeer.accountId, studentUid: actor.uid, semesterId: scope.semesterId, sequence: nextPeer.revision,
         kind: 'EXCHANGE', atMs: context.atMs, direction: input.direction, amount: out ? quote.credit : quote.debit,
         counterAmount: out ? quote.debit : quote.credit, fxRate: fx.rate, stockCashDelta: out ? quote.credit : -quote.debit,
-        mainCashDelta: 0, earnedDelta: 0 });
+        mainCashDelta: 0, earnedDelta: 0, ...(quote.fee ? { fee: quote.fee } : {}) });
       writeBoards();
       return { changed: true, duplicate: false, receipt: publicReceipt(receipt), state: state(context, next), peer: peerSummary(nextPeer) };
     });

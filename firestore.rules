@@ -1457,10 +1457,12 @@ service cloud.firestore {
       }
       match /wis_stock_public/{documentId} {
         function safeStockPublication() {
+          // The domestic status also carries the teacher's 위스<>어스 exchange fee.
           return (documentId == 'current' && (resource == null ||
-              (resource.data.keys().hasOnly(['schemaVersion', 'semesterId', 'studentOpen', 'halted', 'tradingEpoch', 'revision', 'updatedAtMs'])
+              (resource.data.keys().hasOnly(['schemaVersion', 'semesterId', 'studentOpen', 'halted', 'tradingEpoch', 'revision', 'updatedAtMs', 'exchangeFeeBps'])
                 && resource.data.schemaVersion == 1 && resource.data.semesterId == year + '-' + semester
-                && resource.data.studentOpen is bool && resource.data.halted is bool)))
+                && resource.data.studentOpen is bool && resource.data.halted is bool
+                && resource.data.get('exchangeFeeBps', 0) is int)))
             || (documentId == 'market' && resource != null
               && get(/databases/$(database)/documents/years/$(year)/semesters/$(semester)/wis_stock_public/current).data.studentOpen == true
               && resource.data.keys().hasOnly(['schemaVersion', 'semesterId', 'studentOpen', 'tradingEpoch', 'revision', 'updatedAtMs', 'rules', 'stocks'])

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { contestPerformance, contestFill, contestWindowFills, rankWisStockContest, priceAt, sellFee } = require('../wisStockContestScore');
 const { createWisStockContest } = require('../wisStockContest');
+const { FieldPath } = require('firebase-admin/firestore');
 
 const A = 'stock_' + 'a'.repeat(24), B = 'stock_' + 'b'.repeat(24);
 let sequence = 0;
@@ -143,27 +144,53 @@ function fixture() {
       atMs, sequence: 5, stockId: A, side: 'BUY', quantity: 5, unitPrice: 90, stockCashDelta: -450 };
   };
   const reads = [];
+  const queries = [];
   const snapshot = (path, value) => ({ id: path.split('/').at(-1), exists: value !== undefined, data: () => structuredClone(value), path });
+  // `select` returns only the chosen fields, as Firestore does.
+  const project = (value, fields) => (fields ? Object.fromEntries(fields.filter(field => field in value).map(field => [field, value[field]])) : value);
+  const documentId = field => typeof field !== 'string' && field.isEqual(FieldPath.documentId());
+  const fieldValue = ([path, value], field) => (documentId(field) ? path.split('/').at(-1) : value[field]);
+  const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   class Query {
-    constructor(path) { this.path = path; this.filters = []; this.max = Infinity; }
+    constructor(path) { this.path = path; this.filters = []; this.orders = []; this.max = Infinity; }
     where(field, op, value) { assert.ok(['==', '>'].includes(op)); const next = this.clone(); next.filters.push([field, op, value]); return next; }
-    orderBy(field, direction = 'asc') { const next = this.clone(); next.order = [field, direction]; return next; }
+    orderBy(field, direction = 'asc') { const next = this.clone(); next.orders.push([field, direction]); return next; }
     select(...fields) { const next = this.clone(); next.fields = fields; return next; }
     limit(max) { const next = this.clone(); next.max = max; return next; }
-    startAfter(doc) { const next = this.clone(); next.after = doc; return next; }
+    // A document snapshot, or one value per orderBy field.
+    startAfter(...values) {
+      const next = this.clone();
+      if (values.length === 1 && values[0]?.path) next.after = values[0];
+      else { assert.equal(values.length, this.orders.length); next.cursor = values; }
+      return next;
+    }
     doc(id) { return ref(`${this.path}/${id}`); }
-    clone() { return Object.assign(Object.create(Query.prototype), { ...this, filters: [...this.filters] }); }
+    clone() { return Object.assign(Object.create(Query.prototype), { ...this, filters: [...this.filters], orders: [...this.orders] }); }
     async get() {
       let rows = Object.entries(docs).filter(([path]) => path.startsWith(this.path + '/') && !path.slice(this.path.length + 1).includes('/'))
         .filter(([, value]) => this.filters.every(([field, op, wanted]) => (op === '>' ? value[field] > wanted : value[field] === wanted)));
-      if (this.order) {
-        const [field, direction] = this.order;
-        rows.sort(([, a], [, b]) => (direction === 'desc' ? b[field] - a[field] : a[field] - b[field]));
-      }
+      rows.sort((a, b) => {
+        for (const [field, direction] of this.orders) {
+          const result = compare(fieldValue(a, field), fieldValue(b, field));
+          if (result) return direction === 'desc' ? -result : result;
+        }
+        return 0;
+      });
       if (this.after) rows = rows.slice(rows.findIndex(([path]) => path === this.after.path) + 1);
+      if (this.cursor) {
+        rows = rows.filter(row => {
+          for (let index = 0; index < this.orders.length; index++) {
+            const [field, direction] = this.orders[index];
+            const result = compare(fieldValue(row, field), this.cursor[index]);
+            if (result) return (direction === 'desc' ? -result : result) > 0;
+          }
+          return false;
+        });
+      }
       rows = rows.slice(0, this.max);
       reads.push([this.path, rows.length]);
-      const result = rows.map(([path, value]) => snapshot(path, value));
+      queries.push({ path: this.path, filters: this.filters, orders: this.orders, fields: this.fields, max: this.max, cursor: this.cursor });
+      const result = rows.map(([path, value]) => snapshot(path, project(value, this.fields)));
       return { docs: result, size: result.length };
     }
   }
@@ -186,7 +213,7 @@ function fixture() {
     assertSession: async request => ({ uid: request.auth.uid }),
   }).manageWisStockContest;
   const call = (uid, data) => handler({ auth: { uid }, data: { year: '2026', semester: '2', ...data } });
-  return { docs, reads, history, oldHistory, call, advance: ms => { clock += ms; }, now: () => clock };
+  return { docs, reads, queries, history, oldHistory, call, advance: ms => { clock += ms; }, now: () => clock };
 }
 
 test('교사가 학급 대회를 열고 끝내면 그 학급 체결만 집계해 순위와 상위 3명 아바타를 남긴다', async () => {
@@ -348,4 +375,119 @@ test('일찍 끝낸 대회는 다시 집계해도 처음 누른 시각으로 닫
   assert.deepEqual(done.contest.result.rows.map(row => row.displayName).sort(), ['학생1', '학생2']);
   await assert.rejects(f.call('teacher', { action: 'FINISH', contestId: contest.id, auto: true, endAtMs: pressedAt }),
     error => error.code === 'invalid-argument');
+});
+
+// ---- 교사 `대회` 탭: 끝난 대회 목록(LIST) ----
+const contestHex = n => n.toString(16).padStart(24, '0');
+function storeContest(f, n, { grade = '3', classNumber = '2', status = 'FINISHED', startedAtMs, ...extra } = {}) {
+  const id = `contest_${contestHex(n)}`;
+  f.docs[`${root}/wis_stock_contests/${id}`] = {
+    schemaVersion: 1, id, semesterId: '2026-2', grade, classNumber, status, startedAtMs, endsAtMs: startedAtMs + 600_000,
+    durationMinutes: 10, profitWeight: 50, startPrices: { [A]: 100 }, startRevisions: { acct_1: 10 },
+    ...(status === 'FINISHED' ? { endedAtMs: startedAtMs + 600_000, result: { computedAtMs: startedAtMs + 600_000, classSize: 5,
+      participantCount: 1, tradeCount: 2, rows: [{ key: 'student_1', rank: 1, displayName: '학생1', studentNumber: '1', netProfit: 10,
+        returnBps: 100, capital: 1000, tradeCount: 2, volume: 2000, profitScore: 10000, returnScore: 10000, score: 10000 }] } } : {}),
+    ...extra,
+  };
+  return id;
+}
+
+test('LIST는 이번 학기 끝난 대회만 최신순으로 10개씩 주고, 커서로 이어 읽는다', async () => {
+  const f = fixture();
+  const base = Date.parse('2026-12-01T09:00:00+09:00');
+  const expected = [];
+  for (let n = 1; n <= 21; n++) expected.push([base + n * 3600_000, storeContest(f, n, { startedAtMs: base + n * 3600_000, classNumber: n % 3 ? '2' : '5' })]);
+  // 같은 시각에 시작한 두 대회는 id 순서로 이어진다.
+  expected.push([base + 10 * 3600_000, storeContest(f, 99, { startedAtMs: base + 10 * 3600_000 })]);
+  storeContest(f, 200, { status: 'RUNNING', startedAtMs: base + 100 * 3600_000 });
+  storeContest(f, 201, { status: 'CANCELLED', startedAtMs: base + 101 * 3600_000, endedAtMs: base + 101 * 3600_000 + 1 });
+  storeContest(f, 202, { startedAtMs: base + 102 * 3600_000, schemaVersion: 2 }); // 알 수 없는 형식: 건너뜀
+  expected.sort((a, b) => b[0] - a[0] || (a[1] < b[1] ? 1 : -1));
+  const ids = expected.map(([, id]) => id);
+
+  const first = await f.call('teacher', { action: 'LIST' });
+  assert.deepEqual(first.classes, [{ grade: '3', classNumber: '2' }, { grade: '3', classNumber: '5' }]);
+  // 맨 앞의 형식 오류 문서는 한 칸을 차지하지만 화면에는 보내지 않는다.
+  assert.deepEqual(first.contests.map(item => item.id), ids.slice(0, 9));
+  assert.ok(first.contests.every(item => item.status === 'FINISHED' && item.result.rows.length === 1));
+  assert.ok(first.contests.every(item => item.startPrices === undefined && item.startRevisions === undefined));
+  assert.equal(typeof first.nowMs, 'number');
+  assert.deepEqual(first.nextCursor, { startedAtMs: expected[8][0], id: ids[8] });
+  // 서버에서 끝난 대회만, 필요한 필드만, 한 쪽+1개만 읽는다.
+  const listQuery = f.queries.findLast(query => query.path.endsWith('/wis_stock_contests'));
+  assert.deepEqual(listQuery.filters, [['status', '==', 'FINISHED']]);
+  assert.deepEqual(listQuery.orders.map(([field, direction]) => [typeof field === 'string' ? field : '__name__', direction]),
+    [['startedAtMs', 'desc'], ['__name__', 'desc']]);
+  assert.equal(listQuery.max, 11);
+  assert.ok(!listQuery.fields.includes('startPrices') && !listQuery.fields.includes('startRevisions'));
+
+  const second = await f.call('teacher', { action: 'LIST', cursor: first.nextCursor });
+  assert.equal(second.classes, undefined, '학급 목록은 첫 쪽에만 온다');
+  assert.deepEqual(second.contests.map(item => item.id), ids.slice(9, 19));
+  const third = await f.call('teacher', { action: 'LIST', cursor: second.nextCursor });
+  assert.deepEqual(third.contests.map(item => item.id), ids.slice(19));
+  assert.equal(third.nextCursor, null);
+  assert.equal(new Set([...first.contests, ...second.contests, ...third.contests].map(item => item.id)).size, ids.length);
+});
+
+test('LIST 학급 필터는 그 학급의 끝난 대회만 서버에서 골라 이어 읽고, 학급 목록은 다시 읽지 않는다', async () => {
+  const f = fixture();
+  const base = Date.parse('2026-12-01T09:00:00+09:00');
+  const fifth = [];
+  for (let n = 1; n <= 14; n++) {
+    const classNumber = n % 2 ? '5' : '2';
+    const id = storeContest(f, n, { startedAtMs: base + n * 60_000, classNumber });
+    if (classNumber === '5') fifth.unshift(id);
+  }
+  storeContest(f, 50, { status: 'RUNNING', classNumber: '5', startedAtMs: base + 99 * 60_000 });
+  const page = await f.call('teacher', { action: 'LIST', grade: '3', classNumber: '5' });
+  assert.equal(page.classes, undefined);
+  assert.ok(!f.reads.some(([path]) => path === 'semester_classes'));
+  assert.deepEqual(page.contests.map(item => item.id), fifth);
+  assert.ok(page.contests.every(item => item.grade === '3' && item.classNumber === '5'));
+  assert.equal(page.nextCursor, null);
+  const listQuery = f.queries.findLast(query => query.path.endsWith('/wis_stock_contests'));
+  assert.deepEqual(listQuery.filters, [['status', '==', 'FINISHED'], ['grade', '==', '3'], ['classNumber', '==', '5']]);
+
+  for (let n = 20; n <= 31; n++) storeContest(f, n, { startedAtMs: base + n * 60_000, classNumber: '2' });
+  const second = await f.call('teacher', { action: 'LIST', grade: '3', classNumber: '2' });
+  assert.equal(second.contests.length, 10);
+  const rest = await f.call('teacher', { action: 'LIST', grade: '3', classNumber: '2', cursor: second.nextCursor });
+  assert.equal(second.contests.length + rest.contests.length, 7 + 12);
+  assert.ok([...second.contests, ...rest.contests].every(item => item.classNumber === '2'));
+  assert.equal(rest.nextCursor, null);
+});
+
+test('LIST는 학생과 권한 없는 직원을 막고, 읽기 권한 직원은 열어 준다', async () => {
+  const f = fixture();
+  storeContest(f, 1, { startedAtMs: Date.parse('2026-12-01T09:00:00+09:00') });
+  f.docs['users/reader'] = { role: 'staff', teacherPortalEnabled: true, staffPermissions: ['point_read'] };
+  f.docs['users/lessons'] = { role: 'staff', teacherPortalEnabled: true, staffPermissions: ['lesson_read'] };
+  await assert.rejects(f.call('pupil', { action: 'LIST' }), error => error.code === 'permission-denied');
+  await assert.rejects(f.call('lessons', { action: 'LIST' }), error => error.code === 'permission-denied');
+  assert.ok(!f.reads.some(([path]) => path.endsWith('/wis_stock_contests') || path === 'semester_classes'));
+  const page = await f.call('reader', { action: 'LIST' });
+  assert.equal(page.contests.length, 1);
+  // 읽기 권한으로는 대회를 열 수 없다.
+  await assert.rejects(f.call('reader', { action: 'START', grade: '3', classNumber: '2', durationMinutes: 30, profitWeight: 50 }),
+    error => error.code === 'permission-denied');
+});
+
+test('LIST의 잘못된 필터·커서는 거부한다', async () => {
+  const f = fixture();
+  const reject = data => assert.rejects(f.call('teacher', { action: 'LIST', ...data }), error => error.code === 'invalid-argument');
+  const id = `contest_${contestHex(1)}`;
+  await reject({ grade: '3' });
+  await reject({ classNumber: '2' });
+  await reject({ grade: 3, classNumber: 2 });
+  await reject({ grade: '3', classNumber: '2반' });
+  await reject({ cursor: 'contest_1' });
+  await reject({ cursor: { startedAtMs: 0, id } });
+  await reject({ cursor: { startedAtMs: '1700000000000', id } });
+  await reject({ cursor: { startedAtMs: 1700000000000 } });
+  await reject({ cursor: { startedAtMs: 1700000000000, id: 'contest_xyz' } });
+  await reject({ cursor: { startedAtMs: 1700000000000, id, extra: 1 } });
+  await reject({ status: 'RUNNING' });
+  await assert.rejects(f.call('teacher', { action: 'LIST', year: '2025' }), error => error.code === 'failed-precondition');
+  assert.ok(!f.reads.some(([path]) => path.endsWith('/wis_stock_contests')));
 });

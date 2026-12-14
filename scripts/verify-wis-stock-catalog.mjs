@@ -33,16 +33,16 @@ const {
   getWisStockPlanHistory: historyFor,
   createWisStockPlanStocks: stocksFor,
 } = module.exports;
-assert.equal(catalog.length, 80);
+assert.equal(catalog.length, 100);
 assert.equal(weeks.length, 6);
-assert.equal(new Set(catalog.map((row) => row.id)).size, 80);
-assert.equal(new Set(catalog.map((row) => row.sourceId)).size, 80);
+assert.equal(new Set(catalog.map((row) => row.id)).size, 100);
+assert.equal(new Set(catalog.map((row) => row.sourceId)).size, 100);
 assert.deepEqual(
   Array.from(
     { length: 7 },
     (_, week) => catalog.filter((row) => row.week === week).length,
   ),
-  [10, 10, 10, 10, 10, 15, 15],
+  [10, 10, 10, 10, 10, 25, 25],
 );
 const week5 = ["e6-01", "e6-02", "e6-03", "e6-04", "e6-10"];
 for (const row of catalog) {
@@ -81,7 +81,7 @@ for (const row of catalog) {
 }
 assert.throws(() => settingsFor("not-a-catalog-id"), RangeError);
 checks.push(
-  "80 unique order-compatible IDs; 10 always-on VALUE + 70 historical drafts across exactly six weeks; dates and game-only events are explicit; no automatic registration.",
+  "100 unique order-compatible IDs; 10 always-on VALUE + 90 historical drafts across exactly six weeks; dates and game-only events are explicit; no automatic registration.",
 );
 
 assert.equal(sessions.length, 210);
@@ -97,7 +97,7 @@ assert.equal(sessions.at(-1).week, 6);
 const start = performance.now(),
   stocks = stocksFor(),
   firstComputeMs = performance.now() - start;
-assert.equal(stocks.length, 80);
+assert.equal(stocks.length, 100);
 const valueReturns = [];
 for (const stock of stocks) {
   const entry = catalog.find((row) => row.id === stock.id),
@@ -241,9 +241,9 @@ for (const row of catalog) {
   );
   logoFiles.set(row.logoUrl, file);
 }
-assert.equal(new Set(logoFiles.values()).size, 80);
+assert.equal(new Set(logoFiles.values()).size, 100);
 checks.push(
-  "80 independent 48×48 vector assets; local-only paths, no scripts, remote images, external references, or reused new-logo artwork.",
+  "100 independent 48×48 vector assets; local-only paths, no scripts, remote images, external references, or reused new-logo artwork.",
 );
 
 const require = createRequire(import.meta.url);
@@ -259,7 +259,7 @@ const escape = (value) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll('"', "&quot;");
-const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><style>body{margin:24px;background:#f8fafc;font:14px Arial,sans-serif;color:#1f2937}main{display:grid;grid-template-columns:repeat(10,1fr);gap:16px}figure{margin:0;min-height:104px;text-align:center}img{width:48px;height:48px}figcaption{margin-top:8px;font-size:12px}small{display:block;color:#64748b}</style><h1>위스피 교사용 기획 초안 · 80개 로고</h1><main>${catalog.map((row) => `<figure><img src="${row.logoUrl}" alt="${escape(row.name)}"><figcaption>${escape(row.name)}<small>${escape(row.sourceId)}</small></figcaption></figure>`).join("")}</main></html>`;
+const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><style>body{margin:24px;background:#f8fafc;font:14px Arial,sans-serif;color:#1f2937}main{display:grid;grid-template-columns:repeat(10,1fr);gap:16px}figure{margin:0;min-height:104px;text-align:center}img{width:48px;height:48px}figcaption{margin-top:8px;font-size:12px}small{display:block;color:#64748b}</style><h1>위스피 교사용 기획 초안 · 100개 로고</h1><main>${catalog.map((row) => `<figure><img src="${row.logoUrl}" alt="${escape(row.name)}"><figcaption>${escape(row.name)}<small>${escape(row.sourceId)}</small></figcaption></figure>`).join("")}</main></html>`;
 await fs.writeFile(path.join(evidence, "logos.html"), html);
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost").pathname;
@@ -306,11 +306,11 @@ try {
   assert(pixels.every((count) => count > 25));
   assert.deepEqual(errors, []);
   await page.screenshot({
-    path: path.join(evidence, "logos-80.png"),
+    path: path.join(evidence, "logos-100.png"),
     fullPage: true,
   });
   checks.push(
-    "Real browser renders every SVG without errors; all 80 logos have visible nontransparent pixels; contact sheet captured.",
+    "Real browser renders every SVG without errors; all 100 logos have visible nontransparent pixels; contact sheet captured.",
   );
 } finally {
   await browser.close();

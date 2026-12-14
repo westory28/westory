@@ -660,6 +660,7 @@ async function prepareMutation(
           "WIS_STOCK_CAMPAIGN_DISABLED",
           "WIS_STOCK_CAMPAIGN_INELIGIBLE",
           "WIS_STOCK_FX_RATE_CHANGED",
+          "WIS_STOCK_FX_FEE_CHANGED",
           "WIS_STOCK_FX_UNAVAILABLE",
           "WIS_STOCK_FX_INSUFFICIENT",
           "WIS_STOCK_FX_TOO_SMALL",
@@ -749,6 +750,8 @@ export const exchangeStudentWisStockCurrency = (
     direction: "WIS_TO_YUS" | "YUS_TO_WIS";
     amount: number;
     rate: number;
+    /** The fee the screen showed; the server refuses a changed one. */
+    feeBps: number;
   },
 ) =>
   mutate<StudentWisStockMutation & StudentWisStockExchangeResult>(

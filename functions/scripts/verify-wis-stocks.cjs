@@ -2,9 +2,12 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createHash } = require('node:crypto');
 const { createWisStockHandlers, marketPath, publicStockPath, publicStockMarket, publicStockStatus, HISTORY_LIMIT, MAX_STOCKS, MAX_MARKET_BYTES, reservedMarketBytes, normalizeSettings, advanceMarket, blankMarket } = require('../wisStocks');
-const { normalizeWisStockMarketRules } = require('../wisStockMarketRules');
+const { normalizeWisStockMarketRules, isWisStockTradingSession, wisStockDailyBounds } = require('../wisStockMarketRules');
 const { drawListingPrice } = require('../wisStockCatalogSchedule');
 const TEN_MINUTES = 10 * 60_000;
+// Domestic prices tick every five minutes (2026-12-14); a teacher's exact
+// zero-volatility drift still applies once per ten-minute model step.
+const FIVE_MINUTES = 5 * 60_000;
 const scope = { year: '2026', semester: '2', semesterId: '2026-2' };
 const initial = () => ({ name: '합성 역사 종목', description: '시험용 배경', period: '시험 시대', initialPrice: 100, minimumPrice: 1,
   maximumPrice: 10000, volatilityBps: 300, trendBps: 0, intervalHours: 1, automatic: false });
@@ -49,7 +52,7 @@ function fixture({ optimisticRetries = false, beforeRead = () => {}, openingPric
   return { api, documents, reads, writes, sessions, advance: (ms = 3600000) => clock += ms };
 }
 
-test('teacher forecast matches delayed ten-minute workers, private index feedback, event closes and scoped rights', async () => {
+test('teacher forecast matches delayed five-minute workers, private index feedback, event closes and scoped rights', async () => {
   const f = fixture(), start = Date.parse('2026-12-15T18:00:00+09:00');
   let clock = f.advance(start - Date.parse('2026-11-16T09:00:00+09:00'));
   const rules = normalizeWisStockMarketRules({ openMinuteKst: 600, closeMinuteKst: 650, dailyPriceLimitBps: 400, circuitBreakerBps: 380 });
@@ -77,8 +80,8 @@ test('teacher forecast matches delayed ten-minute workers, private index feedbac
     const dayKey = '2026-12-' + day, open = Date.parse(dayKey + 'T10:00:00+09:00');
     if ([0, 6].includes(new Date(open).getUTCDay())) continue;
     const prior = f.documents.get(marketPath(scope)).stocks.map(stock => stock.price);
-    for (let i = 0; i < 5; i++) {
-      const atMs = open + i * TEN_MINUTES, event = { scheduleTime: new Date(atMs).toISOString() };
+    for (let i = 0; i < 10; i++) {
+      const atMs = open + i * FIVE_MINUTES, event = { scheduleTime: new Date(atMs).toISOString() };
       clock = f.advance(atMs + (i % 3 + 1) * 19000 - clock);
       await f.api.advanceWisStockPrices(event);
       const result = f.documents.get(marketPath(scope));
@@ -281,7 +284,7 @@ test('late deliveries expire with zero reads; a failed current-slot read can ret
   assert.equal(f.reads.length, 4); assert.equal(f.writes.length, 1);
   const stock = f.documents.get(marketPath(scope)).stocks[0];
   assert.deepEqual(stock.history.at(-1), { price: 103, atMs: delayedAtMs });
-  assert.equal(stock.nextTickAtMs, start + 2 * TEN_MINUTES);
+  assert.equal(stock.nextTickAtMs, start + TEN_MINUTES + FIVE_MINUTES);
   f.reads.length = 0; f.writes.length = 0;
   f.advance(1);
   assert.equal((await f.api.advanceWisStockPrices(current)).changed, false);
@@ -312,7 +315,7 @@ test('turning automatic prices on waits for the next boundary, even on a late de
     saved.revision, saved.stocks[0].id, 'ten-minute-enable-auto'));
   assert.equal(enabled.stocks[0].nextTickAtMs, start + 2 * TEN_MINUTES);
   f.reads.length = 0; f.writes.length = 0;
-  assert.equal((await f.api.advanceWisStockPrices({ scheduleTime: new Date(start + TEN_MINUTES).toISOString() })).changed, false);
+  assert.equal((await f.api.advanceWisStockPrices({ scheduleTime: new Date(start + TEN_MINUTES + FIVE_MINUTES).toISOString() })).changed, false);
   assert.equal(f.reads.length, 2); assert.equal(f.writes.length, 0);
   f.advance(25 * 60_000);
   assert.equal((await f.api.advanceWisStockPrices()).changed, true);
@@ -322,9 +325,9 @@ test('delayed jobs respect custom opening and closing minutes as well as the sch
   const f = fixture();
   const saved = await f.api.saveWisStock(saveInput({ ...initial(), automatic: true, trendBps: 300, volatilityBps: 0 }));
   const market = f.documents.get(marketPath(scope)), start = saved.stocks[0].updatedAtMs;
-  market.rules = normalizeWisStockMarketRules({ openMinuteKst: 555, closeMinuteKst: 585 });
+  market.rules = normalizeWisStockMarketRules({ openMinuteKst: 557, closeMinuteKst: 587 });
   market.stocks[0].nextTickAtMs = start;
-  for (const [elapsed, scheduled] of [[16, 10], [29, 40]]) {
+  for (const [elapsed, scheduled] of [[18, 15], [29, 45]]) {
     f.advance(elapsed * 60_000); f.reads.length = 0; f.writes.length = 0;
     assert.equal((await f.api.advanceWisStockPrices({ scheduleTime: new Date(start + scheduled * 60_000).toISOString() })).changed, false);
     assert.deepEqual(f.reads, ['site_settings/config', marketPath(scope)]); assert.equal(f.writes.length, 0);
@@ -509,6 +512,140 @@ test('market rule save preserves authority, CAS, receipt idempotency and exact r
   assert(!JSON.stringify(saved).includes('priceSeed'));
 });
 
+test('the teacher exchange fee saves with the rules, republishes the status once and stays domestic', async () => {
+  const f = fixture(), currentPath = publicStockPath(scope, 'current');
+  await f.api.saveWisStock(saveInput());
+  await f.api.setWisStockMarketHalted(req({ halted: false, expectedRevision: 1, requestId: 'fee-first-open-000001' }));
+  const opened = f.documents.get(marketPath(scope));
+  assert.equal(Object.hasOwn(opened, 'exchangeFeeBps'), false, 'no migration write: the default fee is implicit');
+  assert.equal(f.documents.get(currentPath).exchangeFeeBps, 50);
+  const management = await f.api.getWisStockManagement(req({}));
+  assert.equal(management.exchangeFeeBps, 50);
+  const rules = opened.rules, statusBefore = f.documents.get(currentPath);
+  // An older screen without the fee keeps it; an unchanged fee writes nothing.
+  f.writes.length = 0;
+  assert.equal((await f.api.saveWisStockMarketRules(req({ rules, expectedRevision: opened.revision, requestId: 'fee-noop-request-0001' }))).changed, false);
+  assert.equal((await f.api.saveWisStockMarketRules(req({ rules, exchangeFeeBps: 50, expectedRevision: opened.revision, requestId: 'fee-noop-request-0002' }))).changed, false);
+  assert.equal(f.writes.length, 0);
+  for (const exchangeFeeBps of [-1, 1001, 0.5, '30', null]) {
+    await assert.rejects(f.api.saveWisStockMarketRules(req({ rules, exchangeFeeBps, expectedRevision: opened.revision, requestId: 'fee-invalid-request-01' })), reason('WIS_STOCK_INPUT_INVALID'));
+  }
+  assert.equal(f.writes.length, 0);
+  const input = req({ rules, exchangeFeeBps: 120, expectedRevision: opened.revision, requestId: 'fee-change-request-001' });
+  const saved = await f.api.saveWisStockMarketRules(input);
+  assert.equal(saved.changed, true); assert.equal(saved.exchangeFeeBps, 120); assert.equal(saved.revision, opened.revision + 1);
+  assert.equal(f.documents.get(marketPath(scope)).exchangeFeeBps, 120);
+  // Only the fee changes: the publication revision belongs to open/close.
+  assert.deepEqual(f.documents.get(currentPath), { ...statusBefore, exchangeFeeBps: 120 });
+  const receipt = f.writes.find(write => /wis_stock_receipts/.test(write.path)).data;
+  assert.equal(receipt.previousExchangeFeeBps, 50); assert.equal(receipt.exchangeFeeBps, 120);
+  const writes = f.writes.length;
+  assert.equal((await f.api.saveWisStockMarketRules(input)).duplicate, true);
+  await assert.rejects(f.api.saveWisStockMarketRules(req({ ...input.data, exchangeFeeBps: 130 })), reason('WIS_STOCK_REQUEST_CONFLICT'));
+  // A rule-only save afterwards keeps the fee and leaves the status alone.
+  const ruleOnly = await f.api.saveWisStockMarketRules(req({ rules: { ...rules, buyFeeBps: 70 }, expectedRevision: saved.revision, requestId: 'fee-rule-only-request1' }));
+  assert.equal(ruleOnly.exchangeFeeBps, 120);
+  assert.equal(f.writes.slice(writes).some(write => write.path === currentPath), false);
+  // The overseas venue has no fee of its own.
+  const overseas = createWisStockHandlers({ db: { runTransaction: () => assert.fail('Validation must precede I/O') },
+    assertSession: async () => ({ uid: 'manager' }), now: () => Date.now(), venue: require('../wisStockVenues').OVERSEAS });
+  await assert.rejects(overseas.saveWisStockMarketRules(req({ rules, exchangeFeeBps: 50, expectedRevision: 1, requestId: 'fee-overseas-request-01' })), reason('WIS_STOCK_INPUT_INVALID'));
+});
+
+test('catalog delistings close their final trading day lower on both venues, without a circuit pause', () => {
+  const { catalogExitAtMs } = require('../wisStockCatalogTimeline');
+  const { DOMESTIC, OVERSEAS } = require('../wisStockVenues');
+  const DAY = 86400000;
+  for (const venue of [DOMESTIC, OVERSEAS]) {
+    const step = venue.priceIntervalMs;
+    const startsAtMs = venue === DOMESTIC ? Date.parse('2026-11-23T00:00:00Z') : Date.parse('2026-11-30T07:00:00Z');
+    const hours = venue === OVERSEAS ? { openMinuteKst: 960, closeMinuteKst: 1380, minimumCashReserve: 0 } : {};
+    const wide = normalizeWisStockMarketRules({ dailyPriceLimitBps: 6000, circuitBreakerBps: 3000, circuitBreakerMinutes: 30, ...hours });
+    const window = (wide.closeMinuteKst - wide.openMinuteKst) * 60000 / step;
+    // Every catalog stock listed once; each run keeps only the delisting
+    // (the glide is per stock), which keeps the whole sweep fast.
+    const listed = venue.schedule.applyDueCatalogListings({ ...blankMarket(scope, venue), revision: 1, studentOpen: true,
+      catalogPlan: { version: 1, startsAtMs }, rules: wide, priceSeed: 'f'.repeat(64) }, startsAtMs + 60 * DAY).market;
+    const simulate = (entry, lift, plan, rules = wide, startPrice) => {
+      const exitAt = catalogExitAtMs(entry, plan.exitsEnabledAtMs ? plan : { ...plan, exitsEnabledAtMs: startsAtMs });
+      const from = exitAt - 5 * DAY;
+      const listing = listed.stocks.find(stock => stock.id === entry.id);
+      const start = startPrice ?? Math.round(listing.settings.initialPrice * lift);
+      let market = { ...listed, rules, catalogPlan: plan, stocks: [{ ...listing, price: start, updatedAtMs: from - step, nextTickAtMs: from,
+        history: [{ atMs: from - step, price: start }], priceModel: { ...listing.priceModel, anchorAtMs: startsAtMs } }] };
+      let last = start, largestDrop = 0, paused = false, gliding = 0;
+      for (let atMs = Math.ceil(from / step) * step; atMs < exitAt; atMs += step) {
+        const haltedBefore = market.stocks[0].haltedUntilMs || 0;
+        market = advanceMarket(market, atMs, undefined, venue);
+        const [stock] = market.stocks;
+        // A new circuit pause once the glide began (ordinary trading before it may pause).
+        paused ||= Boolean(stock.delistFrom) && (stock.haltedUntilMs || 0) > haltedBefore;
+        if (stock.delistFrom) { gliding += isWisStockTradingSession(rules, atMs) ? 1 : 0; largestDrop = Math.max(largestDrop, 1 - stock.price / last); }
+        last = stock.price;
+      }
+      const [stock] = market.stocks;
+      const goal = stock.delistFrom ? Math.max(1, Math.min(Math.round(listing.settings.initialPrice * 0.5), Math.floor(stock.delistFrom.price * 0.65))) : null;
+      // A goal beyond the teacher's daily limit stops at that day's floor.
+      const floor = wisStockDailyBounds(stock.dayOpenPrice, rules.dailyPriceLimitBps).minimum;
+      return { exitAt, from: stock.delistFrom?.price, delistFrom: stock.delistFrom, end: last, goal, floor, largestDrop, paused, gliding };
+    };
+    const enabled = { version: 1, startsAtMs, exitsEnabledAtMs: startsAtMs };
+    const delistings = venue.schedule.catalog.filter(entry => entry.exitKind === 'delist');
+    assert(delistings.length >= 8);
+    for (const entry of delistings) {
+      for (const lift of [0.6, 1.4]) {
+        const run = simulate(entry, lift, enabled), label = `${venue.id} ${entry.name} x${lift}`;
+        assert.equal(run.paused, false, `${label}: no circuit pause`);
+        assert.equal(run.delistFrom.exitAtMs, run.exitAt, `${label}: the starting price is kept for this exit`);
+        assert.equal(run.gliding, window, `${label}: one trading day of ticks`);
+        assert(run.largestDrop < 0.24, `${label}: one step stays under 80% of the breaker`);
+        // The goal is fixed by the starting price: at least 35% lower, and
+        // half the listing price when it began higher. The last tick lands on it.
+        assert(run.end >= run.goal - 1 && run.end <= Math.max(run.goal + 1, run.floor), `${label}: ${run.from} -> ${run.end}, goal ${run.goal}, floor ${run.floor}`);
+        assert(run.end <= run.from * 0.66, `${label}: at least 35% lower`);
+      }
+    }
+    const sample = delistings[0];
+    // Without the activated exit schedule nothing glides.
+    assert.equal(simulate(sample, 1.4, { version: 1, startsAtMs }).delistFrom, undefined);
+    // A teacher's Monday-morning exit still glides through the previous
+    // session instead of skipping the weekend window or crashing in 30 minutes.
+    const fridayExit = catalogExitAtMs(sample, enabled);
+    const KST = 9 * 3600000, weekday = new Date(fridayExit + KST).getUTCDay();
+    const mondayOpen = Math.floor((fridayExit + KST) / DAY) * DAY - KST + (((8 - weekday) % 7) || 7) * DAY + wide.openMinuteKst * 60000;
+    for (const exitAt of [mondayOpen, mondayOpen + 30 * 60000]) {
+      const run = simulate(sample, 1.4, { ...enabled, exitOverrides: { [sample.id]: exitAt } });
+      assert.equal(run.exitAt, exitAt);
+      assert.equal(run.gliding, window, 'a Monday exit glides over a full trading day of ticks');
+      assert(run.end >= run.goal - 1 && run.end <= Math.max(run.goal + 1, run.floor) && run.largestDrop < 0.24, `Monday exit: ${run.from} -> ${run.end}`);
+    }
+    // A teacher's narrow 10% daily limit is still respected: the close is
+    // lower, held at the daily floor instead of breaking the limit.
+    const narrow = normalizeWisStockMarketRules({ ...wide, dailyPriceLimitBps: 1000, circuitBreakerBps: 700 });
+    const bounded = simulate(sample, 1.4, enabled, narrow);
+    assert(bounded.end < bounded.from * 0.95 && !bounded.paused, `10% limit: ${bounded.from} -> ${bounded.end}`);
+    // A low price rounds past a 7% breaker, yet the scheduled slide never pauses.
+    const low = simulate(sample, 1, enabled, normalizeWisStockMarketRules({ ...wide, circuitBreakerBps: 700 }), 20);
+    assert(!low.paused && low.end < low.from && Math.abs(low.end - low.goal) <= 1, `low price: ${low.from} -> ${low.end}`);
+    // Postponing the exit mid-glide keeps the starting price and its goal.
+    const exitAt = catalogExitAtMs(sample, enabled), later = exitAt + 30 * 60000;
+    const listing = listed.stocks.find(stock => stock.id === sample.id), from = exitAt - 5 * DAY;
+    let market = { ...listed, catalogPlan: enabled, stocks: [{ ...listing, updatedAtMs: from - step, nextTickAtMs: from,
+      history: [{ atMs: from - step, price: listing.price }] }] };
+    let atMs = Math.ceil(from / step) * step;
+    for (; atMs < exitAt - 3 * 3600000; atMs += step) market = advanceMarket(market, atMs, undefined, venue);
+    const anchor = market.stocks[0].delistFrom;
+    assert.equal(anchor.exitAtMs, exitAt);
+    market = { ...market, catalogPlan: { ...enabled, exitOverrides: { [sample.id]: later } } };
+    for (; atMs < later; atMs += step) market = advanceMarket(market, atMs, undefined, venue);
+    const [postponed] = market.stocks;
+    assert.deepEqual(postponed.delistFrom, { exitAtMs: later, price: anchor.price });
+    const keptGoal = Math.max(1, Math.min(Math.round(listing.settings.initialPrice * 0.5), Math.floor(anchor.price * 0.65)));
+    const keptFloor = wisStockDailyBounds(postponed.dayOpenPrice, wide.dailyPriceLimitBps).minimum;
+    assert(postponed.price >= keptGoal - 1 && postponed.price <= Math.max(keptGoal + 1, keptFloor), `postponed: ${anchor.price} -> ${postponed.price}, goal ${keptGoal}`);
+  }
+});
+
 test('global automatic switch, manual halt, stock halt and closed sessions cost zero writes', async () => {
   const f = fixture();
   await f.api.saveWisStock(saveInput({ ...initial(), automatic: true, trendBps: 300, volatilityBps: 0 }));
@@ -534,13 +671,13 @@ test('global automatic switch, manual halt, stock halt and closed sessions cost 
 test('daily limits anchor to KST opening and circuit trips reject a jump without fabricating a trade/history', async () => {
   const f = fixture();
   await f.api.saveWisStock(saveInput({ ...initial(), automatic: true, trendBps: 300, volatilityBps: 0 }));
-  let market = f.documents.get(marketPath(scope)), at = market.stocks[0].nextTickAtMs;
+  let market = f.documents.get(marketPath(scope)), at = Math.ceil(market.stocks[0].nextTickAtMs / TEN_MINUTES) * TEN_MINUTES;
   for (let index = 0; index < 6; index++) { market = advanceMarket(market, at); at += 3600000; }
   assert.equal(market.stocks[0].price, 110); assert.equal(market.stocks[0].dayOpenPrice, 100);
   const nextDay = advanceMarket(market, Date.parse('2026-11-17T00:00:00Z'));
   assert.equal(nextDay.stocks[0].dayOpenPrice, 110); assert.equal(nextDay.stocks[0].price, 113);
   const circuit = { ...nextDay, rules: { ...nextDay.rules, circuitBreakerBps: 200, circuitBreakerMinutes: 120 } };
-  const due = nextDay.stocks[0].nextTickAtMs, halted = advanceMarket(circuit, due);
+  const due = Math.ceil(nextDay.stocks[0].nextTickAtMs / TEN_MINUTES) * TEN_MINUTES, halted = advanceMarket(circuit, due);
   assert.equal(halted.stocks[0].price, circuit.stocks[0].price);
   assert.deepEqual(halted.stocks[0].history, circuit.stocks[0].history);
   assert.equal(halted.stocks[0].haltedUntilMs, due + 7200000);
@@ -812,7 +949,7 @@ test('100 instrument cap reserves full 120-point histories and enforces Firestor
     reservedBytes100: reservedMarketBytes(usual100, scope), rejectedWorst100Bytes: reservedMarketBytes(tooLarge100, scope), worst100WireBytes: wire, budgetBytes: MAX_MARKET_BYTES }));
 });
 
-test('80 legacy instruments share one ten-minute tick, scope validation and public market write', async () => {
+test('80 legacy instruments share one five-minute tick, scope validation and public market write', async () => {
   const f = fixture(), created = await f.api.saveWisStock(saveInput({ ...initial(), automatic: true, volatilityBps: 0, trendBps: 300 }));
   await f.api.setWisStockMarketHalted(req({ halted: false, expectedRevision: created.revision, requestId: 'ten-minute-first-open' }));
   const raw = f.documents.get(marketPath(scope));
@@ -834,7 +971,7 @@ test('80 legacy instruments share one ten-minute tick, scope validation and publ
       'semester_manifests/2026-2'].toSorted());
     assert.deepEqual(f.writes.map(write => write.path).toSorted(), [marketPath(scope), publicStockPath(scope, 'market')].toSorted());
     assert(f.documents.get(marketPath(scope)).stocks.every(stock => stock.price === price && stock.history.length === slot + 1
-      && stock.nextTickAtMs === start + (slot + 1) * TEN_MINUTES));
+      && stock.nextTickAtMs === start + slot * TEN_MINUTES + FIVE_MINUTES));
     f.reads.length = 0; f.writes.length = 0;
     assert.equal((await f.api.advanceWisStockPrices()).changed, false);
     assert.deepEqual(f.reads, ['site_settings/config', marketPath(scope)]); assert.equal(f.writes.length, 0);
@@ -869,7 +1006,7 @@ test('first opening atomically publishes safe prices and a permanent launch latc
   assert.equal(opened.studentOpen, true); assert.equal(opened.rules.halted, false); assert.equal(opened.tradingEpoch, 0);
   assert.equal(f.reads.length, 6); assert.equal(f.writes.length, 4);
   assert.deepEqual(f.documents.get(currentPath), { schemaVersion: 1, semesterId: '2026-2', studentOpen: true,
-    halted: false, tradingEpoch: 0, revision: 1, updatedAtMs: opened.updatedAtMs });
+    halted: false, tradingEpoch: 0, revision: 1, updatedAtMs: opened.updatedAtMs, exchangeFeeBps: 50 });
   assert.equal(f.documents.get(pricesPath).revision, opened.revision);
   assert(!JSON.stringify(f.documents.get(pricesPath)).includes('priceSeed'));
   assert(!JSON.stringify(f.documents.get(pricesPath)).includes('priceModel'));
@@ -964,7 +1101,7 @@ test('catalog activation lists only due stocks with six reads and three atomic w
   const activated = await f.api.activateWisStockCatalogPlan(input);
   assert.equal(activated.stocks.length, 11); assert.equal(activated.revision, opened.revision + 1);
   assert.equal(f.reads.length, 6); assert.equal(f.writes.length, 3);
-  assert.equal(activated.catalogSchedule.pendingCount, 69);
+  assert.equal(activated.catalogSchedule.pendingCount, 89);
   assert.equal(activated.catalogSchedule.nextListingAtMs, catalogStart + 3600000);
   assert(activated.stocks.every(stock => stock.history.length === 1 && stock.history[0].atMs === catalogStart));
   assert.deepEqual(f.documents.get(publicStockPath(scope, 'current')), signal);
@@ -1046,17 +1183,21 @@ test('activation and reopening preserve manually registered template settings an
 });
 
 test('catalog activation reserves future count and subsequent manual registrations cannot consume reserved slots', async () => {
+  // The domestic catalog fills all 100 places (2026-12-14), so a single
+  // manually registered stock already exceeds the reservation.
+  const catalogCount = require('../wisStockCatalog.json').length, spare = MAX_STOCKS - catalogCount;
+  assert(spare >= 0);
   const f = fixture(), created = await f.api.saveWisStock(saveInput());
   const original = structuredClone(f.documents.get(marketPath(scope)));
-  const stocks = Array.from({ length: 21 }, (_, index) => ({ ...structuredClone(created.stocks[0]),
+  const stocks = Array.from({ length: spare + 1 }, (_, index) => ({ ...structuredClone(created.stocks[0]),
     id: `stock_${index.toString(16).padStart(24, '0')}`, settings: { ...created.stocks[0].settings, name: `개별 종목 ${index}` } }));
   f.documents.set(marketPath(scope), { ...original, stocks });
   f.writes.length = 0;
   await assert.rejects(f.api.activateWisStockCatalogPlan(catalogCommand(created.revision)), reason('WIS_STOCK_CAPACITY'));
   assert.equal(f.writes.length, 0); assert.equal(f.documents.get(marketPath(scope)).catalogPlan, undefined);
-  f.documents.set(marketPath(scope), { ...original, stocks: stocks.slice(0, 20) });
+  f.documents.set(marketPath(scope), { ...original, stocks: stocks.slice(0, spare) });
   const planned = await f.api.activateWisStockCatalogPlan(catalogCommand(created.revision));
-  assert.equal(planned.stocks.length, 20, 'Private market must reserve but not publish future stocks');
+  assert.equal(planned.stocks.length, spare, 'Private market must reserve but not publish future stocks');
   const before = f.writes.length;
   await assert.rejects(f.api.saveWisStock(saveInput({ ...initial(), name: '예약 한도 초과 종목' }, planned.revision, '', 'catalog-reservation21')), reason('WIS_STOCK_CAPACITY'));
   assert.equal(f.writes.length, before);

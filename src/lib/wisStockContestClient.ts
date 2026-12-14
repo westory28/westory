@@ -216,3 +216,72 @@ export async function finishWisStockContest(
 export async function cancelWisStockContest(scope: Scope, contestId: string) {
   await call<{ nowMs: number }>(scope, { action: "CANCEL", contestId });
 }
+
+/** Where the next page of finished contests starts. Pass it back unchanged. */
+export interface WisStockContestCursor {
+  startedAtMs: number;
+  id: string;
+}
+export interface WisStockContestPage {
+  /** Finished contests, newest first. */
+  contests: WisStockContest[];
+  nextCursor: WisStockContestCursor | null;
+  /** The class filter's choices: only with the first unfiltered page. */
+  classes?: WisStockContestClass[];
+}
+
+/** One page (10) of this semester's finished contests, optionally one class. */
+export async function listWisStockContests(
+  scope: Scope,
+  filter: {
+    grade?: string;
+    classNumber?: string;
+    cursor?: WisStockContestCursor;
+  } = {},
+): Promise<WisStockContestPage> {
+  const { grade, classNumber, cursor } = filter;
+  const filtered = grade !== undefined || classNumber !== undefined;
+  const { answer } = await call<{
+    nowMs: number;
+    contests: WisStockContest[];
+    nextCursor: WisStockContestCursor | null;
+    classes?: WisStockContestClass[];
+  }>(scope, {
+    action: "LIST",
+    ...(filtered ? { grade, classNumber } : {}),
+    ...(cursor
+      ? { cursor: { startedAtMs: cursor.startedAtMs, id: cursor.id } }
+      : {}),
+  });
+  const next = answer?.nextCursor;
+  if (
+    !Array.isArray(answer.contests) ||
+    (next !== null &&
+      !(
+        time(next?.startedAtMs) &&
+        text(next.id) &&
+        /^contest_[a-f0-9]{24}$/.test(next.id)
+      )) ||
+    (answer.classes !== undefined &&
+      (!Array.isArray(answer.classes) ||
+        answer.classes.some(
+          (item) => !classPart(item?.grade) || !classPart(item?.classNumber),
+        )))
+  )
+    throw invalid();
+  const contests = answer.contests.map(parseContest);
+  if (
+    contests.some(
+      (contest) =>
+        contest.status !== "FINISHED" ||
+        (filtered &&
+          (contest.grade !== grade || contest.classNumber !== classNumber)),
+    )
+  )
+    throw invalid();
+  return {
+    contests,
+    nextCursor: next ? { startedAtMs: next.startedAtMs, id: next.id } : null,
+    ...(answer.classes ? { classes: answer.classes } : {}),
+  };
+}

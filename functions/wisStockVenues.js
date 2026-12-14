@@ -16,6 +16,11 @@ const DOMESTIC = Object.freeze({
   historyTrend: false, specialSessions: true, forecast: true,
   board: true, displayTrades: true, displayDoc: 'market', transfers: true, bonus: true, enrollmentSync: true,
   publishUpcoming: false,
+  // Teacher instruction (2026-12-14): domestic prices move every five minutes.
+  // The model keeps its ten-minute calibration; each tick applies half a step.
+  priceIntervalMs: 5 * 60_000,
+  // The Wis<->유스 exchange fee lives on this market and its public status.
+  exchangeFee: true,
 });
 const OVERSEAS = Object.freeze({
   id: 'OVERSEAS', unit: '어스', label: '해외',
@@ -32,6 +37,8 @@ const OVERSEAS = Object.freeze({
   // Listing times stay server-side so students cannot time exchanges to them
   // (teacher instruction, 2026-12-10). The public document lists no upcoming.
   publishUpcoming: false,
+  priceIntervalMs: 10 * 60_000,
+  exchangeFee: false,
   // A 유스 account starts small, so the domestic 500-Wis cash floor would block
   // every first purchase. Trading hours keep a time difference (KST 16:00-23:00).
   // All other limits copy the domestic market at launch.

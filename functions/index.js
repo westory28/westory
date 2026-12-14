@@ -8400,8 +8400,9 @@ exports.setWisStockMarketHalted = onCall(
   { region: 'us-central1', memory: '256MiB', maxInstances: 10 },
   wisStockHandlers.setWisStockMarketHalted,
 );
+// Domestic prices move every five minutes (teacher instruction, 2026-12-14).
 exports.advanceWisStockPrices = onSchedule(
-  { schedule: '*/10 * * * *', region: 'us-central1', timeZone: 'Asia/Seoul', maxInstances: 1, memory: '256MiB',
+  { schedule: '*/5 * * * *', region: 'us-central1', timeZone: 'Asia/Seoul', maxInstances: 1, memory: '256MiB',
     retryCount: 2, minBackoffSeconds: 30, maxBackoffSeconds: 120 },
   wisStockHandlers.advanceWisStockPrices,
 );

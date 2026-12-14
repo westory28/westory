@@ -177,6 +177,7 @@ export const MENUS: MenuConfig = {
         { name: "시장 규칙", url: "/teacher/wispi?tab=rules" },
         { name: "주식 차트 관리", url: "/teacher/wispi?tab=preview" },
         { name: "학생 투자 현황", url: "/teacher/wispi?tab=investments" },
+        { name: "대회", url: "/teacher/wispi?tab=contests" },
         { name: "주식 보고서", url: "/teacher/wispi?tab=reports" },
       ],
     },
@@ -447,6 +448,34 @@ const consolidateWispiChildren = (
   };
 };
 
+// 2026-12-14: 대회 joined the teacher WsPI tabs after 학생 투자 현황. A saved
+// menu gets it in that place, as on the page, instead of after 주식 보고서.
+const TEACHER_WISPI_CONTESTS_URL = "/teacher/wispi?tab=contests";
+const addWispiContestsChild = (
+  item: MenuItem,
+  portal: PortalType,
+): MenuItem => {
+  if (portal !== "teacher" || item.url !== "/teacher/wispi") return item;
+  const children = item.children || [];
+  if (children.some((child) => child.url === TEACHER_WISPI_CONTESTS_URL))
+    return item;
+  const after = children.findIndex(
+    (child) => child.url === "/teacher/wispi?tab=investments",
+  );
+  const before = children.findIndex(
+    (child) => child.url === "/teacher/wispi?tab=reports",
+  );
+  const index = after >= 0 ? after + 1 : before >= 0 ? before : children.length;
+  return {
+    ...item,
+    children: [
+      ...children.slice(0, index),
+      { name: "대회", url: TEACHER_WISPI_CONTESTS_URL, hidden: false },
+      ...children.slice(index),
+    ],
+  };
+};
+
 export const cloneDefaultMenus = (): MenuConfig => deepCloneMenus(MENUS);
 
 export const sanitizeMenuConfig = (raw: unknown): MenuConfig => {
@@ -481,6 +510,7 @@ export const sanitizeMenuConfig = (raw: unknown): MenuConfig => {
         portal === "teacher" ? consolidateAssessmentChildren(item) : item,
       )
       .map((item) => consolidateWispiChildren(item, portal))
+      .map((item) => addWispiContestsChild(item, portal))
       .map((item) => ({
         ...item,
         icon:

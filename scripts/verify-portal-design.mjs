@@ -663,7 +663,7 @@ async function sidebarChecks(page, portal, width) {
     const wispi = sidebar.locator(`#${portal}-menu-wispi`);
     assert.deepEqual(
       await wispi.locator(":scope > .teacher-sidebar-submenu-clip > .teacher-sidebar-children > a").allTextContents(),
-      ["종목 관리", "환전소", "시장 규칙", "주식 차트 관리", "학생 투자 현황", "주식 보고서"],
+      ["종목 관리", "환전소", "시장 규칙", "주식 차트 관리", "학생 투자 현황", "대회", "주식 보고서"],
     );
     await navigateHash("#/teacher/wispi");
     await expanded(sidebar.getByRole("button", { name: "위스피(WsPI)", exact: true }), true, "WsPI opens its own group");

@@ -6,6 +6,10 @@ import {
   WIS_STOCK_RULE_LIMITS,
 } from "../../../../../functions/wisStockMarketRules.mjs";
 import {
+  WIS_STOCK_FX_DEFAULT_FEE_BPS,
+  WIS_STOCK_FX_FEE_RANGE,
+} from "../../../../../functions/wisStockFx.mjs";
+import {
   isWisStockRevisionConflict,
   saveWisStockMarketRules,
   wisStockErrorMessage,
@@ -26,6 +30,12 @@ type NumericKey = {
 }[keyof MarketRules];
 const editableRules = (rules: MarketRules) =>
   JSON.stringify({ ...rules, halted: false });
+const storedFee = (market: WisStockManagement) =>
+  market.exchangeFeeBps ?? WIS_STOCK_FX_DEFAULT_FEE_BPS;
+const validFee = (bps: number) =>
+  Number.isSafeInteger(bps) &&
+  bps >= WIS_STOCK_FX_FEE_RANGE[0] &&
+  bps <= WIS_STOCK_FX_FEE_RANGE[1];
 export default function WisStockMarketRules({
   market,
   config,
@@ -46,10 +56,12 @@ export default function WisStockMarketRules({
   const [draft, setDraft] = useState<MarketRules>(() =>
     structuredClone(market.rules),
   );
+  const [feeDraft, setFeeDraft] = useState(() => storedFee(market));
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const inputId = useId();
   const baseline = useRef(market.rules);
+  const feeBaseline = useRef(storedFee(market));
   const active = useRef(true);
   const { showToast } = useAppToast();
   useEffect(() => {
@@ -67,7 +79,15 @@ export default function WisStockMarketRules({
     );
     baseline.current = market.rules;
   }, [market.rules]);
-  const dirty = editableRules(draft) !== editableRules(market.rules);
+  const currentFee = storedFee(market);
+  useEffect(() => {
+    const previous = feeBaseline.current;
+    setFeeDraft((current) => (current === previous ? currentFee : current));
+    feeBaseline.current = currentFee;
+  }, [currentFee]);
+  const feeDirty = feeDraft !== currentFee;
+  const dirty =
+    editableRules(draft) !== editableRules(market.rules) || feeDirty;
   const set = <K extends keyof MarketRules>(key: K, value: MarketRules[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const input = (
@@ -117,6 +137,10 @@ export default function WisStockMarketRules({
       setError((failure as Error).message);
       return;
     }
+    if (!validFee(feeDraft)) {
+      setError("환전 수수료는 0%에서 10% 사이로 정해 주세요.");
+      return;
+    }
     onBusyChange(true);
     setError("");
     try {
@@ -124,12 +148,15 @@ export default function WisStockMarketRules({
         config,
         market.revision,
         draft,
+        feeDirty ? feeDraft : undefined,
       );
       if (!active.current) return;
       const accepted = onSaved(result);
       if (!accepted) return;
       setDraft(structuredClone(accepted.rules));
       baseline.current = accepted.rules;
+      setFeeDraft(storedFee(accepted));
+      feeBaseline.current = storedFee(accepted);
       showToast({ title: "시장 규칙을 저장했습니다.", tone: "success" });
     } catch (failure) {
       if (active.current) {
@@ -297,6 +324,35 @@ export default function WisStockMarketRules({
           <div className="wis-stock-rules__fields">
             {input("buyFeeBps", "매수 수수료", "%", 100)}
             {input("sellFeeBps", "매도 수수료", "%", 100)}
+            <div className="wis-stock-rules__field">
+              <div className="wis-stock-rules__label">
+                <label htmlFor={`${inputId}-exchangeFeeBps`}>환전 수수료</label>
+                <InfoHelp label="환전 수수료">
+                  <p>
+                    위스와 어스를 바꿀 때 받는 금액에서 떼는 비율입니다. 1
+                    미만은 1로 올립니다.
+                  </p>
+                </InfoHelp>
+              </div>
+              <div className="wis-stock-rules__value">
+                <input
+                  id={`${inputId}-exchangeFeeBps`}
+                  aria-label="환전 수수료 (%)"
+                  type="number"
+                  min={WIS_STOCK_FX_FEE_RANGE[0] / 100}
+                  max={WIS_STOCK_FX_FEE_RANGE[1] / 100}
+                  step={0.01}
+                  required
+                  value={Number.isFinite(feeDraft) ? feeDraft / 100 : ""}
+                  onChange={(event) =>
+                    setFeeDraft(Math.round(event.target.valueAsNumber * 100))
+                  }
+                />
+                <span className="wis-stock-rules__unit" aria-hidden="true">
+                  %
+                </span>
+              </div>
+            </div>
           </div>
           <dl className="wis-stock-rules__settlement">
             <div>
@@ -356,7 +412,7 @@ export default function WisStockMarketRules({
                   set("automaticPrices", event.target.checked)
                 }
               />
-              거래 시간 중 10분마다 시장 가격 자동 변동
+              거래 시간 중 5분마다 시장 가격 자동 변동
             </label>
             {input(
               "dailyPriceLimitBps",
