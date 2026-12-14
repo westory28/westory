@@ -38,6 +38,14 @@ export function useWisStockExchangeDisplay(
     () => activeRotation.current?.dismiss(),
     [],
   );
+  // The board waits for a bulletin's chime and speech: the display sets
+  // `bulletinSounds` to its audio's check and reports the end with
+  // `releaseBulletin`.
+  const bulletinSounds = useRef<() => boolean>(() => false);
+  const releaseBulletin = useCallback(
+    (value: StockBulletin) => activeRotation.current?.release(value),
+    [],
+  );
   // Each market's announced listings (this hour) and trading ends (this ten
   // minutes) outlive a restarted subscription (a retry, a contest's class
   // feed), so they are not repeated; current price moves are shown again.
@@ -56,6 +64,7 @@ export function useWisStockExchangeDisplay(
       tickMs: WIS_STOCK_DISPLAY_TICK_MS[venue],
       shown,
       inSession: (atMs) => session.current(atMs),
+      sounds: () => bulletinSounds.current(),
     });
     activeRotation.current = rotation;
     const initialStocks = new Map(
@@ -175,5 +184,13 @@ export function useWisStockExchangeDisplay(
       if (activeRotation.current === rotation) activeRotation.current = null;
     };
   }, [watch, retry, initial, venue]);
-  return { state, flips, bulletin, tradeSession, dismissBulletin };
+  return {
+    state,
+    flips,
+    bulletin,
+    tradeSession,
+    dismissBulletin,
+    bulletinSounds,
+    releaseBulletin,
+  };
 }

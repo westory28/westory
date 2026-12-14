@@ -46,6 +46,11 @@ const WAKE_DELAY_MS = 10_000;
 // A price move flashes briefly; a delisting or merger stays readable.
 const BULLETIN_MS = 3_000;
 const EXIT_BULLETIN_MS = 10_000;
+// Teacher instruction (2026-12-14): a bulletin's chime and speech play to the
+// end. The next bulletin (and the popup's close) waits for them, then a pause.
+const AUDIO_GAP_MS = 1_000;
+// An engine that never reports the end of its speech cannot hold the board.
+const AUDIO_HOLD_LIMIT_MS = 15_000;
 const kstDayEnd = (atMs: number) =>
   (Math.floor((atMs + KST_OFFSET_MS) / DAY_MS) + 1) * DAY_MS - KST_OFFSET_MS;
 // KST is a whole number of hours ahead, so UTC hours are KST hours too.
@@ -149,16 +154,20 @@ function eligibleItems(
 // outlive one rotation (the display keeps one per market), so a board that
 // restarts its subscription does not repeat what it already announced.
 // Hourly listing notices fall within the market's trading hours (`inSession`).
+// When `sounds()` says a new bulletin will play its chime or speech, the board
+// keeps it until `release(bulletin)` reports the sound finished, then pauses.
 export function createStockBulletinRotation(
   publish: (value: StockBulletin | null) => void,
   {
     tickMs = WIS_STOCK_PRICE_INTERVAL_MS,
     shown = new Set<string>(),
     inSession = () => true,
+    sounds = () => false,
   }: {
     tickMs?: number;
     shown?: Set<string>;
     inSession?: (atMs: number) => boolean;
+    sounds?: () => boolean;
   } = {},
 ) {
   let market: BulletinMarket | null = null;
@@ -182,10 +191,38 @@ export function createStockBulletinRotation(
   let waiting = false;
   // The notice on screen. A listing or trading end pushed off before its time
   // (by a new event or a reconnect) is shown again later in its hour or slot.
-  let showing: { key: string; until: number; again: boolean } | null = null;
-  const release = (now: number) => {
+  let showing: {
+    key: string;
+    until: number;
+    again: boolean;
+    exit: boolean;
+  } | null = null;
+  const reshowCut = (now: number) => {
     if (showing?.again && now < showing.until) shown.delete(showing.key);
     showing = null;
+  };
+  // The bulletin whose sound is still playing (or pausing after it), and the
+  // priorities of a change that waits for it.
+  let held: { value: StockBulletin; released: boolean } | null = null;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let due: Set<string> | null = null;
+  const dropHold = () => {
+    clearTimeout(holdTimer);
+    holdTimer = undefined;
+    held = null;
+    due = null;
+  };
+  // A change that waited for the sound follows it; a trading end still stays
+  // readable for its full ten seconds first.
+  const endHold = () => {
+    const next = due;
+    dropHold();
+    if (!next) return;
+    const wait = showing?.exit ? showing.until - Date.now() : 0;
+    if (wait > 0) {
+      clearTimeout(timer);
+      timer = setTimeout(() => show(next), wait);
+    } else show(next);
   };
 
   function show(priority = new Set<string>()) {
@@ -193,8 +230,13 @@ export function createStockBulletinRotation(
     timer = undefined;
     waiting = false;
     if (!market || market.halted || document.hidden) {
+      dropHold();
       page = [];
       publish(null);
+      return;
+    }
+    if (held) {
+      due = new Set([...(due ?? []), ...priority]);
       return;
     }
     const now = Date.now();
@@ -216,7 +258,12 @@ export function createStockBulletinRotation(
       const leadKey = key(lead, now);
       shown.add(leadKey);
       const expiresAtMs = Math.min(...page.map((item) => expiresAt(item, now)));
-      publish({ id: ++sequence, before, stocks: page, expiresAtMs });
+      const value = { id: ++sequence, before, stocks: page, expiresAtMs };
+      if (sounds()) {
+        held = { value, released: false };
+        holdTimer = setTimeout(endHold, AUDIO_HOLD_LIMIT_MS);
+      }
+      publish(value);
       const deadline = Math.min(
         now + (lead.kind === "exit" ? EXIT_BULLETIN_MS : BULLETIN_MS),
         expiresAtMs,
@@ -225,6 +272,7 @@ export function createStockBulletinRotation(
         key: leadKey,
         until: deadline,
         again: lead.kind === "listing" || lead.kind === "exit",
+        exit: lead.kind === "exit",
       };
       timer = setTimeout(() => show(priority), Math.max(0, deadline - now));
       return;
@@ -252,11 +300,12 @@ export function createStockBulletinRotation(
     clearTimeout(timer);
     timer = undefined;
     waiting = false;
+    dropHold();
     page = [];
     // A reconnect announces the current quote's price moves again, not this
     // hour's listings or the trading ends already shown earlier in the day.
     const now = Date.now();
-    release(now);
+    reshowCut(now);
     for (const eventKey of shown) {
       const [kind, , atMs] = eventKey.split(":");
       if (
@@ -273,8 +322,16 @@ export function createStockBulletinRotation(
   }
   return {
     clear,
+    /** The shown bulletin's chime and speech have finished. */
+    release(value: StockBulletin) {
+      if (!held || held.value !== value || held.released) return;
+      held.released = true;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(endHold, AUDIO_GAP_MS);
+    },
     dismiss() {
       if (!market || page.length === 0) return;
+      dropHold();
       const now = Date.now();
       for (const item of eligible(market, now)) shown.add(key(item, now));
       page = [];
@@ -292,7 +349,8 @@ export function createStockBulletinRotation(
         (item) =>
           priority.has(`${item.kind}:${item.id}`) && !shown.has(key(item, now)),
       );
-      if (hasNewPriority) release(now);
+      // A held bulletin is not cut: the new event waits for its sound.
+      if (hasNewPriority && !held) reshowCut(now);
       if (hasNewPriority || timer === undefined || waiting) show(priority);
     },
   };

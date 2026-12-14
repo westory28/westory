@@ -230,6 +230,83 @@ try {
   cut.update(market([nine]), new Set(['listing:nine']));
   assert.equal(cutPages.length, 3, 'a fully shown listing is not repeated within the hour');
   cut.clear();
+  // Teacher instruction (2026-12-14): a bulletin's chime and speech play out.
+  // The next bulletin and the popup's close wait for them, then one second.
+  const heard = [];
+  let audible = true, onAir = null;
+  const loud = createStockBulletinRotation(value => { onAir = value; heard.push({ at: now, id: value?.stocks[0].id ?? null }); }, { sounds: () => audible });
+  now = Date.parse('2026-11-27T10:00:00+09:00');
+  const spike = (id, percent) => ({ id, name: id, price: 100 + percent, previousClose: 100, priceAtMs: now, previousPrice: 100 });
+  loud.update(market([spike('첫째', 20), spike('둘째', -20)]), new Set());
+  assert.equal(onAir.stocks[0].id, '첫째');
+  const firstOnAir = onAir;
+  advance(3_000);
+  assert.equal(onAir, firstOnAir, 'the bulletin stays while its sound plays past three seconds');
+  advance(1_500);
+  loud.release(firstOnAir);
+  advance(999);
+  assert.equal(onAir, firstOnAir, 'the next bulletin waits a pause after the sound');
+  advance(1);
+  assert.equal(onAir.stocks[0].id, '둘째', 'then the next bulletin appears');
+  const secondOnAir = onAir;
+  loud.release(secondOnAir);
+  advance(1_000);
+  assert.equal(onAir, secondOnAir, 'a short sound still keeps the three-second minimum');
+  advance(2_000);
+  assert.equal(onAir, null);
+  // A new event that would preempt waits for the sound too.
+  now = Date.parse('2026-11-27T10:05:00+09:00');
+  const third = spike('셋째', 20), fourth = spike('넷째', 30);
+  loud.update(market([third]), new Set(['previous:셋째']));
+  const thirdOnAir = onAir;
+  advance(500);
+  loud.update(market([third, fourth]), new Set(['previous:넷째']));
+  assert.equal(onAir, thirdOnAir, 'a priority event does not cut a playing sound');
+  advance(1_000);
+  loud.release(thirdOnAir);
+  advance(1_000);
+  assert.equal(onAir.stocks[0].id, '넷째', 'it follows the sound and the pause');
+  loud.release(thirdOnAir);
+  advance(3_000);
+  assert.equal(onAir.stocks[0].id, '넷째', 'a stale or repeated release is ignored');
+  // An engine that never reports the end cannot hold the board.
+  advance(12_000);
+  assert.equal(onAir, null, 'the hold gives up after fifteen seconds');
+  // A trading end keeps its ten readable seconds when a new event waits.
+  now = Date.parse('2026-11-27T10:07:00+09:00');
+  const ended = { id: '폐지', name: '폐지', price: 50, previousClose: 100, exitedAtMs: now - 30_000, exitKind: 'delist' };
+  loud.update(market([ended]), new Set());
+  const exitOnAir = onAir;
+  assert.equal(exitOnAir.stocks[0].kind, 'exit');
+  advance(1_000);
+  const late = spike('급등', 25);
+  loud.update(market([ended, late]), new Set(['previous:급등']));
+  advance(1_500);
+  loud.release(exitOnAir);
+  advance(1_000);
+  assert.equal(onAir, exitOnAir, 'the waiting event does not cut the trading end');
+  advance(6_499);
+  assert.equal(onAir, exitOnAir);
+  advance(1);
+  assert.equal(onAir.stocks[0].id, '급등', 'it follows the ten-second notice');
+  loud.release(onAir);
+  advance(3_000);
+  assert.equal(onAir, null, 'the trading end is not repeated in its slot');
+  loud.clear();
+  // A dismissal or a silent board does not wait.
+  now = Date.parse('2026-11-27T10:10:00+09:00');
+  loud.update(market([spike('다섯째', 20), spike('여섯째', 20)]), new Set());
+  loud.dismiss();
+  assert.equal(onAir, null, 'a dismissal clears without waiting');
+  loud.clear();
+  audible = false;
+  now = Date.parse('2026-11-27T10:15:00+09:00');
+  loud.update(market([spike('일곱째', 20), spike('여덟째', -20)]), new Set());
+  advance(3_000);
+  assert.equal(onAir.stocks[0].id, '여덟째', 'with no sound the board keeps its three-second pace');
+  advance(3_000);
+  loud.clear();
+  assert.equal(timers.size, 0, 'no timer survives a cleared board');
   // Hourly notices stay inside the market's trading hours.
   const closedPages = [];
   const closed = createStockBulletinRotation(value => { if (value) closedPages.push(value); }, { inSession: at => new Date(at + 9 * 3_600_000).getUTCHours() < 18 });
@@ -244,7 +321,7 @@ try {
   assert.equal(closedPages.at(-1)?.stocks[0].id, 'shared', 'an hour inside trading hours announces it');
   closed.clear();
   assert.equal(timers.size, 0);
-  console.log('PASS: inclusive ±10% boundaries, three-second price bulletins, expiry at each market\'s next quote (domestic 5 min, overseas 10 min, matching the server venues), listings announced only in the first five minutes of each trading hour of their day (once per hour, not per quote, reconnect or restarted subscription), ten-second delisting/merger notices repeated once per ten-minute interval of their day, dismissal/new-event recovery, duplicate/stale/legacy suppression, complete paging and cleanup; no network calls.');
+  console.log('PASS: inclusive ±10% boundaries, three-second price bulletins, expiry at each market\'s next quote (domestic 5 min, overseas 10 min, matching the server venues), listings announced only in the first five minutes of each trading hour of their day (once per hour, not per quote, reconnect or restarted subscription), each bulletin\'s chime and speech heard to the end with a one-second pause before the next (priority events wait, 15-second limit, dismissal/silent boards unaffected), ten-second delisting/merger notices repeated once per ten-minute interval of their day, dismissal/new-event recovery, duplicate/stale/legacy suppression, complete paging and cleanup; no network calls.');
 } finally {
   rotation.clear();
   Date.now = originals.now;

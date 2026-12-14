@@ -265,6 +265,8 @@ export default function WisStockExchangeDisplay({
     bulletin,
     tradeSession,
     dismissBulletin: dismissRotation,
+    bulletinSounds,
+    releaseBulletin,
   } = useWisStockExchangeDisplay(
     domestic ? domesticWatch : overseasWatch,
     retry,
@@ -277,7 +279,10 @@ export default function WisStockExchangeDisplay({
     state.status === "ready" &&
       !(state.market ?? initial).halted &&
       !contest.ceremony,
+    releaseBulletin,
   );
+  // The next bulletin waits for this one's chime and speech to finish.
+  bulletinSounds.current = audio.willPlay;
   const dismissBulletin = () => {
     audio.stop();
     dismissRotation();

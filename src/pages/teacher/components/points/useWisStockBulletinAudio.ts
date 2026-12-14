@@ -44,9 +44,13 @@ function speechFailureMessage(error: string) {
   return "기기의 음성 엔진이 응답하지 않습니다. 기기 설정에서 텍스트 읽어주기의 한국어 미리듣기를 확인한 뒤 다시 켜 주세요.";
 }
 
+/** `onFinished(bulletin)` reports when a bulletin's chime and speech have both
+ * ended (played out, failed or stopped); `willPlay()` tells whether a bulletin
+ * shown now would sound at all. */
 export function useWisStockBulletinAudio(
   bulletin: StockBulletin | null,
   enabled: boolean,
+  onFinished?: (bulletin: StockBulletin) => void,
 ) {
   const [sound, setSound] = useState(true);
   const [speech, setSpeech] = useState(true);
@@ -64,6 +68,28 @@ export function useWisStockBulletinAudio(
   playback.current = { enabled, speech };
   const oscillators = useRef<OscillatorNode[]>([]);
   const played = useRef({ sound: "", speech: "" });
+  // Each running chime or speech calls its finisher exactly once when it ends.
+  const soundFinish = useRef<(() => void) | null>(null);
+  const speechFinish = useRef<(() => void) | null>(null);
+  const finished = useRef(onFinished);
+  finished.current = onFinished;
+  const sounding = useRef<{ bulletin: StockBulletin; parts: number } | null>(
+    null,
+  );
+  // The last bulletin object this hook has started (or skipped) sounding.
+  const seen = useRef<StockBulletin | null>(null);
+  const chimeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const finishPart = (target: StockBulletin) => {
+    const current = sounding.current;
+    if (!current || current.bulletin !== target || --current.parts > 0) return;
+    sounding.current = null;
+    finished.current?.(target);
+  };
+  const callOnce = (finish: { current: (() => void) | null }) => {
+    const call = finish.current;
+    finish.current = null;
+    call?.();
+  };
   const speechAvailable =
     typeof window.speechSynthesis !== "undefined" &&
     typeof window.SpeechSynthesisUtterance !== "undefined";
@@ -79,6 +105,8 @@ export function useWisStockBulletinAudio(
       node.disconnect();
     }
     oscillators.current = [];
+    clearTimeout(chimeTimer.current);
+    callOnce(soundFinish);
   };
   const stopSpeech = () => {
     speechGeneration.current++;
@@ -89,16 +117,25 @@ export function useWisStockBulletinAudio(
     const owned = utteranceRef.current;
     utteranceRef.current = null;
     if (speechAvailable && owned) window.speechSynthesis.cancel();
+    callOnce(speechFinish);
   };
   const stop = () => {
     stopSound();
     stopSpeech();
   };
 
-  const speak = (text: string, expiresAt: number, delay = 0) => {
+  const speak = (
+    text: string,
+    expiresAt: number,
+    delay = 0,
+    onEnd?: () => void,
+  ) => {
     stopSpeech();
-    if (!speechAvailable || !playback.current.enabled || document.hidden)
+    if (!speechAvailable || !playback.current.enabled || document.hidden) {
+      onEnd?.();
       return;
+    }
+    speechFinish.current = onEnd ?? null;
     const generation = speechGeneration.current;
     const synthesis = window.speechSynthesis;
     const available = synthesis.getVoices();
@@ -184,6 +221,7 @@ export function useWisStockBulletinAudio(
         clearTimeout(speechStart.current);
         clearTimeout(speechDeadline.current);
         utteranceRef.current = null;
+        callOnce(speechFinish);
       };
       utterance.onerror = (event) => {
         if (!["canceled", "interrupted"].includes(event.error))
@@ -288,6 +326,8 @@ export function useWisStockBulletinAudio(
     if (!speech) stopSpeech();
     if (!enabled || document.hidden) {
       stop();
+      // Nothing sounds now, so a bulletin waiting for its sound may move on.
+      if (bulletin) finished.current?.(bulletin);
       return;
     }
     if (!bulletin) {
@@ -299,6 +339,13 @@ export function useWisStockBulletinAudio(
     // Rotation counters restart on reconnect; include the actual event identity
     // so a new price event is never muted by an earlier session's counter.
     const eventKey = `${bulletin.id}:${bulletin.stocks.map((item) => `${item.kind}:${item.id}:${item.atMs}:${"percent" in item ? item.percent : item.price}`).join("|")}`;
+    // A new bulletin counts its chime and speech; one guard part keeps it open
+    // until both have started (or were skipped, which releases it at once).
+    const fresh = seen.current !== bulletin;
+    if (fresh) {
+      seen.current = bulletin;
+      sounding.current = { bulletin, parts: 1 };
+    }
     if (
       sound &&
       context.current?.state === "running" &&
@@ -307,6 +354,17 @@ export function useWisStockBulletinAudio(
       stopSound();
       played.current.sound = eventKey;
       const audio = context.current;
+      if (sounding.current?.bulletin === bulletin) {
+        sounding.current.parts++;
+        soundFinish.current = () => finishPart(bulletin);
+      }
+      const chimeFinish = soundFinish.current;
+      // The chime is 0.9 seconds. A wall-clock end still comes when the audio
+      // device suspends mid-chime and its notes never report their end.
+      if (chimeFinish)
+        chimeTimer.current = setTimeout(() => {
+          if (soundFinish.current === chimeFinish) callOnce(soundFinish);
+        }, 950);
       // A quiet, rounded two-note chime; no media download or API.
       for (const [offset, frequency] of [
         [0, 392],
@@ -338,12 +396,19 @@ export function useWisStockBulletinAudio(
       played.current.speech !== eventKey
     ) {
       played.current.speech = eventKey;
+      let onEnd: (() => void) | undefined;
+      if (sounding.current?.bulletin === bulletin) {
+        sounding.current.parts++;
+        onEnd = () => finishPart(bulletin);
+      }
       speak(
         stockBulletinSpeech(bulletin.stocks),
         bulletin.expiresAtMs,
         sound && soundReady ? 500 : 0,
+        onEnd,
       );
     }
+    if (fresh) finishPart(bulletin);
   }, [bulletin, enabled, sound, speech, soundReady, voicesReady]);
 
   const toggleSound = async () => {
@@ -383,9 +448,27 @@ export function useWisStockBulletinAudio(
     // visible, this confirmation also initializes and checks the device engine.
     if (bulletin) {
       played.current.speech = `${bulletin.id}:${bulletin.stocks.map((item) => `${item.kind}:${item.id}:${item.atMs}:${"percent" in item ? item.percent : item.price}`).join("|")}`;
-      speak(stockBulletinSpeech(bulletin.stocks), bulletin.expiresAtMs);
+      // Still waited for when the bulletin's chime has not finished yet.
+      let onEnd: (() => void) | undefined;
+      if (sounding.current?.bulletin === bulletin) {
+        sounding.current.parts++;
+        onEnd = () => finishPart(bulletin);
+      }
+      speak(
+        stockBulletinSpeech(bulletin.stocks),
+        bulletin.expiresAtMs,
+        0,
+        onEnd,
+      );
     } else speak("음성 안내를 켰습니다.", Infinity);
   };
+  // Whether a bulletin published now may sound. It leaves out `enabled`: the
+  // board publishes only while its market is live, and a bulletin that ends up
+  // silent is released at once by the effect above.
+  const willPlay = () =>
+    !document.hidden &&
+    ((sound && context.current?.state === "running") ||
+      (speech && speechAvailable && voicesReady));
   return {
     sound,
     speech,
@@ -395,5 +478,6 @@ export function useWisStockBulletinAudio(
     toggleSound,
     toggleSpeech,
     stop,
+    willPlay,
   };
 }
