@@ -1386,6 +1386,7 @@ export default function TeacherWisStocks({
             view={overseasView}
             domesticOpen={marketOpen}
             domesticReady={!!market}
+            exchangeFeeBps={market?.exchangeFeeBps}
             onOpenExchange={() => setTab("exchange")}
           />
         </React.Suspense>

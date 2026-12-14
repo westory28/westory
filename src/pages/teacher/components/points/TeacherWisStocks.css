@@ -214,6 +214,7 @@
 .wis-stocks__exchange-result > span { color: var(--ws-text-muted, #6b7280); font-size: 14px; }
 .wis-stocks__exchange-result strong { color: var(--ws-text-strong, #111827); font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .wis-stocks__exchange-result small { font-size: 15px; font-weight: 500; }
+.wis-stocks__exchange-fee { margin: 6px 0 0; color: var(--ws-text-muted, #6b7280); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 .wis-stocks__fx { justify-content: flex-start; }
 @media (max-width: 760px) {
   .wis-stocks__exchange-body { grid-template-columns: minmax(0, 1fr); }

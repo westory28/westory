@@ -4,9 +4,11 @@ import {
   WisStockFxHistory,
 } from "../../../../components/common/WisStockFxBoard";
 import type { WisStockFxSnapshot } from "../../../../lib/wisStocksClient";
-import { wisToYus, yusToWis } from "../../../../../functions/wisStockFx.mjs";
+import { quoteWisStockExchange } from "../../../../../functions/wisStockFx.mjs";
 
 const money = (value: number) => value.toLocaleString("ko-KR");
+const percent = (bps: number) =>
+  (bps / 100).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 const directions = {
   WIS_TO_YUS: { from: "위스", to: "어스", label: "위스 → 어스" },
   YUS_TO_WIS: { from: "어스", to: "위스", label: "어스 → 위스" },
@@ -20,12 +22,15 @@ export default function TeacherWisStockExchange({
   canManage,
   refreshing,
   onRefresh,
+  feeBps,
 }: {
   fx: WisStockFxSnapshot | null;
   loading: boolean;
   canManage: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  /** The domestic market's exchange fee, taken from the amount received. */
+  feeBps: number;
 }) {
   const amountId = useId();
   const [direction, setDirection] =
@@ -33,12 +38,21 @@ export default function TeacherWisStockExchange({
   const [amount, setAmount] = useState("1000");
   const unit = directions[direction];
   const parsed = /^[0-9]{1,12}$/.test(amount) ? Number(amount) : 0;
-  const credit =
-    fx && parsed > 0
-      ? direction === "WIS_TO_YUS"
-        ? wisToYus(parsed, fx.rate)
-        : yusToWis(parsed, fx.rate)
-      : null;
+  // The same quote a student's exchange makes, fee included.
+  let quote: { credit: number; fee: number } | null = null;
+  if (fx && parsed > 0) {
+    try {
+      quote = quoteWisStockExchange({
+        direction,
+        amount: parsed,
+        rate: fx.rate,
+        available: parsed,
+        feeBps,
+      });
+    } catch {
+      quote = null;
+    }
+  }
   return (
     <div className="wis-stocks__exchange">
       <WisStockFxBoard
@@ -99,9 +113,15 @@ export default function TeacherWisStockExchange({
           <p className="wis-stocks__exchange-result" aria-live="polite">
             <span>받는 {unit.to}</span>
             <strong>
-              {credit === null ? "—" : money(credit)} <small>{unit.to}</small>
+              {quote === null ? "—" : money(quote.credit)}{" "}
+              <small>{unit.to}</small>
             </strong>
           </p>
+          {quote && quote.fee > 0 && (
+            <p className="wis-stocks__exchange-fee">
+              수수료 {money(quote.fee)} {unit.to} ({percent(feeBps)}%) 제외
+            </p>
+          )}
         </section>
         {fx && fx.history.length > 1 && (
           <WisStockFxHistory history={fx.history} limit={10} />

@@ -18,6 +18,7 @@ import {
   catalogExitAtMs,
   catalogSessionAtMs,
 } from "../../../../../functions/wisStockCatalogTimeline.mjs";
+import { WIS_STOCK_FX_DEFAULT_FEE_BPS } from "../../../../../functions/wisStockFx.mjs";
 import {
   activateWisStockOverseasCatalogPlan,
   getWisStockOverseasManagement,
@@ -72,6 +73,7 @@ export default function TeacherWisStockOverseas({
   domesticOpen = false,
   domesticReady = false,
   onOpenExchange,
+  exchangeFeeBps = WIS_STOCK_FX_DEFAULT_FEE_BPS,
 }: {
   year: string;
   semester: string;
@@ -84,6 +86,8 @@ export default function TeacherWisStockOverseas({
   domesticOpen?: boolean;
   domesticReady?: boolean;
   onOpenExchange?: () => void;
+  /** The domestic market's exchange fee, for the 환전소 calculation. */
+  exchangeFeeBps?: number;
 }) {
   const { showToast } = useAppToast();
   const { currentUser, authGeneration } = useAuth();
@@ -406,6 +410,7 @@ export default function TeacherWisStockOverseas({
           canManage={canManage}
           refreshing={busy === "fx"}
           onRefresh={() => void refreshFx()}
+          feeBps={exchangeFeeBps}
         />
       )}
       {market && view === "chart" && (

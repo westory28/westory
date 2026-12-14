@@ -23,6 +23,10 @@ import { root, inventory, normalize, resourceFields, resourceValue, sha, sourceU
 //                      release the committed file as it is, for one reviewed
 //                      live version; the lines that differ are recorded.
 // Both options need a single --file.
+//   --file-baseline wisStockFx.mjs=2405bb80
+//                      a named file whose live copy is an older reviewed commit
+//                      than --baseline: its change is taken from that commit,
+//                      so the commits in between ride along for that file.
 //   --add jumakCore/jumakCore.js
 //                      a file the live function does not have yet (a new
 //                      module the change requires), added whole from HEAD.
@@ -38,6 +42,12 @@ for (const changedFile of [...changedFiles, ...addedFiles]) {
   assert.ok(!changedFile.includes('..'), '--file');
 }
 assert.match(baseline, /^[0-9a-f]{7,40}$/, '--baseline');
+const fileBaselines = Object.fromEntries(process.argv.flatMap((value, index) => value === '--file-baseline'
+  ? [String(process.argv[index + 1] || '').split('=')] : []));
+for (const [file, commit] of Object.entries(fileBaselines)) {
+  assert.ok(changedFiles.includes(file), `--file-baseline names a --file: ${file}`);
+  assert.match(String(commit), /^[0-9a-f]{7,40}$/, '--file-baseline <file>=<commit>');
+}
 assert.match(out, /^output\/[A-Za-z0-9_-]+$/, '--out output/<folder>');
 const whole = process.argv.includes('--whole'), liveSha = option('live-sha');
 const chosen = option('hunks') ? option('hunks').split(',').map(Number) : null;
@@ -51,7 +61,8 @@ const manifestPath = path.join(release, 'manifest.json');
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const planFor = (changedFile) => {
-const before = normalize(git('show', `${baseline}:functions/${changedFile}`));
+const base = fileBaselines[changedFile] || baseline;
+const before = normalize(git('show', `${base}:functions/${changedFile}`));
 // Only a committed file is released: the working copy must equal HEAD.
 assert.equal(git('status', '--porcelain', '--', `functions/${changedFile}`).trim(), '', 'Commit the file before preparing a release');
 const repository = normalize(git('show', `HEAD:functions/${changedFile}`));
@@ -60,7 +71,7 @@ const repository = normalize(git('show', `HEAD:functions/${changedFile}`));
 // baseline right next to a change, the context on that side is shortened
 // until the old block occurs exactly once; at least one context or removed
 // line always remains, so the position is never guessed.
-const hunks = normalize(git('diff', '--no-color', '-U3', baseline, '--', `functions/${changedFile}`))
+const hunks = normalize(git('diff', '--no-color', '-U3', base, '--', `functions/${changedFile}`))
   .split(/^@@ .*$/m).slice(1).map((body) =>
     body.replace(/^\n/, '').replace(/\n$/, '').split('\n').filter((line) => line !== '\\ No newline at end of file'));
 assert.ok(hunks.length > 0, `The repository holds no change to release: ${changedFile}`);
@@ -169,7 +180,7 @@ if (mode === 'prepare') {
     source: 'functions', codebase: 'default', runtime: metadata.buildConfig.runtime,
     ignore: ['node_modules', '.git', 'firebase-debug.log', 'firebase-debug.*.log'],
   } }, null, 2) + '\n');
-  await fs.writeFile(manifestPath, JSON.stringify({ name, region, source, updateTime: metadata.updateTime,
+  await fs.writeFile(manifestPath, JSON.stringify({ name, region, baseline, fileBaselines, source, updateTime: metadata.updateTime,
     originalRevision: metadata.serviceConfig.revision, archiveSha: sha(bytes), configuration: configuration(metadata),
     iam, expected, changedFiles, addedFiles, appliedHunks: whole ? 'whole file' : chosen || 'all',
     ...(one ? { hunks: plans[0].hunks.length, shortened: one.shortened, deployedLinesDifferingFromBaseline: one.existingDifference.length,
