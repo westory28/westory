@@ -9,17 +9,21 @@ import type { QuotePriceTransition } from "./WisStockQuotePrice";
 import {
   createStockBulletinRotation,
   isWisStockBreakingMove,
+  WIS_STOCK_DISPLAY_TICK_MS,
   type StockBulletin,
   type BulletinMarket,
   type BulletinQuote,
 } from "./wisStockDisplayBulletins";
 
 /** `watch` must stay the same function while the board shows one market; a new
- * one starts a new subscription. */
+ * one starts a new subscription. `inSession` (the market's trading hours) may
+ * change identity freely; it does not restart anything. */
 export function useWisStockExchangeDisplay(
   watch: ExchangeWatch,
   retry: number,
   initial: ExchangeMarket,
+  venue: keyof typeof WIS_STOCK_DISPLAY_TICK_MS,
+  inSession: (atMs: number) => boolean,
 ) {
   const [state, setState] = useState<ExchangeState>({ status: "loading" });
   const [flips, setFlips] = useState<ReadonlyMap<string, QuotePriceTransition>>(
@@ -34,13 +38,25 @@ export function useWisStockExchangeDisplay(
     () => activeRotation.current?.dismiss(),
     [],
   );
+  // Each market's announced listings (this hour) and trading ends (this ten
+  // minutes) outlive a restarted subscription (a retry, a contest's class
+  // feed), so they are not repeated; current price moves are shown again.
+  const announced = useRef(new Map<string, Set<string>>());
+  const session = useRef(inSession);
+  session.current = inSession;
 
   useEffect(() => {
     let previous: BulletinMarket | null = null;
     let connected = false;
     let rawMarket: ExchangeMarket | null = null;
     let activeFlips = new Map<string, QuotePriceTransition>();
-    const rotation = createStockBulletinRotation(setBulletin);
+    let shown = announced.current.get(venue);
+    if (!shown) announced.current.set(venue, (shown = new Set()));
+    const rotation = createStockBulletinRotation(setBulletin, {
+      tickMs: WIS_STOCK_DISPLAY_TICK_MS[venue],
+      shown,
+      inSession: (atMs) => session.current(atMs),
+    });
     activeRotation.current = rotation;
     const initialStocks = new Map(
       initial.stocks.map((stock) => [stock.id, stock]),
@@ -158,6 +174,6 @@ export function useWisStockExchangeDisplay(
       rotation.clear();
       if (activeRotation.current === rotation) activeRotation.current = null;
     };
-  }, [watch, retry, initial]);
+  }, [watch, retry, initial, venue]);
   return { state, flips, bulletin, tradeSession, dismissBulletin };
 }

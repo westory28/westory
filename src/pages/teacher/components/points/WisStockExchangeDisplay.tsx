@@ -38,6 +38,8 @@ import WisStockContestPanel, {
 } from "./WisStockContestPanel";
 import WisStockContestCeremony from "./WisStockContestCeremony";
 import { createWisStockContestSound } from "./wisStockContestSound";
+import { isWisStockTradingSession } from "../../../../../functions/wisStockMarketRules.mjs";
+import { WIS_STOCK_FX_DEFAULT_FEE_BPS } from "../../../../../functions/wisStockFx.mjs";
 import "./WisStockExchangeDisplay.css";
 import "./WisStockContest.css";
 
@@ -214,9 +216,12 @@ export default function WisStockExchangeDisplay({
   const unit = VENUES[venue].unit;
   const { board: overseas, refresh: refreshOverseas } =
     useWisStockOverseasBoard(loadOverseas, !domestic, retry);
+  // The management snapshot seeds the board once. The page reloads it on every
+  // quote; restarting the live subscription then would replay the bulletins.
+  const [domesticSeed] = useState(initialMarket);
   const domesticInitial = useMemo(
-    () => initialQuotes(initialMarket),
-    [initialMarket],
+    () => initialQuotes(domesticSeed),
+    [domesticSeed],
   );
   const overseasFirst = overseas.status === "ready" ? overseas.first : null;
   const overseasInitial = useMemo(
@@ -246,6 +251,14 @@ export default function WisStockExchangeDisplay({
     [overseasFirst, overseasError, year, semester, feedClassKey],
   );
   const initial = domestic ? domesticInitial : overseasInitial;
+  const rules = domestic ? initialMarket.rules : overseasLatest?.rules;
+  const inSession = (atMs: number) => {
+    try {
+      return !!rules && isWisStockTradingSession(rules, atMs);
+    } catch {
+      return false;
+    }
+  };
   const {
     state,
     flips,
@@ -256,6 +269,8 @@ export default function WisStockExchangeDisplay({
     domestic ? domesticWatch : overseasWatch,
     retry,
     initial,
+    venue,
+    inSession,
   );
   const audio = useWisStockBulletinAudio(
     bulletin,
@@ -305,7 +320,6 @@ export default function WisStockExchangeDisplay({
     : overseasIndex?.history.length
       ? overseasIndex
       : null;
-  const rules = domestic ? initialMarket.rules : overseasLatest?.rules;
   const trades = state.status === "ready" ? state.trades : null;
   // The public overseas documents carry no index: reload it for newer quotes.
   const liveAtMs =
@@ -531,6 +545,9 @@ export default function WisStockExchangeDisplay({
               <WisStockFxBadge
                 fx={overseasLatest?.fx ?? null}
                 loading={!overseasLatest}
+                feeBps={
+                  initialMarket.exchangeFeeBps ?? WIS_STOCK_FX_DEFAULT_FEE_BPS
+                }
               />
             )}
             <div className="wis-exchange__index-main">

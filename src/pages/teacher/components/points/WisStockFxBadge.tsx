@@ -11,9 +11,12 @@ const notice = (dayKey: string) => {
 export default function WisStockFxBadge({
   fx,
   loading,
+  feeBps,
 }: {
   fx: WisStockFxSnapshot | null;
   loading: boolean;
+  /** The exchange fee (basis points), taken from the amount received. */
+  feeBps: number;
 }) {
   if (!fx)
     return (
@@ -33,6 +36,15 @@ export default function WisStockFxBadge({
           {notice(fx.dayKey)}
           {!fx.current && " · 최신 고시 전"}
         </span>
+        {feeBps > 0 && (
+          <span className="wis-exchange__fx-notice">
+            환전 수수료{" "}
+            {(feeBps / 100).toLocaleString("ko-KR", {
+              maximumFractionDigits: 2,
+            })}
+            %
+          </span>
+        )}
       </p>
       <p className="wis-exchange__fx-value">
         <span className="sr-only">1,000어스는 {money(fx.rate)}위스</span>

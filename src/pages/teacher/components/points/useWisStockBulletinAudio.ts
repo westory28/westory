@@ -3,7 +3,6 @@ import type {
   StockBulletin,
   StockBulletinItem,
 } from "./wisStockDisplayBulletins";
-import { stockBulletinExpiresAt } from "./wisStockDisplayBulletins";
 
 export function exitLabel(exit: "delist" | "merge" | "close") {
   return { delist: "상장 폐지", merge: "합병", close: "거래 종료" }[exit];
@@ -341,9 +340,7 @@ export function useWisStockBulletinAudio(
       played.current.speech = eventKey;
       speak(
         stockBulletinSpeech(bulletin.stocks),
-        Math.min(
-          ...bulletin.stocks.map((item) => stockBulletinExpiresAt(item)),
-        ),
+        bulletin.expiresAtMs,
         sound && soundReady ? 500 : 0,
       );
     }
@@ -386,12 +383,7 @@ export function useWisStockBulletinAudio(
     // visible, this confirmation also initializes and checks the device engine.
     if (bulletin) {
       played.current.speech = `${bulletin.id}:${bulletin.stocks.map((item) => `${item.kind}:${item.id}:${item.atMs}:${"percent" in item ? item.percent : item.price}`).join("|")}`;
-      speak(
-        stockBulletinSpeech(bulletin.stocks),
-        Math.min(
-          ...bulletin.stocks.map((item) => stockBulletinExpiresAt(item)),
-        ),
-      );
+      speak(stockBulletinSpeech(bulletin.stocks), bulletin.expiresAtMs);
     } else speak("음성 안내를 켰습니다.", Infinity);
   };
   return {
