@@ -1,0 +1,241 @@
+/* 위스피 대회: 전광판 안의 진행 띠, 설정 창, 결과 발표(두구두구 → 시상대 → 목록). */
+.wis-exchange {
+  --contest-gold: #f5c84c;
+  --contest-silver: #d5dde6;
+  --contest-bronze: #dc9a62;
+}
+.wis-exchange .wis-contest-open { gap: 6px; border-color: rgb(245 200 76 / 70%); color: var(--contest-gold); font-weight: 700; white-space: nowrap; }
+.wis-exchange .wis-contest-open[aria-expanded="true"] { background: var(--contest-gold); color: #10151d; }
+.wis-exchange button.is-armed { border-color: var(--contest-gold); background: var(--contest-gold); color: #10151d; font-weight: 800; }
+
+/* ---- 진행 띠 ---- */
+.wis-contest-strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px clamp(12px, 1.4vw, 28px);
+  margin-top: clamp(8px, 1.2vh, 16px); padding: clamp(6px, .9vh, 12px) clamp(12px, 1.2vw, 24px);
+  border: 1px solid rgb(245 200 76 / 45%); border-radius: 12px;
+  background: linear-gradient(100deg, rgb(245 200 76 / 16%), rgb(16 21 29 / 40%) 65%);
+  font-size: clamp(16px, 1.1vw, 28px); line-height: 1.3;
+}
+.wis-contest-strip__title { color: var(--contest-gold); font-weight: 800; white-space: nowrap; }
+.wis-contest-strip__class { font-size: 1.15em; font-weight: 800; white-space: nowrap; }
+.wis-contest-strip__weight { color: var(--exchange-muted); white-space: nowrap; }
+.wis-contest-strip__timer { display: inline-flex; align-items: baseline; gap: .5em; margin-left: auto; white-space: nowrap; }
+.wis-contest-strip__timer small { color: var(--exchange-muted); font-size: .8em; }
+.wis-contest-strip__timer b { font-size: clamp(28px, 2.4vw, 64px); font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.wis-contest-strip.is-closing .wis-contest-strip__timer b { color: #ffa94d; animation: wis-contest-pulse 1s ease-in-out infinite; }
+.wis-contest-strip.is-over .wis-contest-strip__timer b { color: var(--exchange-up); }
+.wis-exchange .wis-contest-strip__finish { border-color: var(--contest-gold); color: var(--contest-gold); font-weight: 700; }
+.wis-exchange .wis-contest-strip__finish.is-armed { color: #10151d; }
+
+/* ---- 설정 창 ---- */
+.wis-contest-panel {
+  position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 16px;
+  background: rgb(5 8 12 / 62%);
+}
+.wis-contest-panel__card {
+  position: relative; display: grid; gap: 16px; width: min(600px, 100%); max-height: 100%; overflow: auto;
+  padding: clamp(16px, 2vw, 28px); border: 1px solid rgb(245 200 76 / 40%); border-radius: 16px;
+  background: linear-gradient(160deg, #1d2833, #121921); box-shadow: 0 24px 80px #000b;
+  font-size: 16px; line-height: 1.5;
+}
+.wis-contest-panel__card:focus { outline: none; }
+/* <header> picks up the site-wide white sticky bar; reset it inside the display. */
+.wis-contest-panel__head,
+.wis-contest-ceremony__head {
+  position: static; z-index: auto; min-height: 0; border: 0; background: transparent; box-shadow: none;
+}
+.wis-contest-panel__head { display: flex; align-items: center; gap: 4px; }
+.wis-contest-panel__head h3 { font-size: 22px; font-weight: 800; color: var(--contest-gold); }
+.wis-exchange .wis-contest-panel__close { width: 44px; min-height: 44px; margin-left: auto; padding: 0; border: 0; background: transparent; font-size: 28px; line-height: 1; }
+.wis-contest-panel__muted { color: var(--exchange-muted); }
+.wis-contest-panel__error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--exchange-up); }
+.wis-contest-panel__notice { margin: 0; color: #ffa94d; }
+.wis-contest-panel__running {
+  display: grid; gap: 10px; padding: 12px 14px; border: 1px solid rgb(245 200 76 / 55%); border-radius: 12px;
+  background: rgb(245 200 76 / 9%);
+}
+.wis-contest-panel__running > div:first-child { display: grid; }
+.wis-contest-panel__running span { color: var(--exchange-muted); }
+.wis-contest-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wis-exchange .wis-contest-panel__actions .is-quiet { color: var(--exchange-muted); }
+.wis-contest-panel__form { display: grid; gap: 14px; }
+.wis-contest-panel__field { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: center; gap: 12px; }
+.wis-contest-panel__field > span { color: var(--exchange-muted); font-weight: 600; }
+.wis-contest-panel__field select {
+  min-height: 44px; padding: 8px 12px; border: 1px solid #627484; border-radius: 8px;
+  background: #202b36; color: var(--exchange-text); font: inherit;
+}
+.wis-contest-panel__chips { display: flex; gap: 6px; }
+.wis-exchange .wis-contest-panel__chips button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 8px; white-space: nowrap; }
+.wis-exchange .wis-contest-panel__chips button[aria-pressed="true"] { border-color: #f1f5f9; background: #f1f5f9; color: #10151d; font-weight: 800; }
+.wis-exchange .wis-contest-panel__start { min-height: 52px; border: 0; background: var(--contest-gold); color: #10151d; font-size: 18px; font-weight: 800; }
+.wis-exchange .wis-contest-panel__start:hover { background: #ffd970; }
+.wis-exchange .wis-contest-panel__start:disabled { background: #3a4653; color: var(--exchange-muted); cursor: not-allowed; }
+.wis-contest-panel__history { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--exchange-line); }
+.wis-contest-panel__history h4 { margin: 0; font-size: 16px; color: var(--exchange-muted); }
+.wis-contest-panel__history ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wis-contest-panel__history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.wis-contest-help__content {
+  position: absolute; z-index: 4; top: 100%; left: -12px; display: grid; gap: 6px;
+  width: min(420px, calc(100vw - 48px)); padding: 12px 16px; border: 1px solid var(--exchange-line); border-radius: 8px;
+  background: #202b36; color: var(--exchange-text); font-size: 14px; font-weight: 400; line-height: 1.55; box-shadow: 0 8px 24px #0008;
+}
+
+/* ---- 결과 발표 ---- */
+.wis-contest-ceremony {
+  position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow: hidden;
+  padding: max(16px, env(safe-area-inset-top)) max(clamp(16px, 2.4vw, 48px), env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(clamp(16px, 2.4vw, 48px), env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 28%, #33284a 0, #141021 46%, #0a0d14 80%);
+  color: var(--exchange-text);
+}
+.wis-exchange .wis-contest-ceremony__close { position: absolute; z-index: 3; top: max(16px, env(safe-area-inset-top)); right: max(clamp(16px, 2.4vw, 48px), env(safe-area-inset-right)); background: rgb(32 43 54 / 80%); }
+.wis-contest-ceremony__close > span:first-child { font-size: 24px; line-height: 1; }
+
+.wis-contest-ceremony__drum { position: relative; flex: 1; display: grid; place-content: center; justify-items: center; gap: clamp(12px, 3vh, 40px); text-align: center; }
+.wis-contest-ceremony__eyebrow { margin: 0; color: var(--contest-gold); font-size: clamp(22px, 2.2vw, 52px); font-weight: 800; letter-spacing: -.02em; }
+.wis-contest-ceremony__roll { display: flex; align-items: baseline; font-size: clamp(64px, 11vw, 240px); font-weight: 900; letter-spacing: -.05em; line-height: 1; animation: wis-contest-shake .13s linear infinite; }
+.wis-contest-ceremony__roll > span { display: inline-block; text-shadow: 0 0 .25em rgb(245 200 76 / 55%); animation: wis-contest-bounce .42s ease-in-out infinite alternate; }
+.wis-contest-ceremony__roll > span:nth-child(even) { color: var(--contest-gold); }
+.wis-contest-ceremony__dots { animation: wis-contest-pulse .6s ease-in-out infinite !important; }
+.wis-contest-ceremony__status { margin: 0; color: var(--exchange-muted); font-size: clamp(16px, 1.25vw, 30px); }
+.wis-contest-ceremony__beam {
+  position: absolute; top: -8%; width: 34vw; height: 125%; pointer-events: none;
+  background: linear-gradient(to bottom, rgb(255 236 170 / 30%), transparent 78%);
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); transform-origin: 50% 0; mix-blend-mode: screen;
+  animation: wis-contest-sweep 2.2s ease-in-out infinite alternate;
+}
+.wis-contest-ceremony__beam.is-left { left: 6%; }
+.wis-contest-ceremony__beam.is-right { right: 6%; animation-direction: alternate-reverse; }
+.wis-contest-ceremony__error { display: grid; justify-items: center; gap: 16px; font-size: clamp(18px, 1.4vw, 32px); color: var(--exchange-up); }
+.wis-contest-ceremony__error p { margin: 0; }
+
+.wis-contest-ceremony__stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: clamp(6px, 1.2vh, 18px); animation: wis-contest-fade .5s ease-out both; }
+.wis-contest-ceremony__head { padding-inline: 120px; text-align: center; }
+.wis-contest-ceremony__head h2 { color: var(--contest-gold); font-size: clamp(24px, 2.5vw, 60px); font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
+.wis-contest-ceremony__head p { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 1em; margin: 4px 0 0; color: var(--exchange-muted); font-size: clamp(14px, 1.05vw, 26px); }
+.wis-contest-ceremony__empty { margin: auto; font-size: clamp(22px, 2vw, 48px); color: var(--exchange-muted); }
+
+.wis-contest-ceremony__hall { flex: 1; min-height: 0; container: contest-hall / size; display: flex; justify-content: center; align-items: center; }
+.wis-contest-ceremony__scene {
+  position: relative; width: min(100cqw, 159.8cqh); aspect-ratio: 1586 / 992; container: contest-scene / inline-size;
+}
+.wis-contest-ceremony__art {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: 1.2cqw;
+  box-shadow: 0 2cqw 6cqw #000c; animation: wis-contest-fade .6s ease-out both;
+}
+.wis-contest-ceremony__spot {
+  position: absolute; top: 0; left: 50%; width: 40cqw; height: 70%; pointer-events: none;
+  transform: translateX(-50%); background: linear-gradient(to bottom, rgb(255 244 200 / 60%), transparent 85%);
+  clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); mix-blend-mode: screen;
+  animation: wis-contest-spot 2.8s ease-in-out 1.9s infinite alternate both;
+}
+.wis-contest-ceremony__podium { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.wis-contest-ceremony__slot { --x: 50%; --feet: 31.3cqw; --fig: 24cqw; --tint: var(--contest-gold); --delay: 1.7s; position: absolute; left: var(--x); top: var(--feet); width: 25cqw; transform: translateX(-50%); }
+.wis-contest-ceremony__slot.is-second { --x: 20.5%; --feet: 35cqw; --fig: 20cqw; --tint: var(--contest-silver); --delay: .9s; }
+.wis-contest-ceremony__slot.is-third { --x: 79.5%; --feet: 37.5cqw; --fig: 20cqw; --tint: var(--contest-bronze); --delay: .2s; }
+.wis-contest-ceremony__figure {
+  position: absolute; bottom: 100%; left: 50%; width: calc(var(--fig) * .75); height: var(--fig);
+  transform-origin: 50% 100%; animation: wis-contest-rise .95s cubic-bezier(.2, 1.35, .4, 1) var(--delay) both;
+}
+.wis-contest-ceremony__figure > img, .wis-contest-ceremony__figure > .avatar-placeholder {
+  position: relative; display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%;
+  transform: translateY(10%); image-rendering: pixelated; filter: drop-shadow(0 .6cqw .8cqw #0009);
+}
+.wis-contest-ceremony__slot.is-first .wis-contest-ceremony__figure::before {
+  content: ""; position: absolute; inset: -18% -45% 6%; z-index: -1; border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 226 130 / 62%), transparent 66%);
+  animation: wis-contest-halo 1.8s ease-in-out calc(var(--delay) + .6s) infinite alternate both;
+}
+.wis-contest-ceremony__place {
+  position: absolute; z-index: 1; bottom: calc(100% - 4%); left: 50%; transform: translateX(-50%);
+  padding: .25cqw 1.1cqw; border-radius: 999px; background: var(--tint); color: #10151d;
+  font-size: max(13px, 1.8cqw); font-weight: 900; white-space: nowrap; box-shadow: 0 .4cqw 1cqw #0008;
+}
+.wis-contest-ceremony__plate {
+  display: grid; justify-items: center; gap: .15cqw; margin-top: 1.2cqw; padding: .6cqw .8cqw;
+  border: max(2px, .2cqw) solid var(--tint); border-radius: 1cqw; background: rgb(12 16 24 / 86%);
+  text-align: center; font-size: max(12px, 1.5cqw); line-height: 1.25; box-shadow: 0 .8cqw 2cqw #000a;
+  animation: wis-contest-up .6s ease-out calc(var(--delay) + .45s) both;
+}
+.wis-contest-ceremony__plate strong { max-width: 100%; font-size: max(16px, 2.4cqw); font-weight: 900; overflow-wrap: anywhere; }
+.wis-contest-ceremony__slot.is-first .wis-contest-ceremony__plate strong { font-size: max(18px, 2.9cqw); }
+.wis-contest-ceremony__plate b { color: var(--contest-gold); font-size: max(14px, 2cqw); font-weight: 900; }
+.wis-contest-ceremony__plate > span { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .7em; }
+.wis-contest-ceremony em { font-style: normal; font-weight: 750; white-space: nowrap; }
+.wis-contest-ceremony em small { margin-left: .15em; font-size: .72em; font-weight: 600; }
+.wis-contest-ceremony__confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.wis-contest-ceremony__confetti i {
+  position: absolute; top: -4%; left: calc(var(--i) * 3.5% + 1.5%); width: .7cqw; height: 1.3cqw; border-radius: .15cqw;
+  background: hsl(calc(var(--i) * 47) 88% 64%); opacity: 0;
+  animation: wis-contest-fall calc(3.4s + var(--i) * .07s) linear calc(1.9s + var(--i) * .12s) infinite;
+}
+
+.wis-contest-ceremony__rest {
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(4px, .8vh, 10px) clamp(16px, 2vw, 40px); align-self: center; width: min(100%, 1680px); margin: 0; padding: 0; list-style: none;
+}
+.wis-contest-ceremony__rest li {
+  display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto auto auto auto; align-items: baseline; gap: .9em;
+  padding: clamp(6px, .9vh, 12px) clamp(10px, 1vw, 20px); border: 1px solid var(--exchange-line); border-radius: 10px;
+  background: rgb(32 43 54 / 72%); font-size: clamp(16px, 1.25vw, 30px); line-height: 1.3;
+  animation: wis-contest-up .5s ease-out calc(2.7s + var(--n) * 90ms) both;
+}
+.wis-contest-ceremony__rank { color: #a9d4ff; font-weight: 900; white-space: nowrap; }
+.wis-contest-ceremony__rest strong { min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+.wis-contest-ceremony__rest b { color: var(--contest-gold); font-weight: 800; white-space: nowrap; }
+.wis-contest-ceremony__trades { color: var(--exchange-muted); font-size: .8em; white-space: nowrap; }
+
+@keyframes wis-contest-pulse { 50% { opacity: .45; } }
+@keyframes wis-contest-shake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(3px, -2px); } 75% { transform: translate(-2px, -3px); } }
+@keyframes wis-contest-bounce { from { transform: translateY(6%) scale(.96); } to { transform: translateY(-10%) scale(1.06); } }
+@keyframes wis-contest-sweep { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+@keyframes wis-contest-fade { from { opacity: 0; } }
+@keyframes wis-contest-up { from { opacity: 0; transform: translateY(24px); } }
+@keyframes wis-contest-rise {
+  from { opacity: 0; transform: translate(-50%, 45%) scale(.55); }
+  55% { opacity: 1; }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes wis-contest-halo { from { opacity: .55; transform: scale(.92); } to { opacity: 1; transform: scale(1.08); } }
+@keyframes wis-contest-spot { from { opacity: .35; } to { opacity: .85; } }
+@keyframes wis-contest-fall {
+  0% { opacity: 0; transform: translateY(0) rotate(0); }
+  8% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(62cqw) rotate(760deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wis-contest-ceremony__roll { animation: none; }
+  .wis-contest-ceremony__roll > span { animation-duration: .9s; }
+  .wis-contest-ceremony__beam { animation-duration: 6s; }
+  .wis-contest-ceremony__figure { animation-name: wis-contest-fade; animation-timing-function: ease-out; transform: translateX(-50%); }
+  .wis-contest-ceremony__confetti i { animation-duration: calc(8s + var(--i) * .2s); }
+}
+@media (max-width: 959px) {
+  .wis-contest-ceremony__head { padding-inline: 0 96px; text-align: left; }
+  .wis-contest-ceremony__head p { justify-content: flex-start; }
+  /* Two lines per student: rank, name, score / profit, return, trades. */
+  .wis-contest-ceremony__rest li {
+    grid-template-columns: 3.4em auto auto minmax(0, 1fr); grid-template-areas: "rank name name score" ". profit return trades"; row-gap: 2px;
+  }
+  .wis-contest-ceremony__rest li > .wis-contest-ceremony__rank { grid-area: rank; }
+  .wis-contest-ceremony__rest li > strong { grid-area: name; }
+  .wis-contest-ceremony__rest li > b { grid-area: score; justify-self: end; }
+  .wis-contest-ceremony__rest li > em:nth-of-type(1) { grid-area: profit; }
+  .wis-contest-ceremony__rest li > em:nth-of-type(2) { grid-area: return; }
+  .wis-contest-ceremony__rest li > .wis-contest-ceremony__trades { grid-area: trades; justify-self: end; }
+}
+@media (max-width: 639px) {
+  /* Four buttons share one phone row: the contest button keeps only its trophy. */
+  .wis-contest-open__text { display: none; }
+  .wis-contest-strip__weight { display: none; }
+  /* Phones: the podium keeps its picture size and the whole result scrolls. */
+  .wis-contest-ceremony { overflow-y: auto; }
+  .wis-contest-ceremony__stage { flex: none; }
+  .wis-contest-ceremony__hall { flex: none; container: contest-hall / inline-size; }
+  .wis-contest-ceremony__scene { width: 100cqw; }
+  .wis-contest-ceremony__rest { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); }
+  .wis-contest-ceremony__close-text { display: none; }
+  .wis-contest-panel__field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

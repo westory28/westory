@@ -8383,6 +8383,11 @@ exports.getWisStockManagement = onCall(
   { region: 'us-central1', memory: '256MiB', maxInstances: 10 },
   wisStockHandlers.getWisStockManagement,
 );
+// 교사가 학급별로 여는 위스피 대회: 시작·종료 집계·취소·상태 조회.
+exports.manageWisStockContest = onCall(
+  { region: 'us-central1', memory: '256MiB', maxInstances: 4, timeoutSeconds: 120 },
+  require('./wisStockContest').createWisStockContest({ db }).manageWisStockContest,
+);
 exports.saveWisStock = onCall(
   { region: 'us-central1', memory: '256MiB', maxInstances: 10 },
   wisStockHandlers.saveWisStock,

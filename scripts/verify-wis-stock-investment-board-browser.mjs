@@ -149,6 +149,13 @@ export async function getWisStockInvestmentHistories(scope){
 }
 export function wisStockInvestmentHistoryError(){return '수익률 기록을 불러오지 못했습니다. 다시 시도해 주세요.';}
 `;
+// The display's contest strip reads its own service; keep it local and empty here.
+const contestStub = `export async function getWisStockContestState(){return{clockOffsetMs:0,classes:[],contests:[]};}
+export async function startWisStockContest(){throw Error('Unexpected contest start');}
+export async function finishWisStockContest(){throw Error('Unexpected contest finish');}
+export async function cancelWisStockContest(){throw Error('Unexpected contest cancel');}
+export const wisStockContestErrorMessage=()=>'대회 자료를 처리하지 못했습니다.';
+export const wisStockContestRetryable=()=>false;`;
 const bundle = await build({
   stdin: { contents: entry, loader: "tsx", resolveDir: root },
   bundle: true,
@@ -161,6 +168,14 @@ const bundle = await build({
     {
       name: "synthetic-board",
       setup(plugin) {
+        plugin.onResolve({ filter: /lib\/wisStockContestClient$/ }, () => ({
+          path: "contest",
+          namespace: "contest-fixture",
+        }));
+        plugin.onLoad({ filter: /.*/, namespace: "contest-fixture" }, () => ({
+          contents: contestStub,
+          loader: "ts",
+        }));
         plugin.onResolve(
           { filter: /lib\/wisStockInvestmentHistoryClient$/ },
           () => ({ path: "history", namespace: "history-fixture" }),

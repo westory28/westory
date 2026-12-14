@@ -256,6 +256,7 @@ const getHttpsCallable = async <RequestData = unknown, ResponseData = unknown>(
       "executeWisCommandFast",
       "getWisCommandStatusFast",
       "getWisStockManagement",
+      "manageWisStockContest",
       "manageWisStockWeeklyReport",
       "exportWisStockWeeklyReportData",
       "saveWisStock",

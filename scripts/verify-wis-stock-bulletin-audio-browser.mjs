@@ -29,9 +29,18 @@ export function watchWisStockExchange(year,semester,classKey,send){
  qa.fail=()=>send({status:'error',message:'연결 실패'});
  qa.emit();return()=>{qa.stops++;qa.stopped=true;};
 }`;
+// The display's contest strip reads its own service; keep it local and empty here.
+const contestStub = `export async function getWisStockContestState(){return{clockOffsetMs:0,classes:[],contests:[]};}
+export async function startWisStockContest(){throw Error('Unexpected contest start');}
+export async function finishWisStockContest(){throw Error('Unexpected contest finish');}
+export async function cancelWisStockContest(){throw Error('Unexpected contest cancel');}
+export const wisStockContestErrorMessage=()=>'대회 자료를 처리하지 못했습니다.';
+export const wisStockContestRetryable=()=>false;`;
 const bundle = await build({ stdin: { contents: entry, loader: 'tsx', resolveDir: root }, bundle: true, write: false, outdir: 'fixture', loader: { '.woff2': 'dataurl', '.woff': 'dataurl', '.webp': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl' }, plugins: [{ name: 'local-watcher', setup(plugin) {
   plugin.onResolve({ filter: /lib\/wisStockExchangeDisplayClient$/ }, () => ({ path: 'watcher', namespace: 'fixture' }));
   plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: watcher, loader: 'ts' }));
+  plugin.onResolve({ filter: /lib\/wisStockContestClient$/ }, () => ({ path: 'contest', namespace: 'contest-fixture' }));
+  plugin.onLoad({ filter: /.*/, namespace: 'contest-fixture' }, () => ({ contents: contestStub, loader: 'ts' }));
 } }] });
 const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
 const css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text.replace(/@import\s+(?:url\(["']?https?:[^)]*\)|["']https?:[^"']*["'])\s*;/g, '');

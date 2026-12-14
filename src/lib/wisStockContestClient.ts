@@ -1,0 +1,218 @@
+import { callWisStockService, wisStockErrorMessage } from "./wisStocksClient";
+
+// The display imports Firebase only through this module, so browser fixtures can
+// replace the whole contest service in one place.
+/** Orders placed just before the end are still filling: ask again shortly. */
+export function wisStockContestRetryable(failure: unknown) {
+  const reason = (failure as { details?: { reason?: string } })?.details
+    ?.reason;
+  return (
+    reason === "WIS_STOCK_CONTEST_SETTLING" ||
+    reason === "WIS_STOCK_CONTEST_NOT_ENDED"
+  );
+}
+
+export function wisStockContestErrorMessage(failure: unknown) {
+  const value = failure as { details?: { reason?: string }; code?: string };
+  if (value?.code === "functions/not-found" && !value.details?.reason)
+    return "대회 기능이 아직 준비되지 않았습니다. 잠시 뒤 다시 열어 주세요.";
+  return wisStockErrorMessage(failure).replace(
+    "주식 자료를 처리하지 못했습니다.",
+    "대회 자료를 처리하지 못했습니다.",
+  );
+}
+
+/** One ranked student. Scores are hundredths (7850 = 78.50점); returnBps 1234 = +12.34%. */
+export interface WisStockContestRow {
+  key: string;
+  rank: number;
+  displayName: string;
+  studentNumber: string;
+  netProfit: number;
+  returnBps: number;
+  capital: number;
+  tradeCount: number;
+  volume: number;
+  profitScore: number;
+  returnScore: number;
+  score: number;
+  avatarUrl?: string;
+}
+export interface WisStockContestResult {
+  computedAtMs: number;
+  classSize: number;
+  participantCount: number;
+  tradeCount: number;
+  rows: WisStockContestRow[];
+}
+export interface WisStockContest {
+  id: string;
+  grade: string;
+  classNumber: string;
+  status: "RUNNING" | "FINISHED";
+  startedAtMs: number;
+  endsAtMs: number;
+  endedAtMs?: number;
+  durationMinutes: number;
+  profitWeight: number;
+  returnWeight: number;
+  result?: WisStockContestResult;
+}
+export interface WisStockContestClass {
+  grade: string;
+  classNumber: string;
+}
+export interface WisStockContestState {
+  /** Server clock minus this device's clock when the answer arrived. */
+  clockOffsetMs: number;
+  classes: WisStockContestClass[];
+  contests: WisStockContest[];
+}
+
+const time = (value: unknown) =>
+  Number.isSafeInteger(value) && (value as number) >= 0;
+const int = (value: unknown) => Number.isSafeInteger(value);
+const text = (value: unknown) => typeof value === "string";
+const classPart = (value: unknown) =>
+  typeof value === "string" && /^\d{1,2}$/.test(value);
+const invalid = () =>
+  new Error("대회 자료를 확인하지 못했습니다. 다시 시도해 주세요.");
+
+function parseRow(row: WisStockContestRow) {
+  if (
+    !text(row?.key) ||
+    !int(row.rank) ||
+    row.rank < 1 ||
+    !text(row.displayName) ||
+    !text(row.studentNumber) ||
+    ![
+      row.netProfit,
+      row.returnBps,
+      row.capital,
+      row.tradeCount,
+      row.volume,
+      row.profitScore,
+      row.returnScore,
+      row.score,
+    ].every(int) ||
+    (row.avatarUrl !== undefined &&
+      !(
+        text(row.avatarUrl) &&
+        row.avatarUrl.startsWith("https://firebasestorage.googleapis.com/")
+      ))
+  )
+    throw invalid();
+  return row;
+}
+
+function parseContest(value: WisStockContest): WisStockContest {
+  if (
+    !text(value?.id) ||
+    !/^contest_[a-f0-9]{24}$/.test(value.id) ||
+    !classPart(value.grade) ||
+    !classPart(value.classNumber) ||
+    !["RUNNING", "FINISHED"].includes(value.status) ||
+    !time(value.startedAtMs) ||
+    !time(value.endsAtMs) ||
+    (value.endedAtMs !== undefined && !time(value.endedAtMs)) ||
+    !int(value.durationMinutes) ||
+    !int(value.profitWeight) ||
+    !int(value.returnWeight)
+  )
+    throw invalid();
+  if (value.status === "FINISHED") {
+    const result = value.result;
+    if (
+      !result ||
+      !time(result.computedAtMs) ||
+      !int(result.classSize) ||
+      !int(result.participantCount) ||
+      !int(result.tradeCount) ||
+      !Array.isArray(result.rows)
+    )
+      throw invalid();
+    result.rows.forEach(parseRow);
+  }
+  return value;
+}
+
+type Scope = { year: string; semester: string };
+
+async function call<T extends { nowMs: number }>(
+  scope: Scope,
+  payload: Record<string, unknown>,
+) {
+  const sentAt = Date.now();
+  const answer = await callWisStockService<T>("manageWisStockContest", {
+    ...scope,
+    ...payload,
+  });
+  if (!time(answer?.nowMs)) throw invalid();
+  // Midpoint of the round trip: the classroom PC's clock may be off.
+  const clockOffsetMs = Math.round(answer.nowMs - (sentAt + Date.now()) / 2);
+  return { answer, clockOffsetMs };
+}
+
+export async function getWisStockContestState(
+  scope: Scope,
+): Promise<WisStockContestState> {
+  const { answer, clockOffsetMs } = await call<{
+    nowMs: number;
+    classes: WisStockContestClass[];
+    contests: WisStockContest[];
+  }>(scope, { action: "STATE" });
+  if (
+    !Array.isArray(answer.classes) ||
+    !Array.isArray(answer.contests) ||
+    answer.classes.some(
+      (item) => !classPart(item?.grade) || !classPart(item?.classNumber),
+    )
+  )
+    throw invalid();
+  return {
+    clockOffsetMs,
+    classes: answer.classes,
+    contests: answer.contests.map(parseContest),
+  };
+}
+
+export async function startWisStockContest(
+  scope: Scope,
+  input: WisStockContestClass & {
+    durationMinutes: number;
+    profitWeight: number;
+  },
+) {
+  const { answer, clockOffsetMs } = await call<{
+    nowMs: number;
+    contest: WisStockContest;
+  }>(scope, { action: "START", ...input });
+  return { clockOffsetMs, contest: parseContest(answer.contest) };
+}
+
+/**
+ * `auto`: the time is up, so the server closes at the contest's exact end time.
+ * Otherwise `endAtMs` is when the teacher first pressed finish (server clock),
+ * kept the same on every retry.
+ */
+export async function finishWisStockContest(
+  scope: Scope,
+  contestId: string,
+  close: { auto: true } | { auto: false; endAtMs: number },
+) {
+  const { answer, clockOffsetMs } = await call<{
+    nowMs: number;
+    contest: WisStockContest;
+  }>(scope, {
+    action: "FINISH",
+    contestId,
+    ...(close.auto ? { auto: true } : { endAtMs: Math.round(close.endAtMs) }),
+  });
+  const contest = parseContest(answer.contest);
+  if (contest.status !== "FINISHED") throw invalid();
+  return { clockOffsetMs, contest };
+}
+
+export async function cancelWisStockContest(scope: Scope, contestId: string) {
+  await call<{ nowMs: number }>(scope, { action: "CANCEL", contestId });
+}

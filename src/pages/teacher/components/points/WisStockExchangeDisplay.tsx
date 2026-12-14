@@ -32,7 +32,14 @@ import {
   exitLabel,
   useWisStockBulletinAudio,
 } from "./useWisStockBulletinAudio";
+import { useWisStockContest } from "./useWisStockContest";
+import WisStockContestPanel, {
+  WisStockContestStrip,
+} from "./WisStockContestPanel";
+import WisStockContestCeremony from "./WisStockContestCeremony";
+import { createWisStockContestSound } from "./wisStockContestSound";
 import "./WisStockExchangeDisplay.css";
+import "./WisStockContest.css";
 
 function bulletinHeading(stocks: StockBulletinItem[]) {
   const lead = stocks[0];
@@ -195,6 +202,14 @@ export default function WisStockExchangeDisplay({
     return () => query.removeEventListener("change", update);
   }, []);
   const [venue, setVenue] = useState(initialVenue);
+  // 위스피 대회: the running contest's class drives the trade feed.
+  const contest = useWisStockContest(year, semester, classKey);
+  const [contestPanel, setContestPanel] = useState(false);
+  const contestSound = useMemo(() => createWisStockContestSound(), []);
+  useEffect(() => () => contestSound.close(), [contestSound]);
+  const feedClassKey = contest.focus
+    ? `${contest.focus.grade}:${contest.focus.classNumber}`
+    : classKey;
   const domestic = venue === "DOMESTIC";
   const unit = VENUES[venue].unit;
   const { board: overseas, refresh: refreshOverseas } =
@@ -211,15 +226,15 @@ export default function WisStockExchangeDisplay({
   const overseasLatest = overseas.status === "ready" ? overseas.latest : null;
   const overseasError = overseas.status === "error" ? overseas.message : null;
   const domesticWatch = useCallback<ExchangeWatch>(
-    (next) => watchWisStockExchange(year, semester, classKey, next),
-    [year, semester, classKey],
+    (next) => watchWisStockExchange(year, semester, feedClassKey, next),
+    [year, semester, feedClassKey],
   );
   // Subscribe once the snapshot that seeds the board has arrived.
   const overseasWatch = useMemo<ExchangeWatch>(
     () =>
       overseasFirst
         ? (next) =>
-            watchWisStockOverseasExchange(year, semester, classKey, next)
+            watchWisStockOverseasExchange(year, semester, feedClassKey, next)
         : (next) => {
             next(
               overseasError === null
@@ -228,7 +243,7 @@ export default function WisStockExchangeDisplay({
             );
             return () => {};
           },
-    [overseasFirst, overseasError, year, semester, classKey],
+    [overseasFirst, overseasError, year, semester, feedClassKey],
   );
   const initial = domestic ? domesticInitial : overseasInitial;
   const {
@@ -244,7 +259,9 @@ export default function WisStockExchangeDisplay({
   );
   const audio = useWisStockBulletinAudio(
     bulletin,
-    state.status === "ready" && !(state.market ?? initial).halted,
+    state.status === "ready" &&
+      !(state.market ?? initial).halted &&
+      !contest.ceremony,
   );
   const dismissBulletin = () => {
     audio.stop();
@@ -312,6 +329,21 @@ export default function WisStockExchangeDisplay({
     if (stock.previousClose !== null)
       breadth[direction(stock.price - stock.previousClose)]++;
   }
+  // Contests count domestic trades only; warn when they cannot happen now.
+  const domesticRules = initialMarket.rules;
+  const kstMinute = Math.floor(
+    ((Date.now() + 9 * 3_600_000) % 86_400_000) / 60_000,
+  );
+  const domesticHalted =
+    domestic && market
+      ? market.halted
+      : !initialMarket.studentOpen || domesticRules.halted;
+  const contestMarketNotice = domesticHalted
+    ? "지금 국내 주식 거래가 멈춰 있습니다. 시장을 연 뒤 대회를 시작해 주세요."
+    : kstMinute < domesticRules.openMinuteKst ||
+        kstMinute >= domesticRules.closeMinuteKst
+      ? `지금은 국내 주식 거래 시간이 아닙니다(${kstClock(domesticRules.openMinuteKst)}~${kstClock(domesticRules.closeMinuteKst)}).`
+      : "";
   const status =
     state.status === "ready"
       ? "실시간 연결"
@@ -329,7 +361,9 @@ export default function WisStockExchangeDisplay({
       aria-labelledby="wis-exchange-title"
       onCancel={(event) => {
         event.preventDefault();
-        if (bulletin) dismissBulletin();
+        if (contest.ceremony) contest.closeCeremony();
+        else if (contestPanel) setContestPanel(false);
+        else if (bulletin) dismissBulletin();
         else onClose();
       }}
     >
@@ -377,6 +411,21 @@ export default function WisStockExchangeDisplay({
           <div className="wis-exchange__actions">
             <button
               type="button"
+              className="wis-contest-open"
+              aria-label="위스피 대회"
+              aria-haspopup="dialog"
+              aria-expanded={contestPanel}
+              onClick={() => {
+                contestSound.prime();
+                contest.clearActionError();
+                setContestPanel((open) => !open);
+              }}
+            >
+              <span aria-hidden="true">🏆</span>
+              <span className="wis-contest-open__text">위스피 대회</span>
+            </button>
+            <button
+              type="button"
               aria-label="속보 알림음"
               aria-pressed={audio.sound}
               disabled={!audio.soundAvailable}
@@ -420,6 +469,17 @@ export default function WisStockExchangeDisplay({
           <div className="wis-exchange__error" role="status">
             {audio.message}
           </div>
+        )}
+        {contest.focus && contest.remainingMs !== null && (
+          <WisStockContestStrip
+            contest={contest.focus}
+            remainingMs={contest.remainingMs}
+            settling={contest.ceremony?.contest.id === contest.focus.id}
+            onFinish={() => {
+              contestSound.prime();
+              if (contest.focus) void contest.finish(contest.focus);
+            }}
+          />
         )}
         {state.status === "error" && (
           <div className="wis-exchange__error" role="alert">
@@ -558,7 +618,7 @@ export default function WisStockExchangeDisplay({
             key={`trades-${venue}`}
             trades={trades}
             rows={rows.trades}
-            classKey={classKey}
+            classKey={feedClassKey}
             session={tradeSession}
             unit={unit}
           />
@@ -610,6 +670,31 @@ export default function WisStockExchangeDisplay({
             </div>
           )}
         </div>
+        {contestPanel && (
+          <WisStockContestPanel
+            contest={contest}
+            preferredClassKey={
+              classKey === "all"
+                ? contest.focus
+                  ? feedClassKey
+                  : ""
+                : classKey
+            }
+            marketNotice={contestMarketNotice}
+            onPrimeSound={contestSound.prime}
+            onClose={() => setContestPanel(false)}
+          />
+        )}
+        {contest.ceremony && (
+          <WisStockContestCeremony
+            key={contest.ceremony.contest.id}
+            ceremony={contest.ceremony}
+            sound={contestSound}
+            soundOn={audio.sound && audio.soundAvailable}
+            onRetry={contest.retryCeremony}
+            onClose={contest.closeCeremony}
+          />
+        )}
       </div>
     </dialog>,
     document.body,
