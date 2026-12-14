@@ -1,5 +1,16 @@
 # 운영 배포 절차
 
+## 위스피 대회 기록: 반 전체 학생 저장·시상식 두 열 목록 전원 표시 (2026-12-14)
+
+- 사용자 지시: 서버 함수와 보안 규칙도 변경한다. 위스피 대회 기록에는 모든 학생의 투자 기록이 남게 하고, 1행 2열 형식(시상식 4위 이하 목록: 학생 한 줄, 두 열)은 그대로 둔다.
+- 커밋: `f9ea4ffc`.
+- 서버: `manageWisStockContest`가 대회를 끝낼 때 거래하지 않은 학급 학생을 `result.idle`(`key`·`displayName`·`studentNumber`, 번호순)로 함께 저장한다. 대상은 이미 읽던 그 반 위스피 계좌(`boardEligible !== false`)라 조회 수는 늘지 않고, `rows`+`idle` 수가 `classSize`와 같다. 위스피 계좌가 없는 학생(위스피를 한 번도 열지 않은 학생)은 들어가지 않는다. 커밋본 detached 작업 폴더에서 배포했다(`managewisstockcontest-00003-liz`, 트래픽 100%). `npx firebase`는 이 작업 폴더에서 실행 파일을 못 찾아 실패했고, 전역 `firebase` CLI로 배포했다.
+- 보안 규칙: 바꾸지 않았다. `wis_stock_contests`에는 허용 블록이 없어 학생·교사 화면이 직접 읽거나 쓸 수 없고, 교사 확인을 거치는 서버 함수만 접근한다. 반 전체 이름이 담기게 되어 직접 읽기·목록·쓰기·수정·삭제 차단을 `scripts/verify-wis-stock-access-rules.mjs`(`npm run test:wispi-access`)에 추가했다.
+- 화면: 시상식 두 열 목록이 4~10위에서 4위 이하 전원과 거래 없는 학생("거래 없음")으로 늘었다. 9명 이상이면 줄을 촘촘하게 하고, 목록은 화면 높이의 38%까지만 쓰며 나머지는 목록 안에서 스크롤한다(휴대폰은 화면 전체 스크롤). 목록은 한 덩어리로 올라오고 줄은 투명도만 바뀐다(줄이 움직이면 스크롤바가 깜빡였다). 대회 탭 순위표도 순위 뒤에 거래 없는 학생 행을 붙인다. Vercel `dpl_3SThg3Hpaajhe5oyBxeqcDd4tKpy`를 14:44 KST에 운영으로 승격했다. 운영 번들은 `main-JG5JjDTk.js`다.
+- 검증: `node --test functions/scripts/verify-wis-stock-contest.cjs`(거래 없는 학생 저장·게시 제외·다른 반 제외), `npm --prefix functions run check`, `npm run test:wispi-access`, `npm run build`, 독립 검토. 헤드리스 Edge에서 30명 반 시상식을 1920·1366·900·390 폭으로 확인했다. 운영 Chrome에서 배포 전에 끝난 3학년 4반 대회(20명)의 대회 탭 표와 시상식 다시 보기가 4~20위를 모두 보여 주는 것을 확인했다.
+- 알려진 사항: 이 배포 전에 끝난 대회에는 `idle`이 없어 거래하지 않은 학생이 기록에 없다(순위 학생은 모두 보인다).
+- 되돌리기: `git revert f9ea4ffc` 후 같은 방식으로 `manageWisStockContest`를 배포하고, Vercel에서 `dpl_6QPNeKwMtBt9kkFgad6xoKwsJdw8`(f1a8b78e)를 다시 승격한다. 새 화면은 `idle`이 없어도 동작하므로 함수만 되돌려도 된다.
+
 ## 위스피 전광판: 속보 알림음·음성 끝까지 재생 후 1초 텀 (2026-12-14)
 
 - 사용자 지시: 종목 알림음이 겹치면 끊긴다. 알림음이 다 들릴 때까지 다음 알림과 화면 경고 팝업은 기다리고, 그 사이에 텀을 둔다.
