@@ -1,5 +1,27 @@
 # 운영 배포 절차
 
+## 위스피 환전 수수료·국내 5분 시세·상장 폐지 하락 마감·시대별 종목 추가·대회 내역 탭 (2026-12-14)
+
+- 사용자 지시: ① 위스↔어스 환전에 수수료를 매기고 시장 규칙에서 교사가 정한다(기본 0.5%). ② 국내 가격 변동만 10분에서 5분으로 줄인다. ③ 남은 기간에 시대별로 10개씩 종목을 더한다(국내·해외 모두, 실제 종목명 패러디, 역사적 사실에 맞는 상승·하락). 사용자 선택은 "남은 두 시대 +20"이다. ④ 상장 폐지 종목은 하락세로 마감한다. ⑤ 대회 내역을 볼 수 있는 `대회` 탭을 만든다.
+- 커밋: `c20d4821`(본 변경), `f2331ae5`(교사 환전소 계산에 수수료 반영, `prepare-function-release.mjs --file-baseline`).
+- 서버 동작:
+  - 환전 수수료는 국내 시장 문서의 `exchangeFeeBps`다. 없으면 50(0.5%), 범위는 0~1000이다. 받는 금액에서 떼고 1 미만은 올린다. 학생 화면이 보낸 `feeBps`가 서버 값과 다르면 `WIS_STOCK_FX_FEE_CHANGED`로 막는다. 공개 문서 `wis_stock_public/current`에는 재게시(첫 열림·`publicationRevision` 변경·수수료 변경) 때만 실리고, 없으면 학생 화면도 50으로 본다. 규칙 저장 영수증에 이전·새 수수료를 남긴다.
+  - 국내 시세는 `priceIntervalMs` 5분(하루 거래 틱 60→120)이다. 가격 모델의 씨앗·국면·충격은 원래 10분 슬롯을 쓴다. 해외는 10분 그대로다. Cloud Scheduler `advanceWisStockPrices`는 `*/5 * * * *`이다.
+  - 상장 폐지 종목은 폐지 전 마지막 거래 틱 N개(국내 120·해외 42, 하루 장 길이)에 걸쳐 목표가 `max(1, min(상장가×0.5, 시작가×0.65))`로 내려간다. 시작가는 `stock.delistFrom`에 고정하고, 교사가 폐지를 미뤄도 그 값을 유지한다. 하루 가격 제한폭은 지키고(제한폭이 좁으면 하한에서 끝남), 이 구간에는 일시 정지(서킷)를 걸지 않는다. 마지막 틱에는 잡음이 없다. 모의 결과 국내 48회 하락 35~76%, 해외 30회 35~73%였다.
+  - 국내 종목은 100개(5·6주차 각 +10), 해외는 50개(산업 혁명·제국주의 각 +10)다. `MAX_STOCKS` 100이 국내 기획 종목으로 차서 **국내 수동 종목은 더 추가할 수 없다.** 새 로고 40개는 `public/wispi/catalog/`에 있다. 첫 상장은 해외 12/16(수), 국내 12/23 무렵이다.
+  - 대회 내역: `manageWisStockContest`의 `LIST`(학급 선택, 10개씩 커서, `.select` 투영). 색인 2개(`wis_stock_contests`: `status ASC, startedAtMs DESC` / `status, grade, classNumber ASC, startedAtMs DESC`)를 새로 만들었다.
+- 규칙: `wis_stock_public/current`에 `exchangeFeeBps`(정수) 허용. `node scripts/release-firestore-rules.mjs release`로 반영했다(predeploy 4종 통과, ruleset `60359dbc-aba9-4abe-9796-60e27de2fbcf`, 이전 `c3f98540-186d-41f7-9c9c-c9b02288ebcf`, 운영본=HEAD).
+- 검증: 위스피 단위 검사 9개 파일 148개, `npm --prefix functions run check`, `npm run test:wispi-trading`, `npm run test:wispi-graduation-event`(16묶음), `npm run test:wispi-access`, `npm run build`, prettier 통과. 배포 전 독립 검토 2회를 받아 지적(하락 목표 미달, 24시간 창 틱 0개, 예측 CPU, 저가 서킷 정지, 폐지 연기 때 기준가 재설정)을 고쳤다. 42일 예측 계산은 5분 기준 500ms다.
+- 배포(12/14 12:15~12:43 KST, 국내 장중):
+  - 국내 시장 관리 7개: `node scripts/prepare-wispi-overseas-release.mjs prepare|preflight|verify --release fee-5min-20261214`. 7개가 공유하는 운영 ZIP에서 `wisStocks.js`·`wisStockVenues.js`·`wisStockQuotePlan.js`·`wisStockFx.mjs`·카탈로그 2개를 커밋본으로 바꾸고, `index.js`는 스케줄 한 줄만 `*/5`로 고쳤다(266파일). 준비본에서 현재 검사 80개를 통과했다. revision: `activatewisstockcatalogexits-00006-led`, `activatewisstockcatalogplan-00011-mih`, `advancewisstockprices-00019-dut`, `getwisstockmanagement-00016-goq`, `savewisstock-00017-sav`, `savewisstockmarketrules-00015-nuf`, `setwisstockmarkethalted-00015-wap`(파일 대조 일치).
+  - 해외 5개는 `prepare-function-release.mjs`로 `b25cd8c1..HEAD` 변경만 각 운영 ZIP에 얹었다. 운영 파일이 더 오래된 함수는 `--file-baseline`을 썼다(`advanceWisStockOverseasPrices`: `wisStockFx.mjs=2405bb80`, `getWisStockOverseasManagement`: `wisStocks.js=43f34db1`). revision: `advancewisstockoverseasprices-00005-coy`, `getwisstockoverseasmanagement-00004-kib`, `activatewisstockoverseascatalogplan-00005-jiq`, `savewisstockoverseasmarketrules-00005-ric`, `setwisstockoverseasmarkethalted-00005-kuf`.
+  - `manageWisStockContest`: 커밋본 detached 작업 폴더에서 배포(`-00002-vaq`). 작업 폴더 루트에 `node_modules`가 없으면 predeploy 점검이 `typescript`를 못 찾으니 루트와 `functions` 둘 다 연결한다.
+  - `exchangeStudentWisStockCurrency`(`-00003-puv`, `wisStockTrading.js`·`wisStockFx.mjs`만): 배포 직후 같은 명령에서 `dpl_GcJ6DQjgtFbu36bYxrB32nNAvXdJ`(`c20d4821`)를 승격했다(12:42:57). 이 사이 옛 학생 화면은 `FEE_CHANGED`, 반대 순서면 새 화면이 `INPUT_INVALID`가 되므로 둘은 붙여서 한다. 이어 `dpl_BRSb379j8DitcTNSNmVG1D7ULpVZ`(`f2331ae5`, 번들 `main-SeRjApFi.js`)를 승격했다.
+- 운영 확인(교사 계정, Chrome, 주소 이동만): 시장 규칙에 `환전 수수료 0.5%` 칸과 "거래 시간 중 5분마다" 문구, 대회 탭에 오늘 대회 2건(8반·10반), 종목 관리 국내 55개 시세, 환전소 계산 1,000위스 → 수수료 4어스 제외 750어스. 배포 뒤 국내 시세 함수가 12:25부터 5분마다, 해외 함수가 10분마다 200으로 돌았고 경고·오류 로그와 `delistFrom` 관련 오류는 없었다. 운영 자료를 바꾸는 버튼은 누르지 않았다.
+- 비용: 국내 스케줄 실행이 하루 144→288회, 장중(08:00~18:00) 시세 쓰기·`onWisStockMarketTradingWrite` 트리거·학생/전광판 구독 읽기가 약 2배다. 국내 시장 문서는 100종목이 다 상장되면 약 817KB(상한 960KB)다.
+- 알려 둔 남은 점: 전광판 소식 만료(`wisStockDisplayBulletins.ts`)와 `wisStockPlanPreview.ts`는 10분 격자, 새 상장 종목의 첫 `nextTickAtMs`는 10분 뒤(`wisStockCatalogSchedule.js`), 하루 제한폭 10% 같은 좁은 설정에서는 폐지 차트가 하한에 붙어 끝남, `reservedMarketBytes`에 `delistFrom`(약 74B) 미반영, 작은 환전도 수수료 최소 1. `exportWisStockWeeklyReportData`는 11/27부터 옛 카탈로그 판이라 이번에도 바꾸지 않았다. 기존 실패 스크립트 `verify-refresh-contracts.mjs`·`verify-wis-stocks-browser.mjs`는 이번 변경과 무관하다.
+- 되돌리기: 해외 5개·환전 함수는 `output/wispi-fee-5min-20261214/<함수>-us-central1/release/original.zip`으로, 국내 7개는 `release/market-manifest.json`에 적힌 직전 revision·소스 generation(예: `activatewisstockcatalogexits-00005-huq`)으로 되돌린다. 프론트는 `git revert f2331ae5 c20d4821` 뒤 재배포하고, 규칙은 ruleset `c3f98540-186d-41f7-9c9c-c9b02288ebcf`로 release를 되돌린다. 국내 함수를 되돌리면 스케줄도 `*/10`으로 돌아간다.
+
 ## 위스피 전광판 학급별 위스피 대회 (2026-12-14)
 
 - 사용자 지시: 학급별 역사 수업 시간에 위스피 대회를 연다. 교사가 학급을 정해 시작 버튼을 누르면 그 학급의 거래가 모이고, 끝나면 학생별로 순위를 낸다. 순이익과 수익률은 일정 비율로 나눠 순위에 반영한다. 기존 전광판을 쓰고, 끝나면 두구두구 뒤 1~3위 아바타를 명예의 전당 시상대에 올리고, 4~10위는 아래에 1행 2열로 둔다.
