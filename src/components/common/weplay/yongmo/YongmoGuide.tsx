@@ -17,7 +17,7 @@ import "./yongmo-guide.css";
 
 /**
  * 길잡이: how 용모파기 is played, one picture to a page, in two parts: the
- * course of a game, turned page by page, and the six roles on one list, each
+ * course of a game, turned page by page, and the seven roles on one list, each
  * opened from its card to its side, aim and work by night and by day.
  * The pictures are original works in public/assets/weplay/yongmo (VISUALS.md
  * there) and load only once the guide is opened.
@@ -29,7 +29,7 @@ import "./yongmo-guide.css";
  * frame in native fullscreen as well, and stays a child of the button here.
  */
 
-type Side = "village" | "bandits";
+type Side = "village" | "bandits" | "traitor";
 type Part = "play" | "roles";
 /** What the physician may do for themself at this table: a room's rules, a solo game, or unknown (the lobby). */
 export type YongmoSelfGuard = YongmoTableRules | "solo";
@@ -62,10 +62,14 @@ const PARTS: { id: Part; label: string }[] = [
 const SIDE_ROLES: Record<Side, YongmoRole[]> = {
   village: ["constable", "physician", "shaman", "commoner"],
   bandits: ["bandit", "mole"],
+  traitor: ["traitor"],
 };
+/** Roles shown in red: the bandits' side and the traitor. */
+const BAD_ROLES: YongmoRole[] = ["bandit", "mole", "traitor"];
 const ROLE_ORDER: YongmoRole[] = [
   "bandit",
   "mole",
+  "traitor",
   "constable",
   "physician",
   "shaman",
@@ -74,9 +78,10 @@ const ROLE_ORDER: YongmoRole[] = [
 const ROLE_DOES: Record<YongmoRole, string> = {
   bandit: "밤에 한 사람을 습격하오.",
   mole: "염탐으로 도적을 찾으면 한패가 되오.",
+  traitor: "짝수 밤마다 한 사람을 암살하오.",
   constable: "밤에 한 사람이 도적인지 기찰하오.",
-  physician: "밤에 한 사람을 습격에서 지키오.",
-  shaman: "떠난 사람의 역할을 점치오.",
+  physician: "밤에 한 사람을 습격·암살에서 지키오.",
+  shaman: "저승에 간 사람의 역할을 점치오.",
   commoner: "말과 표로 도적을 찾소.",
 };
 
@@ -92,12 +97,17 @@ const PLAY_PAGES: Page[] = [
       {
         side: "village",
         label: "마을 편",
-        text: "도적을 모두 옥에 가두면 이기오.",
+        text: "도적을 모두 처형하면 이기오. 배신자가 있는 판에서는 배신자까지 사라져야 하오.",
       },
       {
         side: "bandits",
         label: "도적 편",
-        text: "도적과 한패가 된 끄나풀이 남은 사람의 절반이 되면 바로 이기오.",
+        text: "도적과 한패가 된 끄나풀이 남은 사람의 절반이 되면 이기오. 배신자가 살아 있으면 아직 아니오.",
+      },
+      {
+        side: "traitor",
+        label: "배신자",
+        text: "아홉 명·열두 명 판에만 있소. 혼자 남거나 단둘이 남을 때까지 살아남으면 홀로 이기오.",
       },
     ],
   },
@@ -116,8 +126,8 @@ const PLAY_PAGES: Page[] = [
       alt: "달밤에 담을 넘는 도적, 문을 지키는 의관, 등불을 든 포졸",
     },
     lines: [
-      "역할이 있는 사람은 밤에 한 사람을 고르오. 습격당한 이는 판에서 빠지오.",
-      "할 일이 없으면 ‘밤을 보낸다’를 누르오. 첫째 밤부터 습격이 있소.",
+      "역할이 있는 사람은 밤에 한 사람을 고르오. 고른 사람의 그림에 도장이 찍히오. 습격당한 이는 저승으로 가오.",
+      "첫날 밤에는 도적만 움직이고, 다른 역할은 둘째 밤부터 움직이오. 할 일이 없으면 ‘밤을 보낸다’를 누르오.",
       "여럿이 할 때 밤은 정해진 시간을 다 채우오. 빨리 골라도 일찍 밝지 않소.",
       "여럿이 할 때는 밤마다 먼저 한 줄을 쓰오. 도적 편은 한패와 귓속말을 하고, 나머지는 나만 보는 짐작을 적소.",
     ],
@@ -131,6 +141,8 @@ const PLAY_PAGES: Page[] = [
     lines: [
       "날이 밝으면 저마다 한 번 말하오. 말일 뿐 표는 아니오.",
       "아래 칸의 ‘밤 › 공론 › 지목 › 변론 › 판결’에서 금빛이 지금 차례요.",
+      "아홉 명·열두 명 방에서는 낮 동안 기록 칸 아래에 직접 써서 모두와 이야기할 수 있소. 하루에 열다섯 줄까지요.",
+      "방에서 쓴 글은 서버에 기록되고 선생님이 볼 수 있소. 친구에게 욕설이나 폭언을 하면 생활지도 대상이오.",
     ],
     itemKind: "says",
     items: [
@@ -148,8 +160,8 @@ const PLAY_PAGES: Page[] = [
     },
     lines: [
       "공론이 끝나면 도적 같은 이를 지목하오. 기권해도 되오.",
-      "가장 많이 지목된 한 사람이 최후의 변론에 서오.",
-      "표가 같게 갈리면 아무도 서지 않고 밤이 되오.",
+      "가장 많이 지목된 한 사람이 최후의 변론에 서오. 지목한 사람의 그림에 도장이 찍히오.",
+      "표가 같게 갈리거나, 기권이 가장 많이 지목된 사람의 표 이상이면 아무도 서지 않고 밤이 되오.",
       "누가 누구를 지목했는지는 알리지 않고 표 수만 알리오.",
     ],
   },
@@ -166,12 +178,12 @@ const PLAY_PAGES: Page[] = [
     ],
   },
   {
-    title: "하옥과 석방",
+    title: "처형과 석방",
     art: "verdict",
     lines: [
-      "나머지 사람이 하옥과 석방 가운데 하나에 표를 던지오.",
-      "하옥이 석방보다 많아야 옥에 가두오. 같으면 풀어 주오. 이때도 표 수만 알리오.",
-      "옥에 간 이는 판에서 빠지오. 그리고 다시 밤이 오오.",
+      "나머지 사람이 처형과 석방 가운데 하나에 표를 던지오.",
+      "처형이 석방보다 많아야 처형하오. 같으면 풀어 주오. 이때도 표 수만 알리오.",
+      "처형된 이는 저승으로 가 판에서 빠지오. 그리고 다시 밤이 오오.",
     ],
   },
   {
@@ -182,7 +194,8 @@ const PLAY_PAGES: Page[] = [
     },
     lines: [
       "낮에 살아 있는 사람 절반 넘게 ‘넘어가자’를 누르면 바로 다음으로 넘어가오. 누른 수는 기록 칸에 ‘넘어가기 (2/8)’처럼 나오오.",
-      "습격당하거나 옥에 간 사람은 기록 칸 아래에 바로 써서 저승 사람끼리 이야기하오. 산 사람은 보지 못하오.",
+      "습격·암살당하거나 처형된 사람은 저승으로 가오. 기록 칸 아래에 바로 써서 저승 사람끼리 이야기하오. 산 사람은 보지 못하오.",
+      "방에서 쓴 글(낮 채팅·변론·귓속말·저승 이야기)은 판이 끝난 뒤에도 서버에 남아 선생님이 볼 수 있소.",
       "고를 차례에 1분쯤 아무것도 누르지 않으면 허수아비가 대신 두오.",
       "‘돌아온다’를 누르면 내 자리로 돌아오오.",
       "세 번째에는 허수아비가 끝까지 두고, 30분 동안 여럿이 하기를 할 수 없소. 혼자 하기는 괜찮소.",
@@ -191,7 +204,7 @@ const PLAY_PAGES: Page[] = [
 ];
 
 const VILLAGE_WINS =
-  "도적을 모두 옥에 가두면 이기오. 살아 있는 도적과 한패가 된 끄나풀이 나머지 사람 수만큼 되면 지오.";
+  "도적을 모두 처형하면 이기오. 배신자가 있는 판에서는 배신자까지 사라져야 하오. 살아 있는 도적과 한패가 된 끄나풀이 나머지 사람 수만큼 되면 지오.";
 
 /** Whether the physician may tend themself, as this table allows it. */
 const selfGuardText = (rules?: YongmoSelfGuard) =>
@@ -208,63 +221,75 @@ const selfGuardText = (rules?: YongmoSelfGuard) =>
 /** Each role's side, how it wins, and what it does by night and by day. */
 const rolePages = (rules?: YongmoSelfGuard): Page[] => [
   {
-    title: "여섯 역할",
+    title: "일곱 역할",
     art: "roles",
     lines: [
       "도적은 어느 판이든 하나요. 다른 사람의 역할은 아무도 모르오.",
-      "다섯 명 판에는 끄나풀과 무당이 없소. 아홉 명 판부터는 끄나풀이 처음부터 도적과 한패요.",
+      "다섯 명 판에는 끄나풀과 배신자가 없소. 아홉 명 판의 끄나풀은 염탐으로 도적을 찾고, 열두 명 판의 끄나풀은 처음부터 도적과 한패요.",
     ],
   },
   ...(
     [
       [
         "bandit",
-        "살아 있는 도적과 한패가 된 끄나풀이 나머지 사람 수만큼 되면 바로 이기오. 도적이 모두 옥에 가면 지오.",
-        "첫째 밤부터 마을 사람 하나를 골라 습격하오. 고른 뒤에도 ‘바꾼다’로 그 밤 세 번까지 다시 고를 수 있소. 여럿이 할 때는 한패가 된 끄나풀과 귓속말을 나누오.",
-        "마을 사람인 척 공론에 끼오. 포졸·의관·무당·평민이라고 거짓으로 밝혀도 되오. 마을 사람이 옥에 가도록 지목과 판결을 이끄오.",
+        "살아 있는 도적과 한패가 된 끄나풀이 나머지 사람 수만큼 되면 이기오. 배신자가 살아 있으면 아직 아니오. 도적이 모두 처형되면 지오.",
+        "첫째 밤부터 한 사람을 골라 습격하오. 첫날 밤에는 도적만 움직이오. 고른 뒤에도 ‘바꾼다’로 그 밤 세 번까지 다시 고를 수 있소. 여럿이 할 때는 한패가 된 끄나풀과 귓속말을 나누오.",
+        "마을 사람인 척 공론에 끼오. 포졸·의관·무당·평민이라고 거짓으로 밝혀도 되오. 마을 사람이 처형되도록 지목과 판결을 이끄오.",
         [
           [
             "알아 둘 것",
-            "끄나풀은 도적을 찾아낸 그 밤에 바로 한패로 보이고, 그때부터 습격할 수 없소. 아홉 명 판부터는 처음부터 한패로 보이오.",
+            "끄나풀은 도적을 찾아낸 그 밤에 바로 한패로 보이고, 그때부터 습격할 수 없소. 열두 명 판에서는 처음부터 한패로 보이오. 배신자는 누구인지 모르니 습격할 수 있소.",
           ],
         ],
       ],
       [
         "mole",
-        "도적 편이오. 도적이 이기면 함께 이기오. 한패가 된 뒤에는 도적 편 수에 함께 세오. 도적이 모두 옥에 가면 끄나풀이 남아도 지오.",
-        "첫째 밤부터 한 사람을 염탐해 도적인지 알아보오. 고르자마자 결과를 알고, 도적을 찾으면 그 밤에 바로 한패가 되어 더는 염탐하지 않소. 아홉 명 판부터는 처음부터 도적을 알고 한패이니 염탐하지 않소. 여럿이 할 때는 귓속말에 끼오.",
+        "도적 편이오. 도적이 이기면 함께 이기오. 한패가 된 뒤에는 도적 편 수에 함께 세오. 도적이 모두 처형되면 끄나풀이 남아도 지오.",
+        "둘째 밤부터 한 사람을 염탐해 도적인지 알아보오. 고르자마자 결과를 알고, 도적을 찾으면 그 밤에 바로 한패가 되어 더는 염탐하지 않소. 열두 명 판에서는 처음부터 도적을 알고 한패이니 염탐하지 않소. 여럿이 할 때는 귓속말에 끼오.",
         "도적을 찾기 전부터 마을을 헷갈리게 하오. 거짓으로 역할을 밝히거나 마을 사람을 지목해 도적을 돕소.",
         [
           [
             "알아 둘 것",
-            "포졸이 기찰해도 끄나풀은 도적으로 나오지 않소. 한패가 되기 전에는 도적도 끄나풀을 모르니 습격당할 수 있소. 도적을 찾은 그 밤부터는(아홉 명 판부터는 처음부터) 습격당하지 않소.",
+            "포졸이 기찰해도 끄나풀은 도적으로 나오지 않소. 한패가 되기 전에는 도적도 끄나풀을 모르니 습격당할 수 있소. 도적을 찾은 그 밤부터는(열두 명 판에서는 처음부터) 습격당하지 않소.",
+          ],
+        ],
+      ],
+      [
+        "traitor",
+        "누구의 편도 아니오. 혼자 남거나 단둘이 남을 때까지 살아남으면 홀로 이기오. 그 전에 처형되거나 습격당하면 지오.",
+        "둘째·넷째처럼 짝수 밤마다 한 사람을 골라 암살하오. 도적도 노릴 수 있소. 첫날 밤과 홀수 밤에는 쉬오.",
+        "마을 사람인 척 공론에 끼오. 역할을 거짓으로 밝혀도 되오. 도적과 마을이 서로 줄어들도록 지목과 판결을 이끄오.",
+        [
+          [
+            "알아 둘 것",
+            "포졸이 기찰하면 배신자도 도적으로 나오오. 의관이 지킨 사람은 암살에서도 살아나오. 아홉 명·열두 명 판에 하나씩 있소.",
           ],
         ],
       ],
       [
         "constable",
         VILLAGE_WINS,
-        "첫째 밤부터 한 사람을 기찰해 도적인지 알아내오. 한 번 기찰한 사람은 다시 고를 수 없소.",
+        "둘째 밤부터 한 사람을 기찰해 도적인지 알아내오. 한 번 기찰한 사람은 다시 고를 수 없소.",
         "‘신분 밝히기’로 포졸임을 밝히고 기찰한 결과를 알릴 수 있소. 밝히면 도적에게 노려지기 쉽소.",
         [
           [
             "알아 둘 것",
-            "끄나풀은 기찰해도 도적이 아니라고 나오오. 도적 편도 포졸이라고 속일 수 있소.",
+            "끄나풀은 기찰해도 도적이 아니라고 나오고, 배신자는 도적으로 나오오. 도적 편도 포졸이라고 속일 수 있소.",
           ],
         ],
       ],
       [
         "physician",
         VILLAGE_WINS,
-        "첫째 밤부터 한 사람을 골라 지키오. 그 사람이 습격당하면 살려 내오. 같은 사람을 여러 밤 잇달아 지켜도 되오.",
-        "지킨 사람이 습격을 받고 살아났다면 그 사람은 도적이 아니오. 의관이라고 밝히면 도적의 표적이 되기 쉽소.",
+        "둘째 밤부터 한 사람을 골라 지키오. 그 사람이 습격이나 암살을 당하면 살려 내오. 같은 사람을 여러 밤 잇달아 지켜도 되오.",
+        "지킨 사람이 습격을 받고 살아났다면 그 사람은 대개 도적이 아니오. 다만 배신자는 도적도 노리오. 의관이라고 밝히면 도적의 표적이 되기 쉽소.",
         [["자기 지키기", selfGuardText(rules)]],
       ],
       [
         "shaman",
         VILLAGE_WINS,
-        "습격당하거나 옥에 간 사람 하나를 골라 역할을 점치오. 아직 떠난 사람이 없으면 쉬오.",
-        "‘신분 밝히기’로 점괘를 알려 옥에 간 이가 도적이었는지 마을에 알리오.",
+        "둘째 밤부터 저승에 간 사람 하나를 골라 역할을 점치오. 아직 저승에 간 사람이 없으면 쉬오.",
+        "‘신분 밝히기’로 점괘를 알려 처형된 이가 도적이었는지 마을에 알리오.",
         [
           [
             "알아 둘 것",
@@ -302,7 +327,7 @@ const picturesOf = (page: Page | undefined): string[] =>
     : page.art === "roles"
       ? ROLE_ORDER.map((role) => `role-${role}`)
       : page.art === "verdict"
-        ? ["guide-jail", "guide-free"]
+        ? ["guide-execute", "guide-free"]
         : "role" in page.art
           ? [`role-${page.art.role}`]
           : [page.art.scene];
@@ -376,7 +401,7 @@ function PageArt({
       <ul className="yongmo-guide-art is-roles">
         {ROLE_ORDER.map((role) => {
           const text = YONGMO_ROLE_TEXT[role];
-          const bad = SIDE_ROLES.bandits.includes(role);
+          const bad = BAD_ROLES.includes(role);
           return (
             <li key={role} className={bad ? "is-bad" : ""}>
               {/* The whole card is the button; only the page on show has
@@ -412,7 +437,12 @@ function PageArt({
       <div className="yongmo-guide-art is-pair">
         {(
           [
-            ["guide-jail", "하옥", "포졸이 묶인 사람을 옥에 들이는 모습", ""],
+            [
+              "guide-execute",
+              "처형",
+              "사또가 판결문에 붉은 인장을 찍고, 포졸이 죄인을 관아 문 밖으로 데리고 나가는 뒷모습",
+              "",
+            ],
             ["guide-free", "석방", "풀려나 기뻐하며 걸어가는 사람", "is-free"],
           ] as const
         ).map(([scene, stamp, alt, tone]) => (
@@ -429,7 +459,7 @@ function PageArt({
     const { role } = page.art;
     return (
       <figure
-        className={`yongmo-guide-art is-portrait${SIDE_ROLES.bandits.includes(role) ? " is-bad" : ""}`}
+        className={`yongmo-guide-art is-portrait${BAD_ROLES.includes(role) ? " is-bad" : ""}`}
       >
         <Picture
           shown={shown}

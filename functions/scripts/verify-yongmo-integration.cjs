@@ -178,7 +178,7 @@ async function main() {
   // --- a new game is closed: students are refused everywhere, teachers may try it
   await denied(deployed.commandYongmoRoom.run({ data: request('a').data }), ['unauthenticated']);
   await denied(command('a', 'lobby'));
-  await denied(command('a', 'create', { size: 6 }));
+  await denied(command('a', 'create', { size: 5 }));
   await denied(command('staff', 'lobby'));
   assert.equal(await rest('a', `${base}/yongmo_publication/yongmo-pagi`), 404, 'a student may ask and learns only that nothing is published');
   assert.deepEqual((await command('teacher', 'lobby')).rooms, []);
@@ -200,10 +200,11 @@ async function main() {
   // --- waiting room
   await denied(command('a', 'create', { size: 4 }), ['invalid-argument']);
   await denied(command('a', 'create', { size: 11 }), ['invalid-argument']);
-  const created = (await command('a', 'create', { size: 6 })).room;
+  for (const size of [6, 7, 8, 10]) await denied(command('a', 'create', { size }), ['invalid-argument']);
+  const created = (await command('a', 'create', { size: 9 })).room;
   assert.equal(created.status, 'waiting');
-  assert.equal((await command('a', 'create', { size: 9 })).room.id, created.id, 'a repeated create returns the room already made');
-  assert.deepEqual((await command('b', 'lobby')).rooms, [{ id: created.id, host: '학생a', count: 1, size: 6 }]);
+  assert.equal((await command('a', 'create', { size: 12 })).room.id, created.id, 'a repeated create returns the room already made');
+  assert.deepEqual((await command('b', 'lobby')).rooms, [{ id: created.id, host: '학생a', count: 1, size: 9 }]);
   assert.equal(await rest('b', roomPath(created.id)), 403, 'a room is unreadable before joining');
   assert.equal(await rest('b', `${base}/yongmo_rooms`), 403, 'rooms cannot be listed by a browser');
   await denied(command('a', 'start', { roomId: created.id }), ['failed-precondition']);
@@ -213,6 +214,8 @@ async function main() {
   assert.equal((await command('b', 'lobby')).room.id, created.id, 'the lobby returns the room this account is in');
   await denied(command('b', 'size', { roomId: created.id, size: 5 }));
   await denied(command('a', 'size', { roomId: created.id, size: 2 }), ['invalid-argument']);
+  await denied(command('a', 'size', { roomId: created.id, size: 6 }), ['invalid-argument']);
+  assert.equal((await command('a', 'size', { roomId: created.id, size: 12 })).room.size, 12);
   assert.equal((await command('a', 'size', { roomId: created.id, size: 5 })).room.size, 5);
   await denied(command('b', 'start', { roomId: created.id }));
   await denied(command('d', 'pick', { roomId: created.id, slot: 0 }));
@@ -441,6 +444,13 @@ async function main() {
   const secondAway = (await command('c', 'pick', { roomId: absent.id, slot: freeSlot })).room;
   assert.deepEqual([secondAway.game.seats[dSeat].away, secondAway.game.phase], [2, 'night']);
   await command('d', 'back', { roomId: absent.id });
+  // On a game's first night only the bandit moves (2026-12-15): d is dealt the
+  // bandit here, so d owes the night and c has nothing to answer.
+  {
+    const roles = (await vault(absent.id)).game.roles.map((role) => (role === 'bandit' ? 'commoner' : role));
+    roles[dSeat] = 'bandit';
+    await db.doc(`${roomPath(absent.id)}/vault/game`).update({ 'game.roles': roles });
+  }
   // Time without movement carries into the next phase, counted to the deadline only:
   // d has owed the night for 30s, but its clock ran out 15s ago, so 15s are added.
   assert.equal((await command('c', 'act', { roomId: absent.id, target: -1 })).room.game.phase, 'night', 'resting does not bring the morning');
@@ -571,15 +581,18 @@ async function main() {
 
   // --- by night the bandits' side whispers among itself; nobody else's screen changes
   const denPeople = ['a', 'b', 'c', 'e'];
-  // Six seats, so the side of two (the bandit and a mole that finds it) is still
+  // Nine seats, so the side of two (the bandit and a mole that finds it) is still
   // fewer than the rest once one of them falls, and the game goes on.
-  const denId = (await command('a', 'create', { size: 6 })).room.id;
+  const denId = (await command('a', 'create', { size: 9 })).room.id;
   for (const label of denPeople.slice(1)) await command(label, 'join', { roomId: denId });
   const denStarted = (await command('a', 'start', { roomId: denId })).room;
   const denSeat = (label) => denStarted.seatOf[uid(label)];
   // The strips are laid so that a draws the bandit, b the mole, c the constable and e the physician.
-  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner'] });
+  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'constable', 'physician', ...Array(5).fill('commoner')] });
   for (const [index, label] of denPeople.entries()) await command(label, 'pick', { roomId: denId, slot: index });
+  // Only the bandit acts on the first night: the scene is set on the second, as if the first day had passed quietly.
+  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.day': 2 });
+  await db.doc(roomPath(denId)).update({ 'game.day': 2 });
   const denNight = (await db.doc(roomPath(denId)).get()).data();
   assert.equal(denNight.game.phase, 'night');
   const whisper = (label, text) => command(label, 'whisper', { roomId: denId, text });
@@ -589,7 +602,7 @@ async function main() {
   const first = await whisper('a', '  포졸부터\n치세  ');
   assert.deepEqual([first.whispered, first.room.revision, first.room.updatedAtMs], [true, denNight.revision, denNight.updatedAtMs], 'a whisper writes nothing the whole room listens to');
   const heard = await denSeats();
-  assert.deepEqual(heard.a.den, [{ seat: denSeat('a'), day: 1, text: '포졸부터 치세' }], 'one plain line');
+  assert.deepEqual(heard.a.den, [{ seat: denSeat('a'), day: 2, text: '포졸부터 치세' }], 'one plain line');
   for (const label of ['b', 'c', 'e']) assert.equal(JSON.stringify(heard[label]), JSON.stringify(quiet[label]), `${label}'s seat is untouched by the whisper`);
   for (const label of ['b', 'c']) assert.equal((await whisper(label, '들리오?')).whispered, undefined, `${label} is not of the side and cannot whisper`);
   assert.equal((await vault(denId)).den.length, 1);
@@ -611,19 +624,19 @@ async function main() {
   const looked = await command('b', 'act', { roomId: denId, target: denSeat('a') });
   assert.equal(looked.room.revision, denNight.revision, 'a look writes nothing the whole room listens to');
   const found = await vault(denId);
-  assert.deepEqual([found.game.contact, found.game.acts[denSeat('a')], found.game.dropped], [1, undefined, [denSeat('a')]],
+  assert.deepEqual([found.game.contact, found.game.acts[denSeat('a')], found.game.dropped], [2, undefined, [denSeat('a')]],
     'choosing nothing again, the bandit would be chosen for at dawn');
   assert.ok(found.watch[denSeat('a')].since > Date.now() - 60_000, 'the bandit owes its choice again from now, not from its first pick');
   const contacted = await denSeats();
   assert.deepEqual([contacted.a.me.mates, contacted.a.me.act], [[{ seat: denSeat('b'), role: 'mole' }], -1], 'the bandit knows the mole at once');
   assert.equal(contacted.a.me.action.targets.includes(denSeat('b')), false, 'and can no longer raid it');
-  assert.deepEqual(contacted.b.me.facts, [{ kind: 'spy', day: 1, target: denSeat('a'), bandit: true }]);
+  assert.deepEqual(contacted.b.me.facts, [{ kind: 'spy', day: 2, target: denSeat('a'), bandit: true }]);
   assert.deepEqual([contacted.b.me.action, contacted.b.den.length], [null, 6], 'the mole looks no more and reads the side');
   for (const label of ['c', 'e']) assert.equal(JSON.stringify(contacted[label]), JSON.stringify(quiet[label]), `${label} is told nothing of the contact`);
   assert.equal((await whisper('b', '찾았소')).whispered, true, 'a mole that has found the bandits whispers with them');
   const joined = await denSeats();
   assert.deepEqual([joined.b.den.length, joined.b.den[0].text, joined.b.den.at(-1).text], [7, '포졸부터 치세', '찾았소'], 'and reads what was whispered before it came');
-  assert.deepEqual(joined.a.den.at(-1), { seat: denSeat('b'), day: 1, text: '찾았소' });
+  assert.deepEqual(joined.a.den.at(-1), { seat: denSeat('b'), day: 2, text: '찾았소' });
   for (const label of ['c', 'e']) assert.equal(JSON.stringify(joined[label]), JSON.stringify(quiet[label]), `${label} never hears the side`);
   assert.equal(JSON.stringify((await db.doc(roomPath(denId)).get()).data()).includes('찾았소'), false, 'no whisper reaches the room record');
   // Passing the night after that means it: dawn no longer chooses for the bandit.
@@ -633,21 +646,36 @@ async function main() {
   // The bandit raids c after all, the constable, whom nobody guards.
   await command('a', 'act', { roomId: denId, target: denSeat('c') });
   await db.doc(roomPath(denId)).update({ deadlineMs: Date.now() - 1 });
-  const dawn = (await command('a', 'advance', { roomId: denId, phase: 'night', day: 1 })).room;
+  const dawn = (await command('a', 'advance', { roomId: denId, phase: 'night', day: 2 })).room;
   assert.deepEqual([dawn.game.phase, dawn.game.alive[denSeat('c')], dawn.game.alive[denSeat('b')]], ['talk', false, true], 'the raid falls on c, never on the new partner');
   assert.equal((await whisper('a', '낮에도?')).whispered, undefined, 'nobody whispers by day');
   const daylight = await denSeats();
   assert.deepEqual(['den' in daylight.a, 'den' in daylight.b], [false, false], 'the whispers are off the screen by day');
   assert.equal((await vault(denId)).den.length, 7, 'and kept for the next night');
 
+  // --- at nine seats the living talk freely by day; the room record carries it
+  const chat = (label, text) => command(label, 'chat', { roomId: denId, text });
+  const said = await chat('e', '  어젯밤 포졸이\n당했소  ');
+  assert.equal(said.chatted, true);
+  // `at`: the line falls after the day's statements made so far (the bots speak at dawn).
+  const spokenBefore = said.room.game.speeches.filter((speech) => speech.day === 2 && !speech.plea).length;
+  assert.deepEqual(said.room.game.chat, [{ day: 2, seat: denSeat('e'), phase: 'talk', at: spokenBefore, text: '어젯밤 포졸이 당했소' }], 'one plain line for the whole table');
+  assert.equal((await chat('c', '나는 죽었소')).chatted, undefined, 'the fallen do not talk with the living');
+  await denied(chat('e', ' \u200b '), ['invalid-argument']);
+  // Fifteen lines a day each.
+  for (let count = 1; count <= 15; count += 1) await chat('a', `${count}`);
+  await denied(chat('a', '한 줄 더'), ['resource-exhausted']);
+  const chatted = (await db.doc(roomPath(denId)).get()).data();
+  assert.equal(chatted.game.chat.length, 16);
+
   // --- the fallen talk among themselves, and none of the living reads it
   const ghost = (label, text) => command(label, 'ghost', { roomId: denId, text });
   assert.deepEqual([daylight.c.ghosts, 'ghosts' in daylight.a, 'ghosts' in daylight.e], [[], false, false], 'only the fallen are given the talk of the fallen');
   assert.equal((await ghost('a', '살아서도?')).ghosted, undefined, 'the living cannot speak there');
   const spoken = await ghost('c', '  억울하오\n포졸이었소  ');
-  assert.deepEqual([spoken.ghosted, spoken.room.revision], [true, dawn.revision], 'a word among the fallen writes nothing the room listens to');
+  assert.deepEqual([spoken.ghosted, spoken.room.revision], [true, chatted.revision], 'a word among the fallen writes nothing the room listens to');
   const mourned = await denSeats();
-  assert.deepEqual(mourned.c.ghosts, [{ seat: denSeat('c'), day: 1, text: '억울하오 포졸이었소' }], 'one plain line');
+  assert.deepEqual(mourned.c.ghosts, [{ seat: denSeat('c'), day: 2, text: '억울하오 포졸이었소' }], 'one plain line');
   for (const label of ['a', 'b', 'e']) assert.equal(JSON.stringify(mourned[label]), JSON.stringify(daylight[label]), `${label} never hears the fallen`);
   assert.equal(JSON.stringify((await db.doc(roomPath(denId)).get()).data()).includes('억울하오'), false, 'no word of the fallen reaches the room record');
   await denied(ghost('c', ' ​ '), ['invalid-argument']);
@@ -655,6 +683,17 @@ async function main() {
   await denied(ghost('c', '한 줄 더'), ['resource-exhausted']);
   assert.equal((await vault(denId)).ghosts.length, 8, 'eight lines a day');
   for (const label of denPeople) await command(label, 'leave', { roomId: denId });
+  // The last one out ends the game, and its talk is kept for the teachers: whispers, the day's talk, the fallen's.
+  const talkKept = (await db.collection(`${base}/yongmo_talk`).where('roomId', '==', denId).get()).docs.map((entry) => entry.data());
+  assert.equal(talkKept.length, 1);
+  assert.deepEqual(talkKept[0].lines.slice(0, 2).map((line) => [line.kind, line.day, line.text]), [['den', 2, '포졸부터 치세'], ['den', 2, '가'.repeat(40)]]);
+  assert.deepEqual(['den', 'day', 'ghost'].map((kind) => talkKept[0].lines.filter((line) => line.kind === kind).length), [7, 16, 8]);
+  assert.deepEqual([talkKept[0].seats[denSeat('a')].uid, talkKept[0].seats[denSeat('a')].name, talkKept[0].size], [uid('a'), '학생a', 9]);
+  assert.equal(talkKept[0].seats.filter((seat) => seat.bot).length, 5);
+  assert.equal(await rest('a', `${base}/yongmo_talk/${denId}_1`), 403, 'a student cannot read the kept talk');
+  await denied(command('a', 'talk'), ['permission-denied']);
+  const read = (await command('teacher', 'talk')).talk;
+  assert.equal(read[0].roomId, denId, 'teachers read it, newest first');
 
   // --- the week's ranking: a win is kept by those who saw the game out
   const rankId = (await command('a', 'create', { size: 5 })).room.id;
@@ -846,7 +885,7 @@ async function main() {
   // --- rooms past their time are removed when the next one is made
   await db.doc(roomPath('stale-room')).set({ id: 'stale-room', status: 'closed', expiresAtMs: Date.now() - 60_000, participantUids: [], members: [] });
   await db.doc(`${roomPath('stale-room')}/vault/game`).set({ game: {} });
-  await command('e', 'create', { size: 7 });
+  await command('e', 'create', { size: 9 });
   assert.equal((await db.doc(roomPath('stale-room')).get()).exists, false);
   assert.equal((await db.doc(`${roomPath('stale-room')}/vault/game`).get()).exists, false);
   assert.equal(seen.plea > 0 && seen.jailed + seen.released > 0, true, `pleas and verdicts were played: ${JSON.stringify(seen)}`);

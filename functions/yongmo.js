@@ -179,6 +179,23 @@ const inDen = (G, seat) => !!G.alive[seat] && (G.roles[seat] === 'bandit' || (G.
 // they can no longer act, and nothing they say reaches the living. Each says at
 // most GHOST_DAY lines a day; the game keeps the last GHOST_KEEP for them.
 const GHOST_DAY = 8, GHOST_KEEP = 40;
+// What players wrote themselves in a game, in the order of its days: the
+// bandits' whispers by night, then the day's talk and the accused's lines, and
+// the fallen's talk. Kept for the teachers once the game is over (user's
+// instruction, 2026-12-15: the table is told its talk stays on the server and
+// that abusing a friend in it is a matter for the school's guidance).
+const TALK_KINDS = ['den', 'day', 'plea', 'ghost'];
+const talkOf = (G, state) => [
+  ...(Array.isArray(state.den) ? state.den : []).map((entry) => ({ kind: 'den', ...entry })),
+  ...(G.chat || []).map((entry) => ({ kind: 'day', ...entry })),
+  ...(G.lines || []).map((entry) => ({ kind: 'plea', ...entry })),
+  ...(Array.isArray(state.ghosts) ? state.ghosts : []).map((entry) => ({ kind: 'ghost', ...entry })),
+].map((entry, order) => ({ kind: entry.kind, day: entry.day, seat: entry.seat, text: String(entry.text || ''), order }))
+  .sort((a, b) => a.day - b.day || TALK_KINDS.indexOf(a.kind) - TALK_KINDS.indexOf(b.kind) || a.order - b.order)
+  .map(({ order, ...entry }) => entry);
+// Tables seat five, nine or twelve (user's instruction, 2026-12-15).
+const TALK_LIST = 30;
+const SIZE_ASK = '인원은 5명, 9명, 12명 가운데에서 골라 주세요.';
 const amongGhosts = (G, seat) => G.alive[seat] === false && G.phase !== 'draw' && G.phase !== 'end';
 // How many of those with a say have asked to move on from this stage, for every
 // screen. Once anyone has asked, the count stays (0 when those who asked have
@@ -236,6 +253,18 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const collection = (scope, name) => db.collection(`years/${scope.year}/semesters/${scope.semester}/${name}`);
   const roomRef = (scope, roomId) => collection(scope, 'yongmo_rooms').doc(roomId);
   const vaultRef = (scope, roomId) => roomRef(scope, roomId).collection('vault').doc('game');
+  // A game's talk outlives its room, for the semester; only teachers read it, through `talk`.
+  const keepTalk = (transaction, scope, room, state, atMs) => {
+    const G = state?.game, lines = G ? talkOf(G, state) : [];
+    if (!lines.length) return;
+    const uidOf = Object.fromEntries(Object.entries(room.seatOf || {}).map(([uid, seat]) => [seat, uid]));
+    transaction.set(collection(scope, 'yongmo_talk').doc(`${room.id}_${room.round}`), {
+      schemaVersion: 1, roomId: room.id, round: room.round, size: G.size, winner: G.winner || '', ended: G.phase === 'end', endedAtMs: atMs,
+      seats: G.seats.map((seat, index) => ({ name: text(seat.name, 12), ...(uidOf[index] ? { uid: uidOf[index] } : { bot: true }),
+        ...(state.roster?.[index] ? { label: state.roster[index].label, classLabel: state.roster[index].classLabel } : {}) })),
+      lines,
+    });
+  };
   const seatRef = (scope, roomId, uid) => roomRef(scope, roomId).collection('seats').doc(uid);
   const playerRef = (scope, uid) => collection(scope, 'yongmo_players').doc(uid);
   // Server-only: no rule opens it. Read once when a game begins, and by the management screen.
@@ -404,6 +433,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     }
     if (G.phase === 'end' && !before.stage.startsWith('end/')) {
       const won = record(transaction, scope, core, room, state, atMs);
+      keepTalk(transaction, scope, room, state, atMs);
       // The winners are paid what the game began with, once this transaction is
       // in; those already paid for today's wins when it began are not.
       const paid = state.prize > 0 ? won.filter((seat) => !state.capped?.includes(seat)) : [];
@@ -619,8 +649,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         ...(keptOutUntilMs ? { keptOutUntilMs } : {}) })),
 
     async create(transaction, scope, actor, data) {
-      const { YONGMO_MIN_PLAYERS, YONGMO_MAX_PLAYERS } = await loadCore();
-      if (!Number.isInteger(data.size) || data.size < YONGMO_MIN_PLAYERS || data.size > YONGMO_MAX_PLAYERS) fail('invalid-argument', '인원을 다시 골라 주세요.');
+      const { YONGMO_SIZES } = await loadCore();
+      if (!YONGMO_SIZES.includes(data.size)) fail('invalid-argument', SIZE_ASK);
       const { room: existing, keptOutUntilMs } = await standing(transaction, scope, actor);
       if (existing) return result(existing);
       if (keptOutUntilMs) keptOut(keptOutUntilMs);
@@ -654,10 +684,11 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     },
 
     async size(transaction, scope, actor, data) {
-      const { YONGMO_MIN_PLAYERS, YONGMO_MAX_PLAYERS } = await loadCore();
+      const { YONGMO_SIZES } = await loadCore();
       const room = await readRoom(transaction, scope, data.roomId);
       if (room.hostUid !== actor.uid || room.status !== 'waiting') fail('permission-denied', '방을 만든 사람만 인원을 바꿀 수 있습니다.');
-      if (!Number.isInteger(data.size) || data.size < Math.max(YONGMO_MIN_PLAYERS, room.members.length) || data.size > YONGMO_MAX_PLAYERS) fail('invalid-argument', '인원을 다시 골라 주세요.');
+      if (!YONGMO_SIZES.includes(data.size)) fail('invalid-argument', SIZE_ASK);
+      if (data.size < room.members.length) fail('invalid-argument', '이미 들어온 사람보다 적은 인원은 고를 수 없습니다.');
       if (room.size === data.size) return result(room);
       const atMs = now(), update = { size: data.size, revision: room.revision + 1, updatedAtMs: atMs, expiresAtMs: atMs + WAITING_MS };
       transaction.update(roomRef(scope, room.id), update);
@@ -671,6 +702,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (room.status === 'playing') return result(room);
       if (room.hostUid !== actor.uid || room.status !== 'waiting') fail('permission-denied', '방을 만든 사람만 판을 시작할 수 있습니다.');
       if (room.members.length < MIN_HUMANS) fail('failed-precondition', '두 사람 이상 모여야 시작할 수 있습니다.');
+      // A room made while other sizes were offered waits for one of these.
+      if (!core.YONGMO_SIZES.includes(room.size)) fail('failed-precondition', SIZE_ASK);
       // The semester's pace and rules, and how the ranking names each student
       // at the table (teachers and staff are not ranked): all read once, here.
       // Also how many wins each student has been paid for today, in the same read.
@@ -740,7 +773,10 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (!members.length) {
         transaction.update(roomRef(scope, room.id), { ...base, status: 'closed', deadlineMs: 0, expiresAtMs: atMs });
         // The last one out closes a game in play: everyone it started with has lost it.
-        if (state?.game) record(transaction, scope, core, { participantUids: [] }, state, atMs);
+        if (state?.game) {
+          record(transaction, scope, core, { participantUids: [] }, state, atMs);
+          keepTalk(transaction, scope, room, state, atMs);
+        }
         return result(null);
       }
       if (room.status !== 'playing' || !state?.game) {
@@ -775,8 +811,20 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (!identifier(data.roomId)) fail('invalid-argument', '방을 다시 확인해 주세요.');
       const room = (await transaction.get(roomRef(scope, data.roomId))).data();
       if (!room || room.status === 'closed') return result(null);
+      // A game closed while it is played keeps its talk too: a teacher may close it for what was said.
+      if (room.status === 'playing') {
+        const state = (await transaction.get(vaultRef(scope, room.id))).data();
+        if (state?.round === room.round) keepTalk(transaction, scope, room, state, now());
+      }
       transaction.update(roomRef(scope, data.roomId), { status: 'closed', deadlineMs: 0, expiresAtMs: now(), revision: room.revision + 1, updatedAtMs: now() });
       return result(null);
+    },
+
+    // What players wrote in the semester's games, newest first: for teachers and permitted staff.
+    async talk(transaction, scope, actor) {
+      if (!actor.manager) fail('permission-denied', '게임 관리 권한이 필요합니다.');
+      const found = await transaction.get(collection(scope, 'yongmo_talk').orderBy('endedAtMs', 'desc').limit(TALK_LIST));
+      return result(null, { talk: found.docs.map((entry) => entry.data()) });
     },
 
     // The semester's pace (how long each phase may take) and rules (whether and
@@ -916,6 +964,16 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       state.ghosts = [...ghosts, { seat, day: G.day, text: line }].slice(-GHOST_KEEP);
       state.ghostSaid = { ...(state.ghostSaid || {}), [seat]: { day: G.day, count: said + 1 } };
     },
+    // A line to the whole table by day, at tables of nine and more (user's
+    // instruction, 2026-12-15). The game keeps it with the rest of the day, so
+    // what was said stays on the record the players were warned of.
+    chat(core, G, seat, data) {
+      if (!core.yongmoChatOpen(G) || !G.alive[seat]) settled('phase');
+      const text = words(data.text);
+      if (!text) fail('invalid-argument', '보낼 말을 적어 주세요.');
+      if (!core.yongmoChatLeft(G, seat)) fail('resource-exhausted', `오늘은 ${core.YONGMO_CHAT_DAY}줄까지 쓸 수 있소.`);
+      core.yongmoChatLine(G, seat, text);
+    },
     // The accused's own words during their plea, for the whole table. Writing
     // does not end the plea; their plea, the clock or the table's ask does.
     line(core, G, seat, data) {
@@ -983,6 +1041,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         expiresAtMs: atMs, revision: room.revision + 1, updatedAtMs: atMs });
       // Everyone was sent away: the game counts, and as lost, for all it started with.
       record(transaction, scope, core, { participantUids: [] }, state, atMs);
+      keepTalk(transaction, scope, room, state, atMs);
       return result(null, left);
     }
     const next = commit(transaction, scope, core, { ...room, ...membership }, state, before, membership);
@@ -990,9 +1049,10 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     // `whispered`: the line was kept. One refused (day, not of the side) answers without it.
     // `lined`: the accused's line was kept. One refused (the plea is over) answers without it.
     // `ghosted`: the line among the fallen was kept. One refused (alive, game over) answers without it.
+    // `chatted`: the day's line was kept. One refused (night, fallen) answers without it.
     return result(left.dismissed ? null : next, { ...left, ...(data.action === 'hurry' ? { hurried: true } : {}),
       ...(data.action === 'whisper' ? { whispered: true } : {}), ...(data.action === 'line' ? { lined: true } : {}),
-      ...(data.action === 'ghost' ? { ghosted: true } : {}) });
+      ...(data.action === 'ghost' ? { ghosted: true } : {}), ...(data.action === 'chat' ? { chatted: true } : {}) });
   };
 
   const commandYongmoRoom = async (request) => {
@@ -1000,7 +1060,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     const scope = scopeFrom(request.data), data = request.data || {}, action = data.action;
     const command = Object.hasOwn(commands, action) ? commands[action] : Object.hasOwn(moves, action) ? play : null;
     if (!command) fail('invalid-argument', '알 수 없는 요청입니다.');
-    const readOnly = action === 'lobby' || action === 'rooms' || action === 'settings' || action === 'ranking';
+    const readOnly = ['lobby', 'rooms', 'settings', 'ranking', 'talk'].includes(action);
     // The orders of the attempt that went in (a retried transaction starts its list again).
     let written = [];
     const response = await db.runTransaction(async (transaction) => {

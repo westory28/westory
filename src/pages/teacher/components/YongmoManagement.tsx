@@ -20,6 +20,7 @@ import {
   yongmoErrorMessage,
   type YongmoManagedRoom,
   type YongmoRewards,
+  type YongmoTalkLog,
 } from "../../../lib/yongmoRoom";
 import { yongmoDayName } from "../../../lib/yongmoText";
 import {
@@ -45,6 +46,38 @@ import WeplayRanking from "../../../components/common/weplay/WeplayRanking";
 import "../../../components/common/weplay/yongmo/yongmo.css";
 import "./YutManagement.css";
 import "./YongmoManagement.css";
+
+/** Where a kept line was written. */
+const TALK_KIND: Record<YongmoTalkLog["lines"][number]["kind"], string> = {
+  den: "귓속말",
+  day: "낮 채팅",
+  plea: "변론",
+  ghost: "저승",
+};
+const TALK_RESULT: Record<string, string> = {
+  village: "마을 승",
+  bandits: "도적 승",
+  traitor: "배신자 승",
+};
+/** A seat as a teacher reads it: class and number with the name played under. */
+const talkSeat = (log: YongmoTalkLog, seat: number) => {
+  const entry = log.seats[seat];
+  if (!entry) return `${seat + 1}번 자리`;
+  if (entry.bot) return `허수아비 ${entry.name}`;
+  const label = entry.label
+    ? `${entry.classLabel ? `${entry.classLabel} ` : ""}${entry.label}`
+    : entry.name;
+  return entry.label && !entry.label.endsWith(entry.name)
+    ? `${label}(${entry.name})`
+    : label;
+};
+const talkTime = (ms: number) =>
+  new Date(ms).toLocaleString("ko-KR", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 const PHASE: Record<string, string> = {
   draw: "투전",
@@ -366,6 +399,16 @@ export default function YongmoManagement() {
     list: YongmoManagedRoom[] | null;
     error: string;
   }>({ scope: "", list: null, error: "" });
+  // What players wrote in the semester's games, read with the rooms.
+  const [talk, setTalk] = useState<{
+    scope: string;
+    list: YongmoTalkLog[] | null;
+    error: string;
+  }>({ scope: "", list: null, error: "" });
+  const talkShown =
+    talk.scope === publication.scope
+      ? talk
+      : { scope: publication.scope, list: null, error: "" };
   const [pendingClose, setPendingClose] = useState("");
   const [closing, setClosing] = useState("");
   const loading = useRef(false);
@@ -394,9 +437,35 @@ export default function YongmoManagement() {
       loading.current = false;
     }
   }, [config?.year, config?.semester]);
+  const talkLoading = useRef(false);
+  const loadTalk = useCallback(async () => {
+    if (!config || talkLoading.current) return;
+    const scope = scopeRef.current;
+    talkLoading.current = true;
+    try {
+      const answer = await withWeplayRequestTimeout(
+        commandYongmoRoom(config, { action: "talk" }),
+      );
+      if (scopeRef.current === scope)
+        setTalk({ scope, list: answer.talk || [], error: "" });
+    } catch (failure) {
+      if (scopeRef.current === scope)
+        setTalk((value) => ({
+          scope,
+          list: value.scope === scope ? value.list : null,
+          error: yongmoErrorMessage(failure),
+        }));
+    } finally {
+      talkLoading.current = false;
+    }
+  }, [config?.year, config?.semester]);
+  const refreshMonitor = useCallback(() => {
+    void loadRooms();
+    void loadTalk();
+  }, [loadRooms, loadTalk]);
   useEffect(() => {
-    if (monitorOpen && canRead && !preview) void loadRooms();
-  }, [monitorOpen, canRead, preview, loadRooms]);
+    if (monitorOpen && canRead && !preview) refreshMonitor();
+  }, [monitorOpen, canRead, preview, refreshMonitor]);
   useEffect(() => {
     if (!monitorOpen) setPendingClose("");
   }, [monitorOpen]);
@@ -929,7 +998,10 @@ export default function YongmoManagement() {
                   </span>
                 </div>
                 <div className="yut-management-actions">
-                  <RefreshButton onClick={loadRooms} label="방 현황 새로고침" />
+                  <RefreshButton
+                    onClick={refreshMonitor}
+                    label="방 현황 새로고침"
+                  />
                   <button
                     type="button"
                     className="yut-management-button"
@@ -1011,6 +1083,69 @@ export default function YongmoManagement() {
                     ))}
                   </ul>
                 )}
+                <section
+                  className="yongmo-management-talk"
+                  aria-labelledby="yongmo-talk-title"
+                >
+                  <h3 id="yongmo-talk-title">지난 판 채팅 기록</h3>
+                  <p className="yut-management-muted">
+                    방에서 쓴 글(낮 채팅·변론·귓속말·저승 이야기)은 판이
+                    끝나거나 방을 닫을 때 이번 학기 동안 보관됩니다. 최근
+                    30판까지 보입니다. 학생 화면에는 기록된다는 알림이 맨 먼저
+                    나옵니다.
+                  </p>
+                  {talkShown.error && (
+                    <p className="yut-management-error" role="alert">
+                      {talkShown.error}
+                    </p>
+                  )}
+                  {!talkShown.list ? (
+                    !talkShown.error && <InlineLoading />
+                  ) : talkShown.list.length === 0 ? (
+                    <p>아직 남은 기록이 없습니다.</p>
+                  ) : (
+                    <ul className="yongmo-management-talk-list">
+                      {talkShown.list.map((log) => (
+                        <li
+                          className="ws-surface"
+                          key={`${log.roomId}_${log.round}`}
+                        >
+                          <details>
+                            <summary>
+                              <b>{talkTime(log.endedAtMs)}</b>
+                              <span>{log.size}명</span>
+                              <span>
+                                {log.ended
+                                  ? TALK_RESULT[log.winner] || "끝남"
+                                  : "중간에 닫힘"}
+                              </span>
+                              <span>{log.lines.length}줄</span>
+                              <span className="yongmo-management-members">
+                                {log.seats
+                                  .filter((seat) => !seat.bot)
+                                  .map((seat) => seat.name)
+                                  .join(", ")}
+                              </span>
+                            </summary>
+                            <ol>
+                              {log.lines.map((line, index) => (
+                                <li key={index}>
+                                  <i>{TALK_KIND[line.kind]}</i>
+                                  <small>
+                                    {yongmoDayName(line.day)}{" "}
+                                    {line.kind === "den" ? "밤" : "날"}
+                                  </small>
+                                  <b>{talkSeat(log, line.seat)}</b>
+                                  <span>{line.text}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
               </div>
             </dialog>
           )}

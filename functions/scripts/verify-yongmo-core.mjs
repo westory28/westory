@@ -10,6 +10,8 @@ import {
   yongmoPublicView, yongmoPrivateView, yongmoRoleList, yongmoTeam, playYongmoToEnd,
   yongmoTableRules, yongmoGuardsSelf, YONGMO_GUARD_SELF_UNTIL,
   yongmoPleaLine, YONGMO_PLEA_LINES, YONGMO_PLEA_TEXT,
+  YONGMO_SIZES, YONGMO_VERSION, YONGMO_RULES, yongmoMoleJoined, yongmoLooksBandit,
+  yongmoChats, yongmoChatOpen, yongmoChatLeft, yongmoChatLine, YONGMO_CHAT_DAY, YONGMO_CHAT_TEXT, YONGMO_CHAT_KEEP,
 } from '../yongmoCore.mjs';
 
 const random = (seed) => () => {
@@ -20,12 +22,29 @@ const random = (seed) => () => {
 };
 const seats = (size, humans = 0) => Array.from({ length: size }, (_, index) => ({ name: `p${index}`, bot: index >= humans }));
 // A game whose roles are fixed by seat: every seat draws its own strip.
-const fixed = (roles, humans = roles.length) => {
+const fixed = (roles, humans = roles.length, v = YONGMO_VERSION) => {
   const G = createYongmoGame({ seats: seats(roles.length, humans), rng: () => 0.999999, roles });
   G.deck = [...roles];
+  if (v < 2) {
+    G.v = v;
+    delete G.chat;
+  }
   roles.forEach((_, seat) => pickYongmoCard(G, seat, seat));
   return finishYongmoDraw(G, random(1));
 };
+// A game begun before 2026-12-15, as a room may still be playing one: every
+// role acts from the first night and any single leader of the vote is accused.
+const legacy = (roles, humans) => fixed(roles, humans, 1);
+// Every living seat lets the day pass, saying nothing and naming nobody, so the next night falls.
+const passDay = (G, seed) => {
+  if (G.phase === 'night') resolveYongmoNight(G, random(seed));
+  endYongmoTalk(G, random(seed));
+  G.alive.forEach((alive, seat) => { if (alive) yongmoVote(G, seat, -1); });
+  resolveYongmoVote(G, random(seed));
+  assert.equal(G.phase, 'night');
+  return G;
+};
+const NINE = ['bandit', 'mole', 'traitor', 'constable', 'physician', 'shaman', 'commoner', 'commoner', 'commoner'];
 const code = (work) => { try { work(); } catch (error) { return error.code; } return ''; };
 // The accused keeps silent and every other living seat gives the same verdict.
 const sentence = (G, jail, seed = 1) => {
@@ -34,25 +53,29 @@ const sentence = (G, jail, seed = 1) => {
   return resolveYongmoJudge(G, random(seed));
 };
 
-test('every size has a complete role set with one of each investigator', () => {
-  for (let size = YONGMO_MIN_PLAYERS; size <= YONGMO_MAX_PLAYERS; size += 1) {
+test('tables seat five, nine or twelve, each with a complete role set and one of each investigator', () => {
+  assert.deepEqual(YONGMO_SIZES, [5, 9, 12]);
+  assert.deepEqual([YONGMO_MIN_PLAYERS, YONGMO_MAX_PLAYERS], [5, 12]);
+  assert.deepEqual(Object.keys(YONGMO_ROLE_SETS).map(Number), YONGMO_SIZES);
+  for (const size of YONGMO_SIZES) {
     const set = YONGMO_ROLE_SETS[size], list = yongmoRoleList(size);
     assert.equal(list.length, size);
     assert.deepEqual(Object.keys(set).sort(), [...YONGMO_ROLES].sort());
     assert.equal(set.constable, 1);
     assert.equal(set.physician, 1);
-    assert.ok(set.shaman <= 1 && set.mole <= 1 && set.commoner >= 1);
+    assert.ok(set.shaman <= 1 && set.mole <= 1 && set.traitor <= 1 && set.commoner >= 1);
     // The bandits never start at or above half of the others.
     assert.ok(set.bandit >= 1 && set.bandit * 2 < size - set.bandit);
   }
-  assert.equal(code(() => yongmoRoleList(4)), 'size');
-  assert.equal(code(() => yongmoRoleList(11)), 'size');
+  // The traitor sits at the two larger tables only.
+  assert.deepEqual(YONGMO_SIZES.map((size) => YONGMO_ROLE_SETS[size].traitor), [0, 1, 1]);
+  for (const size of [4, 6, 7, 8, 10, 11, 13]) assert.equal(code(() => yongmoRoleList(size)), 'size', `${size} players`);
 });
 
 test('the strip a seat draws decides its role, and a taken strip cannot be drawn', () => {
-  const G = createYongmoGame({ seats: seats(6, 2), rng: random(3) });
+  const G = createYongmoGame({ seats: seats(9, 2), rng: random(3) });
   const deck = [...G.deck];
-  assert.deepEqual([...deck].sort(), yongmoRoleList(6).sort());
+  assert.deepEqual([...deck].sort(), yongmoRoleList(9).sort());
   pickYongmoCard(G, 0, 4);
   assert.equal(code(() => pickYongmoCard(G, 1, 4)), 'taken');
   assert.equal(code(() => pickYongmoCard(G, 0, 2)), 'picked');
@@ -66,13 +89,13 @@ test('the strip a seat draws decides its role, and a taken strip cannot be drawn
   assert.deepEqual(G.deck, deck);
   assert.equal(G.roles[0], deck[4]);
   assert.equal(G.roles[1], deck[0]);
-  assert.deepEqual([...G.slots].sort(), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual([...G.slots].sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   assert.equal(G.phase, 'night');
   assert.equal(G.day, 1);
 });
 
-test('the bandits strike and the physician tends from the first night; the constable works, and the mole of a lone bandit', () => {
-  const G = fixed(['bandit', 'mole', 'constable', 'physician', 'commoner']);
+test('a game begun before: the bandits strike and the physician tends from the first night; the constable works, and the mole of a lone bandit', () => {
+  const G = legacy(['bandit', 'mole', 'constable', 'physician', 'commoner']);
   assert.deepEqual(yongmoNightAction(G, 0), { kind: 'raid', targets: [1, 2, 3, 4] });
   assert.deepEqual(yongmoNightAction(G, 3), { kind: 'guard', targets: [0, 1, 2, 3, 4] });
   assert.equal(yongmoNightAction(G, 4), null);
@@ -104,7 +127,7 @@ test('the bandits strike and the physician tends from the first night; the const
   assert.deepEqual(G.alive, [true, true, true, true, true]);
 
   // Unguarded, the first night's victim falls.
-  const raided = fixed(['bandit', 'mole', 'constable', 'physician', 'commoner']);
+  const raided = legacy(['bandit', 'mole', 'constable', 'physician', 'commoner']);
   yongmoAct(raided, 0, 2);
   yongmoAct(raided, 3, 3);
   resolveYongmoNight(raided, random(6));
@@ -112,13 +135,13 @@ test('the bandits strike and the physician tends from the first night; the const
   assert.deepEqual(raided.out, [{ seat: 2, day: 1, by: 'night' }]);
 
   // Two bandits hold out by themselves, so their mole waits for the second night.
-  const big = fixed(['bandit', 'bandit', 'mole', 'constable', 'physician', 'shaman', 'commoner', 'commoner']);
+  const big = legacy(['bandit', 'bandit', 'mole', 'constable', 'physician', 'shaman', 'commoner', 'commoner']);
   assert.equal(yongmoNightAction(big, 2), null);
   assert.equal(yongmoNightAction(big, 0).kind, 'raid');
 });
 
 test('a view never shows another seat its secrets', () => {
-  const G = fixed(['bandit', 'bandit', 'constable', 'physician', 'shaman', 'commoner', 'commoner']);
+  const G = passDay(fixed(['bandit', 'bandit', 'constable', 'physician', 'shaman', 'commoner', 'commoner']), 6);
   yongmoAct(G, 2, 0);
   resolveYongmoNight(G, random(6));
   const pub = yongmoPublicView(G);
@@ -151,7 +174,7 @@ test('the physician saves the attacked, and may tend the same person night after
   yongmoAct(G, 2, 1);
   resolveYongmoNight(G, random(8));
   // A split between two bandits goes to the lower seat; the physician was there.
-  assert.deepEqual(G.history[1], { day: 2, victim: -1, saved: true, tally: null, accused: -1, verdict: null, voted: -1 });
+  assert.deepEqual(G.history[1], { day: 2, victim: -1, victims: [], saved: true, tally: null, accused: -1, verdict: null, voted: -1 });
   assert.deepEqual(G.facts[3], [{ kind: 'guard', day: 2, target: 5, saved: true }]);
   endYongmoTalk(G, random(8));
   for (const seat of [0, 1, 2, 3, 4, 5, 6]) yongmoVote(G, seat, -1);
@@ -161,7 +184,7 @@ test('the physician saves the attacked, and may tend the same person night after
   yongmoAct(G, 1, 5);
   yongmoAct(G, 3, 3);
   resolveYongmoNight(G, random(9));
-  assert.equal(G.history[2].victim, 5);
+  assert.deepEqual([G.history[2].victim, G.history[2].victims], [5, [5]]);
   assert.equal(G.alive[5], false);
   assert.deepEqual(G.out, [{ seat: 5, day: 3, by: 'night' }]);
   // The shaman may now read the fallen, and only the fallen.
@@ -191,9 +214,10 @@ test('a room may keep the physician from tending themself, always or after a nig
   };
   const dealt = (rules) => nextNight(firstNight(rules), 2);
   const tendsSelf = (G) => yongmoNightAction(G, 3).targets.includes(3);
-  // The physician tends from the first night, which every limit includes.
-  for (const until of YONGMO_GUARD_SELF_UNTIL) assert.equal(tendsSelf(firstNight({ guardSelf: true, guardSelfUntil: until })), true);
-  assert.equal(tendsSelf(firstNight({ guardSelf: false, guardSelfUntil: 0 })), false);
+  // The physician first tends on the second night, which every limit includes.
+  assert.equal(yongmoNightAction(firstNight({ guardSelf: true, guardSelfUntil: 0 }), 3), null);
+  for (const until of YONGMO_GUARD_SELF_UNTIL) assert.equal(tendsSelf(dealt({ guardSelf: true, guardSelfUntil: until })), true);
+  assert.equal(tendsSelf(dealt({ guardSelf: false, guardSelfUntil: 0 })), false);
   // A solo game keeps the default: always.
   const solo = dealt();
   assert.equal('rules' in solo, false);
@@ -367,7 +391,7 @@ test('only the accused pleads, once, and the others alone decide jail or release
 test('an accused bot pleads by itself and a bot never judges itself', () => {
   for (let seed = 1; seed <= 40; seed += 1) {
     const rng = random(seed * 977);
-    const G = createYongmoGame({ seats: seats(8), rng });
+    const G = createYongmoGame({ seats: seats(9), rng });
     while (yongmoBotDraw(G, rng) !== -1);
     finishYongmoDraw(G, rng);
     for (let step = 0; step < 60 && G.phase !== 'end' && G.phase !== 'plea'; step += 1) {
@@ -414,36 +438,38 @@ test('a mole who finds a bandit is known to the bandits from then on', () => {
   assert.equal(yongmoPrivateView(G, 4).contact, 0);
 });
 
-test('from nine players the mole starts joined: it does not look, the bandit knows it and never raids it', () => {
-  // Every table of six and more has one bandit and a mole (2026-12-09).
-  for (let size = 6; size <= YONGMO_MAX_PLAYERS; size += 1) {
-    assert.deepEqual([YONGMO_ROLE_SETS[size].bandit, YONGMO_ROLE_SETS[size].mole], [1, 1], `${size} players`);
-  }
-  const roles = ['bandit', 'mole', 'constable', 'physician', 'shaman', 'commoner', 'commoner', 'commoner', 'commoner'];
-  for (const size of [9, 10]) {
-    const G = fixed([...roles, ...new Array(size - roles.length).fill('commoner')]);
-    assert.deepEqual([G.day, G.contact], [1, 1]);
-    assert.equal(yongmoNightAction(G, 1), null, 'the mole has nothing to look for');
-    assert.deepEqual(yongmoNightAction(G, 0).targets, Array.from({ length: size - 2 }, (_, index) => index + 2));
-    assert.deepEqual(yongmoPrivateView(G, 0).mates, [{ seat: 1, role: 'mole' }]);
-    assert.deepEqual(yongmoPrivateView(G, 1).mates, [{ seat: 0, role: 'bandit' }]);
-    // The village is told nothing.
-    assert.deepEqual([yongmoPrivateView(G, 2).contact, yongmoPrivateView(G, 2).mates], [0, []]);
-    // The constable still finds the mole to be no bandit.
-    yongmoAct(G, 2, 1);
-    yongmoAct(G, 0, size - 1);
-    resolveYongmoNight(G, random(size));
-    assert.deepEqual(G.facts[2].at(-1), { kind: 'probe', day: 1, target: 1, bandit: false });
-  }
-  // At eight the mole still looks from the first night.
-  const eight = fixed(roles.slice(0, 8));
-  assert.equal(eight.contact, 0);
-  assert.equal(yongmoNightAction(eight, 1).kind, 'spy');
+test('at twelve the mole starts joined: it does not look, the bandit knows it and never raids it', () => {
+  assert.deepEqual(YONGMO_SIZES.map((size) => yongmoMoleJoined(size)), [false, false, true]);
+  // A game begun before joined it from nine.
+  assert.deepEqual([yongmoMoleJoined(9, 1), yongmoMoleJoined(8, 1)], [true, false]);
+  const twelve = [...NINE, 'commoner', 'commoner', 'commoner'];
+  const G = fixed(twelve);
+  assert.deepEqual([G.day, G.contact], [1, 1]);
+  assert.equal(yongmoNightAction(G, 1), null, 'the mole has nothing to look for');
+  assert.deepEqual(yongmoNightAction(G, 0).targets, Array.from({ length: 10 }, (_, index) => index + 2));
+  assert.deepEqual(yongmoPrivateView(G, 0).mates, [{ seat: 1, role: 'mole' }]);
+  assert.deepEqual(yongmoPrivateView(G, 1).mates, [{ seat: 0, role: 'bandit' }]);
+  // The village is told nothing, the traitor neither.
+  assert.deepEqual([yongmoPrivateView(G, 3).contact, yongmoPrivateView(G, 3).mates], [0, []]);
+  assert.deepEqual([yongmoPrivateView(G, 2).contact, yongmoPrivateView(G, 2).mates], [0, []]);
+  // The constable still finds the mole to be no bandit.
+  passDay(G, 12);
+  yongmoAct(G, 3, 1);
+  resolveYongmoNight(G, random(12));
+  assert.deepEqual(G.facts[3].at(-1), { kind: 'probe', day: 2, target: 1, bandit: false });
+  // At nine the mole looks for the bandit, from the second night.
+  const nine = fixed(NINE);
+  assert.equal(nine.contact, 0);
+  assert.equal(yongmoNightAction(nine, 1), null);
+  passDay(nine, 9);
+  assert.equal(yongmoNightAction(nine, 1).kind, 'spy');
+  // A nine begun before had its mole joined from the start.
+  assert.equal(legacy(NINE).contact, 1);
 });
 
 test('a mole that finds a bandit joins the side that very night, and is never raided by it', () => {
-  // The bandit had chosen the mole before it was found.
-  const G = fixed(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
+  // The bandit had chosen the mole before it was found (a game begun before, whose mole looked on the first night).
+  const G = legacy(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
   yongmoAct(G, 0, 1);
   yongmoAct(G, 1, 0);
   assert.equal(G.contact, 1, 'the look is answered as it is made');
@@ -465,7 +491,7 @@ test('a mole that finds a bandit joins the side that very night, and is never ra
   assert.equal(yongmoPrivateView(G, 2).contact, 0);
 
   // A miss is told at once too, and is the night's one look.
-  const H = fixed(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
+  const H = legacy(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
   yongmoAct(H, 1, 2);
   assert.deepEqual([H.contact, H.facts[1]], [0, [{ kind: 'spy', day: 1, target: 2, bandit: false }]]);
   assert.equal(yongmoNightAction(H, 1), null);
@@ -480,7 +506,7 @@ test('a mole that finds a bandit joins the side that very night, and is never ra
 
   // A look chosen before looks were answered at once is answered first at dawn,
   // and the bandit whose raid it took back still strikes someone else.
-  const older = fixed(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
+  const older = legacy(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
   older.acts = { 0: 1, 1: 0 };
   resolveYongmoNight(older, random(33));
   assert.deepEqual([older.contact, older.alive[1]], [1, true]);
@@ -488,7 +514,7 @@ test('a mole that finds a bandit joins the side that very night, and is never ra
   assert.deepEqual(older.facts[1], [{ kind: 'spy', day: 1, target: 0, bandit: true }]);
 
   // A bandit who chose again after the mole joined keeps that choice at dawn.
-  const again = fixed(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
+  const again = legacy(['bandit', 'mole', 'constable', 'physician', 'commoner', 'commoner']);
   yongmoAct(again, 0, 1);
   yongmoAct(again, 1, 0);
   yongmoAct(again, 0, 5);
@@ -500,6 +526,7 @@ test('a mole that finds a bandit joins the side that very night, and is never ra
   for (let seed = 40; seed < 80; seed += 1) {
     const B = createYongmoGame({ seats: seats(6, 5), rng: () => 0.999999, roles: ['bandit', 'constable', 'physician', 'commoner', 'commoner', 'mole'] });
     B.deck = ['bandit', 'constable', 'physician', 'commoner', 'commoner', 'mole'];
+    B.v = 1;
     B.deck.forEach((_, seat) => pickYongmoCard(B, seat, seat));
     finishYongmoDraw(B, random(seed));
     assert.equal(B.facts[5].length, 1, 'the bot mole has looked at nightfall');
@@ -510,6 +537,14 @@ test('a mole that finds a bandit joins the side that very night, and is never ra
     assert.equal(yongmoNightAction(B, 0).targets.includes(5), false);
   }
   assert.ok(found > 0, 'some bot mole finds the bandit');
+  // In a game begun now the bot mole first looks as the second night falls.
+  const C = createYongmoGame({ seats: seats(6, 5), rng: () => 0.999999, roles: ['bandit', 'constable', 'physician', 'commoner', 'commoner', 'mole'] });
+  C.deck = ['bandit', 'constable', 'physician', 'commoner', 'commoner', 'mole'];
+  C.deck.forEach((_, seat) => pickYongmoCard(C, seat, seat));
+  finishYongmoDraw(C, random(40));
+  assert.equal(C.facts[5].length, 0);
+  passDay(C, 40);
+  assert.equal(C.facts[5].length, 1, 'the bot mole has looked at the second nightfall');
 });
 
 test('a bandit may change the night choice three times; others keep theirs', () => {
@@ -566,16 +601,16 @@ test('votes and verdicts are shown as counts, and older records lose their names
   resolveYongmoNight(G, random(31));
   endYongmoTalk(G, random(31));
   // Seat 4 lets the time run out: counted with those who abstained.
-  yongmoVote(G, 0, 2); yongmoVote(G, 1, 2); yongmoVote(G, 2, 0); yongmoVote(G, 3, -1);
+  yongmoVote(G, 0, 2); yongmoVote(G, 1, 2); yongmoVote(G, 2, 0); yongmoVote(G, 3, 2);
   resolveYongmoVote(G, random(31));
-  assert.deepEqual(yongmoPublicView(G).history[0].tally, { votes: { 2: 2, 0: 1 }, abstain: 2 });
+  assert.deepEqual(yongmoPublicView(G).history[0].tally, { votes: { 2: 3, 0: 1 }, abstain: 1 });
   sentence(G, false, 31);
   assert.deepEqual(yongmoPublicView(G).history[0].verdict, { jail: 0, free: 4 });
   // A game begun before kept each choice: the table is shown only the counts.
   G.history.push({ day: 2, victim: -1, saved: false, ballots: { 0: 3, 1: 3, 2: -1, 3: 0 }, accused: 3,
     judges: { 0: true, 1: false, 2: true }, voted: 3 });
   const old = yongmoPublicView(G).history[1];
-  assert.deepEqual(old, { day: 2, victim: -1, saved: false, tally: { votes: { 0: 1, 3: 2 }, abstain: 1 }, accused: 3,
+  assert.deepEqual(old, { day: 2, victim: -1, victims: [], saved: false, tally: { votes: { 0: 1, 3: 2 }, abstain: 1 }, accused: 3,
     verdict: { jail: 2, free: 1 }, voted: 3 });
   assert.equal(/ballots|judges/.test(JSON.stringify(yongmoPublicView(G))), false);
 });
@@ -605,7 +640,7 @@ test('only the accused writes in their own words, a few short lines, before the 
 });
 
 test('bot statements are always valid and whole games finish', () => {
-  for (let size = YONGMO_MIN_PLAYERS; size <= YONGMO_MAX_PLAYERS; size += 1) {
+  for (const size of YONGMO_SIZES) {
     const rng = random(size * 31);
     for (let game = 0; game < 150; game += 1) {
       const G = createYongmoGame({ seats: seats(size), rng });
@@ -624,17 +659,19 @@ test('bot statements are always valid and whole games finish', () => {
         } else resolveYongmoJudge(G, rng);
       }
       assert.equal(G.phase, 'end');
-      assert.ok(['village', 'bandits'].includes(G.winner));
+      assert.ok(['village', 'bandits', 'traitor'].includes(G.winner));
       const alive = G.alive.map((value, seat) => (value ? G.roles[seat] : '')).filter(Boolean);
       const bandits = alive.filter((role) => role === 'bandit').length;
+      const traitor = alive.includes('traitor');
       // A mole that has found the bandits stands with their side.
       const side = bandits + (G.contact ? alive.filter((role) => role === 'mole').length : 0);
-      assert.ok(G.winner === 'village' ? bandits === 0 : side >= alive.length - side);
+      if (G.winner === 'traitor') assert.ok(traitor && alive.length <= 2);
+      else assert.ok(!traitor && (G.winner === 'village' ? bandits === 0 : side >= alive.length - side));
       // The stored game stays a Firestore document: no nested arrays, no undefined.
       assert.deepEqual(JSON.parse(JSON.stringify(G)), G);
       for (const speech of G.speeches) {
         assert.ok(['suspect', 'trust', 'claim'].includes(speech.kind));
-        if (speech.kind === 'claim') assert.ok(!['bandit', 'mole'].includes(speech.role));
+        if (speech.kind === 'claim') assert.ok(!['bandit', 'mole', 'traitor'].includes(speech.role));
       }
     }
   }
@@ -642,30 +679,235 @@ test('bot statements are always valid and whole games finish', () => {
 
 test('a human who never answers does not stall a game', () => {
   const rng = random(77);
-  const G = createYongmoGame({ seats: seats(8, 3), rng });
+  const G = createYongmoGame({ seats: seats(9, 3), rng });
   playYongmoToEnd(G, rng);
   assert.equal(G.phase, 'end');
 });
 
-// The role sets are a balance decision. Bots of equal skill on both sides must
-// keep every size inside the fair band, so a later rule or bot change that tilts
+test('on the first night only the bandit acts; from the second every role does', () => {
+  const G = fixed(NINE);
+  assert.deepEqual([G.v, G.day, G.phase], [YONGMO_VERSION, 1, 'night']);
+  assert.equal(yongmoNightAction(G, 0).kind, 'raid');
+  for (const seat of [1, 2, 3, 4, 5, 6]) assert.equal(yongmoNightAction(G, seat), null, `${NINE[seat]} rests on the first night`);
+  assert.equal(code(() => yongmoAct(G, 3, 0)), 'no-action');
+  assert.equal(code(() => yongmoAct(G, 4, 4)), 'no-action');
+  // The night waits for the bandit alone.
+  assert.equal(yongmoNightReady(G), false);
+  yongmoAct(G, 0, 6);
+  assert.equal(yongmoNightReady(G), true);
+  resolveYongmoNight(G, random(2));
+  assert.deepEqual([G.history[0].victims, G.facts[3], G.facts[4]], [[6], [], []]);
+  passDay(G, 2);
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map((seat) => yongmoNightAction(G, seat)?.kind),
+    ['spy', 'ambush', 'probe', 'guard', 'divine'],
+  );
+  // Bots keep the rule too: a whole table of bots has only the bandit's raid on the first night.
+  const bots = createYongmoGame({ seats: seats(9), rng: random(5) });
+  while (yongmoBotDraw(bots, random(5)) !== -1);
+  finishYongmoDraw(bots, random(5));
+  resolveYongmoNight(bots, random(5));
+  assert.ok(Object.values(bots.facts).every((facts) => facts.length === 0));
+  assert.equal(bots.history[0].victims.length, 1);
+});
+
+test('when as many or more abstain than name the leader, nobody is accused', () => {
+  const vote = (G, votes, seed) => {
+    resolveYongmoNight(G, random(seed));
+    endYongmoTalk(G, random(seed));
+    votes.forEach((target, seat) => yongmoVote(G, seat, target));
+    resolveYongmoVote(G, random(seed));
+    return G;
+  };
+  const five = ['bandit', 'constable', 'physician', 'shaman', 'commoner'];
+  // Two name seat 0, three abstain: the day ends without a judgment.
+  const quiet = vote(fixed(five), [-1, 0, 0, -1, -1], 1);
+  assert.deepEqual([quiet.phase, quiet.history[0].accused, quiet.history[0].tally], ['night', -1, { votes: { 0: 2 }, abstain: 3 }]);
+  // As many abstain as name the leader: still nobody.
+  const even = vote(fixed(five), [-1, 0, 0, 1, -1], 2);
+  assert.deepEqual([even.phase, even.history[0].tally], ['night', { votes: { 0: 2, 1: 1 }, abstain: 2 }]);
+  // Three name seat 0, two abstain: seat 0 is accused.
+  const heard = vote(fixed(five), [-1, 0, 0, 0, -1], 3);
+  assert.deepEqual([heard.phase, heard.accused], ['plea', 0]);
+  // A game begun before accused any single leader.
+  const old = vote(legacy(five), [-1, 0, 0, -1, -1], 4);
+  assert.deepEqual([old.phase, old.accused], ['plea', 0]);
+});
+
+test('the traitor strikes on even nights, at anyone, and the physician turns either blow away', () => {
+  const G = fixed(NINE);
+  assert.equal(yongmoTeam('traitor'), 'traitor');
+  assert.deepEqual(yongmoPrivateView(G, 2).mates, [], 'the traitor knows nobody');
+  yongmoAct(G, 0, 8);
+  resolveYongmoNight(G, random(7));
+  passDay(G, 7);
+  // The second night: the traitor may strike anyone but itself, the bandit too.
+  assert.deepEqual(yongmoNightAction(G, 2), { kind: 'ambush', targets: [0, 1, 3, 4, 5, 6, 7] });
+  yongmoAct(G, 0, 6);
+  yongmoAct(G, 2, 7);
+  yongmoAct(G, 3, 2);
+  yongmoAct(G, 4, 3);
+  yongmoAct(G, 1, 3);
+  yongmoAct(G, 5, 8);
+  resolveYongmoNight(G, random(7));
+  // Two fall in one night, told in seat order.
+  const night = G.history.at(-1);
+  assert.deepEqual([night.victim, night.victims, night.saved], [6, [6, 7], false]);
+  assert.deepEqual(G.out.slice(-2), [{ seat: 6, day: 2, by: 'night' }, { seat: 7, day: 2, by: 'night' }]);
+  assert.deepEqual(yongmoPublicView(G).history.at(-1).victims, [6, 7]);
+  // The constable takes the traitor for a bandit.
+  assert.deepEqual(G.facts[3].at(-1), { kind: 'probe', day: 2, target: 2, bandit: true });
+  passDay(G, 8);
+  // The third night it rests.
+  assert.equal(yongmoNightAction(G, 2), null);
+  passDay(G, 9);
+  // The fourth: the physician watches the one it strikes.
+  yongmoAct(G, 0, 5);
+  yongmoAct(G, 2, 3);
+  yongmoAct(G, 4, 3);
+  resolveYongmoNight(G, random(9));
+  assert.deepEqual([G.history.at(-1).victims, G.history.at(-1).saved, G.alive[3]], [[5], true, true]);
+  // A view of an old record names its one victim as a list too.
+  const old = legacy(['bandit', 'constable', 'physician', 'commoner', 'commoner']);
+  old.history.push({ day: 1, victim: 3, saved: false, tally: null, accused: -1, verdict: null, voted: -1 });
+  assert.deepEqual(yongmoPublicView(old).history[0].victims, [3]);
+});
+
+test('the traitor wins when it is left alone or with one other; while it lives nobody else has won', () => {
+  const run = (roles, nights) => {
+    const G = fixed(roles);
+    nights.forEach((acts, index) => {
+      if (index) passDay(G, index);
+      Object.entries(acts).forEach(([seat, target]) => yongmoAct(G, Number(seat), target));
+      resolveYongmoNight(G, random(index));
+    });
+    return G;
+  };
+  const five = ['bandit', 'traitor', 'commoner', 'commoner', 'commoner'];
+  // Three are left after the second night: the game goes on.
+  const on = run(five, [{ 0: 2 }, { 0: 3 }]);
+  assert.deepEqual([on.phase, on.winner], ['talk', '']);
+  // The traitor takes the bandit while the bandit takes a commoner: it is left with one other, and has won.
+  const two = run(five, [{ 0: 2 }, { 0: 4, 1: 0 }]);
+  assert.deepEqual([two.phase, two.winner, two.alive.filter(Boolean).length], ['end', 'traitor', 2]);
+  // Everyone else gone: the traitor stands alone.
+  const alone = run(five, [{ 0: 2 }, { 0: 3, 1: 0 }]);
+  alone.alive[4] = false;
+  assert.equal(alone.winner, 'traitor');
+  // The bandit takes the traitor: the bandit side wins as before.
+  const caught = run(five, [{ 0: 2 }, { 0: 1, 1: 3 }]);
+  assert.deepEqual([caught.phase, caught.winner], ['end', 'bandits']);
+  // The bandit is executed by day: while the traitor lives the village has not won.
+  const G = fixed(five);
+  resolveYongmoNight(G, random(1));
+  endYongmoTalk(G, random(1));
+  [-1, 0, 0, 0, 0].forEach((target, seat) => yongmoVote(G, seat, target));
+  resolveYongmoVote(G, random(1));
+  yongmoPlead(G, 0, { kind: 'pass' });
+  endYongmoPlea(G, random(1));
+  [1, 2, 3, 4].forEach((seat) => yongmoJudge(G, seat, true));
+  resolveYongmoJudge(G, random(1));
+  assert.deepEqual([G.alive[0], G.phase, G.winner], [false, 'night', '']);
+  // The traitor strikes on the second night; the next day a commoner is executed, and two are left.
+  yongmoAct(G, 1, 2);
+  resolveYongmoNight(G, random(2));
+  endYongmoTalk(G, random(2));
+  [-1, 3, -1, -1, 3].forEach((target, seat) => { if (G.alive[seat]) yongmoVote(G, seat, target); });
+  resolveYongmoVote(G, random(2));
+  assert.deepEqual([G.phase, G.accused], ['plea', 3]);
+  yongmoPlead(G, 3, { kind: 'pass' });
+  endYongmoPlea(G, random(2));
+  [1, 4].forEach((seat) => yongmoJudge(G, seat, true));
+  resolveYongmoJudge(G, random(2));
+  assert.deepEqual([G.phase, G.winner], ['end', 'traitor']);
+  // Had the village executed the traitor instead, it would have won.
+  const H = fixed(five);
+  resolveYongmoNight(H, random(1));
+  endYongmoTalk(H, random(1));
+  [1, 0, 1, 1, 1].forEach((target, seat) => yongmoVote(H, seat, target));
+  resolveYongmoVote(H, random(1));
+  yongmoPlead(H, 1, { kind: 'pass' });
+  endYongmoPlea(H, random(1));
+  [0, 2, 3, 4].forEach((seat) => yongmoJudge(H, seat, true));
+  resolveYongmoJudge(H, random(1));
+  assert.deepEqual([H.phase, H.winner], ['night', '']);
+});
+
+test('from nine players the living talk freely by day, a few short lines each, and the record keeps them in place', () => {
+  const G = fixed(NINE);
+  assert.equal(yongmoChats(G), true);
+  // Not at night.
+  assert.equal(yongmoChatOpen(G), false);
+  assert.equal(code(() => yongmoChatLine(G, 3, '안녕')), 'phase');
+  yongmoAct(G, 0, 8);
+  resolveYongmoNight(G, random(1));
+  assert.equal(yongmoChatOpen(G), true);
+  yongmoChatLine(G, 3, '어젯밤 누가 수상했소?');
+  yongmoSpeak(G, 4, { kind: 'suspect', target: 0 });
+  yongmoChatLine(G, 5, '나도 그리 보오');
+  assert.deepEqual(G.chat, [
+    { day: 1, seat: 3, phase: 'talk', at: 0, text: '어젯밤 누가 수상했소?' },
+    { day: 1, seat: 5, phase: 'talk', at: 1, text: '나도 그리 보오' },
+  ]);
+  assert.deepEqual(yongmoPublicView(G).chat, G.chat, 'everyone reads the table talk');
+  // The fallen do not write; neither too long a line nor an empty one is taken.
+  assert.equal(code(() => yongmoChatLine(G, 8, '억울하오')), 'seat');
+  assert.equal(code(() => yongmoChatLine(G, 3, '가'.repeat(YONGMO_CHAT_TEXT + 1))), 'text');
+  assert.equal(code(() => yongmoChatLine(G, 3, '')), 'text');
+  yongmoChatLine(G, 6, '가'.repeat(YONGMO_CHAT_TEXT));
+  // A day's lines run out, and come back the next day.
+  for (let line = 1; line < YONGMO_CHAT_DAY; line += 1) yongmoChatLine(G, 3, `${line}`);
+  assert.equal(yongmoChatLeft(G, 3), 0);
+  assert.equal(code(() => yongmoChatLine(G, 3, '한 마디만')), 'lines');
+  endYongmoTalk(G, random(1));
+  assert.equal(yongmoChatOpen(G), true, 'talk goes on through the vote');
+  G.alive.forEach((alive, seat) => { if (alive) yongmoVote(G, seat, -1); });
+  resolveYongmoVote(G, random(1));
+  assert.equal(code(() => yongmoChatLine(G, 4, '밤이오')), 'phase');
+  resolveYongmoNight(G, random(2));
+  assert.deepEqual([G.day, yongmoChatLeft(G, 3)], [2, YONGMO_CHAT_DAY]);
+  // The kept record has a cap.
+  for (let line = 0; line < YONGMO_CHAT_KEEP; line += 1) {
+    G.chatSaid = {};
+    yongmoChatLine(G, 4, `${line}`);
+  }
+  assert.equal(G.chat.length, YONGMO_CHAT_KEEP);
+  assert.equal(G.chat.at(-1).text, `${YONGMO_CHAT_KEEP - 1}`);
+  // Five players, and games begun before, keep to statements.
+  const five = fixed(['bandit', 'constable', 'physician', 'shaman', 'commoner']);
+  resolveYongmoNight(five, random(1));
+  assert.deepEqual([yongmoChats(five), code(() => yongmoChatLine(five, 1, '안녕'))], [false, 'phase']);
+  const old = legacy(NINE);
+  resolveYongmoNight(old, random(1));
+  assert.equal(yongmoChats(old), false);
+  assert.equal('chat' in yongmoPublicView(old) ? yongmoPublicView(old).chat.length : 0, 0);
+});
+
+// The role sets are a balance decision. Bots of equal skill on every side must
+// keep each size inside the fair band, so a later rule or bot change that tilts
 // a size is caught here rather than in a classroom. 3,000 games a size, as the
 // figures in docs/reviews/yongmo-pagi-20261206.md are measured: with 700 the
-// noise (about ±1.8 points) alone could cross the band.
-test('with equal bots the village wins between 40% and 62% at every size', () => {
-  for (let size = YONGMO_MIN_PLAYERS; size <= YONGMO_MAX_PLAYERS; size += 1) {
+// noise (about ±1.8 points) alone could cross the band. Where a traitor is
+// dealt, it alone should win a fair share, never the most.
+test('with equal bots the village wins 40-60%, the bandits at most 60% and the traitor 10-25% at every size', () => {
+  for (const size of YONGMO_SIZES) {
     const rng = random(size * 104729 + 7), games = 3000;
-    let village = 0;
+    const wins = { village: 0, bandits: 0, traitor: 0 };
     for (let game = 0; game < games; game += 1) {
-      const G = playYongmoToEnd(createYongmoGame({ seats: seats(size), rng }), rng);
-      if (G.winner === 'village') village += 1;
+      const G = playYongmoToEnd(createYongmoGame({ seats: seats(size), rng }), rng, 400);
+      wins[G.winner] += 1;
     }
-    const rate = village / games;
-    assert.ok(rate >= 0.4 && rate <= 0.62, `${size} players: village ${(rate * 100).toFixed(1)}%`);
+    const [village, bandits, traitor] = ['village', 'bandits', 'traitor'].map((side) => wins[side] / games);
+    const shown = `${size} players: village ${(village * 100).toFixed(1)}%, bandits ${(bandits * 100).toFixed(1)}%, traitor ${(traitor * 100).toFixed(1)}%`;
+    assert.equal(wins.village + wins.bandits + wins.traitor, games, shown);
+    assert.ok(village >= 0.4 && village <= 0.6 && bandits <= 0.6, shown);
+    if (YONGMO_ROLE_SETS[size].traitor) assert.ok(traitor >= 0.1 && traitor <= 0.25, shown);
+    else assert.equal(traitor, 0, shown);
   }
 });
 
-test('roles map to two sides', () => {
-  assert.deepEqual(YONGMO_ROLES.map(yongmoTeam), ['bandits', 'bandits', 'village', 'village', 'village', 'village']);
+test('roles map to three sides, and the constable takes the traitor for a bandit', () => {
+  assert.deepEqual(YONGMO_ROLES.map(yongmoTeam), ['bandits', 'bandits', 'traitor', 'village', 'village', 'village', 'village']);
+  assert.deepEqual(YONGMO_ROLES.map(yongmoLooksBandit), [true, false, true, false, false, false, false]);
   assert.deepEqual(YONGMO_UNIQUE_ROLES, ['constable', 'physician', 'shaman']);
 });

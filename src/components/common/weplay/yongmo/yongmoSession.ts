@@ -74,6 +74,13 @@ export interface YongmoSession {
    * the whole table reads, before the plea is made.
    */
   plea?: { left: number; send(text: string): Promise<boolean> } | null;
+  /**
+   * Rooms of nine and twelve only, for the living by day: lines in their own
+   * words the whole table reads. `left` is how many more may be written today.
+   */
+  chat?: { left: number; send(text: string): Promise<boolean> } | null;
+  /** Rooms only: what is written stays on the server, and the table is told so. */
+  recorded?: boolean;
   /** Rooms only, at the end, for a student of the winning side: WIS paid for the win. */
   prize?: number;
   /** Rooms only, at the end: a winner unpaid because today's paid wins (this many) were used. */

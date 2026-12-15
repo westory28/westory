@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  YONGMO_MAX_PLAYERS,
   YONGMO_MIN_PLAYERS,
   YONGMO_ROLE_SETS,
   YONGMO_ROLES,
+  YONGMO_SIZES,
 } from "../../../../../functions/yongmoCore.mjs";
 import { YONGMO_ROLE_TEXT } from "../../../../lib/yongmoText";
 import useWeplayFullscreen from "../useWeplayFullscreen";
@@ -69,10 +69,8 @@ function useKeptOutMinutes(untilMs: number) {
     : 0;
 }
 
-const SIZES = Array.from(
-  { length: YONGMO_MAX_PLAYERS - YONGMO_MIN_PLAYERS + 1 },
-  (_, index) => YONGMO_MIN_PLAYERS + index,
-);
+// Tables seat five, nine or twelve (user's instruction, 2026-12-15).
+const SIZES = YONGMO_SIZES;
 
 function Sizes({
   value,
@@ -85,7 +83,9 @@ function Sizes({
   disabled?: boolean;
   onChange: (size: number) => void;
 }) {
-  const set = YONGMO_ROLE_SETS[value];
+  // A waiting room made while other sizes were offered has no set until one is chosen.
+  const set: Partial<Record<(typeof YONGMO_ROLES)[number], number>> =
+    YONGMO_ROLE_SETS[value] ?? {};
   return (
     <>
       <fieldset className="yongmo-sizes">
@@ -100,6 +100,7 @@ function Sizes({
             onClick={() => onChange(size)}
           >
             {size}
+            <small>명</small>
           </button>
         ))}
       </fieldset>
@@ -107,7 +108,11 @@ function Sizes({
         {YONGMO_ROLES.filter((role) => set[role]).map((role) => (
           <li
             key={role}
-            className={role === "bandit" || role === "mole" ? "is-bad" : ""}
+            className={
+              role === "bandit" || role === "mole" || role === "traitor"
+                ? "is-bad"
+                : ""
+            }
           >
             <YongmoEmblem role={role} />
             <span>{YONGMO_ROLE_TEXT[role].name}</span>
@@ -173,7 +178,7 @@ export default function YongmoGame({
   ranking?: ReactNode;
 }) {
   const [solo, setSolo] = useState(0);
-  const [size, setSize] = useState(7);
+  const [size, setSize] = useState(9);
   const [tableCue, setTableCue] = useState<YongmoCue>("draw");
   const stage = useWeplayFullscreen();
   const playing = !!solo || !!multi?.session;

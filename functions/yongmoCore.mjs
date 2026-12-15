@@ -7,28 +7,37 @@
 // `yongmoPrivateView(G, seat)`; the bots decide from those two views alone.
 
 export const YONGMO_GAME_ID = 'yongmo-pagi';
+// A table seats five, nine or twelve (user's instruction, 2026-12-15: only
+// these three, so each can be balanced on its own).
+export const YONGMO_SIZES = [5, 9, 12];
 export const YONGMO_MIN_PLAYERS = 5;
-export const YONGMO_MAX_PLAYERS = 10;
-export const YONGMO_ROLES = ['bandit', 'mole', 'constable', 'physician', 'shaman', 'commoner'];
+export const YONGMO_MAX_PLAYERS = 12;
+// The traitor (배신자) is on nobody's side: it wins by being the last one
+// standing (user's instruction, 2026-12-15).
+export const YONGMO_ROLES = ['bandit', 'mole', 'traitor', 'constable', 'physician', 'shaman', 'commoner'];
 export const YONGMO_UNIQUE_ROLES = ['constable', 'physician', 'shaman'];
+// Games made from this version on follow the rules of 2026-12-15: only the
+// bandits act on the first night, a vote whose abstentions match or pass the
+// most named accuses nobody, a removal by day is an execution, the traitor may
+// be dealt, and tables of nine and more talk freely by day. A game begun before
+// (`v` 1, still being played in a room) keeps the rules it began with.
+export const YONGMO_VERSION = 2;
+const current = (G) => (G.v || 1) >= 2;
 
 // Chosen from bot-only simulations of the whole game, plea and judgment
-// included: with these sets the village wins 42-61% of 3,000 games at every size
-// (2026-12-09, bandits striking from the first night and votes kept secret), and
-// scripts/verify-yongmo-core.mjs fails if a size leaves the fair band. With
-// secret votes a second bandit hides too well below nine players: one bandit
-// is enough at five, and needs the mole from six on (user's instruction,
-// 2026-12-09: a table of nine or ten has a mole too). Two bandits and a mole at
-// nine and ten leave the village 26% and 35%; one bandit and a mole still
-// looking, 60% and 64%. So from nine the mole starts the game joined
+// included, and scripts/verify-yongmo-core.mjs fails if a size leaves the fair
+// band. With the rules of 2026-12-15 (only the bandits on the first night, a
+// vote outweighed by abstentions accusing nobody) the 3,000-game shares are:
+// five, village 45-46% against one bandit (a shaman in place of the second
+// commoner: 42% without); nine, village 43%, bandits 37%, traitor 19%;
+// twelve, 46%, 37%, 17%. Two bandits beside the traitor took 61-67% for the
+// bandits at either size, and a mole joined from the start at nine 54%, so at
+// nine the mole looks for the bandit and only at twelve does it start joined
 // (YONGMO_RULES.moleJoinedFrom).
 export const YONGMO_ROLE_SETS = {
-  5: { bandit: 1, mole: 0, constable: 1, physician: 1, shaman: 0, commoner: 2 },
-  6: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 1 },
-  7: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 2 },
-  8: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 3 },
-  9: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 4 },
-  10: { bandit: 1, mole: 1, constable: 1, physician: 1, shaman: 1, commoner: 5 },
+  5: { bandit: 1, mole: 0, traitor: 0, constable: 1, physician: 1, shaman: 1, commoner: 1 },
+  9: { bandit: 1, mole: 1, traitor: 1, constable: 1, physician: 1, shaman: 1, commoner: 3 },
+  12: { bandit: 1, mole: 1, traitor: 1, constable: 1, physician: 1, shaman: 1, commoner: 6 },
 };
 
 export const YONGMO_RULES = {
@@ -49,11 +58,18 @@ export const YONGMO_RULES = {
   // ...or when there is a single bandit, who cannot hold out alone for long.
   moleFirstNightAlone: true,
   // From this many players the mole starts the game joined: it and the bandits
-  // know one another from the first night, and it does not look.
-  moleJoinedFrom: 9,
+  // know one another from the first night, and it does not look. Games begun
+  // before 2026-12-15 joined it from nine (`yongmoMoleJoined`).
+  moleJoinedFrom: 12,
   // The bandits strike from the first night, and the physician tends from it.
   // When false the first night only lets the bandits learn one another.
   firstNightRaid: true,
+  // The traitor strikes on every this-many-th night only (the second, the
+  // fourth...): striking every night beside the bandits, it won a third of
+  // the games (2026-12-15 simulations). Once a game was tried as well: the
+  // traitor then won 6-11%, and with the bandits gone and its blow spent no
+  // one fell by night, so a table that would not vote never ended.
+  traitorEvery: 2,
 };
 
 // What a teacher may set for the semester's rooms, kept in each game as
@@ -66,8 +82,8 @@ export function yongmoTableRules(value) {
   const guardSelfUntil = YONGMO_GUARD_SELF_UNTIL.includes(value?.guardSelfUntil) ? value.guardSelfUntil : 0;
   return { guardSelf, guardSelfUntil };
 }
-/** Whether a table of this size has its mole joined with the bandits from the start. */
-export const yongmoMoleJoined = (size) => size >= YONGMO_RULES.moleJoinedFrom;
+/** Whether a table of this size (a game of version `v`) has its mole joined with the bandits from the start. */
+export const yongmoMoleJoined = (size, v = YONGMO_VERSION) => size >= (v >= 2 ? YONGMO_RULES.moleJoinedFrom : 9);
 /** Whether the physician may tend themself tonight. */
 export function yongmoGuardsSelf(G) {
   if (!G.rules) return YONGMO_RULES.guardSelf;
@@ -140,11 +156,13 @@ const weighted = (items, weight, rng) => {
   return items[items.length - 1];
 };
 
-export const yongmoTeam = (role) => (role === 'bandit' || role === 'mole' ? 'bandits' : 'village');
+/** What the constable's probe finds: the traitor, too, is taken for a bandit. */
+export const yongmoLooksBandit = (role) => role === 'bandit' || role === 'traitor';
+export const yongmoTeam = (role) => (role === 'bandit' || role === 'mole' ? 'bandits' : role === 'traitor' ? 'traitor' : 'village');
 export const yongmoRoleList = (size) => {
   const set = YONGMO_ROLE_SETS[size];
   if (!set) fail('size');
-  return YONGMO_ROLES.flatMap((role) => new Array(set[role]).fill(role));
+  return YONGMO_ROLES.flatMap((role) => new Array(set[role] || 0).fill(role));
 };
 
 /** A new game waiting for every seat to draw a tujeon strip. */
@@ -154,7 +172,7 @@ export function createYongmoGame({ seats, rng, roles, rules }) {
   const deck = shuffle(roles ? [...roles] : yongmoRoleList(size), rng);
   if (deck.length !== size) fail('size');
   return {
-    v: 1,
+    v: YONGMO_VERSION,
     size,
     ...(rules ? { rules: yongmoTableRules(rules) } : {}),
     seats: seats.map((seat) => ({ name: String(seat.name || ''), bot: seat.bot === true })),
@@ -178,6 +196,8 @@ export function createYongmoGame({ seats, rng, roles, rules }) {
     pleaded: false,
     judges: {},
     lines: [],
+    // Tables of nine and more talk in their own words by day (rooms only).
+    chat: [],
     history: [],
     winner: '',
   };
@@ -218,7 +238,7 @@ export function finishYongmoDraw(G, rng) {
   for (const seat of range(G.size)) if (G.picks[seat] === -1) pickYongmoCard(G, seat, free.pop());
   G.roles = G.picks.map((slot) => G.deck[slot]);
   G.facts = Object.fromEntries(range(G.size).map((seat) => [seat, []]));
-  if (yongmoMoleJoined(G.size) && G.roles.includes('mole')) G.contact = 1;
+  if (yongmoMoleJoined(G.size, G.v) && G.roles.includes('mole')) G.contact = 1;
   return startNight(G, rng);
 }
 
@@ -279,6 +299,8 @@ export function yongmoNightAction(G, seat) {
   let kind = '', targets = [];
   if (quiet && (role === 'bandit' || role === 'physician')) return null;
   if (G.day === 1 && role === 'mole' && !moleEarly(G)) return null;
+  // On the first night only the bandits act (user's instruction, 2026-12-15).
+  if (G.day === 1 && current(G) && role !== 'bandit') return null;
   if (role === 'bandit') {
     kind = 'raid';
     targets = alive.filter((other) => !ofTheSide(G, other));
@@ -299,6 +321,11 @@ export function yongmoNightAction(G, seat) {
     const seen = factTargets(G, seat, 'divine');
     kind = 'divine';
     targets = G.out.map((entry) => entry.seat).filter((other) => !seen.includes(other));
+  } else if (role === 'traitor') {
+    if (YONGMO_RULES.traitorEvery > 1 && G.day % YONGMO_RULES.traitorEvery !== 0) return null;
+    // The traitor strikes alone, at anyone: the village and the bandits alike.
+    kind = 'ambush';
+    targets = alive.filter((other) => other !== seat);
   }
   return kind && targets.length ? { kind, targets } : null;
 }
@@ -342,7 +369,12 @@ function settle(G) {
   // A mole that has found the bandits votes and stands with them, so the side
   // that is no fewer than the rest has won however the next day goes.
   const moles = alive.filter((seat) => G.roles[seat] === 'mole' && (YONGMO_RULES.moleCounts || !!G.contact)).length;
-  if (bandits === 0) G.winner = 'village';
+  // While the traitor lives neither side has won: it can still strike by
+  // night. Left with one other, it has: that one cannot outvote it by day
+  // and does not see the next night through.
+  if (alive.some((seat) => G.roles[seat] === 'traitor')) {
+    if (alive.length <= 2) G.winner = 'traitor';
+  } else if (bandits === 0) G.winner = 'village';
   else if (bandits + moles >= alive.length - bandits - moles) G.winner = 'bandits';
   if (G.winner) G.phase = 'end';
   return !!G.winner;
@@ -371,27 +403,33 @@ export function resolveYongmoNight(G, rng) {
   }
   const actor = (role) => living(G).find((seat) => G.roles[seat] === role && G.acts[seat] !== undefined);
   const raid = raidTarget(G);
-  const physician = actor('physician'), constable = actor('constable'), shaman = actor('shaman');
+  const physician = actor('physician'), constable = actor('constable'), shaman = actor('shaman'), traitor = actor('traitor');
+  const ambush = traitor === undefined ? -1 : G.acts[traitor];
   const guard = physician === undefined ? -1 : G.acts[physician];
-  const saved = raid >= 0 && raid === guard;
-  const victim = raid >= 0 && !saved ? raid : -1;
+  // The physician's watch turns away whoever comes for the one watched.
+  const struck = [...new Set([raid, ambush].filter((seat) => seat >= 0))];
+  const saved = struck.includes(guard);
+  // The fallen are told in seat order, so nobody learns whose hand was whose.
+  const victims = struck.filter((seat) => seat !== guard).sort((a, b) => a - b);
+  const victim = victims.length ? victims[0] : -1;
   if (physician !== undefined) {
     G.lastGuard = guard;
     G.facts[physician].push({ kind: 'guard', day: G.day, target: guard, saved });
   } else G.lastGuard = -1;
   if (constable !== undefined) {
     const target = G.acts[constable];
-    G.facts[constable].push({ kind: 'probe', day: G.day, target, bandit: G.roles[target] === 'bandit' });
+    G.facts[constable].push({ kind: 'probe', day: G.day, target, bandit: yongmoLooksBandit(G.roles[target]) });
   }
   if (shaman !== undefined) {
     const target = G.acts[shaman];
     G.facts[shaman].push({ kind: 'divine', day: G.day, target, role: G.roles[target] });
   }
-  if (victim >= 0) {
-    G.alive[victim] = false;
-    G.out.push({ seat: victim, day: G.day, by: 'night' });
+  for (const seat of victims) {
+    G.alive[seat] = false;
+    G.out.push({ seat, day: G.day, by: 'night' });
   }
-  G.history.push({ day: G.day, victim, saved, tally: null, accused: -1, verdict: null, voted: -1 });
+  // `victim` is the first of `victims`, as games before the traitor kept it.
+  G.history.push({ day: G.day, victim, ...(current(G) ? { victims } : {}), saved, tally: null, accused: -1, verdict: null, voted: -1 });
   G.acts = {};
   if (settle(G)) return G;
   G.phase = 'talk';
@@ -503,7 +541,10 @@ export function resolveYongmoVote(G, rng) {
   const count = tally.votes;
   const top = Math.max(0, ...Object.values(count));
   const leaders = Object.keys(count).map(Number).filter((seat) => count[seat] === top);
-  const accused = top > 0 && leaders.length === 1 ? leaders[0] : -1;
+  // Abstaining is a choice of its own: when as many or more abstain than name
+  // the leader, nobody is accused (user's instruction, 2026-12-15).
+  const heard = !current(G) || top > tally.abstain;
+  const accused = top > 0 && leaders.length === 1 && heard ? leaders[0] : -1;
   const record = G.history[G.history.length - 1];
   record.tally = tally;
   record.accused = accused;
@@ -542,6 +583,38 @@ export function yongmoPleaLine(G, seat, text) {
   const lines = G.lines || (G.lines = []);
   if (lines.filter((line) => line.day === G.day && line.seat === seat).length >= YONGMO_PLEA_LINES) fail('lines');
   lines.push({ day: G.day, seat, text });
+  return G;
+}
+
+// At a table of nine or more the living also talk in their own words by day
+// (user's instruction, 2026-12-15): through the day's talk, the vote and the
+// judgment, but not over the accused's plea. Rooms only, each line already
+// cleaned by the server; everyone at the table reads them, the bots never do.
+// `at` is how many of the day's statements had been made, so a line keeps its
+// place among them in the record.
+export const YONGMO_CHAT_FROM = 9;
+export const YONGMO_CHAT_TEXT = 40;
+export const YONGMO_CHAT_DAY = 15;
+export const YONGMO_CHAT_KEEP = 150;
+const CHAT_PHASES = ['talk', 'vote', 'judge'];
+/** Whether this game's table talks freely by day at all. */
+export const yongmoChats = (G) => current(G) && G.size >= YONGMO_CHAT_FROM;
+/** Whether the living may write now. */
+export const yongmoChatOpen = (G) => yongmoChats(G) && CHAT_PHASES.includes(G.phase);
+/** Lines this seat may still write today. */
+export function yongmoChatLeft(G, seat) {
+  const said = G.chatSaid?.[seat]?.day === G.day ? G.chatSaid[seat].count : 0;
+  return Math.max(0, YONGMO_CHAT_DAY - said);
+}
+export function yongmoChatLine(G, seat, text) {
+  if (!yongmoChatOpen(G)) fail('phase');
+  if (!seatOk(G, seat) || !G.alive[seat]) fail('seat');
+  if (typeof text !== 'string' || !text || Array.from(text).length > YONGMO_CHAT_TEXT) fail('text');
+  if (!yongmoChatLeft(G, seat)) fail('lines');
+  const at = G.speeches.filter((speech) => speech.day === G.day && !speech.plea).length;
+  // Counted apart from the kept lines, which a busy day pushes out.
+  G.chatSaid = { ...(G.chatSaid || {}), [seat]: { day: G.day, count: YONGMO_CHAT_DAY - yongmoChatLeft(G, seat) + 1 } };
+  G.chat = [...(G.chat || []), { day: G.day, seat, phase: G.phase, at, text }].slice(-YONGMO_CHAT_KEEP);
   return G;
 }
 
@@ -608,7 +681,7 @@ export function resolveYongmoJudge(G, rng) {
 // A day as the table may read it. Games begun before votes were kept as counts
 // carry each voter's choice (`ballots`, `judges`); only the counts are shown.
 const publicDay = (day) => ({
-  day: day.day, victim: day.victim, saved: day.saved,
+  day: day.day, victim: day.victim, victims: day.victims || (day.victim >= 0 ? [day.victim] : []), saved: day.saved,
   tally: day.tally || (day.ballots ? tallyOf(Object.values(day.ballots), Object.keys(day.ballots).length) : null),
   accused: day.accused,
   verdict: day.verdict || (day.judges ? verdictOf(Object.values(day.judges)) : null),
@@ -634,6 +707,7 @@ export function yongmoPublicView(G) {
     accused: G.accused,
     pleaded: G.pleaded,
     lines: G.lines || [],
+    chat: G.chat || [],
     history: G.history.map(publicDay),
     winner: G.winner,
     roles: G.phase === 'end' ? G.roles : [],
@@ -690,11 +764,14 @@ const latestClaims = (pub) => {
 export function yongmoRead(pub, me) {
   const size = pub.size, score = new Array(size).fill(0), sure = new Array(size).fill('');
   const liar = new Array(size).fill(false), deadRole = {};
-  const victims = pub.history.filter((day) => day.victim >= 0).map((day) => day.victim);
+  const victims = pub.history.flatMap((day) => day.victims);
+  // The bandits never strike their own, but a traitor may: with one dealt, a
+  // seat that fell by night is only likely to have been innocent.
+  const lone = !!pub.counts.traitor;
   const claim = latestClaims(pub);
   const claimants = (role) => Object.keys(claim).map(Number).filter((seat) => claim[seat] === role);
 
-  for (const seat of victims) sure[seat] = 'clear';
+  if (!lone) for (const seat of victims) sure[seat] = 'clear';
   if (me) {
     for (const fact of me.facts) {
       if (fact.kind === 'probe' || fact.kind === 'spy') sure[fact.target] = fact.bandit ? 'bandit' : 'clear';
@@ -713,7 +790,7 @@ export function yongmoRead(pub, me) {
     if (speech.kind !== 'claim' || speech.target < 0) continue;
     if (speech.role === 'constable') {
       const bandit = speech.verdict === 'bandit';
-      if (me && speech.target === me.seat && bandit !== (me.role === 'bandit')) liar[speech.seat] = true;
+      if (me && speech.target === me.seat && bandit !== yongmoLooksBandit(me.role)) liar[speech.seat] = true;
       if (sure[speech.target] === 'bandit' && !bandit) liar[speech.seat] = true;
       if ((sure[speech.target] === 'clear' && speech.target !== speech.seat) && bandit) liar[speech.seat] = true;
     } else if (speech.role === 'shaman' && deadRole[speech.target] && deadRole[speech.target].role !== speech.verdict) {
@@ -798,7 +875,7 @@ export function yongmoRead(pub, me) {
     if (who < 0 || who === speech.seat || (speech.kind !== 'suspect' && speech.kind !== 'trust')) continue;
     const known = deadRole[who];
     const guilt = sure[who] === 'bandit' ? 1 : known ? (known.role === 'bandit' ? known.weight : -known.weight)
-      : victims.includes(who) ? -1 : 0;
+      : victims.includes(who) ? (lone ? -0.6 : -1) : 0;
     if (guilt > 0) score[speech.seat] += speech.kind === 'trust' ? 1.2 * guilt : -0.6 * guilt;
     else if (guilt < 0 && speech.kind === 'suspect') score[speech.seat] += 0.35 * -guilt;
   }
@@ -848,6 +925,21 @@ function botNight(G, seat, rng) {
   }
   if (action.kind === 'probe') {
     return best(targets, (other) => (mood.score[other] <= -2 ? -3 : read.score[other]) + gauss(rng) * 0.8);
+  }
+  if (action.kind === 'ambush') {
+    // The traitor first takes those who could find it or keep others alive,
+    // then whoever the village would hang on to; one the village already
+    // means to be rid of can be left to the vote.
+    return best(targets, (other) => {
+      const claimed = read.claim[other];
+      let threat = rng() * 2;
+      if (claimed === 'constable') threat += 4;
+      if (claimed === 'physician') threat += 3;
+      if (claimed === 'shaman') threat += 2;
+      if (mood.score[other] <= -2) threat += 1.5;
+      if (mood.score[other] >= 2) threat -= 1.5;
+      return threat;
+    });
   }
   if (action.kind === 'spy') {
     return best(targets, (other) => mood.score[other] + gauss(rng));
@@ -906,6 +998,13 @@ function botSpeech(G, seat, rng) {
     if (cornered.length && rng() < 0.6) return { kind: 'suspect', target: cornered[0].seat };
     if (rng() < 0.15) return null;
     return { kind: 'suspect', target: best(foes, (other) => mood.score[other] + gauss(rng) * 0.6) };
+  }
+
+  if (me.role === 'traitor') {
+    // It passes for a villager: answers a charge, else points where the village already looks.
+    if (accusers.length && !read.claim[me.seat] && rng() < 0.6) return { kind: 'claim', role: 'commoner' };
+    if (accusers.length && rng() < 0.6) return { kind: 'suspect', target: accusers[0].seat };
+    return plainSpeech(pub, me, mood, rng);
   }
 
   if (me.role === 'constable') {
@@ -999,6 +1098,8 @@ function botVote(G, seat, rng) {
     const pool = harmless.length ? harmless : others;
     return best(pool, (other) => mood.score[other] + gauss(rng) * 0.5);
   }
+  // Every one gone brings the traitor nearer its end: it names someone each day.
+  if (me.role === 'traitor') return best(others, (other) => mood.score[other] + gauss(rng) * 0.6);
   const top = best(others, (other) => read.score[other] + gauss(rng) * 0.45);
   return top >= 0 && read.score[top] >= 0.15 ? top : -1;
 }
@@ -1023,6 +1124,12 @@ function botPlea(G, seat, rng) {
     if (!read.claim[me.seat] && open.length && rng() < YONGMO_BOT.pleaBluff) return { kind: 'claim', role: open[Math.floor(rng() * open.length)] };
     if (!read.claim[me.seat] && rng() < 0.6) return { kind: 'claim', role: 'commoner' };
     return foes.length ? { kind: 'suspect', target: best(foes, (other) => mood.score[other] + gauss(rng) * 0.5) } : null;
+  }
+  if (me.role === 'traitor') {
+    const open = ['physician', 'shaman'].filter((role) => pub.counts[role] && !read.claimants(role).length);
+    if (!read.claim[me.seat] && open.length && rng() < YONGMO_BOT.pleaBluff) return { kind: 'claim', role: open[Math.floor(rng() * open.length)] };
+    if (!read.claim[me.seat]) return { kind: 'claim', role: 'commoner' };
+    return accusers.length ? { kind: 'suspect', target: best(accusers, (other) => mood.score[other] + gauss(rng) * 0.5) } : null;
   }
   if (me.role === 'constable') {
     const probes = [...me.facts].reverse().filter((fact) => fact.kind === 'probe' && !said.includes(fact.target));
@@ -1052,6 +1159,7 @@ function botJudge(G, seat, rng) {
     return rng() < 0.92;
   }
   if (me.role === 'mole') return read.sure[accused] === 'clear' || mood.score[accused] + gauss(rng) * 0.5 >= 0;
+  if (me.role === 'traitor') return rng() < 0.85;
   // A plea that names a single-holder role nobody else has claimed is hard to wave away.
   const plea = pub.speeches.find((speech) => speech.plea && speech.day === pub.day && speech.seat === accused);
   const role = plea && plea.kind === 'claim' && YONGMO_UNIQUE_ROLES.includes(plea.role) ? plea.role : '';

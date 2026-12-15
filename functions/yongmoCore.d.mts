@@ -1,18 +1,24 @@
-export type YongmoRole = 'bandit' | 'mole' | 'constable' | 'physician' | 'shaman' | 'commoner';
-export type YongmoTeam = 'bandits' | 'village';
+export type YongmoRole = 'bandit' | 'mole' | 'traitor' | 'constable' | 'physician' | 'shaman' | 'commoner';
+export type YongmoTeam = 'bandits' | 'village' | 'traitor';
 export type YongmoPhase = 'draw' | 'night' | 'talk' | 'vote' | 'plea' | 'judge' | 'end';
-export type YongmoActionKind = 'raid' | 'spy' | 'probe' | 'guard' | 'divine';
+export type YongmoActionKind = 'raid' | 'spy' | 'probe' | 'guard' | 'divine' | 'ambush';
 export type YongmoRoleSet = Record<YongmoRole, number>;
 
 export const YONGMO_GAME_ID: 'yongmo-pagi';
+/** The table sizes on offer: 5, 9 and 12. */
+export const YONGMO_SIZES: number[];
+/** The rules new games follow; a game keeps the version it began with. */
+export const YONGMO_VERSION: number;
 export const YONGMO_MIN_PLAYERS: number;
 export const YONGMO_MAX_PLAYERS: number;
 export const YONGMO_ROLES: YongmoRole[];
 export const YONGMO_UNIQUE_ROLES: YongmoRole[];
 export const YONGMO_ROLE_SETS: Record<number, YongmoRoleSet>;
-export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean; moleJoinedFrom: number; raidChanges: number };
-/** Whether a table of this size has its mole joined with the bandits from the start. */
-export function yongmoMoleJoined(size: number): boolean;
+export const YONGMO_RULES: { guardRepeat: boolean; guardSelf: boolean; moleCounts: boolean; firstNightRaid: boolean; moleFirstNight: boolean; moleFirstNightAlone: boolean; moleJoinedFrom: number; raidChanges: number; traitorEvery: number };
+/** Whether a table of this size (a game of version `v`, the current one by default) has its mole joined with the bandits from the start. */
+export function yongmoMoleJoined(size: number, v?: number): boolean;
+/** What the constable's probe finds a role to be: the traitor, too, is taken for a bandit. */
+export function yongmoLooksBandit(role: YongmoRole | ''): boolean;
 export const YONGMO_BOT: { earlyClaim: number; lateClaim: number; judgeBar: number; pleaTrust: number; pleaBluff: number };
 export const YONGMO_BOT_NAMES: string[];
 export type YongmoPace = 'fast' | 'normal' | 'slow';
@@ -52,7 +58,10 @@ export interface YongmoTally {
 }
 export interface YongmoVerdict { jail: number; free: number }
 export interface YongmoDay {
+  /** `victim` is the first of `victims` (-1 when none). */
   day: number; victim: number; saved: boolean;
+  /** Who fell that night, in seat order. Always given in the public record; absent in a game's own record before 2026-12-15. */
+  victims?: number[];
   /** null until the day's vote is counted. */
   tally: YongmoTally | null;
   /** Whom the vote accused, or -1 (a tie, or nobody named). */
@@ -64,6 +73,11 @@ export interface YongmoDay {
 }
 /** A line the accused wrote in their own words during a room's plea. */
 export interface YongmoLine { day: number; seat: number; text: string }
+/**
+ * A line a living person wrote by day at a table of nine or more (rooms only).
+ * `at`: how many of the day's statements had been made, so it keeps its place among them.
+ */
+export interface YongmoChatLine { day: number; seat: number; phase: 'talk' | 'vote' | 'judge'; at: number; text: string }
 export type YongmoFact =
   | { kind: 'probe' | 'spy'; day: number; target: number; bandit: boolean }
   | { kind: 'guard'; day: number; target: number; saved: boolean }
@@ -78,6 +92,10 @@ export interface YongmoGame {
   accused: number; pleaded: boolean; judges: Record<string, boolean>;
   /** Absent in games begun before the accused could write. */
   lines?: YongmoLine[];
+  /** Absent in games begun before tables talked by day. */
+  chat?: YongmoChatLine[];
+  /** Lines each seat has written today, counted apart from those kept. */
+  chatSaid?: Record<string, { day: number; count: number }>;
   history: YongmoDay[]; winner: YongmoTeam | '';
   /** Set in rooms; absent means the defaults of YONGMO_RULES. */
   rules?: YongmoTableRules;
@@ -91,7 +109,9 @@ export interface YongmoPublic {
   accused: number; pleaded: boolean;
   /** What accused people wrote in their own words (rooms only). Absent in a room's record from before. */
   lines?: YongmoLine[];
-  history: YongmoDay[]; winner: YongmoTeam | ''; roles: YongmoRole[];
+  /** What the living said by day in their own words (tables of nine and more). Absent in a room's record from before. */
+  chat?: YongmoChatLine[];
+  history: (YongmoDay & { victims: number[] })[]; winner: YongmoTeam | ''; roles: YongmoRole[];
   rules?: YongmoTableRules;
 }
 export interface YongmoPrivate {
@@ -131,6 +151,18 @@ export const YONGMO_PLEA_LINES: number;
 export const YONGMO_PLEA_TEXT: number;
 /** One line in the accused's own words; `text` must already be cleaned. */
 export function yongmoPleaLine(game: YongmoGame, seat: number, text: string): YongmoGame;
+export const YONGMO_CHAT_FROM: number;
+export const YONGMO_CHAT_TEXT: number;
+export const YONGMO_CHAT_DAY: number;
+export const YONGMO_CHAT_KEEP: number;
+/** Whether this game's table talks in its own words by day at all. */
+export function yongmoChats(game: Pick<YongmoGame, 'v' | 'size'>): boolean;
+/** Whether the living may write now. */
+export function yongmoChatOpen(game: Pick<YongmoGame, 'v' | 'size' | 'phase'>): boolean;
+/** Lines this seat may still write today. */
+export function yongmoChatLeft(game: YongmoGame, seat: number): number;
+/** One line by day; `text` must already be cleaned. */
+export function yongmoChatLine(game: YongmoGame, seat: number, text: string): YongmoGame;
 export function yongmoBotPlea(game: YongmoGame, rng: YongmoRandom): number;
 export function yongmoPleaReady(game: YongmoGame): boolean;
 export function endYongmoPlea(game: YongmoGame, rng: YongmoRandom): YongmoGame;

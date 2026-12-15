@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
 import {
   YONGMO_AWAY_MS,
+  YONGMO_CHAT_DAY,
   YONGMO_PLEA_LINES,
+  yongmoChatOpen,
   type YongmoPhase,
   type YongmoPrivate,
   type YongmoPublic,
@@ -599,6 +601,27 @@ export default function useYongmoRoom(
               },
             }
           : null,
+      // At nine and twelve the living talk freely by day.
+      chat:
+        status === "playing" &&
+        yongmoChatOpen(game) &&
+        !!game.alive[seatNo] &&
+        !mine?.bot
+          ? {
+              left: Math.max(
+                0,
+                YONGMO_CHAT_DAY -
+                  (game.chat ?? []).filter(
+                    (line) => line.day === game.day && line.seat === seatNo,
+                  ).length,
+              ),
+              async send(text: string) {
+                const answer = await send({ action: "chat", roomId: id, text });
+                return !!answer && !!answer.chatted;
+              },
+            }
+          : null,
+      recorded: true,
       // The accused writes in their own words until the plea is made.
       plea:
         status === "playing" &&

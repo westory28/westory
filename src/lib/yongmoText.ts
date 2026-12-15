@@ -22,25 +22,31 @@ export const YONGMO_ROLE_TEXT: Record<
     name: "끄나풀",
     hanja: "內應",
     side: "도적 편",
-    does: "밤마다 한 사람을 염탐해 도적을 찾으면 한패가 됩니다.",
+    does: "둘째 밤부터 한 사람씩 염탐해 도적을 찾으면 한패가 됩니다.",
+  },
+  traitor: {
+    name: "배신자",
+    hanja: "背信者",
+    side: "홀로",
+    does: "누구의 편도 아닙니다. 둘째·넷째처럼 짝수 밤마다 한 사람을 암살하고, 끝까지 살아남으면 홀로 이깁니다.",
   },
   constable: {
     name: "포졸",
     hanja: "捕卒",
     side: "마을 편",
-    does: "밤마다 한 사람을 기찰해 도적인지 알아냅니다.",
+    does: "둘째 밤부터 한 사람씩 기찰해 도적인지 알아냅니다. 배신자도 도적으로 보입니다.",
   },
   physician: {
     name: "의관",
     hanja: "醫官",
     side: "마을 편",
-    does: "밤마다 한 사람을 지켜 습격에서 살립니다.",
+    does: "둘째 밤부터 한 사람을 지켜 습격과 암살에서 살립니다.",
   },
   shaman: {
     name: "무당",
     hanja: "巫堂",
     side: "마을 편",
-    does: "밤마다 떠난 사람 하나의 정체를 점칩니다.",
+    does: "둘째 밤부터 저승으로 간 사람 하나의 정체를 점칩니다.",
   },
   commoner: {
     name: "평민",
@@ -50,7 +56,7 @@ export const YONGMO_ROLE_TEXT: Record<
   },
 };
 
-/** The mole's work at a table where it starts joined (nine players and more). */
+/** The mole's work at a table where it starts joined (twelve players). */
 export const YONGMO_MOLE_JOINED_DOES =
   "처음부터 도적과 한패입니다. 염탐하지 않고 도적을 도와 마을을 속입니다.";
 /** A role's work; `joined` when the table's mole starts joined. */
@@ -79,6 +85,11 @@ export const YONGMO_ACTION_TEXT: Record<
     verb: "점괘",
     ask: "누구의 정체를 점칠까요?",
     done: "점치기로 했습니다",
+  },
+  ambush: {
+    verb: "암살",
+    ask: "누구를 암살할까요?",
+    done: "암살하기로 했습니다",
   },
 };
 
@@ -129,10 +140,13 @@ export function yongmoSpeechText(
 
 /** How a game is won and judged, for the help beside the title and the menu. */
 export const YONGMO_RULE_TEXT = [
-  "마을 편: 도적을 모두 하옥하면 이깁니다.",
-  "도적 편: 도적과 한패가 된 끄나풀이 남은 사람의 절반이 되면 바로 이깁니다.",
-  "지목을 가장 많이 받은 사람은 최후의 변론을 하고, 나머지가 하옥·석방을 정합니다.",
-  "하옥 표가 석방 표보다 많아야 하옥됩니다. 지목이 같은 수로 갈리면 아무도 세우지 않습니다.",
+  "마을 편: 도적을 모두 처형하면 이깁니다. 배신자가 있는 판에서는 배신자까지 사라져야 합니다.",
+  "도적 편: 도적과 한패가 된 끄나풀이 남은 사람의 절반이 되면 이깁니다. 배신자가 살아 있으면 아직 아닙니다.",
+  "배신자: 혼자 남거나 단둘이 남을 때까지 살아남으면 홀로 이깁니다.",
+  "첫날 밤에는 도적만 움직입니다. 다른 역할은 둘째 밤부터 움직입니다.",
+  "지목을 가장 많이 받은 사람은 최후의 변론을 하고, 나머지가 처형·석방을 정합니다.",
+  "처형 표가 석방 표보다 많아야 처형됩니다. 지목이 같은 수로 갈리거나, 기권 표가 가장 많이 지목된 사람의 표 이상이면 아무도 세우지 않습니다.",
   "지목과 판결은 표 수만 알리고, 누가 누구에게 던졌는지는 알리지 않습니다.",
-  "첫째 밤부터 습격이 있습니다.",
+  "습격·암살·처형으로 쓰러진 사람은 저승으로 가서 저승 사람끼리만 이야기합니다.",
+  "9명·12명 방에서는 낮 동안 모두가 채팅할 수 있습니다.",
 ];

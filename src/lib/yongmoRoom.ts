@@ -89,8 +89,19 @@ export interface YongmoManagedRoom {
   day: number;
   updatedAtMs: number;
 }
+/** One game's words, kept for teachers once it ends (or is closed). */
+export interface YongmoTalkLog {
+  roomId: string;
+  round: number;
+  size: number;
+  winner: string;
+  ended: boolean;
+  endedAtMs: number;
+  seats: { name: string; uid?: string; bot?: boolean; label?: string; classLabel?: string }[];
+  lines: { kind: "den" | "day" | "plea" | "ghost"; day: number; seat: number; text: string }[];
+}
 export type YongmoCommand =
-  | { action: "lobby" | "rooms" | "settings" }
+  | { action: "lobby" | "rooms" | "settings" | "talk" }
   | { action: "pace"; pace: YongmoPace }
   | { action: "rules"; guardSelf: boolean; guardSelfUntil: number }
   | ({ action: "rewards" } & YongmoRewards)
@@ -104,7 +115,7 @@ export type YongmoCommand =
   | { action: "act" | "vote"; roomId: string; target: number }
   | { action: "speak" | "plead"; roomId: string; speech: YongmoSpeechInput }
   | { action: "judge"; roomId: string; jail: boolean }
-  | { action: "whisper" | "line" | "ghost"; roomId: string; text: string }
+  | { action: "whisper" | "line" | "ghost" | "chat"; roomId: string; text: string }
   | {
       action: "advance" | "hurry";
       roomId: string;
@@ -128,6 +139,10 @@ export interface YongmoAnswer<Room = YongmoRoom> {
   lined?: boolean;
   /** A line was kept for the fallen. */
   ghosted?: boolean;
+  /** A day's line was kept for the table. */
+  chatted?: boolean;
+  /** Teachers only: what players wrote in the semester's games, newest first. */
+  talk?: YongmoTalkLog[];
   pace?: YongmoPace;
   /** The semester's room rules a teacher set (의관 자힐). */
   rules?: YongmoTableRules;

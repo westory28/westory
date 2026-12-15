@@ -265,6 +265,12 @@
 .yongmo-guide-items.is-sides .is-bandits b {
   color: var(--gd-red);
 }
+.yongmo-guide-items.is-sides li.is-traitor {
+  border-left-color: #6b3f7a;
+}
+.yongmo-guide-items.is-sides .is-traitor b {
+  color: #6b3f7a;
+}
 .yongmo-guide-items.is-sides span:last-child {
   line-height: 1.4;
 }

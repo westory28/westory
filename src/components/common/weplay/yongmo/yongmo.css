@@ -4,6 +4,60 @@
   src: url("../../../../assets/fonts/rhythm/Dokdo-Regular.woff2") format("woff2");
   font-display: swap;
 }
+/* What players wrote in the semester's games, for teachers (2026-12-15). */
+.yongmo-management-talk {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.yongmo-management-talk h3 {
+  margin: 0;
+}
+.yongmo-management-talk-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yongmo-management-talk-list > li {
+  padding: 8px 12px;
+}
+.yongmo-management-talk summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  cursor: pointer;
+}
+.yongmo-management-talk summary .yongmo-management-members {
+  flex-basis: 100%;
+  margin: 0;
+}
+.yongmo-management-talk ol {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.yongmo-management-talk ol li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
+}
+.yongmo-management-talk ol i {
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 12px;
+  font-style: normal;
+}
+.yongmo-management-talk ol small {
+  opacity: 0.75;
+}
 .yongmo-management-members {
   margin: 12px 0 0;
   overflow-wrap: anywhere;
@@ -20,6 +74,8 @@
   --ym-red: #b3392b;
   --ym-gold: #c9a45c;
   --ym-green: #2f5a48;
+  /* The traitor, on nobody's side: a dusk violet apart from both. */
+  --ym-traitor: #6b3f7a;
   --ym-sheet: var(--ym-paper) url("/assets/weplay/yongmo/paper.webp") center /
     cover;
   color: var(--ym-ink);
@@ -618,6 +674,13 @@
 .yongmo-result[data-winner="bandits"] .yongmo-result-title span {
   color: #e2574a;
 }
+.yongmo-result[data-winner="traitor"] {
+  --ym-side: var(--ym-traitor);
+  --ym-glow: #8a4fa070;
+}
+.yongmo-result[data-winner="traitor"] .yongmo-result-title span {
+  color: #c79be0;
+}
 .yongmo-result-list {
   display: flex;
   justify-content: center;
@@ -1005,6 +1068,104 @@
   border-color: var(--ym-green);
   color: var(--ym-green);
 }
+/* What this seat chose (tonight's work, today's accusation) comes down on the
+   chosen sheet like a seal and stays until the choice is answered, so nobody
+   is left wondering whom they picked (user's instruction, 2026-12-15). The
+   bandits' partners' picks are stamped smaller, in ink. */
+.yongmo-seal {
+  position: absolute;
+  top: 6%;
+  right: 6%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 0.3em 0.18em;
+  border: 4px double var(--ym-red);
+  border-radius: 6px;
+  background: #f6ecd6e0;
+  color: var(--ym-red);
+  font: 400 clamp(16px, calc(var(--card, 120px) * 0.17), 34px) / 1 "Yongmo Brush",
+    "Noto Serif KR", serif;
+  font-style: normal;
+  letter-spacing: 0.05em;
+  writing-mode: vertical-rl;
+  rotate: 8deg;
+  box-shadow: 0 2px 0 #0006;
+  pointer-events: none;
+  animation: yongmo-seal 460ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.yongmo-seal.is-mate {
+  top: auto;
+  right: auto;
+  bottom: 30%;
+  left: 6%;
+  border-width: 3px;
+  border-style: solid;
+  border-color: var(--ym-ink);
+  color: var(--ym-ink);
+  font-size: clamp(13px, calc(var(--card, 120px) * 0.12), 24px);
+  rotate: -8deg;
+  animation-name: yongmo-seal-mate;
+}
+/* On the smallest portraits the seal keeps to the corner. */
+.yongmo-seats[data-small] .yongmo-seal {
+  top: 3%;
+  right: 3%;
+  border-width: 3px;
+  font-size: clamp(13px, calc(var(--card, 120px) * 0.24), 21px);
+}
+.yongmo-seats[data-small] .yongmo-seal.is-mate {
+  top: auto;
+  right: auto;
+  font-size: clamp(11px, calc(var(--card, 120px) * 0.17), 15px);
+}
+@keyframes yongmo-seal {
+  0% {
+    scale: 2.8;
+    rotate: -14deg;
+    opacity: 0;
+  }
+  55% {
+    scale: 0.88;
+    rotate: 10deg;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+    rotate: 8deg;
+  }
+}
+@keyframes yongmo-seal-mate {
+  0% {
+    scale: 2.4;
+    rotate: 10deg;
+    opacity: 0;
+  }
+  55% {
+    scale: 0.9;
+    opacity: 1;
+  }
+}
+/* The sheet takes the blow: a short jolt and a red rim while the seal stays. */
+.yongmo-seats li.is-sealed .yongmo-sheet {
+  border-color: var(--ym-red);
+  box-shadow:
+    0 0 0 3px var(--ym-red),
+    0 4px 0 3px #0009;
+  animation: yongmo-sealed 460ms ease-out both;
+}
+@keyframes yongmo-sealed {
+  0%,
+  40% {
+    translate: 0 0;
+  }
+  55% {
+    translate: 0 5px;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
 .yongmo-name {
   display: flex;
   align-items: center;
@@ -1086,6 +1247,30 @@
 }
 .yongmo-tags b.is-claim {
   border-style: dashed;
+}
+/* Twelve seats on a narrow, short phone (useSeatFit): seats stand side by side
+   and the lines under a portrait close up. */
+.yongmo-seats[data-tight] {
+  --ym-gap-x: 0px;
+  row-gap: 2px;
+}
+.yongmo-seats[data-tight] li > :is(button, div) {
+  gap: 1px;
+}
+.yongmo-seats:where([data-tight]) .yongmo-sheet {
+  box-shadow: 0 1px 0 #0009;
+}
+.yongmo-seats[data-tight] .yongmo-name {
+  padding: 0 1px;
+  line-height: 15px;
+}
+.yongmo-seats[data-tight] .yongmo-tags {
+  gap: 1px;
+  min-height: 16px;
+}
+.yongmo-seats[data-tight] .yongmo-tags b {
+  padding: 0 2px;
+  line-height: 14px;
 }
 /* What a seat just said hangs over the lower part of its own sheet, below the
    face, pointing up at the speaker; it never reaches another portrait. */
@@ -1249,8 +1434,67 @@
   font: 700 14px/1 "Noto Serif KR", serif;
   white-space: nowrap;
 }
+/* Goes on from the notice to the record and its field; only where the notice
+   takes the field's place (phones, below). */
+.yongmo-notice-ok {
+  display: none;
+  flex: none;
+  min-height: 44px;
+  margin: -6px 0 -6px auto;
+  padding: 0 14px;
+  border: 2px solid var(--ym-ink);
+  border-radius: 4px;
+  background: var(--ym-red);
+  color: #fff;
+  font: 700 14px/1 "Noto Serif KR", serif;
+  white-space: nowrap;
+}
 .yongmo-log p.is-mine b {
   color: var(--ym-green);
+}
+/* The day's free talk (rooms of nine and twelve): plain lines with a soft
+   band, apart from the set statements and the game's notices. */
+.yongmo-log p.is-chat {
+  padding: 1px 6px;
+  border-left: 3px solid #b9a77f;
+  border-radius: 2px;
+  background: #fffaf0b3;
+  font-weight: 400;
+}
+.yongmo-log p.is-chat b {
+  color: #5a4a2a;
+}
+.yongmo-log p.is-chat.is-mine b {
+  color: var(--ym-green);
+}
+/* The first line of every room's talk: what is written is kept, and abuse is
+   a matter for the school (user's instruction, 2026-12-15). */
+.yongmo-record-notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 2px solid #8a5a12;
+  border-radius: 4px;
+  background: #fdf1cf;
+  color: #5b3a08;
+}
+.yongmo-record-notice strong {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #8a5a12;
+  color: #fffaf0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.yongmo-log .yongmo-record-notice p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 700;
 }
 /* The fallen's talk runs in the record among the day's events, marked 저승. */
 .yongmo-log p.is-ghost i {
@@ -1658,6 +1902,16 @@
 .yongmo-flow .yongmo-buttons.is-choice button:active {
   translate: none;
 }
+/* The shaman may name any of six roles in rooms of nine and twelve: the parts
+   stand in two rows of three, so none is cut short on a phone (2026-12-15). */
+.yongmo-buttons.is-choice.is-many {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: 24px;
+}
+.yongmo-buttons.is-choice.is-many button {
+  padding-inline: 6px;
+}
 
 /* --------------------------------------------------------- the notices */
 .yongmo-notice {
@@ -1699,6 +1953,18 @@
   width: 156px;
   max-width: none;
   rotate: -2deg;
+}
+/* Two fallen in one night stand side by side, a little smaller. */
+.yongmo-news-faces {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.yongmo-news-faces .yongmo-sheet:not(:only-child) {
+  width: 128px;
+}
+.yongmo-news-faces .yongmo-sheet:nth-child(2) {
+  rotate: 3deg;
 }
 .yongmo-secret {
   padding: 4px 12px;
@@ -2110,7 +2376,7 @@ ul.yongmo-rules {
 /* Six sizes, one row, on every screen. */
 .yongmo-sizes {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   min-width: 0;
   margin: 0;
@@ -2133,6 +2399,10 @@ ul.yongmo-rules {
   color: var(--ym-ink);
   font-size: 20px;
   font-weight: 700;
+}
+.yongmo-sizes button small {
+  margin-left: 2px;
+  font-size: 14px;
 }
 .yongmo-sizes button[aria-pressed="true"] {
   background: var(--ym-ink);
@@ -2446,6 +2716,10 @@ ul.yongmo-rules {
     --strip: 48px;
     padding-inline: 12px;
   }
+  /* Fullscreen has no frame to spare the two leaning ends of twelve strips. */
+  .yongmo-shell.is-full .yongmo-strips {
+    padding-inline: 24px;
+  }
   .yongmo-board {
     --ym-log: clamp(88px, 15svh, 150px);
     gap: 8px;
@@ -2463,6 +2737,39 @@ ul.yongmo-rules {
   .yongmo-log h2 {
     margin-bottom: 4px;
     font-size: 22px;
+  }
+  /* The first time this seat may write, the notice stands in the field's
+     place as well: the record alone is too low for it here. */
+  .yongmo-log h2:has(.yongmo-notice-ok) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .yongmo-log h2:has(.yongmo-notice-ok) small {
+    display: none;
+  }
+  .yongmo-notice-ok {
+    display: block;
+  }
+  .yongmo-log.is-noticing .yongmo-talk {
+    display: none;
+  }
+  .yongmo-record-notice {
+    display: block;
+    margin-bottom: 4px;
+    padding: 3px 6px;
+  }
+  .yongmo-record-notice strong {
+    float: left;
+    margin-right: 6px;
+    padding: 0 4px;
+    font-size: 12px;
+    line-height: 17px;
+  }
+  .yongmo-log .yongmo-record-notice p {
+    font-size: 12px;
+    line-height: 17px;
   }
   .yongmo-yard {
     padding-top: 8px;
@@ -2595,6 +2902,13 @@ ul.yongmo-rules {
   }
 }
 @media (max-width: 350px) {
+  /* The whole notice in the narrowest record. */
+  .yongmo-record-notice strong {
+    display: none;
+  }
+  .yongmo-log .yongmo-record-notice p {
+    letter-spacing: -0.04em;
+  }
   .yongmo-strips {
     --strip: 44px;
   }
@@ -2663,7 +2977,7 @@ ul.yongmo-rules {
     border-inline-width: 0;
   }
   .yongmo-sizes {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
     padding-left: 2px;
   }
@@ -2770,6 +3084,39 @@ ul.yongmo-rules {
   .yongmo-log h2 {
     margin-bottom: 4px;
     font-size: 20px;
+  }
+  /* The first time this seat may write, the notice stands in the field's
+     place as well: the record alone is too low for it here. */
+  .yongmo-log h2:has(.yongmo-notice-ok) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .yongmo-log h2:has(.yongmo-notice-ok) small {
+    display: none;
+  }
+  .yongmo-notice-ok {
+    display: block;
+  }
+  .yongmo-log.is-noticing .yongmo-talk {
+    display: none;
+  }
+  .yongmo-record-notice {
+    display: block;
+    margin-bottom: 4px;
+    padding: 3px 6px;
+  }
+  .yongmo-record-notice strong {
+    float: left;
+    margin-right: 6px;
+    padding: 0 4px;
+    font-size: 12px;
+    line-height: 17px;
+  }
+  .yongmo-log .yongmo-record-notice p {
+    font-size: 12px;
+    line-height: 17px;
   }
   .yongmo-dock-slot {
     --ym-dock: 122px;
@@ -2906,14 +3253,27 @@ ul.yongmo-rules {
   .yongmo-news > h2 {
     grid-column: 1 / -1;
   }
-  .yongmo-news > .yongmo-sheet {
+  .yongmo-news > :is(.yongmo-sheet, .yongmo-news-faces) {
     grid-column: 1;
     grid-row: 2 / span 4;
     align-self: start;
+  }
+  .yongmo-news .yongmo-sheet {
     width: 104px;
   }
-  .yongmo-news:not(:has(> .yongmo-sheet)) > * {
+  .yongmo-news-faces {
+    gap: 8px;
+  }
+  .yongmo-news-faces .yongmo-sheet:not(:only-child) {
+    width: 88px;
+  }
+  .yongmo-news:not(:has(> :is(.yongmo-sheet, .yongmo-news-faces))) > * {
     grid-column: 1 / -1;
+  }
+  /* A vote spread over many of twelve: the counts stand in two columns. */
+  .yongmo-votes:has(> :nth-child(5)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
   }
   .yongmo-reveal {
     grid-template-columns: auto minmax(0, 300px);
