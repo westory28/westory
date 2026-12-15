@@ -1,5 +1,5 @@
-.yut-spectator.yut-game { width: 100%; max-width: none; min-width: 0; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: var(--ws-text, #1f2937); font: inherit; container-type: inline-size; }
-.yut-spectator-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; font-size: 14px; }
+.yut-spectator.yut-game { width: 100%; max-width: none; min-width: 0; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: var(--ws-text, #1f2937); font: inherit; container-type: inline-size; display: flex; flex-direction: column; flex: 1 1 auto; }
+.yut-spectator-status { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; font-size: 14px; }
 .yut-spectator-status > strong { font-size: 16px; }
 .yut-spectator-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
 .yut-spectator-board { min-width: 0; padding: 16px; border-radius: 12px; background: url('/assets/weplay/yut/courtyard.webp') center / cover; --yut-board-ratio: 9 / 7; }
@@ -13,3 +13,9 @@
 .yut-spectator-message { display: grid; justify-items: start; gap: 16px; padding-block: 24px; }
 .yut-spectator-message > p { margin: 0; }
 @container (min-width: 800px) { .yut-spectator-layout { grid-template-columns: minmax(0, 1fr) 256px; } .yut-spectator-board { --yut-board-ratio: 5 / 2; } }
+/* Landscape: the board fills the height left under the status line, so the whole board shows without scrolling.
+   Its proportion follows the free space: tall space gets a deeper board, short space a flatter one. */
+@media (orientation: landscape) { .yut-spectator-layout { flex: 1 1 auto; min-height: 200px; grid-template-columns: minmax(0, 1fr) 256px; grid-template-rows: minmax(0, 1fr); align-items: stretch; } .yut-spectator-board { container: yut-spectator-board / size; display: grid; place-items: center; } .yut-spectator-board .yut-isometric-board-wrap { --yut-board-ratio: 5 / 2; --yut-spectator-ratio: 2.5; --yut-spectator-top: 24px; padding-top: var(--yut-spectator-top); width: min(100%, (100cqh - var(--yut-spectator-top)) * var(--yut-spectator-ratio)); } .yut-spectator-players { min-height: 0; overflow-y: auto; align-content: start; } }
+@container yut-spectator-board (max-aspect-ratio: 11 / 5) { .yut-spectator-board .yut-isometric-board-wrap { --yut-board-ratio: 2 / 1; --yut-spectator-ratio: 2; } }
+@container yut-spectator-board (max-aspect-ratio: 3 / 2) { .yut-spectator-board .yut-isometric-board-wrap { --yut-board-ratio: 9 / 7; --yut-spectator-ratio: 1.2857; } }
+@media (orientation: landscape) and (max-height: 560px) { .yut-spectator-status { gap: 4px 12px; margin-bottom: 8px; } .yut-spectator-layout { grid-template-columns: minmax(0, 1fr) 176px; gap: 12px; min-height: 160px; } .yut-spectator-board { padding: 8px; } .yut-spectator-board .yut-isometric-board-wrap { --yut-spectator-top: 40px; } .yut-spectator-players > li { gap: 8px; padding: 8px 0; } .yut-spectator-players .yut-portrait { width: 40px; height: 40px; flex-basis: 40px; } .yut-spectator-players strong { font-size: 14px; } .yut-spectator-players li > div > span { font-size: 12px; } }
