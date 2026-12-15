@@ -1,5 +1,16 @@
 # 운영 배포 절차
 
+## 위스피: 하루 여러 번 입금·주식 계좌 화면 정리·특별장 예고 (2026-12-15)
+
+- 사용자 지시: 하루 입금 합계가 50%를 넘지 않으면 횟수 제한 없이 다시 입금하게 한다. 주식 계좌 화면(목록·배치, 국내와 해외 구분)을 정리하고 해외 계좌는 어스만 표시한다. '대공황의 공포'와 이름을 바꾼 상승장을 알림장·개발자 일지에 예고하되 시기와 일정은 알리지 않는다.
+- 커밋: `add2f0fa`. 입금 한도는 한국 날짜 기준 하루 합계(`depositDayKey`·`dailyDepositAmount`)로 계산한다. 새 필드가 없는 계좌는 그날 지갑 원장으로 합계를 구한다.
+- 서버: 함수 6개를 먼저 배포했다(us-central1). 새 revision은 `transferstudentwisstock-00009-den`, `getstudentwisstockstate-00006-cij`, `placestudentwisstockorder-00008-qaq`, `cancelstudentwisstockorder-00008-ros`, `claimstudentwisstockbonus-00002-pip`, `exchangestudentwisstockcurrency-00004-yuq`. 환전 함수는 `prepare-function-release.mjs`로 준비했다. 나머지 5개는 운영 `wisStockTrading.js`가 11월 17~18일 판이라 자동 적용이 막혀, 운영 원본에 입금 규칙만 얹었다. 배포 뒤 6개 모두 `verify`에서 `matches:true`였다.
+- 화면: Vercel `dpl_FY57J3j7apf4QnqPRg5hJ1hQyDTW`(add2f0fa)를 운영으로 승격했다. 앞선 용모파기 커밋 `cbcd963a`가 포함되어 있어 `commandYongmoRoom`이 main과 같아진 것을 확인한 뒤 승격했다.
+- 예고 글: 개발자 일지 `685Ugi7XFJaOtHmgBEBD`와 이 글에 연결한 알림장 배너(전체 공통, 종료 없음). 상승장의 공개 이름은 '대호황의 환희'다. 처음 올린 극화풍 그림은 "기존 그림체와 너무 다르다", "폰트가 밋밋하다"는 지적으로 같은 날 기존 학생 캐릭터 그림체와 입체 제목으로 교체했다. 그림 기준은 `DESIGN.md` 알림장 항목에 있다. 교사 '6주 기획안'의 내부 이름(검은 화요일, 크리스마스 랠리)과 시세 함수는 바꾸지 않았다.
+- 검증: 입금·주문 단위 검사, `test:wispi-trading`, 규칙 에뮬레이터 검사, `npm --prefix functions run check`, `npm run build`, 배포본 에뮬레이터 통합 검사. 실제 Chrome에서 로컬 새 화면과 합성 데이터로 세 번 연속 입금, 한도 소진 시 잠김, 해외 어스 표시를 확인했다. 운영 Chrome(방재석 교사)에서 시장 규칙 문구, 알림장 배너와 연결 글, 콘솔 오류 없음을 확인했다. 학생 계정으로 운영 계좌 화면을 직접 열어 보지는 않았다(운영 파일에 새 문구가 든 것만 확인).
+- 알려진 사항: `scripts/verify-wis-stocks-browser.mjs`와 `scripts/verify-student-wispi-browser.mjs`는 이 변경 전부터 통과하지 않는다.
+- 되돌리기: Vercel에서 `dpl_GqcCZtMYfpjAHpbqdT2orVQcjkBu`(cbcd963a)를 다시 승격하고, 함수는 이전 revision(`transferstudentwisstock-00008-jis`, `getstudentwisstockstate-00005-zag`, `placestudentwisstockorder-00007-sew`, `cancelstudentwisstockorder-00007-xog`, `claimstudentwisstockbonus-00001-pab`, `exchangestudentwisstockcurrency-00003-puv`)으로 되돌린다. 화면과 함수를 함께 되돌린다.
+
 ## 윷놀이 관전: 화면 전체·윷판 맞춤 (2026-12-15)
 
 - 사용자 지시: 윷놀이 관전에서 전체 화면에 게임 화면이 꽉 차서 보이도록 한다(휴대폰 가로 화면에서 관전 창 안 윷판이 잘리고 스크롤해야 보였음).
