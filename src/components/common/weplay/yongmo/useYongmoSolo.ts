@@ -27,6 +27,9 @@ import {
 import type { YongmoSession } from "./yongmoSession";
 
 const SEAT = 0;
+// Nobody else is waited for here, so a choice would be answered the moment it
+// is made: it stands this long first, its seal on the chosen portrait.
+const SEAL_MS = 1200;
 const random = Math.random;
 const newGame = (size: number, name: string) => {
   const names = [...YONGMO_BOT_NAMES]
@@ -135,6 +138,24 @@ export default function useYongmoSolo({
     return () => clearTimeout(timer);
   }, [botPleads, covered, run]);
 
+  // The player's night work or accusation, stamped and about to be answered.
+  const sealed =
+    (pub.phase === "night" && me.act >= 0) ||
+    (pub.phase === "vote" && me.vote >= 0);
+  useEffect(() => {
+    if (!sealed) return;
+    const timer = setTimeout(
+      () =>
+        run((current) =>
+          current.phase === "night"
+            ? resolveYongmoNight(current, random)
+            : resolveYongmoVote(current, random),
+        ),
+      SEAL_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [sealed, run]);
+
   const nextLabel =
     pub.phase === "talk" && (!alive || me.spoke)
       ? "지목으로"
@@ -157,20 +178,20 @@ export default function useYongmoSolo({
     phaseAtMs: 0,
     away: null,
     nudge: false,
-    busy: false,
+    busy: sealed,
     error,
     seed,
     pick: (slot) => run((current) => pickYongmoCard(current, SEAT, slot)),
     act: (target) =>
       run((current) => {
         if (target >= 0) yongmoAct(current, SEAT, target);
-        resolveYongmoNight(current, random);
+        else resolveYongmoNight(current, random);
       }),
     speak: (speech) => run((current) => yongmoSpeak(current, SEAT, speech)),
     vote: (target) =>
       run((current) => {
         yongmoVote(current, SEAT, target);
-        resolveYongmoVote(current, random);
+        if (target < 0) resolveYongmoVote(current, random);
       }),
     // Everyone who judges a person's plea here is a bot, so the verdict follows.
     plead: (speech) =>

@@ -140,7 +140,7 @@ function Stub(){
 createRoot(document.getElementById('root')).render(
   query.has('table')?<main className='ws-page'><div className='yongmo-shell'><Stub/></div></main>
   :query.has('opening')?<main className='ws-page weplay-game-page' tabIndex={-1}><header className='weplay-heading'><h1 tabIndex={-1}>용모파기</h1></header><Opening portal='student' onDenied={()=>{}}/></main>
-  :query.has('cover')?<div style={{display:'flex',gap:16,alignItems:'flex-start',padding:8}}><section className='yut-management-preview' style={{width:420,flex:'none'}}><div className='teacher-weplay-preview-cover' data-preview=''><YongmoCover/></div></section>{[158,200,260].map(width=><section className='weplay-catalog' style={{width,flex:'none'}} key={width}><div className='weplay-game-card' data-poster={width}><YongmoCover/><div className='weplay-game-card-body'><h3>용모파기</h3><span className='weplay-game-card-kind'>추리 · 역할 · 1~10인</span></div></div></section>)}</div>
+  :query.has('cover')?<div style={{display:'flex',gap:16,alignItems:'flex-start',padding:8}}><section className='yut-management-preview' style={{width:420,flex:'none'}}><div className='teacher-weplay-preview-cover' data-preview=''><YongmoCover/></div></section>{[158,200,260].map(width=><section className='weplay-catalog' style={{width,flex:'none'}} key={width}><div className='weplay-game-card' data-poster={width}><YongmoCover/><div className='weplay-game-card-body'><h3>용모파기</h3><span className='weplay-game-card-kind'>추리 · 역할 · 1~12인</span></div></div></section>)}</div>
   :<main className='ws-page'>{query.has('multi')?<Multi/>:<Game playerName={query.get('name')||'나'} multi={null}/>}</main>);
 `;
 const bundled = await build({
@@ -606,7 +606,7 @@ async function playSolo(page, size, label, capture) {
           await fits(page, `${label} night question`);
         }
         await asked(page).locator("button.is-main").click();
-        await asked(page).waitFor({ state: "detached" });
+        await sealed(page, /^(습격|암살|기찰|지킴|점괘|염탐)$/, `${label} night`, first && capture ? `${label}-4c-night-seal` : "");
       } else {
         if (first && capture) {
           await shot(page, `${label}-4-night`);
@@ -725,6 +725,7 @@ async function playSolo(page, size, label, capture) {
           await fits(page, `${label} vote question`);
         }
         await confirm("지목한다");
+        await sealed(page, /^지목$/, `${label} vote`, first && capture ? `${label}-8c-vote-seal` : "");
       } else await main.click();
       if (first && capture) {
         await page.locator(".yongmo-news").waitFor();
@@ -995,6 +996,17 @@ const disc = async (page) => {
 /** Said before anything else wherever students write to each other (2026-12-15). */
 const RECORD_NOTICE =
   "이 방에서 쓰는 글은 모두 서버에 기록되며, 선생님이 확인할 수 있습니다. 친구에게 욕설이나 폭언을 하면 생활지도 대상이 됩니다. 서로 존중하며 대화해 주세요.";
+/** A choice stands stamped on the chosen portrait a moment, then it is answered. */
+const sealed = async (page, mark, label, name = "") => {
+  const seal = page.locator(".yongmo-seats .yongmo-seal:not(.is-mate)");
+  await seal.waitFor();
+  assert.match(await seal.textContent(), mark, `${label}: the chosen portrait is stamped`);
+  if (name) {
+    await page.waitForTimeout(500);
+    await shot(page, name);
+  }
+  await seal.waitFor({ state: "detached" });
+};
 const botTags = (page) =>
   page.locator(".yongmo-seats .yongmo-bot-tag").allTextContents();
 const calls = (page) => page.evaluate(() => window.yongmoQA.calls.slice());
@@ -1607,6 +1619,7 @@ const sceneMusic = async () => {
     else if (now === "vote" && (await targets(page).count())) {
       await targets(page).first().click();
       await asked(page).getByRole("button", { name: "지목한다" }).click();
+      await sealed(page, /^지목$/, "music game");
     } else if (now === "judge" && (await dockButton(page, "처형").count())) {
       await dockButton(page, "처형").click();
       await asked(page).getByRole("button", { name: "처형한다" }).click();

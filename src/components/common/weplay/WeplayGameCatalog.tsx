@@ -259,7 +259,7 @@ export default function WeplayGameCatalog({
                       : game.id === "bbang-jumak"
                         ? "전통 음식 · 순발력 · 1인"
                         : game.id === "yongmo-pagi"
-                          ? "추리 · 역할 · 1~10인"
+                          ? "추리 · 역할 · 1~12인"
                           : "역사 · 타자 · 1인"}
                 </span>
                 {!available && (
