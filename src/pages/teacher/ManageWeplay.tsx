@@ -704,6 +704,12 @@ function NavalWeplayManagement() {
                       height={720}
                     />
                     <div className="yut-management-preview-actions">
+                      <WeplayRanking
+                        gameId="history-rain"
+                        portal="teacher"
+                        variant="page"
+                        className="teacher-weplay-button"
+                      />
                       <button
                         className="teacher-weplay-button is-primary"
                         disabled={saving}

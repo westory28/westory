@@ -16,6 +16,7 @@ import { InfoHelp } from "../../../components/common/InfoHelp";
 import { RhythmCover } from "../../../components/common/weplay/rhythm/RhythmArt";
 import RhythmChallengeSettings from "../../../components/common/weplay/RhythmChallengeSettings";
 import WeplayWeeklyRewards from "../../../components/common/weplay/WeplayWeeklyRewards";
+import WeplayRanking from "../../../components/common/weplay/WeplayRanking";
 import { prepareWeplayIntroAudio } from "../../../components/common/weplay/weplayIntroAudio";
 import useWeplayMusic from "../../../components/common/weplay/useWeplayMusic";
 import WeplayMusicButton from "../../../components/common/weplay/WeplayMusicButton";
@@ -195,6 +196,12 @@ export default function RhythmManagement() {
                 <RhythmCover />
               </div>
               <div className="yut-management-preview-actions">
+                <WeplayRanking
+                  gameId="gungdeok-rock"
+                  portal="teacher"
+                  variant="page"
+                  className="yut-management-button"
+                />
                 <button
                   className="yut-management-button is-primary"
                   type="button"

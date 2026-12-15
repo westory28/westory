@@ -109,3 +109,30 @@ button.weplay-ranking-launch.weplay-ranking--yongmo { border-radius: 4px; box-sh
   .naval-footer .weplay-ranking-launch svg { width: 20px; height: 20px; }
   .naval-footer .weplay-ranking-launch > span { font-size: 10px; line-height: 12px; }
 }
+/* The ranking's own pickers, drawn inside the dialog (WeplayRankingSelect):
+   a browser's native list would ignore the rotated fullscreen game. */
+.weplay-ranking-dialog { position: relative; }
+.weplay-ranking-field { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; white-space: nowrap; }
+.weplay-ranking-select { position: relative; min-width: 0; }
+.weplay-ranking-overlay .weplay-ranking-dialog .weplay-ranking-select-button { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 100%; text-align: left; white-space: nowrap; }
+.weplay-ranking-select-button > span { overflow: hidden; text-overflow: ellipsis; }
+.weplay-ranking-select-button svg { flex: none; width: 12px; height: 8px; transition: transform .15s; }
+.weplay-ranking-select-button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.weplay-ranking-select-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 5; min-width: 100%; max-width: min(320px, 80vw); margin: 0; padding: 4px; list-style: none; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--rank-line); border-radius: 8px; color: var(--rank-ink); background: var(--rank-paper); box-shadow: 0 6px 18px #0004; font-family: inherit; font-size: 16px; text-align: left; }
+.weplay-ranking-select-list.is-up { top: auto; bottom: calc(100% + 4px); }
+.weplay-ranking-select-list:focus { outline: none; }
+.weplay-ranking-select-list:focus-visible { outline: 3px solid var(--rank-accent); outline-offset: 2px; }
+.weplay-ranking-select-list ul { margin: 0; padding: 0; list-style: none; }
+.weplay-ranking-select-group { display: block; padding: 8px 12px 2px; font-size: 12px; opacity: .75; }
+.weplay-ranking-select-option { position: relative; display: flex; align-items: center; min-height: 40px; padding: 8px 12px 8px 28px; border-radius: 6px; white-space: nowrap; cursor: pointer; }
+.weplay-ranking-select-option.is-active { background: color-mix(in srgb, var(--rank-accent) 16%, transparent); }
+.weplay-ranking-select-option[aria-selected="true"] { color: var(--rank-accent); font-weight: 700; }
+.weplay-ranking-select-option[aria-selected="true"]::before { content: "✓"; position: absolute; left: 10px; }
+.weplay-ranking--naval .weplay-ranking-select-option[aria-selected="true"] { color: #d8ae66; }
+.weplay-ranking--yut .weplay-ranking-dialog .weplay-ranking-select-button { background: #fff4d685; border-color: #98733f; color: #392819; box-shadow: inset 0 1px 4px #72501d20; }
+.weplay-ranking--yut .weplay-ranking-select-list { background-color: #f8edd2; border-color: #98733f; }
+/* The teacher's game management: a page button, the ranking over the window. */
+.weplay-ranking-page-launch { gap: 6px; }
+.weplay-ranking-page-launch svg { flex: none; width: 20px; height: 20px; }
+.yut-management-preview-actions > .weplay-ranking-page-launch { flex: 0 0 auto; }
+.weplay-ranking-overlay.is-page { position: fixed; z-index: 1000; padding: 16px; }

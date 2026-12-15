@@ -17,6 +17,7 @@ import { WEPLAY_DIFFICULTY_LABELS } from "../../../lib/weplay";
 import { RHYTHM_SONGS } from "./rhythm/rhythmSongs";
 import { JUMAK_DISHES } from "./jumak/jumakRecipes";
 import InfoHelp from "../InfoHelp";
+import WeplayRankingSelect from "./WeplayRankingSelect";
 import "./weplay-ranking.css";
 
 const rhythms = [
@@ -102,13 +103,21 @@ export default function WeplayRanking({
   disabled = false,
   onOpen,
   portal = "student",
+  variant = "game",
+  className = "",
 }: {
   gameId: WeplayRankingGameId;
   initialCategory?: string;
   disabled?: boolean;
   onOpen?: () => void;
   portal?: "student" | "teacher";
+  /** game: the button inside the game. page: a plain button on a page (the
+   * teacher's game management), with the ranking over the whole window. */
+  variant?: "game" | "page";
+  /** The page's own button class, for the page variant. */
+  className?: string;
 }) {
+  const page = variant === "page";
   const auth = useAuth();
   const { currentUser, config, userData, authGeneration, authPhase } = auth;
   const teacher = portal === "teacher";
@@ -262,7 +271,11 @@ export default function WeplayRanking({
       <button
         ref={button}
         type="button"
-        className={`weplay-ranking-launch weplay-ranking--${themes[gameId]}`}
+        className={
+          page
+            ? `${className} weplay-ranking-page-launch`.trim()
+            : `weplay-ranking-launch weplay-ranking--${themes[gameId]}`
+        }
         disabled={!ready}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -281,7 +294,7 @@ export default function WeplayRanking({
         button.current &&
         createPortal(
           <div
-            className={`weplay-ranking-overlay weplay-ranking--${themes[gameId]}`}
+            className={`weplay-ranking-overlay weplay-ranking--${themes[gameId]}${page ? " is-page" : ""}`}
             onPointerDown={(event) => {
               if (event.target === event.currentTarget) close();
             }}
@@ -367,25 +380,22 @@ export default function WeplayRanking({
                 {/* 용모파기: the week on the left, the scope on the right, one row. */}
                 {record && <p className="weplay-ranking-metric">{weekRange}</p>}
                 <div className="weplay-ranking-options">
-                  <label>
-                    범위
-                    <select
-                      aria-label="랭킹 범위"
+                  <div className="weplay-ranking-field">
+                    <span aria-hidden="true">범위</span>
+                    <WeplayRankingSelect
+                      label="랭킹 범위"
                       value={classId}
-                      onChange={(event) => setClassId(event.target.value)}
-                    >
-                      <option value="">전체</option>
-                      {classOptions.length > 0 && (
-                        <optgroup label="학급별">
-                          {classOptions.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                  </label>
+                      onChange={setClassId}
+                      options={[
+                        { value: "", label: "전체" },
+                        ...classOptions.map((option) => ({
+                          value: option.id,
+                          label: option.label,
+                          group: "학급별",
+                        })),
+                      ]}
+                    />
+                  </div>
                 </div>
                 {gameId === "history-rain" && (
                   <div
@@ -408,57 +418,51 @@ export default function WeplayRanking({
                 )}
                 {gameId === "bbang-jumak" && (
                   <div className="weplay-ranking-options">
-                    <label>
-                      요리
-                      <select
-                        aria-label="랭킹 요리"
+                    <div className="weplay-ranking-field">
+                      <span aria-hidden="true">요리</span>
+                      <WeplayRankingSelect
+                        label="랭킹 요리"
                         value={category}
-                        onChange={(event) => setCategory(event.target.value)}
-                      >
-                        <option value="mixed">여러 가지 요리</option>
-                        {JUMAK_DISHES.map((dish) => (
-                          <option key={dish.id} value={dish.id}>
-                            {dish.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        onChange={setCategory}
+                        options={[
+                          { value: "mixed", label: "여러 가지 요리" },
+                          ...JUMAK_DISHES.map((dish) => ({
+                            value: dish.id,
+                            label: dish.name,
+                          })),
+                        ]}
+                      />
+                    </div>
                   </div>
                 )}
                 {gameId === "gungdeok-rock" && (
                   <div className="weplay-ranking-options">
-                    <label>
-                      곡
-                      <select
-                        aria-label="랭킹 곡"
+                    <div className="weplay-ranking-field">
+                      <span aria-hidden="true">곡</span>
+                      <WeplayRankingSelect
+                        label="랭킹 곡"
                         value={songId}
-                        onChange={(event) =>
-                          setCategory(`${event.target.value}:${difficulty}`)
+                        onChange={(value) =>
+                          setCategory(`${value}:${difficulty}`)
                         }
-                      >
-                        {RHYTHM_SONGS.map((song) => (
-                          <option key={song.id} value={song.id}>
-                            {song.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      장단
-                      <select
-                        aria-label="랭킹 장단"
+                        options={RHYTHM_SONGS.map((song) => ({
+                          value: song.id,
+                          label: song.title,
+                        }))}
+                      />
+                    </div>
+                    <div className="weplay-ranking-field">
+                      <span aria-hidden="true">장단</span>
+                      <WeplayRankingSelect
+                        label="랭킹 장단"
                         value={difficulty}
-                        onChange={(event) =>
-                          setCategory(`${songId}:${event.target.value}`)
-                        }
-                      >
-                        {rhythms.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        onChange={(value) => setCategory(`${songId}:${value}`)}
+                        options={rhythms.map((item) => ({
+                          value: item.id,
+                          label: item.label,
+                        }))}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -564,8 +568,10 @@ export default function WeplayRanking({
               </div>
             </div>
           </div>,
-          button.current.closest(".naval-game, .weplay-game") ||
-            button.current.parentElement!,
+          page
+            ? document.body
+            : button.current.closest(".naval-game, .weplay-game") ||
+                button.current.parentElement!,
         )}
     </>
   );

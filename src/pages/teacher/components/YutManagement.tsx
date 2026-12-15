@@ -43,6 +43,7 @@ import {
   setWeplayAudioMuted,
 } from "../../../components/common/weplay/weplayAudioPreference";
 import { prepareWeplayIntroAudio } from "../../../components/common/weplay/weplayIntroAudio";
+import WeplayRanking from "../../../components/common/weplay/WeplayRanking";
 import "./YutManagement.css";
 
 const timeLabel = (value: number) =>
@@ -670,6 +671,12 @@ export default function YutManagement() {
                 height={1086}
               />
               <div className="yut-management-preview-actions">
+                <WeplayRanking
+                  gameId="joseon-yut"
+                  portal="teacher"
+                  variant="page"
+                  className="yut-management-button"
+                />
                 {validDraft && !saving ? (
                   <Link
                     className="yut-management-button is-primary"

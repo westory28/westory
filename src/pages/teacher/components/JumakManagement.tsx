@@ -15,6 +15,7 @@ import { JUMAK_HELP } from "../../../components/common/weplay/jumak/jumakHelp";
 import { JumakCover } from "../../../components/common/weplay/jumak/JumakArt";
 import useJumakState from "../../../components/common/weplay/jumak/useJumakState";
 import WeplayWeeklyRewards from "../../../components/common/weplay/WeplayWeeklyRewards";
+import WeplayRanking from "../../../components/common/weplay/WeplayRanking";
 import "./YutManagement.css";
 import "../../../components/common/weplay/jumak/jumak.css";
 
@@ -192,6 +193,12 @@ export default function JumakManagement() {
                 <JumakCover />
               </div>
               <div className="yut-management-preview-actions">
+                <WeplayRanking
+                  gameId="bbang-jumak"
+                  portal="teacher"
+                  variant="page"
+                  className="yut-management-button"
+                />
                 <button
                   className="yut-management-button is-primary"
                   type="button"

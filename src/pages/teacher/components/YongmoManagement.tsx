@@ -41,6 +41,7 @@ import YongmoOpening from "../../../components/common/weplay/yongmo/YongmoOpenin
 import useYongmoPublication from "../../../components/common/weplay/yongmo/useYongmoPublication";
 import { YongmoCover } from "../../../components/common/weplay/yongmo/YongmoArt";
 import { YONGMO_HELP } from "../../../components/common/weplay/yongmo/yongmoHelp";
+import WeplayRanking from "../../../components/common/weplay/WeplayRanking";
 import "../../../components/common/weplay/yongmo/yongmo.css";
 import "./YutManagement.css";
 import "./YongmoManagement.css";
@@ -846,6 +847,12 @@ export default function YongmoManagement() {
                 <YongmoCover />
               </div>
               <div className="yut-management-preview-actions">
+                <WeplayRanking
+                  gameId="yongmo-pagi"
+                  portal="teacher"
+                  variant="page"
+                  className="yut-management-button"
+                />
                 <button
                   className="yut-management-button is-primary"
                   type="button"
