@@ -63,6 +63,7 @@ const HISTORY_RESULT: Partial<
   cancelled: { label: "취소·환불", tone: "is-warning" },
 };
 const HISTORY_PAGE_SIZE = 50;
+const NO_ORDERS: PointOrder[] = [];
 const AUCTION_MEMO_PREFIX = "경매 낙찰";
 
 const millis = (value: any) =>
@@ -332,14 +333,16 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
     );
   }, [historyFilter, historyQuery, lists.history]);
 
-  // Keep only still-new orders selected after approvals or a refresh.
+  const stepOrders = step === "history" ? NO_ORDERS : lists[step];
+  // A selection belongs to the step on screen: orders that moved on, were
+  // refunded or disappeared after a refresh leave it.
   useEffect(() => {
     setSelectedIds((current) => {
-      const valid = new Set(lists.requested.map((order) => order.id));
+      const valid = new Set(stepOrders.map((order) => order.id));
       const next = new Set(Array.from(current).filter((id) => valid.has(id)));
       return next.size === current.size ? current : next;
     });
-  }, [lists.requested]);
+  }, [stepOrders]);
 
   useEffect(() => {
     const container = stepsRef.current;
@@ -354,17 +357,33 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
       container.scrollLeft += target.right - box.right;
   }, [step]);
 
-  const selectableRequested = lists.requested.filter(canAct);
-  const selectedCount = selectableRequested.filter((order) =>
+  const selectableOrders = stepOrders.filter(canAct);
+  const selectedOrders = selectableOrders.filter((order) =>
     selectedIds.has(order.id),
-  ).length;
+  );
+  const selectedCount = selectedOrders.length;
   const allSelected =
-    selectableRequested.length > 0 &&
-    selectedCount === selectableRequested.length;
+    selectedCount > 0 && selectedCount === selectableOrders.length;
+  // Without a selection the top buttons handle the whole step.
+  const bulkOrders = selectedCount ? selectedOrders : selectableOrders;
+  const bulkScope = selectedCount && !allSelected ? "선택" : "전체";
+  const bulkLabel = (action: string) =>
+    bulkOrders.length
+      ? `${bulkScope} ${bulkOrders.length}건 ${action}`
+      : `전체 ${action}`;
   useEffect(() => {
     if (selectAllRef.current)
       selectAllRef.current.indeterminate = selectedCount > 0 && !allSelected;
-  }, [allSelected, selectedCount]);
+  }, [allSelected, selectedCount, step]);
+  const toggleSelected = (list: PointOrder[]) =>
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      const remove = list.every((order) => next.has(order.id));
+      list.forEach((order) =>
+        remove ? next.delete(order.id) : next.add(order.id),
+      );
+      return next;
+    });
 
   const run = async (
     items: PointOrderReviewItem[],
@@ -398,16 +417,52 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
 
   const approve = (list: PointOrder[]) =>
     run(toItems(list, "approved"), "승인");
-  const approveSelected = async () => {
-    const outcome = await approve(
-      selectableRequested.filter((order) => selectedIds.has(order.id)),
-    );
-    if (outcome?.succeeded.length)
-      setSelectedIds((current) => {
-        const next = new Set(current);
-        outcome.succeeded.forEach((result) => next.delete(result.orderId));
-        return next;
+  const approveMany = async (list: PointOrder[]) => {
+    const targets = list.filter(canAct);
+    if (!targets.length || busyRef.current) return;
+    if (targets.length > 1) {
+      const accepted = await confirm({
+        title: `${targets.length}건을 승인할까요?`,
+        message: <OrderList orders={targets} />,
+        confirmLabel: "승인",
+        tone: "info",
       });
+      if (!accepted) return;
+    }
+    await approve(targets);
+  };
+  /** New orders handed over on the spot: approve all, then deliver them. */
+  const approveAndFulfill = async (list: PointOrder[]) => {
+    const targets = list.filter(canAct);
+    if (!targets.length || busyRef.current) return;
+    const accepted = await confirm({
+      title:
+        targets.length > 1
+          ? `${targets.length}건을 승인하고 전달 완료할까요?`
+          : "승인하고 전달 완료할까요?",
+      message: (
+        <>
+          <OrderList orders={targets} />
+          <p>전달 완료 후에는 취소·환불할 수 없습니다.</p>
+        </>
+      ),
+      confirmLabel: "승인·전달 완료",
+      tone: "info",
+    });
+    if (!accepted) return;
+    const approved = await approve(targets);
+    // Stopped part way: approved orders wait in 상품 준비 for the teacher.
+    if (!approved || approved.failed) return;
+    const approvedIds = new Set(
+      approved.succeeded.map((result) => result.orderId),
+    );
+    await run(
+      toItems(
+        targets.filter((order) => approvedIds.has(order.id)),
+        "fulfilled",
+      ),
+      "전달 완료",
+    );
   };
   const reject = async (order: PointOrder) => {
     if (!canAct(order) || busyRef.current) return;
@@ -432,6 +487,20 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
   };
   const markReady = (list: PointOrder[]) =>
     run(toItems(list, "ready", pickupNote.trim()), "준비 완료");
+  const markManyReady = async (list: PointOrder[]) => {
+    const targets = list.filter(canAct);
+    if (!targets.length || busyRef.current) return;
+    if (targets.length > 1) {
+      const accepted = await confirm({
+        title: `${targets.length}건을 준비 완료로 바꿀까요?`,
+        message: <OrderList orders={targets} />,
+        confirmLabel: "준비 완료",
+        tone: "info",
+      });
+      if (!accepted) return;
+    }
+    await markReady(targets);
+  };
   const fulfill = async (list: PointOrder[]) => {
     const targets = list.filter(canAct);
     if (!targets.length || busyRef.current) return;
@@ -503,34 +572,59 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
     <span className="sr-only"> {describeOrder(order)}</span>
   );
 
+  const selectAll = (
+    <label className="teacher-wis-orders__check-all">
+      <input
+        ref={selectAllRef}
+        type="checkbox"
+        checked={allSelected}
+        disabled={!selectableOrders.length || isBusy}
+        onChange={() =>
+          setSelectedIds(
+            allSelected
+              ? new Set()
+              : new Set(selectableOrders.map((order) => order.id)),
+          )
+        }
+      />
+      <span>전체 선택</span>
+    </label>
+  );
+  const selectBox = (list: PointOrder[], label: string) => (
+    <label className="teacher-wis-orders__check">
+      <input
+        type="checkbox"
+        checked={list.every((order) => selectedIds.has(order.id))}
+        disabled={!list.some(canAct) || isBusy}
+        onChange={() => toggleSelected(list.filter(canAct))}
+      />
+      <span className="sr-only">{label} 선택</span>
+    </label>
+  );
+  const bulkButton = (
+    action: string,
+    onClick: (list: PointOrder[]) => Promise<void>,
+    primary = false,
+  ) => (
+    <button
+      type="button"
+      className={`teacher-wis-shop__button${primary ? " is-primary" : ""}`}
+      disabled={!bulkOrders.length || isBusy}
+      onClick={() => void onClick(bulkOrders)}
+    >
+      {bulkLabel(action)}
+    </button>
+  );
+
   const renderRequested = () =>
     lists.requested.length ? (
       <>
         <div className="teacher-wis-orders__panel-bar is-sticky">
-          <label className="teacher-wis-orders__check-all">
-            <input
-              ref={selectAllRef}
-              type="checkbox"
-              checked={allSelected}
-              disabled={!selectableRequested.length || isBusy}
-              onChange={() =>
-                setSelectedIds(
-                  allSelected
-                    ? new Set()
-                    : new Set(selectableRequested.map((order) => order.id)),
-                )
-              }
-            />
-            <span>전체 선택</span>
-          </label>
-          <button
-            type="button"
-            className="teacher-wis-shop__button is-primary"
-            disabled={!selectedCount || isBusy}
-            onClick={() => void approveSelected()}
-          >
-            선택 승인{selectedCount ? ` ${selectedCount}건` : ""}
-          </button>
+          {selectAll}
+          <div className="teacher-wis-orders__bulk">
+            {bulkButton("바로 전달", approveAndFulfill)}
+            {bulkButton("승인", approveMany, true)}
+          </div>
         </div>
         <div className="teacher-wis-orders__list ws-surface">
           {isBusy && <LoadingOverlay />}
@@ -552,22 +646,7 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                 className={`teacher-wis-orders__row is-requested${selectedIds.has(order.id) ? " is-selected" : ""}${rowBusy(order) ? " is-busy" : ""}`}
                 aria-busy={rowBusy(order)}
               >
-                <label className="teacher-wis-orders__check">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(order.id)}
-                    disabled={actionDisabled(order)}
-                    onChange={() =>
-                      setSelectedIds((current) => {
-                        const next = new Set(current);
-                        if (next.has(order.id)) next.delete(order.id);
-                        else next.add(order.id);
-                        return next;
-                      })
-                    }
-                  />
-                  <span className="sr-only">{describeOrder(order)} 선택</span>
-                </label>
+                {selectBox([order], describeOrder(order))}
                 <WisStudentCells
                   student={order}
                   className="teacher-wis-orders__student"
@@ -620,7 +699,8 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
   const renderApproved = () =>
     pickGroups.length ? (
       <>
-        <div className="teacher-wis-orders__panel-bar">
+        <div className="teacher-wis-orders__panel-bar is-sticky is-approved">
+          {selectAll}
           <label className="teacher-wis-orders__pickup">
             <span>수령 안내</span>
             <input
@@ -632,6 +712,10 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
               onChange={(event) => setPickupNote(event.target.value)}
             />
           </label>
+          <div className="teacher-wis-orders__bulk">
+            {bulkButton("바로 전달", fulfill)}
+            {bulkButton("준비 완료", markManyReady, true)}
+          </div>
         </div>
         <div className="teacher-wis-orders__groups">
           {pickGroups.map((group) => {
@@ -682,6 +766,7 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                   className="teacher-wis-orders__columns is-approved"
                   aria-hidden="true"
                 >
+                  <span />
                   <WisStudentHeadCells />
                   <span>수량</span>
                   <span>메모</span>
@@ -691,9 +776,10 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
                   {group.orders.map((order) => (
                     <li
                       key={order.id}
-                      className={`teacher-wis-orders__row is-approved${rowBusy(order) ? " is-busy" : ""}`}
+                      className={`teacher-wis-orders__row is-approved${selectedIds.has(order.id) ? " is-selected" : ""}${rowBusy(order) ? " is-busy" : ""}`}
                       aria-busy={rowBusy(order)}
                     >
+                      {selectBox([order], describeOrder(order))}
                       <WisStudentCells
                         student={order}
                         className="teacher-wis-orders__student"
@@ -748,102 +834,115 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
 
   const renderReady = () =>
     handoffGroups.length ? (
-      <div className="teacher-wis-orders__groups">
-        {handoffGroups.map((group) => {
-          const students = Array.from(group.students.values());
-          const itemCount = group.orders.reduce(
-            (sum, order) => sum + quantityOf(order),
-            0,
-          );
-          return (
-            <section
-              key={group.key || "unknown"}
-              className="teacher-wis-orders__group ws-surface"
-              aria-label={group.label}
-            >
-              <div className="teacher-wis-orders__group-head">
-                <h3>{group.label}</h3>
-                <span className="teacher-wis-orders__group-meta">
-                  {students.length}명 · {itemCount}개
-                </span>
-                {students.length > 1 && (
-                  <div className="teacher-wis-orders__group-actions">
-                    <button
-                      type="button"
-                      className="teacher-wis-shop__button is-primary"
-                      disabled={!group.orders.some(canAct) || isBusy}
-                      onClick={() => void fulfill(group.orders)}
-                    >
-                      반 전체 전달 완료
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div
-                className="teacher-wis-orders__columns is-ready"
-                aria-hidden="true"
+      <>
+        <div className="teacher-wis-orders__panel-bar is-sticky">
+          {selectAll}
+          <div className="teacher-wis-orders__bulk">
+            {bulkButton("전달 완료", fulfill, true)}
+          </div>
+        </div>
+        <div className="teacher-wis-orders__groups">
+          {handoffGroups.map((group) => {
+            const students = Array.from(group.students.values());
+            const itemCount = group.orders.reduce(
+              (sum, order) => sum + quantityOf(order),
+              0,
+            );
+            return (
+              <section
+                key={group.key || "unknown"}
+                className="teacher-wis-orders__group ws-surface"
+                aria-label={group.label}
               >
-                <WisStudentHeadCells />
-                <span>상품</span>
-                <span />
-              </div>
-              <ul>
-                {students.map((studentOrders) => {
-                  const first = studentOrders[0];
-                  const busyRow = studentOrders.some(rowBusy);
-                  return (
-                    <li
-                      key={first.uid || first.id}
-                      className={`teacher-wis-orders__row is-ready${busyRow ? " is-busy" : ""}`}
-                      aria-busy={busyRow}
-                    >
-                      <WisStudentCells
-                        student={first}
-                        className="teacher-wis-orders__student"
-                      />
-                      <ul className="teacher-wis-orders__items">
-                        {studentOrders.map((order) => (
-                          <li key={order.id}>
-                            <span className="teacher-wis-orders__product-name">
-                              <strong>{order.productName}</strong>
-                              <span className="teacher-wis-orders__qty">
-                                × {quantityOf(order)}
+                <div className="teacher-wis-orders__group-head">
+                  <h3>{group.label}</h3>
+                  <span className="teacher-wis-orders__group-meta">
+                    {students.length}명 · {itemCount}개
+                  </span>
+                  {students.length > 1 && (
+                    <div className="teacher-wis-orders__group-actions">
+                      <button
+                        type="button"
+                        className="teacher-wis-shop__button is-primary"
+                        disabled={!group.orders.some(canAct) || isBusy}
+                        onClick={() => void fulfill(group.orders)}
+                      >
+                        반 전체 전달 완료
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div
+                  className="teacher-wis-orders__columns is-ready"
+                  aria-hidden="true"
+                >
+                  <span />
+                  <WisStudentHeadCells />
+                  <span>상품</span>
+                  <span />
+                </div>
+                <ul>
+                  {students.map((studentOrders) => {
+                    const first = studentOrders[0];
+                    const busyRow = studentOrders.some(rowBusy);
+                    return (
+                      <li
+                        key={first.uid || first.id}
+                        className={`teacher-wis-orders__row is-ready${studentOrders.every((order) => selectedIds.has(order.id)) ? " is-selected" : ""}${busyRow ? " is-busy" : ""}`}
+                        aria-busy={busyRow}
+                      >
+                        {selectBox(
+                          studentOrders,
+                          `${studentCode(first)} ${studentName(first)}`,
+                        )}
+                        <WisStudentCells
+                          student={first}
+                          className="teacher-wis-orders__student"
+                        />
+                        <ul className="teacher-wis-orders__items">
+                          {studentOrders.map((order) => (
+                            <li key={order.id}>
+                              <span className="teacher-wis-orders__product-name">
+                                <strong>{order.productName}</strong>
+                                <span className="teacher-wis-orders__qty">
+                                  × {quantityOf(order)}
+                                </span>
                               </span>
+                              <OrderNote order={order} />
+                              <button
+                                type="button"
+                                className="teacher-wis-shop__button is-danger"
+                                disabled={actionDisabled(order)}
+                                onClick={() => void cancel(order)}
+                              >
+                                취소{hiddenLabel(order)}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        <span className="teacher-wis-orders__actions">
+                          <button
+                            type="button"
+                            className={`teacher-wis-shop__button${students.length > 1 ? "" : " is-primary"}`}
+                            disabled={!studentOrders.some(canAct) || isBusy}
+                            onClick={() => void fulfill(studentOrders)}
+                          >
+                            전달 완료
+                            <span className="sr-only">
+                              {" "}
+                              {studentCode(first)} {studentName(first)}
                             </span>
-                            <OrderNote order={order} />
-                            <button
-                              type="button"
-                              className="teacher-wis-shop__button is-danger"
-                              disabled={actionDisabled(order)}
-                              onClick={() => void cancel(order)}
-                            >
-                              취소{hiddenLabel(order)}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                      <span className="teacher-wis-orders__actions">
-                        <button
-                          type="button"
-                          className={`teacher-wis-shop__button${students.length > 1 ? "" : " is-primary"}`}
-                          disabled={!studentOrders.some(canAct) || isBusy}
-                          onClick={() => void fulfill(studentOrders)}
-                        >
-                          전달 완료
-                          <span className="sr-only">
-                            {" "}
-                            {studentCode(first)} {studentName(first)}
-                          </span>
-                        </button>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+                          </button>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      </>
     ) : (
       emptyState("전달할 상품이 없습니다.")
     );
@@ -1054,9 +1153,14 @@ const PointRequestsTab: React.FC<PointRequestsTabProps> = ({
               {
                 rows: [
                   {
+                    label: "한 번에 처리",
+                    content:
+                      "맨 위 버튼은 고른 주문만, 고른 주문이 없으면 그 단계 전체를 처리합니다.",
+                  },
+                  {
                     label: "새 주문",
                     content:
-                      "승인하면 상품 준비로 넘어갑니다. 거절하면 위스와 재고가 돌아갑니다.",
+                      "승인하면 상품 준비로 넘어갑니다. 바로 전달은 승인과 전달 완료를 한 번에 합니다. 거절하면 위스와 재고가 돌아갑니다.",
                   },
                   {
                     label: "상품 준비",
