@@ -1,5 +1,14 @@
 # 운영 배포 절차
 
+## 빵주모의 주막: 별로 그릇·뒤집개 파전·학생 랭킹·끌기 전용 (2026-12-15)
+
+- 사용자 지시: 탄/덜 익은 음식은 "별로"라며 그릇을 던지고 점수를 적게, 해물파전은 뒤집개 필수·테두리 빛·더 큰 점수, 학생에게도 랭킹 표시, 누르기로는 재료·도구가 움직이지 않고 끌기로만 이동.
+- 커밋: `f67b6850`. 규칙 판 4(`JUMAK_RULES_VERSION`), 해물파전 기본 점수 250, 별로 그릇은 점수 3/10·속도 가산 없음·다음 손님 1.6초 뒤. 자세한 내용은 `docs/reviews/bbang-jumak-20261206.md` 5차 절.
+- 서버: 주막 함수 5개(`getJumakState`, `saveJumakPublication`, `startJumakGame`, `finishJumakGame`, `getJumakRanking`, us-central1)를 먼저 배포했다. `scripts/prepare-function-release.mjs prepare --baseline 25c759dd --file jumak.js --file jumakCore/jumakCore.js --file jumakCore/jumakRecipes.js`로 운영 원본(다섯 함수 같은 압축본, 기준과 차이 0줄)에 변경분을 적용했고, 다섯 준비본이 같아 한 폴더에서 함께 배포했다(Google API 일시 오류로 4번째 시도에 성공). `verify` 결과 다섯 함수 모두 일치(각 `-00005` 개정). 학생 랭킹이 안 보이던 원인은 `authority()`가 조회에서도 학생의 `includeClasses`·`classId`를 거절한 것이며, 다른 위플레이 게임과 같이 조회에서만 허용했다(시작·기록은 그대로 거절).
+- 화면: Vercel `dpl_HX16pqphzZq1NGbRaE8Ahbg3nXkH`(f67b6850)를 함수 배포 뒤 운영으로 승격했다.
+- 검증: `npm run verify:jumak`, `npm run test:jumak`(학생 학급 목록·학급 랭킹 조회, 다른 학급 지정 시작 거절 추가), `npm --prefix functions run check`, `npm run build`. 운영 Chrome(방재석 교사) 교사 체험에서 클릭 시 접시가 움직이지 않고 "끌어서 옮겨요" 표시, 끌어서 해물파전 조리, 파전이 불 위에 있을 때 뒤집개 `is-needed` 빛, 일찍 뒤집기 "덜 익었어요", 뒤집개로 떠서 그릇에 담기, 탄 파전에 "별로야! 다 탔잖아!"·그릇 던지기·+60, 제때 만든 파전 "딱 좋아요"·+260, 교사 랭킹 표시와 콘솔 오류 없음을 확인했다. 학생 계정 화면은 교사 계정으로 볼 수 없어 에뮬레이터 시험으로 확인했다.
+- 되돌리기: `git revert f67b6850` 후 같은 방식으로 함수 5개를 배포하고(규칙 판 3으로 돌아감), 이어서 Vercel `dpl_3SThg3Hpaajhe5oyBxeqcDd4tKpy`(f9ea4ffc)를 다시 승격한다. 화면과 함수의 규칙 판이 다르면 도전 판 시작이 거절되므로 둘을 함께 되돌린다.
+
 ## 위스피 대회 기록: 반 전체 학생 저장·시상식 두 열 목록 전원 표시 (2026-12-14)
 
 - 사용자 지시: 서버 함수와 보안 규칙도 변경한다. 위스피 대회 기록에는 모든 학생의 투자 기록이 남게 하고, 1행 2열 형식(시상식 4위 이하 목록: 학생 한 줄, 두 열)은 그대로 둔다.
