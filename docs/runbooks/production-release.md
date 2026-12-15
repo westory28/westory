@@ -1,5 +1,29 @@
 # 운영 배포 절차
 
+## 크리스마스 아바타 상점·게임 탭·나만의 윷 11종, 한 품목 한 게임 효과 (2026-12-15)
+
+- 사용자 지시: 크리스마스 기념 아바타 상품(모자·옷·신발·장식·펫·배경)을 기획해 출시하고, 앞으로 아이템 하나의 효과는 한 게임에만 준다. 윷을 여러 모양·무늬로 사서 쓰게 하고(윷마다 효과, 바닥에 떨어질 때 연출) 아바타 상점 안 `게임` 탭에서 판다. 다른 게임에 적용할 요소도 검토한다. 소식은 알림장과 개발자 일지에 올린다.
+- 커밋: `4cad6382`. 크리스마스 품목 28종과 윷 11종(기본 윷 포함 12, 그중 크리스마스 윷 3종은 크리스마스 탭에도 보임), 걸 확률·확률 올리기 효과, 던져 보기. 규칙과 다른 게임 확장안(덩기덕 장구·장구채, 주막 그릇·소반, 해전 돛·포탄 자국, 용모파기 붓·도장)은 `DESIGN.md`의 '크리스마스 상점·게임 탭과 나만의 윷' 절. 이미 판매한 수호신 펫 8종만 두 게임 효과를 그대로 둔다. 판매 종료일은 두지 않았다.
+- 서버: 품목표·윷 규칙을 쓰는 함수 15개를 먼저 배포했다. `scripts/prepare-function-release.mjs`(기준 `a6bd7a2f`)로 운영 원본에 변경분만 적용하고 배포 뒤 `verify`가 모두 일치했다. 보안 규칙은 바꾸지 않았다.
+  - us-central1: `getavatarcatalogpricing-00014-kob`, `updateavatarcatalogpricing-00014-dac`, `getstudentavatar-00016-mac`, `getteachermypage-00015-tan`, `getavatarstudiostate-00017-gov`, `purchasestudentavataritem-00018-boq`, `commandyutroomfast-00016-sop`, `getwisrankingpreview-00028-mad`, `getwiseconomystate-00020-yop`, `getwiseconomystatefast-00020-sos`, `managewisstockcontest-00004-rog`, `savestudentavatar-00018-kam`, `saveteacheravatar-00016-mup`
+  - asia-northeast3: `getwiseconomystate-00033-mad`, `managegongsinmoongo-00010-pij`
+  - 서울 `commandYutRoom`은 옛 화면용 옛 판이라 다시 배포하지 않았다.
+- 화면: 함수 배포 뒤 Vercel `dpl_42CxRZgakKk9MstCMhnHV4A61Kp5`(4cad6382, 용모파기 `dd917e4d` 포함)를 운영으로 승격했다.
+- 알림: 개발자 일지 `3RI2MleC1KXCH2cBJ6bd`(카드 2장)와 이 글에 연결한 알림장 배너(공지, 전체 공통, 종료 없음).
+- 검증: `npm run build`의 사전 검사와 빌드, `npm --prefix functions run check`, `verify-yut-integration.cjs`(에뮬레이터), 새 검사 `scripts/verify-yut-skins-browser.mjs`(윷 11종의 앞뒤 구분·착지 효과)와 `scripts/verify-avatar-game-shop-browser.mjs`(390·768·1280 폭 구매 흐름). 빌드는 커밋을 나눠 돌렸다: 옷 검사 기준을 고치기 전 커밋에서 앞쪽 검사를, 고친 뒤 커밋에서 나머지 검사와 `tsc`·`vite build`를 통과시켰고, 최종 커밋은 Vercel 빌드로 확인했다. 운영 Chrome(방재석 교사)에서 아바타 상점 관리의 `게임` 종류, 학생 상점 미리보기의 크리스마스·게임 탭, 산타 한 벌 겹쳐 입기와 효과 합산, 용비늘·서리꽃 윷 던져 보기, 알림장에서 개발자 일지로 이동을 확인했다(콘솔 오류 없음).
+- 확인하지 못한 것: 학생 계정으로 실제 구매한 뒤 여러 학생이 하는 윷놀이 방에서 서로의 윷이 보이는지는 운영에서 해 보지 않았다(에뮬레이터 통합 검사로만 확인).
+- 알려진 사항: `scripts/verify-yut-sound-browser.mjs`와 `scripts/verify-yut-avatar-browser.mjs`는 이 변경 전부터 통과하지 않는다.
+- 되돌리기: 새 품목을 산 학생이 생긴 뒤에는 `functions/avatarCatalog.json`을 되돌리지 않는다(산 품목이 사라지고 그 아바타 저장이 거절된다). 화면만 급히 돌릴 때는 Vercel `dpl_B8jms1r6wNzQE3jpvJ22arXDP47P`(dd917e4d)를 다시 승격한다. 판매만 멈추려면 품목을 지우지 말고 고쳐서 다시 배포한다.
+
+## 위스 상점: 구매 요청 선택·전체 일괄 처리 (2026-12-15)
+
+- 사용자 지시: 위스 상점에서 물건을 한 번에 지급·접수 처리할 수 있게 하거나, 맨 위에 선택 처리·전체 처리를 둔다.
+- 커밋: `a6bd7a2f`. `구매 요청 관리` 각 단계 맨 위에 전체 선택과 일괄 처리 줄을 두었다. 고르지 않으면 `전체 N건 …`, 고르면 `선택 N건 …`으로 바뀌고, 스크롤해도 위에 남는다. 새 주문은 승인과 바로 전달을 모두 일괄로 할 수 있다.
+- 서버·규칙 변경 없음(기존 주문 처리 함수를 건별로 호출한다).
+- 화면: Vercel `dpl_GspXGNwebeZzCTFmcxuhakZmR2CR`(a6bd7a2f)를 운영으로 승격했다.
+- 검증: 운영 Chrome(방재석 교사) 새 주문 17건에서 전체 선택, 2건 선택 시 문구 변화, 위쪽 고정, 콘솔 오류 없음을 확인했다. 실제 학생 주문이라 일괄 처리 실행은 하지 않았다.
+- 되돌리기: `git revert a6bd7a2f` 후 배포한다.
+
 ## 용모파기: 5·9·12명 판·배신자·낮 채팅·처형 표현 (2026-12-15)
 
 - 사용자 지시: 첫날 밤에는 도적만 움직이고, 인원은 5·9·12명만 두고, 고른 사람에 도장을 찍고, 9·12명 판은 낮 채팅을 열고, 배신자를 더하고, 기권이 많으면 변론을 막고, 하옥 대신 처형으로 통일한다(잔인한 묘사 없음). 채팅 창 맨 처음에 서버 기록·생활지도 경고를 둔다.
