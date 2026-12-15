@@ -245,7 +245,9 @@ const verifyFundingAndWithdrawal = async () => {
     mainCash: snapshot.mainCash + result.effects.mainCashDelta,
     stockCash: snapshot.stockCash + result.effects.stockCashDelta,
     outstandingPrincipal: snapshot.outstandingPrincipal + result.effects.outstandingPrincipalDelta,
-    lastDepositAtMs: result.effects.lastDepositAtMs ?? snapshot.lastDepositAtMs });
+    lastDepositAtMs: result.effects.lastDepositAtMs ?? snapshot.lastDepositAtMs,
+    depositDayKey: result.effects.depositDayKey ?? snapshot.depositDayKey,
+    dailyDepositAmount: result.effects.dailyDepositAmount ?? snapshot.dailyDepositAmount });
   const initial = seed(), depositRequest = request(initial, 'DEPOSIT', 500), before = structuredClone(depositRequest);
   assert.equal(getWisStockFundingLimits(initial, clock).maximumDeposit, 500);
   assert.equal(getWisStockFundingLimits({ ...initial, stockCash: 1_000_000, outstandingPrincipal: 1_000_000 }, clock).maximumDeposit, 500, 'Stock assets never enter deposit denominator');
@@ -255,12 +257,12 @@ const verifyFundingAndWithdrawal = async () => {
   assert.equal(deposit.effects.rankEarnedDelta, 0); assert.equal(deposit.effects.lastDepositAtMs, clock);
   let funded = apply(initial, deposit);
   assert.equal(funded.mainCash + funded.stockCash, 1001);
-  assert.equal(getWisStockFundingLimits(funded, clock + day - 1).maximumDeposit, 0);
+  assert.equal(getWisStockFundingLimits(funded, clock + 1).maximumDeposit, 0);
   assert.equal(getWisStockFundingLimits(funded, clock + day).maximumDeposit, 250);
-  assert.throws(() => planWisStockTransfer(request(funded, 'DEPOSIT', 1, clock + day - 1)));
+  assert.throws(() => planWisStockTransfer(request(funded, 'DEPOSIT', 1, clock + 1)));
   assert.equal(planWisStockTransfer(request(funded, 'DEPOSIT', 250, clock + day)).effects.stockCashDelta, 250);
   const small = planWisStockTransfer(request(seed(), 'DEPOSIT', 1));
-  assert.equal(getWisStockFundingLimits(apply(seed(), small), clock + 1).maximumDeposit, 0, 'A one-Wis success starts the full cooldown');
+  assert.equal(getWisStockFundingLimits(apply(seed(), small), clock + 1).maximumDeposit, 499, 'A small deposit leaves the rest of the daily limit');
   assert.throws(() => planWisStockTransfer(request(seed(), 'DEPOSIT', 501)));
   assert.equal(seed().lastDepositAtMs, 0);
   const duplicate = planWisStockTransfer({ ...depositRequest, snapshot: funded, nowMs: clock + day, existingReceipt: deposit.receipt });
@@ -300,7 +302,7 @@ const verifyFundingAndWithdrawal = async () => {
   const recoveryReturn = planWisStockTransfer(request(recovered, 'WITHDRAW', 6000, clock + day));
   assert.equal(recoveryReturn.effects.earnedDelta, 0); assert.equal(apply(recovered, recoveryReturn).outstandingPrincipal, 0);
   assert.equal(reads.length, readsBefore); assert.equal(totalWrites(), writesBefore);
-  checks.push('Separate-account funding: current main-Wis-only half cap and exact 24h cutoff, tiny deposit cooldown, failed/replayed requests never extend cooldown, reserved withdrawals denied; current receives full withdrawal, only principal-first profit increases earned, rank zero, split/reinvest/loss-recovery cannot duplicate income, server I/O zero');
+  checks.push('Separate-account funding: one daily half cap over general Wis shared by any number of deposits, failed/replayed requests never use it, reserved withdrawals denied; current receives full withdrawal, only principal-first profit increases earned, rank zero, split/reinvest/loss-recovery cannot duplicate income, server I/O zero');
 };
 try {
   verifyQuoteMath();

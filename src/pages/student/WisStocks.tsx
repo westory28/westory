@@ -20,7 +20,9 @@ import {
 import StudentWisStockRanking from "./components/wispi/StudentWisStockRanking";
 import StudentWisStockReadStatus from "./components/wispi/StudentWisStockReadStatus";
 import StudentWisStockMarketView from "./components/wispi/StudentWisStockMarketView";
-import StudentWisStockAccountView from "./components/wispi/StudentWisStockAccountView";
+import StudentWisStockAccountPanel from "./components/wispi/StudentWisStockAccountPanel";
+import StudentWisStockAccountSwitch from "./components/wispi/StudentWisStockAccountSwitch";
+import StudentWisStockOverseasAccountPanel from "./components/wispi/StudentWisStockOverseasAccountPanel";
 import StudentWisStockExchangePanel from "./components/wispi/StudentWisStockExchangePanel";
 import { WisStockVenueContext } from "./components/wispi/wisStockVenueContext";
 import { WIS_STOCK_FX_DEFAULT_FEE_BPS } from "../../../functions/wisStockFx.mjs";
@@ -166,12 +168,24 @@ export default function StudentWisStocks() {
               </button>
             ))}
           </nav>
-          {venueTab && (
+          {tab === "market" && (
             <div hidden={!opened}>
               <WisStockMarketSwitch
                 value={venue}
                 onChange={setVenue}
-                label={tab === "market" ? "주식 시장 선택" : "주식 계좌 선택"}
+                label="주식 시장 선택"
+              />
+            </div>
+          )}
+          {/* Outside the stage, so a halted market never blocks the other account. */}
+          {tab === "account" && (
+            <div hidden={!opened}>
+              <StudentWisStockAccountSwitch
+                key={ownerKey}
+                value={activeOverseas ? "OVERSEAS" : "DOMESTIC"}
+                onChange={setVenue}
+                overseasOpened={overseasOpened}
+                rate={rate?.rate ?? null}
               />
             </div>
           )}
@@ -236,18 +250,25 @@ export default function StudentWisStocks() {
                 </>
               )}
               {tab === "account" && (
-                <StudentWisStockAccountView
-                  key={ownerKey}
-                  side={venue === "OVERSEAS" ? "YUS" : "WIS"}
-                  scope={scope}
-                  ownerKey={ownerKey}
-                  tradingEnabled={tradingEnabled}
-                  tradingEpoch={status.data?.tradingEpoch}
-                  overseasOpened={overseasOpened}
-                  overseasTradingEnabled={overseasTradingEnabled}
-                  overseasTradingEpoch={overseasStatus.data?.tradingEpoch}
-                  onOpenExchange={() => go("exchange")}
-                />
+                <div className="student-wispi-account-panel">
+                  {activeOverseas ? (
+                    <StudentWisStockOverseasAccountPanel
+                      key={ownerKey}
+                      scope={scope}
+                      ownerKey={ownerKey}
+                      tradingEnabled={overseasTradingEnabled}
+                      tradingEpoch={overseasStatus.data?.tradingEpoch}
+                      onOpenExchange={() => go("exchange")}
+                    />
+                  ) : (
+                    <StudentWisStockAccountPanel
+                      key={ownerKey}
+                      active
+                      tradingEnabled={tradingEnabled}
+                      tradingEpoch={status.data?.tradingEpoch}
+                    />
+                  )}
+                </div>
               )}
               {tab === "exchange" && (
                 <StudentWisStockExchangePanel

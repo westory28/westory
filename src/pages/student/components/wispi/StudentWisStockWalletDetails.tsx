@@ -10,13 +10,16 @@ import type {
   StudentWisStockState,
   WisStockScope,
 } from "../../../../lib/studentWisStockTypes";
+import StudentWisStockLogo from "./StudentWisStockLogo";
 import StudentWisStockReadStatus from "./StudentWisStockReadStatus";
+import StudentWisStockRecentOrders from "./StudentWisStockRecentOrders";
 import StudentWisStockWalletChart from "./StudentWisStockWalletChart";
 import { useWisStockVenue } from "./wisStockVenueContext";
 
 const PAGE_SIZE = 20;
 const views = {
-  investments: "투자 현황",
+  investments: "보유 종목",
+  orders: "최근 주문",
   history: "거래 내역",
   graph: "내 그래프",
 } as const;
@@ -55,6 +58,29 @@ const stamp = (atMs: number) => {
 };
 const tone = (n: number | null) =>
   n === null || n === 0 ? "is-flat" : n > 0 ? "is-up" : "is-down";
+const percent = (profit: number, cost: number) =>
+  `${profit > 0 ? "+" : ""}${((profit / cost) * 100).toFixed(2)}%`;
+/** Held stocks at the received quotes, largest first; an unknown quote is null. */
+function holdingsOf(state: StudentWisStockState) {
+  const stocks = new Map(state.stocks.map((stock) => [stock.id, stock]));
+  return state.account.positions
+    .filter((position) => position.quantity > 0)
+    .map((position) => {
+      const stock = stocks.get(position.stockId);
+      const value = stock ? stock.price * position.quantity : null;
+      return {
+        ...position,
+        stock,
+        value,
+        profit: value === null ? null : value - position.costBasis,
+      };
+    })
+    .sort(
+      (left, right) =>
+        (right.value ?? -1) - (left.value ?? -1) ||
+        left.stockId.localeCompare(right.stockId),
+    );
+}
 
 type HoldingActions = {
   onTrade?: (stockId: string) => void;
@@ -129,18 +155,7 @@ function WalletTable({
   }, [view, load]);
 
   const stocks = new Map(state.stocks.map((stock) => [stock.id, stock]));
-  const holdings = state.account.positions
-    .filter((position) => position.quantity > 0)
-    .map((position) => {
-      const stock = stocks.get(position.stockId);
-      const value = stock ? stock.price * position.quantity : null;
-      return { ...position, stock, value };
-    })
-    .sort(
-      (left, right) =>
-        (right.value ?? -1) - (left.value ?? -1) ||
-        left.stockId.localeCompare(right.stockId),
-    );
+  const holdings = holdingsOf(state);
   const targetRow = useRef<HTMLButtonElement>(null);
   const targetIndex = focusHolding
     ? holdings.findIndex((row) => row.stockId === focusHolding)
@@ -155,47 +170,23 @@ function WalletTable({
     }
   }, [view, targetIndex, visible, onFocused]);
   if (view === "graph") return null;
-  const cost = holdings.reduce((sum, position) => sum + position.costBasis, 0);
-  const value = holdings.reduce<number | null>(
-    (sum, position) =>
-      sum === null || position.value === null ? null : sum + position.value,
-    0,
-  );
-  const profit = value === null ? null : value - cost;
+  if (view === "orders")
+    return (
+      <div
+        className="student-wispi-wallet-scroll"
+        role="region"
+        aria-label="최근 주문 목록"
+        tabIndex={0}
+      >
+        <StudentWisStockRecentOrders state={state} />
+      </div>
+    );
   const investing = view === "investments";
   const rows = investing ? holdings : history?.entries;
-  const columns = ["종목·보유량", "현재가", "평가 금액"];
+  const columns = ["종목", "현재가", "평가 금액", "평가 손익"];
   const nextCursor = history?.nextCursor || "";
   return (
     <>
-      {investing && holdings.length > 0 && (
-        <dl className="student-wispi-investment-summary">
-          <div>
-            <dt>평가 금액</dt>
-            <dd>
-              {value === null ? "—" : money(value)} <small>{unit}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>매수 금액</dt>
-            <dd>
-              {money(cost)} <small>{unit}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>평가 손익</dt>
-            <dd className={tone(profit)}>
-              {profit === null ? "—" : signed(profit)} <small>{unit}</small>
-              {profit !== null && cost > 0 && (
-                <small className="student-wispi-balance-note">
-                  {profit > 0 ? "+" : ""}
-                  {((profit / cost) * 100).toFixed(2)}%
-                </small>
-              )}
-            </dd>
-          </div>
-        </dl>
-      )}
       <div
         key={view}
         className="student-wispi-wallet-scroll"
@@ -205,7 +196,7 @@ function WalletTable({
       >
         {investing ? (
           <table className="student-wispi-wallet-table" aria-label="보유 종목">
-            <thead>
+            <thead hidden={!holdings.length}>
               <tr>
                 {columns.map((column) => (
                   <th key={column} scope="col">
@@ -230,27 +221,36 @@ function WalletTable({
                   }
                 >
                   <th scope="row">
-                    {onTrade && position.stock ? (
-                      <button
-                        type="button"
-                        className="student-wispi-holding-link"
-                        ref={
-                          focusHolding === position.stockId
-                            ? targetRow
-                            : undefined
-                        }
-                        aria-label={`${position.stock.settings.name} 거래`}
-                      >
-                        {position.stock.settings.name}
-                      </button>
-                    ) : (
-                      position.stock?.settings.name || "이전 종목"
-                    )}
-                    <small>
-                      {money(position.quantity)}주
-                      {position.reservedSellQuantity > 0 &&
-                        ` · 매도 예약 ${money(position.reservedSellQuantity)}주`}
-                    </small>
+                    <div className="student-wispi-holding">
+                      {position.stock && (
+                        <StudentWisStockLogo stock={position.stock} />
+                      )}
+                      <div>
+                        {onTrade && position.stock ? (
+                          <button
+                            type="button"
+                            className="student-wispi-holding-link"
+                            ref={
+                              focusHolding === position.stockId
+                                ? targetRow
+                                : undefined
+                            }
+                            aria-label={`${position.stock.settings.name} 거래`}
+                          >
+                            {position.stock.settings.name}
+                          </button>
+                        ) : (
+                          <strong>
+                            {position.stock?.settings.name || "이전 종목"}
+                          </strong>
+                        )}
+                        <small>
+                          {money(position.quantity)}주
+                          {position.reservedSellQuantity > 0 &&
+                            ` · 매도 예약 ${money(position.reservedSellQuantity)}주`}
+                        </small>
+                      </div>
+                    </div>
                   </th>
                   <td>
                     {position.stock
@@ -258,12 +258,26 @@ function WalletTable({
                       : "시세 확인 중"}
                   </td>
                   <td>
-                    {position.value === null
-                      ? "—"
-                      : `${money(position.value)} ${unit}`}
+                    <strong>
+                      {position.value === null
+                        ? "—"
+                        : `${money(position.value)} ${unit}`}
+                    </strong>
                     <small>
                       매수 {money(position.costBasis)} {unit}
                     </small>
+                  </td>
+                  <td className={tone(position.profit)}>
+                    <strong>
+                      {position.profit === null
+                        ? "—"
+                        : `${signed(position.profit)} ${unit}`}
+                    </strong>
+                    {position.profit !== null && position.costBasis > 0 && (
+                      <small>
+                        {percent(position.profit, position.costBasis)}
+                      </small>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -406,10 +420,22 @@ export default function StudentWisStockWalletDetails({
   const view =
     selected === "graph" && !graphAvailable ? "investments" : selected;
   const version = `${state.account.revision}:${refreshToken}`;
+  const { unit } = useWisStockVenue();
+  const holdings = holdingsOf(state);
+  const cost = holdings.reduce((sum, position) => sum + position.costBasis, 0);
+  const value = holdings.reduce<number | null>(
+    (sum, position) =>
+      sum === null || position.value === null ? null : sum + position.value,
+    0,
+  );
+  const profit = value === null ? null : value - cost;
   return (
-    <section className="student-wispi-wallet-investments" aria-label="내 투자">
+    <section
+      className="student-wispi-wallet-investments"
+      aria-label="보유 주식"
+    >
       <div className="student-wispi-investment-heading">
-        <h2>내 투자</h2>
+        <h2>보유 주식</h2>
         <div className="student-wispi-account-actions">
           <time
             className="student-wispi-muted"
@@ -427,6 +453,15 @@ export default function StudentWisStockWalletDetails({
           </button>
         </div>
       </div>
+      <p className="student-wispi-amount">
+        <strong>{value === null ? "—" : money(value)}</strong> {unit}
+        {profit !== null && cost > 0 && (
+          <span className={tone(profit)}>
+            <span className="sr-only">평가 손익 </span>
+            {signed(profit)} {unit} ({percent(profit, cost)})
+          </span>
+        )}
+      </p>
       <div
         className="student-wispi-wallet-filters"
         role="group"

@@ -64,6 +64,7 @@ function validateAccount(account, scope, uid) {
     || (account.boardEligible !== undefined && typeof account.boardEligible !== 'boolean')
     || !['stockCash', 'reservedCash', 'reservedBuyFees', 'outstandingPrincipal', 'lastDepositAtMs', 'dailyBuyAmount', 'dailyOrderCount', 'lastOrderAtMs', 'profitHighWatermark'].every(key => safe(account[key]))
     || (account.eventBonusTotal !== undefined && !safe(account.eventBonusTotal))
+    || (account.depositDayKey !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(account.depositDayKey) || !safe(account.dailyDepositAmount)))
     || !safe(account.cumulativeRealizedPnl, -MAX) || account.profitHighWatermark < Math.max(0, account.cumulativeRealizedPnl)
     || !record(account.positions) || Object.keys(account.positions).length > 100 || !record(account.pendingOrders)
     || Object.keys(account.pendingOrders).length > MAX_PENDING || !Array.isArray(account.recentOrders) || account.recentOrders.length > 10
@@ -91,6 +92,19 @@ function validateAccount(account, scope, uid) {
   if (Object.keys(expected).some(stockId => !account.positions[stockId])) fail('WIS_STOCK_ACCOUNT_INVALID');
   validateWisStockBonusAccount(account);
   return account;
+}
+// Funding limits read both cash balances and what this KST day already moved.
+// An account whose last deposit predates the daily total has no such fields, so
+// that day's deposits are read from its own wallet ledger entries instead.
+function fundingSnapshot(account, wallet, mainCash = wallet.balance) {
+  let { depositDayKey, dailyDepositAmount } = account;
+  if (depositDayKey === undefined && account.lastDepositAtMs) {
+    depositDayKey = wisStockKstSession(account.lastDepositAtMs).dayKey;
+    dailyDepositAmount = sum(wallet.recentLedgerEntries.filter(entry => entry.type === 'STOCK_TRANSFER_OUT'
+      && entry.targetDate === depositDayKey).map(entry => -entry.delta));
+  }
+  return { mainCash, stockCash: account.stockCash, reservedCash: account.reservedCash, outstandingPrincipal: account.outstandingPrincipal,
+    lastDepositAtMs: account.lastDepositAtMs, depositDayKey, dailyDepositAmount, ...wisStockBonusFunding(account) };
 }
 function supplyFor(snapshot, stock, scope) {
   const value = snapshot.exists ? snapshot.data() : { schemaVersion: 1, semesterId: scope.semesterId, stockId: stock.id,
@@ -243,8 +257,7 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
       // unreserved balance that may be exchanged back into Wis.
       ...(!venue.transfers ? { venue: venue.id, unit: venue.unit, funding: { maximumDeposit: 0,
         maximumWithdrawal: account.stockCash - account.reservedCash, nextDepositAtMs: 0 } } : {}),
-      ...(venue.transfers ? { funding: getWisStockFundingLimits({ mainCash, stockCash: account.stockCash, reservedCash: account.reservedCash,
-        outstandingPrincipal: account.outstandingPrincipal, lastDepositAtMs: account.lastDepositAtMs, ...wisStockBonusFunding(account) }, context.atMs) } : {}) };
+      ...(venue.transfers ? { funding: getWisStockFundingLimits(fundingSnapshot(account, context.loaded.wallet, mainCash), context.atMs) } : {}) };
   }
   async function prepareBoard(tx, scope, market, previous, next, supplyChanges = new Map()) {
     // Only the domestic venue projects the teacher investment board.
@@ -457,8 +470,7 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
       const receiptRef = db.doc(`${rootPath(scope)}/wis_stock_transfer_receipts/${id}`), receiptSnap = await tx.get(receiptRef);
       const transfer = planWisStockTransfer({ transferId: id, accountId: account.accountId, semesterId: scope.semesterId,
         direction: input.direction, amount: input.amount, nowMs: context.atMs,
-        snapshot: { mainCash: context.loaded.wallet.balance, stockCash: account.stockCash, reservedCash: account.reservedCash,
-          outstandingPrincipal: account.outstandingPrincipal, lastDepositAtMs: account.lastDepositAtMs, ...wisStockBonusFunding(account) },
+        snapshot: fundingSnapshot(account, context.loaded.wallet),
         existingReceipt: receiptSnap.exists ? receiptSnap.data() : null });
       if (!transfer.changed) return { changed: false, duplicate: true, receipt: transfer.receipt, state: state(context) };
       assertOpen(context);
@@ -466,7 +478,8 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
       const next = structuredClone(account), effect = transfer.effects;
       next.stockCash = sum([next.stockCash, effect.stockCashDelta]);
       next.outstandingPrincipal = sum([next.outstandingPrincipal, effect.outstandingPrincipalDelta]);
-      if (effect.lastDepositAtMs !== null) next.lastDepositAtMs = effect.lastDepositAtMs;
+      if (effect.lastDepositAtMs !== null) Object.assign(next, { lastDepositAtMs: effect.lastDepositAtMs,
+        depositDayKey: effect.depositDayKey, dailyDepositAmount: effect.dailyDepositAmount });
       next.revision = sum([next.revision, 1]);
       updateRoster(next, context);
       const writeBoards = await prepareBoard(tx, scope, context.market, account, next);
@@ -529,9 +542,7 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
       if (out && !context.accountExists) fail('WIS_STOCK_ACCOUNT_REQUIRED', '먼저 주식 계좌에 위스를 입금해 주세요.');
       // Domestic availability is exactly the transfer-out limit: reserved buy
       // cash and the restricted event-bonus principal are never exchanged.
-      const available = out ? getWisStockFundingLimits({ mainCash: context.loaded.wallet.balance, stockCash: account.stockCash,
-        reservedCash: account.reservedCash, outstandingPrincipal: account.outstandingPrincipal,
-        lastDepositAtMs: account.lastDepositAtMs, ...wisStockBonusFunding(account) }, context.atMs).maximumWithdrawal
+      const available = out ? getWisStockFundingLimits(fundingSnapshot(account, context.loaded.wallet), context.atMs).maximumWithdrawal
         : peerAccount.stockCash - peerAccount.reservedCash;
       let quote;
       try { quote = quoteWisStockExchange({ direction: input.direction, amount: input.amount, rate: fx.rate, available, feeBps }); }

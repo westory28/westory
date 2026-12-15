@@ -3,7 +3,7 @@ import "./wisStockMarketSwitch.css";
 export type WisStockMarketVenue = "DOMESTIC" | "OVERSEAS";
 
 /** Korean peninsula outline with Jeju, projected from coastline lat/long points at true proportions. */
-function PeninsulaIcon() {
+export function PeninsulaIcon() {
   return (
     <svg
       className="wis-market-switch__icon"
@@ -24,7 +24,7 @@ function PeninsulaIcon() {
   );
 }
 
-function GlobeIcon() {
+export function GlobeIcon() {
   return (
     <svg
       className="wis-market-switch__icon"

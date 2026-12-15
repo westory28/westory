@@ -11,7 +11,7 @@ process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
 process.env.WESTORY_SESSION_IDLE_MODE = 'ENFORCE';
 process.env.WESTORY_APP_CHECK_MODE = 'DISABLED';
 const { initializeApp, deleteApp } = require('firebase-admin/app');
-const { getFirestore, Timestamp } = require('firebase-admin/firestore');
+const { getFirestore, Timestamp, FieldValue } = require('firebase-admin/firestore');
 const { createWisStockTrading } = require(process.env.WIS_STOCK_DISPLAY_SOURCE_DIR
   ? path.join(process.env.WIS_STOCK_DISPLAY_SOURCE_DIR, 'wisStockTrading') : '../wisStockTrading');
 const { createWisStockInvestmentHistory } = require(process.env.WIS_STOCK_HISTORY_SOURCE_DIR
@@ -281,14 +281,31 @@ async function test(name, fn, count = 2, supply = 1000) {
     await denied(transfer('student0', 'DEPOSIT', 4000), 'WIS_STOCK_TRANSFER_CONFLICT');
     await denied(transfer('student1', 'DEPOSIT', 1), 'WIS_STOCK_MARKET_CLOSED');
   });
-  await test('distinct concurrent deposits cannot bypass 50-percent cap or 24-hour cooldown', async () => {
+  await test('repeated and concurrent deposits share one daily 50-percent cap', async () => {
     await denied(transfer('student0', 'DEPOSIT', 5001), 'WIS_STOCK_DEPOSIT_LIMIT');
-    const results = await Promise.allSettled(['a', 'b'].map(key => transfer('student0', 'DEPOSIT', 1, `deposit_distinct_${key}`)));
+    const small = await Promise.all(['a', 'b'].map(key => transfer('student0', 'DEPOSIT', 1, `deposit_distinct_${key}`)));
+    assert.ok(small.every(row => row.changed));
+    const results = await Promise.allSettled(['a', 'b'].map(key => transfer('student0', 'DEPOSIT', 3000, `deposit_exceeding_${key}`)));
     assert.equal(results.filter(row => row.status === 'fulfilled').length, 1);
-    const firstTime = (await get(acctPath('student0'))).lastDepositAtMs;
-    clock = firstTime + 86400000 - 1; await denied(transfer('student0', 'DEPOSIT', 1, 'deposit_cooldown_end'), 'WIS_STOCK_DEPOSIT_COOLDOWN');
-    clock++; await transfer('student0', 'DEPOSIT', 4999, 'deposit_cooldown_end');
-    assert.equal((await accounting('student0')).balance, 5000);
+    const left = (await state('student0')).funding;
+    assert.deepEqual([left.depositedToday, left.maximumDeposit, left.nextDepositAtMs], [3002, 1998, 0]);
+    const last = await transfer('student0', 'DEPOSIT', 1998, 'deposit_rest_of_day');
+    const midnight = Date.parse('2026-11-16T15:00:00Z');
+    assert.deepEqual([last.state.funding.maximumDeposit, last.state.funding.nextDepositAtMs], [0, midnight]);
+    clock = midnight - 1; await denied(transfer('student0', 'DEPOSIT', 1, 'deposit_next_kst_day'), 'WIS_STOCK_DEPOSIT_LIMIT');
+    clock = midnight; await transfer('student0', 'DEPOSIT', 2500, 'deposit_next_kst_day');
+    const account = await get(acctPath('student0'));
+    assert.deepEqual([account.stockCash, account.depositDayKey, account.dailyDepositAmount], [7500, '2026-11-17', 2500]);
+    assert.equal((await accounting('student0')).balance, 2500);
+  });
+  await test('an account that deposited before daily totals existed keeps that day\'s usage', async () => {
+    await transfer('student0', 'DEPOSIT', 3000);
+    await db.doc(acctPath('student0')).update({ depositDayKey: FieldValue.delete(), dailyDepositAmount: FieldValue.delete() });
+    assert.deepEqual((({ depositedToday, maximumDeposit }) => [depositedToday, maximumDeposit])((await state('student0')).funding), [3000, 2000]);
+    await denied(transfer('student0', 'DEPOSIT', 2001, 'deposit_legacy_over'), 'WIS_STOCK_DEPOSIT_LIMIT');
+    await transfer('student0', 'DEPOSIT', 2000, 'deposit_legacy_rest');
+    const account = await get(acctPath('student0'));
+    assert.deepEqual([account.depositDayKey, account.dailyDepositAmount], ['2026-11-16', 5000]);
   });
   await test('half-hour market revaluation reads only existing supplies across all changed ID batches', async () => {
     const market = await get(`${base}/wis_stock_markets/current`), held = market.stocks[0];

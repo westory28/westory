@@ -6,11 +6,11 @@ import {
   useStudentWisStockAccount,
   useStudentWisStockMarket,
 } from "../../../../hooks/useStudentWisStocks";
-import { wisStockLogoUrl } from "../../../../lib/wisStockLogos";
 import type {
   StudentWisStockInstrument,
   WisStockScope,
 } from "../../../../lib/studentWisStockTypes";
+import StudentWisStockLogo from "./StudentWisStockLogo";
 import StudentWisStockReadStatus from "./StudentWisStockReadStatus";
 import StudentWisStockWalletOrders, {
   type WalletOrderTarget,
@@ -82,28 +82,6 @@ export function StudentWisStockChange({
 const exitLabels = { delist: "상장 폐지", merge: "합병", close: "거래 종료" };
 const ended = (stock: StudentWisStockInstrument) =>
   stock.settings.tradingStatus === "GRADUATED";
-function StockLogo({
-  stock,
-}: {
-  stock: { id: string; settings: { name: string } };
-}) {
-  const url = wisStockLogoUrl(stock.id);
-  return url ? (
-    <img
-      className="student-wispi-logo"
-      src={url}
-      alt=""
-      width={32}
-      height={32}
-      loading="lazy"
-      decoding="async"
-    />
-  ) : (
-    <span className="student-wispi-logo is-initial" aria-hidden="true">
-      {stock.settings.name.slice(0, 1)}
-    </span>
-  );
-}
 type Alert = {
   id: string;
   name: string;
@@ -408,7 +386,7 @@ export default function StudentWisStockMarketView({
                         setMobileDetail(true);
                       }}
                     >
-                      <StockLogo stock={stock} />
+                      <StudentWisStockLogo stock={stock} />
                       <span className="student-wispi-list-name">
                         <strong>{stock.settings.name}</strong>
                         <small>
@@ -482,7 +460,7 @@ export default function StudentWisStockMarketView({
               <div className="student-wispi-chart-panel">
                 <div className="student-wispi-price">
                   <div className="student-wispi-price-title">
-                    <StockLogo stock={selected} />
+                    <StudentWisStockLogo stock={selected} />
                     <div>
                       <span className="student-wispi-muted">
                         {selected.settings.period}

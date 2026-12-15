@@ -5,7 +5,6 @@ import { getYearSemester } from "../../../../lib/semesterScope";
 import type { StudentWisStockState } from "../../../../lib/studentWisStockTypes";
 import {
   studentWisStockError,
-  studentWisStockNow,
   transferStudentWisStock,
 } from "../../../../lib/studentWisStockClient";
 import InfoHelp from "../../../../components/common/InfoHelp";
@@ -15,17 +14,9 @@ import StudentWisStockWalletOrders, {
   type WalletOrderTarget,
 } from "./StudentWisStockWalletOrders";
 import StudentWisStockWalletDetails from "./StudentWisStockWalletDetails";
-import StudentWisStockRecentOrders from "./StudentWisStockRecentOrders";
 import "./studentWisStocks.css";
 
 const money = (n: number) => n.toLocaleString("ko-KR");
-const date = new Intl.DateTimeFormat("ko-KR", {
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Asia/Seoul",
-});
 export default function StudentWisStockAccountPanel({
   tradingEnabled = false,
   tradingEpoch,
@@ -139,7 +130,7 @@ export default function StudentWisStockAccountPanel({
     <section
       hidden={!active}
       className="student-wispi-account"
-      aria-label="위스 계좌"
+      aria-label="국내 계좌"
     >
       <StudentWisStockReadStatus
         loading={account.status === "loading"}
@@ -171,19 +162,11 @@ export default function StudentWisStockAccountPanel({
             className="student-wispi-wallet-funding"
             aria-label="계좌 입출금"
           >
-            <h2>계좌 입출금</h2>
+            <h2>계좌 잔액</h2>
+            <p className="student-wispi-amount">
+              <strong>{money(state.account.stockCash)}</strong> 위스
+            </p>
             <dl className="student-wispi-balances">
-              <div>
-                <dt>계좌 잔액</dt>
-                <dd>
-                  {money(state.account.stockCash)} <small>위스</small>
-                  {state.account.reservedCash > 0 && (
-                    <small className="student-wispi-balance-note">
-                      매수 예약 {money(state.account.reservedCash)} 위스
-                    </small>
-                  )}
-                </dd>
-              </div>
               <div>
                 <dt>매수 가능</dt>
                 <dd>
@@ -193,25 +176,15 @@ export default function StudentWisStockAccountPanel({
                       state.account.stockCash - state.account.reservedCash,
                     ),
                   )}{" "}
-                  <small>위스</small>
+                  위스
                 </dd>
               </div>
-              <div
-                id={fundingDescriptionId}
-                aria-live="polite"
-                aria-atomic="true"
-              >
-                <dt>{direction === "DEPOSIT" ? "입금 가능" : "출금 가능"}</dt>
-                <dd>
-                  {money(maximum)} <small>위스</small>
-                </dd>
-              </div>
-              <div>
-                <dt>일반 위스</dt>
-                <dd>
-                  {money(state.mainCash)} <small>위스</small>
-                </dd>
-              </div>
+              {state.account.reservedCash > 0 && (
+                <div>
+                  <dt>매수 예약</dt>
+                  <dd>{money(state.account.reservedCash)} 위스</dd>
+                </div>
+              )}
             </dl>
             <div className="student-wispi-transfer">
               <form
@@ -243,8 +216,8 @@ export default function StudentWisStockAccountPanel({
                   </div>
                   <InfoHelp label="주식 계좌 입출금 기준">
                     <p>
-                      입금은 일반 위스의 절반까지 할 수 있으며, 입금한 뒤
-                      24시간이 지나야 다시 입금할 수 있습니다. 출금한 금액은
+                      하루에 일반 위스의 절반까지 횟수 제한 없이 나누어 입금할
+                      수 있고, 한도는 매일 자정에 새로 시작합니다. 출금한 금액은
                       일반 위스로 돌아가고, 본인이 입금한 원금을 제외한 수익만
                       누적 위스에 더해집니다. 예약된 위스는 출금할 수 없습니다.
                     </p>
@@ -255,11 +228,28 @@ export default function StudentWisStockAccountPanel({
                     </p>
                   </InfoHelp>
                 </div>
-                <label>
-                  <span>위스 금액</span>
+                <dl className="student-wispi-balances">
+                  <div>
+                    <dt>일반 위스</dt>
+                    <dd>{money(state.mainCash)} 위스</dd>
+                  </div>
+                  <div
+                    id={fundingDescriptionId}
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    <dt>
+                      {direction === "DEPOSIT" ? "오늘 입금 가능" : "출금 가능"}
+                    </dt>
+                    <dd>{money(maximum)} 위스</dd>
+                  </div>
+                </dl>
+                <label className="student-wispi-amount-input">
                   <input
+                    aria-label="위스 금액"
                     inputMode="numeric"
                     pattern="[0-9]*"
+                    placeholder="금액"
                     value={amount}
                     onChange={(event) =>
                       setAmount(event.target.value.replace(/[^0-9]/g, ""))
@@ -267,6 +257,7 @@ export default function StudentWisStockAccountPanel({
                     disabled={working || !canTransfer}
                     aria-describedby={fundingDescriptionId}
                   />
+                  <span aria-hidden="true">위스</span>
                 </label>
                 <button
                   className="student-wispi-primary"
@@ -280,12 +271,11 @@ export default function StudentWisStockAccountPanel({
                       : "일반 위스로 출금"}
                 </button>
               </form>
-              {direction === "DEPOSIT" &&
-                state.funding.nextDepositAtMs > studentWisStockNow(state) && (
-                  <p className="student-wispi-muted">
-                    다음 입금 {date.format(state.funding.nextDepositAtMs)}
-                  </p>
-                )}
+              {direction === "DEPOSIT" && state.funding.nextDepositAtMs > 0 && (
+                <p className="student-wispi-muted">
+                  오늘 입금 한도를 모두 사용했습니다.
+                </p>
+              )}
               {direction === "WITHDRAW" &&
                 (state.account.eventBonusTotal || 0) > 0 && (
                   <p className="student-wispi-muted">이벤트 지원금 원금 제외</p>
@@ -313,7 +303,6 @@ export default function StudentWisStockAccountPanel({
               disabled={working}
               onBusyChange={setClaimBusy}
             />
-            <StudentWisStockRecentOrders state={state} />
           </section>
           <StudentWisStockWalletDetails
             key={identity}

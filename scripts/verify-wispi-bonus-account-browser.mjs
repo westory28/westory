@@ -49,7 +49,7 @@ export const transferStudentWisStock=async(scope,direction,amount)=>{
  if(qa.holdTransfer)await new Promise(resolve=>{qa.releaseTransfer=resolve});
  const receipt={principalReturned:Math.min(amount,qa.state.account.outstandingPrincipal),withdrawnProfit:Math.max(0,amount-qa.state.account.outstandingPrincipal)};
  if(direction==='WITHDRAW'){qa.state.account.stockCash-=amount;qa.state.mainCash+=amount;qa.state.account.outstandingPrincipal-=receipt.principalReturned;qa.state.funding.maximumWithdrawal-=amount;}
- if(direction==='DEPOSIT'){qa.state.account.stockCash+=amount;qa.state.mainCash-=amount;qa.state.account.outstandingPrincipal+=amount;qa.bonus.qualifyingDepositAmount=Math.min(500,qa.bonus.qualifyingDepositAmount+amount);if(qa.bonus.status!=='CLAIMED')qa.bonus.status=qa.bonus.qualifyingDepositAmount>=500?'ELIGIBLE':'INELIGIBLE'}
+ if(direction==='DEPOSIT'){const left=qa.state.funding.maximumDeposit-amount;qa.state.funding={...qa.state.funding,maximumDeposit:left,nextDepositAtMs:left?0:qa.state.serverNowMs+3600000};qa.state.account.stockCash+=amount;qa.state.mainCash-=amount;qa.state.account.outstandingPrincipal+=amount;qa.bonus.qualifyingDepositAmount=Math.min(500,qa.bonus.qualifyingDepositAmount+amount);if(qa.bonus.status!=='CLAIMED')qa.bonus.status=qa.bonus.qualifyingDepositAmount>=500?'ELIGIBLE':'INELIGIBLE'}
  qa.state.account.revision++;qa.render();return {changed:true,duplicate:false,state:qa.state,receipt};
 };
 `;
@@ -95,11 +95,11 @@ try {
     assert.match(await page.getByRole('tooltip').innerText(), /지원금으로 얻은 수익은 손실을 만회한 뒤 출금할 수 있습니다/);
     await page.keyboard.press('Escape');await page.getByRole('tooltip').waitFor({ state: 'hidden' });
     await patch(page, { account: { reservedCash: 300, eventBonusReservedCash: 300 }, funding: { maximumWithdrawal: 500 } });
-    await page.getByText('매수 예약 300 위스', { exact: true }).waitFor();
+    await balance(page, '매수 예약').filter({ hasText: /^300 위스$/ }).waitFor();
     assert.match(await balance(page, '매수 가능').innerText(), /700/);
     assert.match(await balance(page, '출금 가능').innerText(), /500/);
     const layout = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth, columns: getComputedStyle(document.querySelector('.student-wispi-balances')).gridTemplateColumns.split(' ').length, background: getComputedStyle(document.querySelector('.student-wispi-balances')).backgroundColor, shadow: getComputedStyle(document.querySelector('.student-wispi-balances')).boxShadow, submitHeight: document.querySelector('button[type=submit]').getBoundingClientRect().height }));
-    assert(layout.scroll <= width, JSON.stringify(layout));assert.equal(layout.columns, 2);assert.equal(layout.background, 'rgba(0, 0, 0, 0)');assert.equal(layout.shadow, 'none');assert(layout.submitHeight >= 44);
+    assert(layout.scroll <= width, JSON.stringify(layout));assert.equal(layout.columns, 1);assert.equal(layout.background, 'rgba(0, 0, 0, 0)');assert.equal(layout.shadow, 'none');assert(layout.submitHeight >= 44);
     const controlsFit = await page.locator('.student-wispi-wallet-funding').evaluate(panel => {
       const bounds = panel.getBoundingClientRect();
       return [...panel.querySelectorAll('form input, form button')].every(el => {
@@ -119,6 +119,17 @@ try {
   assert.match(await balance(profit, '출금 가능').innerText(), /^0 위스$/);assert.match(await balance(profit, '매수 가능').innerText(), /500/);
   assert.deepEqual(await profit.evaluate(() => window.qa.calls), [{ kind: 'transfer', direction: 'WITHDRAW', amount: 100 }]);
   await profit.close();checks.push('Server-confirmed profit 100 can be withdrawn once, leaves 500 available to buy and 0 to withdraw, and displays the server receipt profit.');
+  const deposits = await open();
+  for (const [amount, left] of [[200, 300], [100, 200], [200, 0]]) {
+    await deposits.getByLabel('위스 금액', { exact: true }).fill(String(amount));
+    await deposits.getByRole('button', { name: '주식 계좌에 입금', exact: true }).click();
+    await balance(deposits, '오늘 입금 가능').filter({ hasText: new RegExp(`^${left} 위스$`) }).waitFor();
+    assert.equal(await deposits.getByText('오늘 입금 한도를 모두 사용했습니다.', { exact: true }).count(), left ? 0 : 1);
+  }
+  await deposits.getByLabel('위스 금액', { exact: true }).fill('1');
+  assert.equal(await deposits.getByRole('button', { name: '주식 계좌에 입금', exact: true }).isDisabled(), true);
+  assert.equal(await deposits.evaluate(() => window.qa.calls.length), 3);
+  await deposits.close();checks.push('Three deposits on one day share the daily cap; only a used-up cap blocks the next deposit.');
   const owned = await open();
   await patch(owned, { account: { stockCash: 500, eventBonusRestrictedCash: 0 }, funding: { maximumWithdrawal: 500 } });
   await owned.getByRole('button', { name: '출금', exact: true }).click();await owned.getByLabel('위스 금액', { exact: true }).fill('500');

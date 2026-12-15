@@ -155,7 +155,7 @@ test('funding and pending orders protect reserved cash and recognize profit only
     const result = transfer({ direction, amount, nowMs, transferId, accountId, semesterId, snapshot: account });
     const e = result.effects;
     account.mainCash += e.mainCashDelta; account.outstandingPrincipal += e.outstandingPrincipalDelta;
-    if (e.lastDepositAtMs !== null) account.lastDepositAtMs = e.lastDepositAtMs;
+    if (e.lastDepositAtMs !== null) Object.assign(account, { lastDepositAtMs: e.lastDepositAtMs, depositDayKey: e.depositDayKey, dailyDepositAmount: e.dailyDepositAmount });
     s.portfolio.cashBalance += e.stockCashDelta;
     s.portfolio.portfolioValue = s.portfolio.cashBalance + s.portfolio.holdingQuantity * 100;
     earnings += e.earnedDelta; assert.equal(e.rankEarnedDelta, 0); return result;

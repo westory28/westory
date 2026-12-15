@@ -118,6 +118,7 @@ export interface StudentWisStockState {
   funding: {
     maximumDeposit: number;
     maximumWithdrawal: number;
+    /** Next KST midnight once today's deposit limit is used up, otherwise 0. */
     nextDepositAtMs: number;
   };
 }

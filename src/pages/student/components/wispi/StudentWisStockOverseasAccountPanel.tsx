@@ -5,13 +5,11 @@ import type {
   StudentWisStockState,
   WisStockScope,
 } from "../../../../lib/studentWisStockTypes";
-import { yusToWis } from "../../../../../functions/wisStockFx.mjs";
 import StudentWisStockReadStatus from "./StudentWisStockReadStatus";
 import StudentWisStockWalletOrders, {
   type WalletOrderTarget,
 } from "./StudentWisStockWalletOrders";
 import StudentWisStockWalletDetails from "./StudentWisStockWalletDetails";
-import StudentWisStockRecentOrders from "./StudentWisStockRecentOrders";
 import { WisStockVenueContext } from "./wisStockVenueContext";
 
 const money = (n: number) => n.toLocaleString("ko-KR");
@@ -22,14 +20,12 @@ export default function StudentWisStockOverseasAccountPanel({
   ownerKey,
   tradingEnabled,
   tradingEpoch,
-  rate,
   onOpenExchange,
 }: {
   scope: WisStockScope;
   ownerKey: string;
   tradingEnabled: boolean;
   tradingEpoch?: number;
-  rate: number | null;
   onOpenExchange: () => void;
 }) {
   const account = useStudentWisStockAccount(true, OVERSEAS_STOCK_VENUE);
@@ -48,11 +44,11 @@ export default function StudentWisStockOverseasAccountPanel({
     : 0;
   return (
     <WisStockVenueContext.Provider value={OVERSEAS_STOCK_VENUE}>
-      <section className="student-wispi-account" aria-label="어스 계좌">
+      <section className="student-wispi-account" aria-label="해외 계좌">
         <StudentWisStockReadStatus
           loading={account.status === "loading"}
           error={account.error}
-          label="어스 계좌"
+          label="해외 계좌"
           retry={account.retry}
         />
         <StudentWisStockWalletOrders
@@ -77,36 +73,23 @@ export default function StudentWisStockOverseasAccountPanel({
           <div className="student-wispi-wallet-layout">
             <section
               className="student-wispi-wallet-funding"
-              aria-label="어스 잔액"
+              aria-label="계좌 잔액과 환전"
             >
-              <h2>어스 잔액</h2>
+              <h2>계좌 잔액</h2>
+              <p className="student-wispi-amount">
+                <strong>{money(state.account.stockCash)}</strong> 어스
+              </p>
               <dl className="student-wispi-balances">
                 <div>
-                  <dt>계좌 잔액</dt>
-                  <dd>
-                    {money(state.account.stockCash)} <small>어스</small>
-                    {state.account.reservedCash > 0 && (
-                      <small className="student-wispi-balance-note">
-                        매수 예약 {money(state.account.reservedCash)} 어스
-                      </small>
-                    )}
-                  </dd>
-                </div>
-                <div>
                   <dt>매수 가능</dt>
-                  <dd>
-                    {money(available)} <small>어스</small>
-                  </dd>
+                  <dd>{money(available)} 어스</dd>
                 </div>
-                <div>
-                  <dt>위스로 환산</dt>
-                  <dd>
-                    {rate
-                      ? money(yusToWis(state.account.stockCash, rate))
-                      : "—"}{" "}
-                    <small>위스</small>
-                  </dd>
-                </div>
+                {state.account.reservedCash > 0 && (
+                  <div>
+                    <dt>매수 예약</dt>
+                    <dd>{money(state.account.reservedCash)} 어스</dd>
+                  </div>
+                )}
               </dl>
               <button
                 type="button"
@@ -115,7 +98,6 @@ export default function StudentWisStockOverseasAccountPanel({
               >
                 환전하기
               </button>
-              <StudentWisStockRecentOrders state={state} />
             </section>
             <StudentWisStockWalletDetails
               key={ownerKey}

@@ -21,7 +21,6 @@ import {
 } from "../../../../../functions/wisStockOrderLifecycle.mjs";
 
 const EXAMPLE_START = Date.UTC(2026, 10, 16, 1);
-const DAY_MS = 86_400_000;
 const ACCOUNT_ID = "preview-wallet";
 const money = (value: number) => value.toLocaleString("ko-KR");
 type Position = {
@@ -38,6 +37,8 @@ type Demo = {
   mainEarned: number;
   stockCash: number;
   lastDepositAtMs: number;
+  depositDayKey?: string;
+  dailyDepositAmount?: number;
   outstandingPrincipal: number;
   positions: Record<string, Position>;
   dayKey: string;
@@ -61,6 +62,8 @@ const fundingSnapshot = (state: Demo) => ({
   mainCash: state.mainCash,
   stockCash: state.stockCash,
   lastDepositAtMs: state.lastDepositAtMs,
+  depositDayKey: state.depositDayKey,
+  dailyDepositAmount: state.dailyDepositAmount,
   outstandingPrincipal: state.outstandingPrincipal,
   reservedCash: Object.values(state.positions).reduce(
     (sum, position) => sum + position.reservations.cash,
@@ -250,14 +253,15 @@ export default function WisStockOrderPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingId, onPendingChange]);
   useEffect(() => {
-    if (!demo.lastDepositAtMs) return;
-    const delay = demo.lastDepositAtMs + DAY_MS - now();
-    if (delay <= 0) return;
-    const timer = window.setTimeout(() => setTick(now()), delay + 1);
+    if (!limits.nextDepositAtMs) return;
+    const timer = window.setTimeout(
+      () => setTick(now()),
+      limits.nextDepositAtMs - now() + 1,
+    );
     return () => window.clearTimeout(timer);
-    // A single cooldown deadline update, never a periodic account query.
+    // One update at midnight when the daily limit resets, never a periodic query.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demo.lastDepositAtMs]);
+  }, [limits.nextDepositAtMs]);
   useEffect(() => {
     const scope = createScope({
       root,
@@ -298,6 +302,9 @@ export default function WisStockOrderPreview({
           stockCash: state.stockCash + result.effects.stockCashDelta,
           lastDepositAtMs:
             result.effects.lastDepositAtMs ?? state.lastDepositAtMs,
+          depositDayKey: result.effects.depositDayKey ?? state.depositDayKey,
+          dailyDepositAmount:
+            result.effects.dailyDepositAmount ?? state.dailyDepositAmount,
           outstandingPrincipal:
             state.outstandingPrincipal +
             result.effects.outstandingPrincipalDelta,
@@ -416,10 +423,9 @@ export default function WisStockOrderPreview({
           <h3>주식 계좌 예시</h3>
           <InfoHelp label="주식 계좌와 입금 한도">
             <p>
-              일반 위스 10,000, 주식 계좌 0으로 시작하는 체험입니다. 한 번에
-              일반 지갑 현재 위스의 50%까지 입금할 수 있고, 입금 성공 후 24시간
-              동안 추가 입금은 제한됩니다. 출금하거나 매매해도 이 대기 시간은
-              초기화되지 않습니다. 주식 매매는 주식 계좌 안에서 처리하며 일반
+              일반 위스 10,000, 주식 계좌 0으로 시작하는 체험입니다. 하루에 일반
+              위스의 50%까지 횟수 제한 없이 나누어 입금할 수 있고, 한도는 매일
+              자정에 새로 계산합니다. 주식 매매는 주식 계좌 안에서 처리하며 일반
               누적 위스를 늘리지 않습니다. 출금액은 일반 현재 위스로 돌아가고,
               누적 위스에는 원금을 먼저 회수한 뒤 출금한 수익만 더합니다. 예약된
               위스는 출금할 수 없습니다. 탭을 나가면 예시 계좌가 초기화됩니다.
@@ -460,7 +466,7 @@ export default function WisStockOrderPreview({
             </dd>
           </div>
         </dl>
-        {limits.remainingCooldownMs > 0 && (
+        {limits.nextDepositAtMs > 0 && (
           <p
             className="wis-stock-preview__available"
             data-testid="demo-next-deposit"
