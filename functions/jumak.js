@@ -96,7 +96,9 @@ function createJumakHandlers({ db, assertSession = assertScoreWorkflowSession, n
     if (manager) return { uid, manager: true, canWrite: email === ADMIN_EMAIL || profile.role === 'teacher', revision: `teacher:${manifest.revision}` };
     if (profile.role !== 'student' || (profile.enrollmentStatus !== undefined && !['active', '', null].includes(profile.enrollmentStatus)))
       fail('permission-denied', '게임을 이용할 권한이 없습니다.');
-    if (Object.hasOwn(request.data || {}, 'classId') || request.data?.includeClasses === true) fail('permission-denied', '본인의 기록만 확인할 수 있습니다.');
+    // Students read the ranking of any class, like the other Weplay games; a
+    // round is always recorded for the student's own class.
+    if (!allowManager && (Object.hasOwn(request.data || {}, 'classId') || request.data?.includeClasses === true)) fail('permission-denied', '본인의 기록만 확인할 수 있습니다.');
     assertStudentMenuVisible(config, MENU_KEYS);
     const slotId = `slot_${hash(`${scope.id}\n${uid}`).slice(0, 40)}`;
     const [publicationSnap, slotSnap] = await reader.getAll(db.doc(publicationPath(scope)), db.doc(`semester_enrollment_slots/${slotId}`));

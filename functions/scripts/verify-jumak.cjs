@@ -146,6 +146,8 @@ async function main() {
   await deny(api.startJumakGame(request('a', startData({ paid: 'yes' }))), 'failed-precondition');
   await deny(api.startJumakGame(request('a', startData({ dishId: 'pizza' }))), 'invalid-argument');
   await deny(api.startJumakGame(request('a', startData({ mode: 'mixed' }))), 'invalid-argument');
+  // A round is always for the student's own class.
+  await deny(api.startJumakGame(request('a', startData({ classId: 'class-two' }))), 'permission-denied');
   await deny(api.startJumakGame(request('teacher', startData())), 'permission-denied');
   const firstData = startData();
   const first = await measure('start', () => api.startJumakGame(request('a', firstData)));
@@ -246,12 +248,19 @@ async function main() {
   const mixedResult = await api.finishJumakGame(request('b', { sessionId: mixedStart.sessionId, events: mixedPlay.events }));
   assert.equal(mixedResult.score, mixedPlay.summary.score); assert.equal(mixedResult.category, 'mixed');
 
-  // Rankings: students see their own row marked; teachers can list classes.
+  // Rankings: students see their own row marked and, like the other Weplay
+  // games, may list the classes and open any class board; teachers too.
   const ranking = await measure('studentRanking', () => api.getJumakRanking(request('a', { gameId: 'bbang-jumak', category: 'bibimbap', view: 'all' })));
   assert.equal(ranking.rows[0].isMe, true); assert.equal(ranking.rows[0].studentId, '30101'); assert.equal(metrics.writes, 0);
   await deny(api.getJumakRanking(request('a', { category: 'pizza' })), 'invalid-argument');
   await deny(api.getJumakRanking(request('a', { gameId: 'gungdeok-rock', category: 'mixed' })), 'invalid-argument');
-  await deny(api.getJumakRanking(request('a', { category: 'mixed', view: 'class', classId: 'class-one' })), 'permission-denied');
+  // What the ranking panel sends when a student first opens it.
+  const studentOpen = await api.getJumakRanking(request('a', { category: 'bibimbap', view: 'all', includeClasses: true }));
+  assert.equal(studentOpen.classes.length, 2); assert.equal(studentOpen.rows[0].isMe, true);
+  const studentClass = await api.getJumakRanking(request('a', { category: 'bibimbap', view: 'class', classId: 'class-one' }));
+  assert.equal(studentClass.selectedClassId, 'class-one'); assert.equal(studentClass.rows[0].isMe, true);
+  assert.equal((await api.getJumakRanking(request('c', { category: 'bibimbap', view: 'class', classId: 'class-one' }))).rows[0].isMe, false);
+  await deny(api.getJumakRanking(request('a', { category: 'mixed', view: 'class', classId: 'class-none' })), 'permission-denied');
   const teacherRanking = await measure('teacherRanking', () => api.getJumakRanking(request('teacher', { category: 'mixed', view: 'all', includeClasses: true })));
   assert.equal(teacherRanking.rows[0].isMe, false); assert.equal(teacherRanking.classes.length, 2);
   const classRanking = await api.getJumakRanking(request('teacher', { category: 'mixed', view: 'class', classId: 'class-two' }));

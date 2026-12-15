@@ -26,7 +26,7 @@
 //    update must not submit runs the server would score differently.
 // 4. Run `node scripts/generate-jumak-core.mjs` and `node scripts/verify-jumak-core.mjs`.
 
-export const JUMAK_RULES_VERSION = 3;
+export const JUMAK_RULES_VERSION = 4;
 
 export const JUMAK_INGREDIENTS = [
   { id: "rice", name: "밥" },
@@ -185,10 +185,12 @@ export const JUMAK_DISHES: readonly JumakDish[] = [
     ],
   },
   {
+    // Fire and the 뒤집개 twice (turn it over, then lift it onto the plate):
+    // the hardest dish pays the most for one plate.
     id: "haemul-pajeon",
     name: "해물파전",
     stars: 3,
-    base: 180,
+    base: 250,
     parMs: 15_000,
     cookware: "beoncheol",
     steps: [

@@ -15,6 +15,11 @@ import {
 export const JUMAK_ROUND_MS = 180_000;
 /** The next guest sits down this long after a dish is served. */
 export const JUMAK_SERVE_GAP_MS = 700;
+/** A guest who sends back burnt or undercooked food ("별로야!") throws the
+ * dish away before leaving, so the next guest comes later. */
+export const JUMAK_REJECT_GAP_MS = 1600;
+/** A dish sent back keeps this many tenths of its points, and no speed bonus. */
+export const JUMAK_REJECT_TENTHS = 3;
 /** A wrong move blocks input briefly, so trying everything never pays. */
 export const JUMAK_WRONG_LOCK_MS = 300;
 /** Food left on the fire past 160% of its cooking time is burnt. */
@@ -75,6 +80,8 @@ export interface JumakServed {
   bonus: number;
   comboBonus: number;
   perfect: boolean;
+  /** Burnt or undercooked: the guest found it 별로 and threw the dish away. */
+  rejected: boolean;
 }
 export type JumakFeedback =
   | { type: "ignored"; t: number }
@@ -283,26 +290,32 @@ function wrong(state: JumakState, t: number, kind: JumakEventKind): JumakFeedbac
   return { type: "wrong", t, kind };
 }
 
+/** Burnt or undercooked food is sent back; overcooked food is only worth less. */
+export const jumakRejects = (grades: readonly JumakCookGrade[]) =>
+  grades.some((grade) => grade === "burnt" || grade === "under");
+
 function serve(state: JumakState, t: number): JumakFeedback {
   const dish = jumakCurrentDish(state);
   const ms = t - state.orderStartMs;
-  const points = Math.round(
+  const rejected = jumakRejects(state.cookGrades);
+  const earned = Math.round(
     (dish.base * state.dishQuality) / (QUALITY * (dish.steps.length + state.dishWrong)),
   );
+  const points = rejected ? Math.round((earned * JUMAK_REJECT_TENTHS) / 10) : earned;
   const speed = Math.min(1, Math.max(0, ((dish.parMs - ms) * 2) / dish.parMs));
-  const bonus = Math.round(dish.base * 0.5 * speed);
+  const bonus = rejected ? 0 : Math.round(dish.base * 0.5 * speed);
   const perfect = state.dishFlawless;
   state.combo = perfect ? state.combo + 1 : 0;
   state.maxCombo = Math.max(state.maxCombo, state.combo);
   const comboBonus = perfect ? 10 * Math.min(state.combo, 5) : 0;
-  const served: JumakServed = { dishId: dish.id, ms, points, bonus, comboBonus, perfect };
+  const served: JumakServed = { dishId: dish.id, ms, points, bonus, comboBonus, perfect, rejected };
   state.score += points + bonus + comboBonus;
   state.dishes++;
   if (perfect) state.perfectDishes++;
   state.servedMs += ms;
   if (state.served.length < SERVED_LIMIT) state.served.push(served);
   state.orderIndex = Math.min(state.orderIndex + 1, state.orders.length - 1);
-  state.orderStartMs = t + JUMAK_SERVE_GAP_MS;
+  state.orderStartMs = t + (rejected ? JUMAK_REJECT_GAP_MS : JUMAK_SERVE_GAP_MS);
   state.lockUntilMs = state.orderStartMs;
   state.stepIndex = 0;
   state.cookStartMs = null;

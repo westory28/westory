@@ -100,7 +100,7 @@ interface Run {
 interface Floating {
   id: number;
   text: string;
-  tone: "score" | "combo";
+  tone: "score" | "combo" | "bad";
   x: number;
   y: number;
 }
@@ -157,8 +157,8 @@ function guideLine(state: JumakState, stage: string): { lead?: string; text: str
         return { lead: "보글보글 끓는 중이에요.", text: "막대의 눈금이 초록 칸에 들 때까지 기다려요." };
       if (stage === "near") return { text: "곧이에요! 눈금을 지켜봐요." };
       if (stage === "ready")
-        return { lead: "지금이에요!", text: "가마솥을 눌러 국자로 뜨고, 그릇 자리에 부어요." };
-      return { lead: "조금 오래 끓었어요.", text: "얼른 국자로 떠서 그릇 자리에 부어요." };
+        return { lead: "지금이에요!", text: "가마솥에서 그릇 자리로 끌어 국자로 부어요." };
+      return { lead: "조금 오래 끓었어요.", text: "얼른 가마솥에서 그릇 자리로 끌어 부어요." };
     default:
       return { text: "주문표 순서대로 옮겨요." };
   }
@@ -340,6 +340,8 @@ export default function JumakGame({
     burnt: boolean;
     guest: number;
     mood: GuestMood;
+    /** Sent back as 별로: why, and the guest throws the dish away. */
+    rejected: "burnt" | "under" | null;
     n: number;
   } | null>(null);
   const [patience, setPatience] = useState(0);
@@ -359,6 +361,8 @@ export default function JumakGame({
   const gapRef = useRef(false);
   /** A cooking step of the current order burnt; its dish goes out dark. */
   const scorched = useRef(false);
+  /** A cooking step of the current order came off the fire undercooked. */
+  const raw = useRef(false);
   const patienceRef = useRef(0);
   const pendingStart = useRef<object | null>(null);
   /** A challenge start whose answer never came is sent again as the same request, so the server counts and charges it once. */
@@ -470,6 +474,7 @@ export default function JumakGame({
       } else if (item.type === "cook-done") {
         setGrade((current) => ({ grade: item.grade, n: (current?.n || 0) + 1 }));
         if (item.grade === "burnt") scorched.current = true;
+        if (item.grade === "under") raw.current = true;
         if (item.by === "flip") playJumakSound("flip");
         playJumakSound(
           item.grade === "perfect" ? "perfect" : item.grade === "burnt" ? "burnt" : "good",
@@ -480,26 +485,34 @@ export default function JumakGame({
         const state = engine.current!;
         const order = state.orders[Math.max(0, state.orderIndex - 1)];
         const base = jumakDish(item.dishId)?.base || 100;
-        playJumakSound("serve");
+        // Burnt or undercooked food: "별로야!", and the dish is thrown away.
+        playJumakSound(item.rejected ? "reject" : "serve");
         gapRef.current = true;
         patienceRef.current = 0;
         setPatience(0);
         const burnt = scorched.current;
         scorched.current = false;
+        raw.current = false;
         setGap((current) => ({
           dishId: item.dishId,
           burnt,
           guest: order?.guest ?? 0,
-          mood: item.perfect || item.points >= base * 0.7 ? "happy" : "sad",
+          mood: !item.rejected && (item.perfect || item.points >= base * 0.7) ? "happy" : "sad",
+          rejected: item.rejected ? (burnt ? "burnt" : "under") : null,
           n: (current?.n || 0) + 1,
         }));
         const id = ++floatId.current;
-        // The guide shows no score, so no coins fly to it.
-        if (!guidingRef.current) {
+        // The guide shows no score, so no coins fly to it; nor do they for food sent back.
+        if (!guidingRef.current && !item.rejected) {
           setCoins((items) => [...items.slice(-1), id]);
           later(() => setCoins((items) => items.filter((value) => value !== id)), 1000);
         }
-        float(`+${item.points + item.bonus + item.comboBonus}`, "score", SOBAN_DISH.x, 176);
+        float(
+          `+${item.points + item.bonus + item.comboBonus}`,
+          item.rejected ? "bad" : "score",
+          SOBAN_DISH.x,
+          item.rejected ? 380 : 176,
+        );
         if (item.combo >= 2) float(`${item.combo}연속 완벽!`, "combo", SOBAN_DISH.x, 132);
         if (guidingRef.current) {
           guideDoneRef.current = true;
@@ -658,6 +671,7 @@ export default function JumakGame({
     setSeconds(ROUND_SECONDS);
     gapRef.current = false;
     scorched.current = false;
+    raw.current = false;
     setGap(null);
     setGrade(null);
     setCoins([]);
@@ -686,6 +700,7 @@ export default function JumakGame({
     setSeconds(ROUND_SECONDS);
     gapRef.current = false;
     scorched.current = false;
+    raw.current = false;
     setGap(null);
     setGrade(null);
     setCoins([]);
@@ -956,8 +971,12 @@ export default function JumakGame({
         </div>
       )}
       {gap && (
-        <div key={`leaving-${gap.n}`} className="jumak-guest is-leaving">
+        <div
+          key={`leaving-${gap.n}`}
+          className={`jumak-guest is-leaving${gap.rejected ? " is-upset" : ""}`}
+        >
           <JumakGuest guest={gap.guest} mood={gap.mood} scale={GUEST_SCALE} />
+          {gap.rejected && <Sprite name="fx-smoke" scale={0.34} className="jumak-emote is-huff" />}
           {gap.mood === "happy" && (
             <span className="jumak-hearts">
               <Sprite name="fx-heart" scale={0.3} />
@@ -1026,10 +1045,21 @@ export default function JumakGame({
             )}
 
             {/* ------------------------------------- serving and coins */}
+            {playing && gap?.rejected && (
+              <p
+                key={`say-${gap.n}`}
+                className="jumak-say"
+                style={{ left: SOBAN_DISH.x - 50, top: 236 }}
+                role="status"
+              >
+                <strong>별로야!</strong>
+                <span>{gap.rejected === "burnt" ? "다 탔잖아!" : "덜 익었잖아!"}</span>
+              </p>
+            )}
             {playing && gap && (
               <div
                 key={`served-${gap.n}`}
-                className={`jumak-served${gap.burnt ? " is-burnt" : ""}`}
+                className={`jumak-served${gap.burnt ? " is-burnt" : ""}${gap.rejected ? " is-thrown" : ""}`}
                 style={
                   {
                     left: SOBAN_DISH.x,
@@ -1224,7 +1254,8 @@ export default function JumakGame({
                 <ul className="jumak-guide-tips">
                   <li>장사는 3분 동안 손님이 계속 와요.</li>
                   <li>순서를 틀리면 손이 잠깐 멈추고 완벽 보너스가 사라져요.</li>
-                  <li>전은 뒤집개로 뒤집고, 비빔밥은 숟가락으로 비벼요.</li>
+                  <li>타거나 덜 익으면 손님이 "별로야!" 하고 그릇을 던져요.</li>
+                  <li>해물파전은 뒤집개로 뒤집고 떠요. 비빔밥은 숟가락으로 비벼요.</li>
                 </ul>
                 <div className="jumak-result-actions">
                   <button type="button" className="jumak-primary" onClick={stopGuide}>
@@ -1379,7 +1410,11 @@ export default function JumakGame({
                   {summary && summary.served.length > 0 && (
                     <ul className="jumak-result-dishes" aria-label="판 음식">
                       {summary.served.slice(0, 14).map((item, index) => (
-                        <li key={index} title={jumakDish(item.dishId)?.name}>
+                        <li
+                          key={index}
+                          title={`${jumakDish(item.dishId)?.name ?? ""}${item.rejected ? " (별로)" : ""}`}
+                          className={item.rejected ? "is-rejected" : undefined}
+                        >
                           <JumakDish dishId={item.dishId} width={46} />
                           {item.perfect && <span aria-hidden="true">★</span>}
                         </li>

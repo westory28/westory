@@ -20,6 +20,7 @@ export type JumakSound =
   | "burnt"
   | "mix"
   | "serve"
+  | "reject"
   | "count"
   | "go"
   | "end";
@@ -170,6 +171,14 @@ export function playJumakSound(sound: JumakSound) {
       break;
     case "serve":
       [1047, 1319, 1568, 2093].forEach((f, i) => tone(ctx, f, now + i * 0.05, 0.12, { type: "sine", volume: 0.09 }));
+      break;
+    case "reject":
+      // A grumble as the guest tastes it, the dish whooshing away, then a clatter.
+      tone(ctx, 196, now + 0.3, 0.32, { type: "sawtooth", volume: 0.05, slide: -70 });
+      noise(ctx, now + 0.62, 0.36, { volume: 0.06, frequency: 600, sweep: 1600 });
+      noise(ctx, now + 1.05, 0.22, { volume: 0.09, type: "highpass", frequency: 2800, q: 1.2 });
+      tone(ctx, 1480, now + 1.05, 0.18, { type: "triangle", volume: 0.05, slide: -300 });
+      tone(ctx, 1900, now + 1.12, 0.14, { type: "triangle", volume: 0.04, slide: -400 });
       break;
     case "count":
       tone(ctx, 660, now, 0.12, { type: "sine", volume: 0.12 });

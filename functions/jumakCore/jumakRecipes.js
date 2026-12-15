@@ -30,7 +30,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.JUMAK_GUEST_COUNT = exports.JUMAK_DISHES = exports.JUMAK_COOK_LABELS = exports.JUMAK_COOKWARE = exports.JUMAK_VESSELS = exports.JUMAK_INGREDIENTS = exports.JUMAK_RULES_VERSION = void 0;
 exports.jumakDish = jumakDish;
-exports.JUMAK_RULES_VERSION = 3;
+exports.JUMAK_RULES_VERSION = 4;
 exports.JUMAK_INGREDIENTS = [
     { id: "rice", name: "밥" },
     { id: "namul", name: "나물" },
@@ -147,10 +147,12 @@ exports.JUMAK_DISHES = [
         ],
     },
     {
+        // Fire and the 뒤집개 twice (turn it over, then lift it onto the plate):
+        // the hardest dish pays the most for one plate.
         id: "haemul-pajeon",
         name: "해물파전",
         stars: 3,
-        base: 180,
+        base: 250,
         parMs: 15000,
         cookware: "beoncheol",
         steps: [

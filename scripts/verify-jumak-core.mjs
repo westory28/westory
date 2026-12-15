@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const core = require('../functions/jumakCore/jumakCore.js');
 const { JUMAK_DISHES, JUMAK_INGREDIENTS } = require('../functions/jumakCore/jumakRecipes.js');
-const { JUMAK_ROUND_MS, JUMAK_MAX_EVENTS, createJumakState, applyJumakEvent, finishJumak, replayJumakRound, jumakOrders,
+const { JUMAK_ROUND_MS, JUMAK_MAX_EVENTS, JUMAK_SERVE_GAP_MS, JUMAK_REJECT_GAP_MS, createJumakState, applyJumakEvent, finishJumak, replayJumakRound, jumakOrders,
   jumakCurrentStep, jumakCurrentDish, validJumakRound, jumakCategory, validJumakCategory } = core;
 
 // The move that completes a step (everything but cooking, which needs the fire).
@@ -102,6 +102,24 @@ const early = play(cookRound, { cookAt: 0.5 }).summary, late = play(cookRound, {
 const perfect = play(cookRound).summary;
 assert.ok(early.accuracy < 1000 && late.accuracy < 1000 && perfect.accuracy === 1000);
 assert.ok(early.served[0].points < perfect.served[0].points && !early.served[0].perfect);
+// Undercooked food is sent back ("별로"): 3/10 of its points and no speed bonus.
+// Overcooked food is only worth less.
+assert.equal(early.served[0].rejected, true);
+assert.equal(early.served[0].bonus, 0);
+assert.ok(early.served[0].points * 3 < perfect.served[0].points, 'a dish sent back earns little');
+assert.equal(late.served[0].rejected, false);
+assert.ok(late.served[0].bonus > 0);
+assert.equal(perfect.served.some(item => item.rejected), false);
+assert.ok(early.score < late.score && late.score < perfect.score);
+// 해물파전 needs the fire and the 뒤집개 twice: one plate pays the most.
+const pajeon = JUMAK_DISHES.find(dish => dish.id === 'haemul-pajeon');
+assert.ok(JUMAK_DISHES.every(dish => dish === pajeon || dish.base < pajeon.base), 'pajeon pays the most per dish');
+assert.equal(pajeon.stars, 3);
+{
+  const firstPlate = id => { const { served } = play({ mode: 'single', dishId: id, seed: 7 }).summary; return served[0].points + served[0].bonus; };
+  const best = firstPlate('haemul-pajeon');
+  for (const dish of JUMAK_DISHES) if (dish !== pajeon) assert.ok(firstPlate(dish.id) < best, `${dish.id} pays less than pajeon`);
+}
 {
   const state = createJumakState(cookRound);
   for (const event of [{ t: 500, k: 'vessel', id: 'porcelain-bowl' }, { t: 1000, k: 'add', id: 'broth' },
@@ -118,6 +136,16 @@ assert.ok(early.served[0].points < perfect.served[0].points && !early.served[0].
   assert.equal(feedback[0].by, 'plate');
   assert.equal(state.cookGrades[0], 'burnt');
   assert.equal(jumakCurrentStep(state).kind, 'top');
+  // Burnt food is sent back, and the guest throws the dish away before leaving.
+  applyJumakEvent(state, { t: 9500, k: 'top', id: 'egg' });
+  applyJumakEvent(state, { t: 10000, k: 'top', id: 'green-onion' });
+  const served = applyJumakEvent(state, { t: 10500, k: 'serve' });
+  assert.equal(served[0].type, 'served');
+  assert.equal(served[0].rejected, true);
+  assert.equal(served[0].bonus, 0);
+  assert.equal(state.orderStartMs, 10500 + JUMAK_REJECT_GAP_MS);
+  assert.ok(JUMAK_REJECT_GAP_MS > JUMAK_SERVE_GAP_MS);
+  assert.deepEqual(state.cookGrades, [], 'the next dish starts unburnt');
 }
 // A pancake is flipped (the other side starts at once), then taken off.
 {

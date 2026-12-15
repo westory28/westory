@@ -1,8 +1,8 @@
 // The kitchen of 빵주모의 주막 while a round is played. The player is the
 // cook: ingredients, dishes and tools are picked up from the shelves, the
 // counters and the wall and carried to the stove, the serving spot or the
-// guest. A drag, a tap to pick up and a tap to put down, or the keyboard (an
-// item, then a place) all make the same moves; JumakGame turns each move into
+// guest. Things move only by dragging them (a tap puts the thing back), or
+// with the keyboard (an item, then a place); JumakGame turns each move into
 // an engine event and this file shows what happens to the food.
 import {
   memo,
@@ -241,6 +241,13 @@ export function kitchenView(
 const potZoneOf = (view: KitchenView): "big" | "small" | null =>
   view.dish.cookware === null ? null : view.dish.cookware === "gamasot" ? "big" : "small";
 
+/** A pancake (해물파전) is turned over and lifted with the 뒤집개, never by hand. */
+const spatulaDish = (view: KitchenView) =>
+  view.dish.steps.some((step) => step.kind === "cook" && step.action === "pan-fry");
+/** The 뒤집개 carried over the griddle picks the turned pancake up onto its blade. */
+const canScoop = (view: KitchenView, zone: JumakZone | null) =>
+  spatulaDish(view) && view.cooking === "flip" && zone === potZoneOf(view);
+
 /** What to do next, as "thing → place", for the order slip. */
 export function jumakHint(view: KitchenView) {
   const step = view.step;
@@ -263,6 +270,7 @@ export function jumakHint(view: KitchenView) {
           ? "뒤집개 → 번철"
           : `장작 → ${potZoneOf(view) === "big" ? "큰" : "작은"} 아궁이`;
       if (view.cooking === "pan-fry") return "다 익으면 뒤집개 → 번철";
+      if (spatulaDish(view)) return "다 익으면 뒤집개로 떠서 → 그릇";
       if (view.dish.cookware === "ttukbaegi") return "다 끓으면 뚝배기 → 그릇 자리";
       return view.dish.cookware === "gamasot"
         ? "다 끓으면 국자로 떠서 → 그릇"
@@ -325,6 +333,8 @@ function moveFor(source: JumakSource, zone: JumakZone, view: KitchenView): Move 
     }
     case "spatula":
       if (!atPot) return null;
+      // Let go over the turned pancake without lifting it: nothing happens.
+      if (canScoop(view, zone)) return null;
       return potZone && zone !== potZone ? "misplaced" : { k: "flip" };
     case "spoon":
       return zone === "prep" ? { k: "mix" } : null;
@@ -471,12 +481,15 @@ const Griddle = memo(function Griddle({
   flipped,
   flips,
   wrong,
+  lifted,
 }: {
   items: readonly JumakIngredientId[];
   cooking: JumakCookAction | null;
   flipped: boolean;
   flips: number;
   wrong: string;
+  /** The food is on the spatula in hand: only the oil is left on the pan. */
+  lifted: boolean;
 }) {
   const oiled = items.includes("sesame-oil") || items.includes("soy-sauce");
   const pancake = items.includes("batter");
@@ -498,7 +511,7 @@ const Griddle = memo(function Griddle({
         style={{ height: BEONCHEOL.h }}
       />
       <div className={`jumak-pan${oiled ? " is-oiled" : ""}${items.includes("soy-sauce") ? " is-glazed" : ""}`}>
-        {pancake ? (
+        {lifted ? null : pancake ? (
           <span key={flips} className={`jumak-pancake${flipped ? " is-flipped" : ""}${flips ? " is-tossed" : ""}`}>
             {!flipped && <Floaters items={pieces} rx={44} ry={13} piece={30} />}
           </span>
@@ -531,11 +544,13 @@ const Griddle = memo(function Griddle({
 function SmallPot({
   view,
   hidden,
+  lifted,
   wrong,
   flips,
 }: {
   view: KitchenView;
   hidden: boolean;
+  lifted: boolean;
   wrong: string;
   flips: number;
 }) {
@@ -550,6 +565,7 @@ function SmallPot({
         flipped={mine && view.flipped}
         flips={mine ? flips : 0}
         wrong={wrong}
+        lifted={mine && lifted}
       />
     );
   }
@@ -760,9 +776,13 @@ interface Held {
   source: JumakSource;
   from: Point;
   pointerId: number | null;
+  /** drag: a finger or the mouse button is down; held: picked up with the keyboard. */
   mode: "drag" | "held";
+  /** The 뒤집개 that lifted the food in hand; it goes back to the wall with it. */
+  tool?: "spatula";
   down: Point;
-  downAt: number;
+  /** Carried farther than a tap from where it was pressed. */
+  moved: boolean;
   last: Point;
   travel: number;
   strokes: number;
@@ -818,7 +838,8 @@ export function jumakGuideTarget(view: KitchenView, stage: string): JumakGuideTa
           : { from: { kind: "wood" }, to: potZone === "big" ? "bigMouth" : "smallMouth" };
       if (stage === "" || stage === "warm" || stage === "simmer" || stage === "near")
         return { from: null, to: null };
-      return view.cooking === "pan-fry"
+      // The pancake is turned, then lifted, with the 뒤집개.
+      return spatulaDish(view)
         ? { from: { kind: "spatula" }, to: potZone }
         : { from: potZone, to: "prep" };
   }
@@ -941,11 +962,12 @@ export default function JumakKitchen({
       return current.serving !== source.id && !(source.id === "ttukbaegi" && current.smallPot === "ttukbaegi");
     return true;
   };
-  /** What pressing a place picks up: the food on the fire, or the dish. */
+  /** What pressing a place picks up: the food on the fire, or the dish. A
+   * pancake is only ever lifted with the 뒤집개. */
   const zoneSource = (zone: JumakZone): JumakSource | null => {
     const current = viewRef.current;
     if ((zone === "big" || zone === "small") && zone === potZoneOf(current) && current.cooking)
-      return { kind: "food" };
+      return spatulaDish(current) ? null : { kind: "food" };
     if (zone === "prep") {
       if (current.mixStrokes) return { kind: "spoon" };
       if (current.serving) return { kind: "bowl" };
@@ -962,7 +984,7 @@ export default function JumakKitchen({
       pointerId,
       mode,
       down: p,
-      downAt: performance.now(),
+      moved: false,
       last: p,
       travel: 0,
       strokes: 0,
@@ -981,20 +1003,45 @@ export default function JumakKitchen({
     return true;
   };
 
+  /** Remove one mark only: the thing may already be in hand again. */
+  const unmarkAway = (key: string) =>
+    setAway((keys) => {
+      const index = keys.indexOf(key);
+      return index < 0 ? keys : [...keys.slice(0, index), ...keys.slice(index + 1)];
+    });
+
   const release = (h: Held, back: Point | null) => {
     setHeld(null);
     setHoverZone(null);
     const key = sourceKey(h.source);
-    // Remove one mark only: the thing may already be in hand again.
-    const comeBack = () =>
-      setAway((keys) => {
-        const index = keys.indexOf(key);
-        return index < 0 ? keys : [...keys.slice(0, index), ...keys.slice(index + 1)];
-      });
+    const comeBack = () => unmarkAway(key);
+    // The spatula that lifted a pancake is hung back on the wall.
+    if (h.tool) unmarkAway(h.tool);
     if (back && h.source.kind !== "spoon") {
       addFx({ kind: "back", source: h.source, from: back, to: h.from }, 260);
       later(comeBack, 240);
     } else comeBack();
+  };
+
+  /** The 뒤집개 slides under the turned pancake: the food is now in hand, and
+   * let go anywhere but the dish it drops back onto the griddle. */
+  const scoop = (h: Held, p: Point) => {
+    h.source = { kind: "food" };
+    h.tool = "spatula";
+    h.from = ZONE_POINT.small;
+    setAway((keys) => [...keys, "food"]);
+    setHeldState({ ...h });
+    addFx({ kind: "splash", from: ZONE_POINT.small, to: ZONE_POINT.small }, 420);
+    placeHand(p);
+    playJumakSound("flip");
+    setAnnounce(`뒤집개로 ${viewRef.current.dish.name} 뜨기`);
+  };
+
+  /** Only a drag moves a thing: a tap puts it back and says so. */
+  const tapped = (h: Held, p: Point) => {
+    release(h, null);
+    playJumakSound("bump");
+    addFx({ kind: "note", from: p, to: p, text: "끌어서 옮겨요" }, 900);
   };
 
   const stroke = (h: Held) => {
@@ -1006,9 +1053,9 @@ export default function JumakKitchen({
   };
 
   /**
-   * The spoon held over the bowl stirs once. The stir that finishes the bowl,
-   * or a press before the bowl is ready, puts the spoon back so the next press
-   * picks up the bowl.
+   * Keyboard: each Enter on the bowl with the spoon stirs once. The stir that
+   * finishes the bowl, or one before the bowl is ready, puts the spoon back so
+   * the next Enter picks up the bowl.
    */
   const stirWith = (h: Held) => {
     const { mixCount, mixStrokes } = viewRef.current;
@@ -1033,7 +1080,7 @@ export default function JumakKitchen({
       return;
     }
     if (move.k === "mix") {
-      // A tap with the spoon is one stir; a scrub already counted its stirs.
+      // Dragging the spoon onto the bowl is one stir; a scrub already counted its stirs.
       if (!h.strokes) stroke(h);
       release(h, null);
       return;
@@ -1091,19 +1138,20 @@ export default function JumakKitchen({
     grab(event, source, source.kind === "spoon" ? ZONE_POINT.prep : undefined);
   };
 
+  /** A drag shorter than this many stage pixels is a tap. A phone draws the
+   * stage at about half size, so it is measured on screen. */
+  const tapSlop = () => {
+    const a = toStage(0, 0);
+    const b = toStage(TAP_SLOP_PX, 0);
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  };
+
+  // A press puts back what the keyboard picked up: a click or a tap never
+  // places it. The press goes on and may start a drag of its own.
   const onPointerDownCapture = (event: ReactPointerEvent) => {
     const h = heldRef.current;
     if (!h || h.mode !== "held") return;
-    event.preventDefault();
-    event.stopPropagation();
-    const p = toStage(event.clientX, event.clientY);
-    const zone = zoneAt(p);
-    if (h.source.kind === "spoon" && zone === "prep") {
-      stirWith(h);
-      return;
-    }
-    if (zone && acceptsAny(h.source, zone)) drop(h, zone, p);
-    else release(h, p);
+    release(h, null);
   };
   const onPointerMove = (event: ReactPointerEvent) => {
     const p = toStage(event.clientX, event.clientY);
@@ -1113,13 +1161,15 @@ export default function JumakKitchen({
       if (event.pointerType === "mouse") placeHand(p);
       return;
     }
-    if (h.mode === "drag" && h.pointerId !== event.pointerId) return;
-    if (h.mode === "held" && event.pointerType !== "mouse") return;
+    // Only the dragging pointer carries things; a keyboard pick waits for keys.
+    if (h.mode !== "drag" || h.pointerId !== event.pointerId) return;
+    if (!h.moved && Math.hypot(p.x - h.down.x, p.y - h.down.y) >= tapSlop()) h.moved = true;
     placeHand(p);
     const zone = zoneAt(p);
+    if (h.source.kind === "spatula" && canScoop(viewRef.current, zone)) scoop(h, p);
     setHoverZone(zone && acceptsAny(h.source, zone) ? zone : null);
-    // Scrubbing stirs: dragging, or moving the mouse with the spoon picked up.
-    // Before the bowl is ready to mix, only putting the spoon down counts.
+    // Scrubbing the bowl with the spoon stirs it. Before the bowl is ready to
+    // mix, only putting the spoon down counts.
     if (h.source.kind === "spoon" && zone === "prep" && viewRef.current.step?.kind === "mix") {
       h.travel += Math.hypot(p.x - h.last.x, p.y - h.last.y);
       while (h.travel >= STROKE) {
@@ -1133,21 +1183,9 @@ export default function JumakKitchen({
     const h = heldRef.current;
     if (!h || h.mode !== "drag" || h.pointerId !== event.pointerId) return;
     const p = toStage(event.clientX, event.clientY);
-    // A phone draws the stage at about half size, so measure the tap on screen.
-    const a = toStage(0, 0);
-    const b = toStage(TAP_SLOP_PX, 0);
-    const slop = Math.hypot(b.x - a.x, b.y - a.y);
-    const still = Math.hypot(p.x - h.down.x, p.y - h.down.y) < slop;
-    if (still && performance.now() - h.downAt < 450) {
-      if (h.source.kind === "spoon" && zoneAt(p) === "prep") {
-        // A tap on the bowl while mixing is one stir.
-        if (!h.strokes) stroke(h);
-        release(h, null);
-        return;
-      }
-      // A tap picks the thing up; the next tap puts it down.
-      heldRef.current = { ...h, mode: "held", pointerId: null };
-      setHeldState({ ...heldRef.current });
+    // Pressed and let go without dragging: nothing moves.
+    if (!h.moved && Math.hypot(p.x - h.down.x, p.y - h.down.y) < tapSlop()) {
+      tapped(h, p);
       return;
     }
     drop(h, zoneAt(p), p);
@@ -1177,6 +1215,7 @@ export default function JumakKitchen({
     const h = heldRef.current;
     if (h) {
       if (h.source.kind === "spoon" && zone === "prep") stirWith(h);
+      else if (h.source.kind === "spatula" && canScoop(viewRef.current, zone)) scoop(h, ZONE_POINT[zone]);
       else drop(h, zone, ZONE_POINT[zone]);
       return;
     }
@@ -1323,6 +1362,7 @@ export default function JumakKitchen({
         <SmallPot
           view={view}
           hidden={view.smallPot === "ttukbaegi" && foodAway}
+          lifted={foodAway}
           wrong={wrongClass("small")}
           flips={flips}
         />
@@ -1390,10 +1430,11 @@ export default function JumakKitchen({
             <Sprite name="pot-beoncheol" scale={0.27} />
           </span>
         )}
+        {/* 해물파전: the 뒤집개 glows along its edge while the pancake is on the fire. */}
         {thing(
           { kind: "spatula" },
           "뒤집개",
-          "jumak-peg-tool is-spatula",
+          `jumak-peg-tool is-spatula${spatulaDish(view) && view.cooking ? " is-needed" : ""}`,
           { left: 420, top: 168 },
           <Sprite name="tool-spatula" scale={0.42} />,
         )}

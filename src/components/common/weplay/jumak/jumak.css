@@ -343,6 +343,19 @@
 .jumak-emote.is-drop {
   animation: jumak-drip 0.9s ease-in-out infinite;
 }
+/* Burnt or undercooked: the guest huffs "별로야!", throws the dish away and
+   only then gets up (JUMAK_REJECT_GAP_MS). */
+.jumak-guest.is-leaving.is-upset {
+  animation: jumak-get-up 0.45s ease-in 1.1s both;
+}
+.jumak-guest.is-leaving.is-upset .jumak-guest-body {
+  animation: jumak-huff 0.32s ease-in-out 0.3s 2;
+}
+.jumak-emote.is-huff {
+  top: -250px;
+  left: 52px;
+  animation: jumak-huff-puff 0.9s ease-out 0.3s both;
+}
 .jumak-hearts img {
   position: absolute;
   animation: jumak-heart 0.8s ease-out both;
@@ -574,6 +587,17 @@
 .jumak-peg-tool:hover > img,
 .jumak-peg-tool:focus-visible > img {
   translate: -50% calc(-50% - 5px);
+}
+/* 해물파전: the 뒤집개 glows along its edge while the pancake cooks, and
+   faster once it is ready to turn or lift. */
+.jumak-thing.is-needed > img {
+  animation: jumak-tool-glow 1.1s ease-in-out infinite;
+}
+.jumak-hearth:is([data-stage="ready"], [data-stage="late"], [data-stage="over"], [data-stage="burnt"])
+  ~ .jumak-things
+  .jumak-thing.is-needed
+  > img {
+  animation-duration: 0.5s;
 }
 /* Only a resting place for the 번철 while a 뚝배기 has the small hole. */
 .jumak-hung-pan {
@@ -1596,6 +1620,54 @@
   translate: -50% 0;
   animation: jumak-serve 0.3s ease-out both;
 }
+/* Sent back: tossed off the table, spinning about the middle of the dish. */
+.jumak-served.is-thrown {
+  transform-origin: 0 -30px;
+  animation: jumak-throw 0.62s cubic-bezier(0.3, 0.5, 0.55, 1) 0.6s both;
+}
+.jumak-served.is-thrown::before {
+  animation: jumak-shadow-off 0.1s linear 0.6s both;
+}
+/* "별로야!" over the guest's head. */
+.jumak-say {
+  position: absolute;
+  z-index: 16;
+  margin: 0;
+  padding: 8px 18px 10px;
+  border: 4px solid var(--jk-ink);
+  border-radius: 22px;
+  background: #fffaf0;
+  translate: -50% -100%;
+  text-align: center;
+  font-family: var(--jk-title);
+  color: var(--jk-ink);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 0 #3a1f0f55;
+  animation: jumak-say 1.5s ease-out 0.25s both;
+}
+.jumak-say strong {
+  display: block;
+  font-size: 40px;
+  font-weight: inherit;
+  line-height: 1;
+  color: #c0392b;
+}
+.jumak-say span {
+  display: block;
+  margin-top: 4px;
+  font-size: 22px;
+  line-height: 1.1;
+}
+.jumak-say::after {
+  content: "";
+  position: absolute;
+  bottom: -19px;
+  left: calc(50% + 24px);
+  border-top: 18px solid var(--jk-ink);
+  border-right: 10px solid transparent;
+  border-left: 10px solid transparent;
+}
 .jumak-coins {
   position: absolute;
   z-index: 12;
@@ -1664,6 +1736,10 @@
 .jumak-float.is-combo {
   color: #ff9eb0;
   font-size: 32px;
+}
+.jumak-float.is-bad {
+  color: #d8cfc4;
+  font-size: 30px;
 }
 
 /* ------------------------------------------------------ the order */
@@ -2453,6 +2529,11 @@
   width: 46px;
   height: auto;
 }
+/* Sent back as 별로: greyed out. */
+.jumak-result-dishes li.is-rejected img {
+  filter: grayscale(1) brightness(0.8);
+  opacity: 0.6;
+}
 .jumak-result-dishes span {
   position: absolute;
   top: -6px;
@@ -2627,6 +2708,93 @@
 @keyframes jumak-hop {
   50% {
     translate: 0 -14px;
+  }
+}
+@keyframes jumak-huff {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  25% {
+    translate: -6px 0;
+    rotate: -2deg;
+  }
+  75% {
+    translate: 6px 0;
+    rotate: 2deg;
+  }
+}
+@keyframes jumak-huff-puff {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    translate: 0 10px;
+  }
+  30% {
+    opacity: 1;
+    scale: 1.1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.3;
+    translate: 18px -30px;
+  }
+}
+@keyframes jumak-throw {
+  0% {
+    translate: 0 0;
+    rotate: 0deg;
+    opacity: 1;
+  }
+  18% {
+    translate: -12px 8px;
+    rotate: -14deg;
+  }
+  60% {
+    translate: 140px -190px;
+    rotate: 300deg;
+    opacity: 1;
+  }
+  100% {
+    translate: 300px -50px;
+    rotate: 620deg;
+    opacity: 0;
+  }
+}
+@keyframes jumak-shadow-off {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes jumak-say {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+  }
+  12% {
+    opacity: 1;
+    scale: 1.08;
+  }
+  22% {
+    scale: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes jumak-tool-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1px #fffbe8) drop-shadow(0 0 3px #ffd54a)
+      drop-shadow(2px 3px 0 #3a1f0f33);
+  }
+  50% {
+    filter: drop-shadow(0 0 2px #fffbe8) drop-shadow(0 0 6px #ffc83a)
+      drop-shadow(0 0 12px #ffb020);
   }
 }
 @keyframes jumak-sit-down {
