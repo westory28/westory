@@ -1,0 +1,36 @@
+/* Covers the avatar, which stays mounted below for the saved picture. */
+.avatar-yut-trial {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  background: linear-gradient(#f1e6cd, #dcc7a0);
+}
+.avatar-yut-trial-mat {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+/* A narrow stage steps back until the widest throw fits. The sticks rest well
+   inside that, so it may run past both edges and show them larger. */
+.avatar-yut-trial .yut-throw-3d {
+  inset: 0 -11%;
+}
+/* A game clears the sticks for the board; here they stay to be looked at. */
+.avatar-yut-trial .yut-throw-3d.is-settled {
+  opacity: 1;
+}
+.avatar-studio .avatar-yut-trial canvas {
+  image-rendering: auto;
+}
+.avatar-yut-trial > button {
+  position: relative;
+  z-index: 9;
+  flex: none;
+  margin-bottom: 12px;
+  padding-inline: 20px;
+  font-weight: 700;
+}

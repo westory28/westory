@@ -5,6 +5,7 @@ import {
   yutThrowPlan,
   type YutThrowState,
 } from "./YutThrowScene";
+import { yutSkin } from "./yutSkins";
 import "./yut-throw-3d.css";
 
 export type YutThrow3DProps = YutThrowState & {
@@ -20,6 +21,7 @@ export default function YutThrow3D({
   rolling,
   power = 0.65,
   marked = -1,
+  skin,
   onComplete,
   onRelease,
   onImpact,
@@ -31,8 +33,8 @@ export default function YutThrow3D({
   const audio = useRef({ onRelease, onImpact });
   audio.current = { onRelease, onImpact };
   const sounded = useRef(new Map<string, Set<number>>());
-  const state = useRef({ throwKey, sticks, rolling, power, marked });
-  state.current = { throwKey, sticks, rolling, power, marked };
+  const state = useRef({ throwKey, sticks, rolling, power, marked, skin });
+  state.current = { throwKey, sticks, rolling, power, marked, skin };
   const seen = useRef(new Set<string>());
   const [fallback, setFallback] = useState(false);
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
@@ -75,6 +77,7 @@ export default function YutThrow3D({
         (index) => {
           if (alive) sound(index);
         },
+        state.current.skin,
       );
       scene.current = driver;
       driver.update(state.current);
@@ -92,8 +95,8 @@ export default function YutThrow3D({
   useEffect(() => {
     if (rolling || (throwKey && !seen.current.has(throwKey))) setSettled(false);
     else if (throwKey && seen.current.has(throwKey)) setSettled(true);
-    scene.current?.update({ throwKey, sticks, rolling, power, marked });
-  }, [throwKey, sticks, rolling, fallback, power, marked]);
+    scene.current?.update({ throwKey, sticks, rolling, power, marked, skin });
+  }, [throwKey, sticks, rolling, fallback, power, marked, skin]);
 
   useEffect(() => {
     if (
@@ -158,6 +161,7 @@ export default function YutThrow3D({
   }, [fallback, throwKey, sticks?.length]);
 
   if (!visible) return null;
+  const plain = yutSkin(skin)?.plain;
   return (
     <div
       className={`yut-throw-3d ${settled ? "is-settled" : "is-rolling"}`}
@@ -172,6 +176,16 @@ export default function YutThrow3D({
         <div
           key={fallbackKey}
           className={`yut-throw-3d__fallback ${fallbackKey ? "has-result" : ""}`}
+          data-skin={plain ? skin : undefined}
+          style={
+            plain &&
+            ({
+              "--yut-plain-back": plain.back,
+              "--yut-plain-belly": plain.belly,
+              "--yut-plain-edge": plain.edge,
+              "--yut-plain-sign": plain.sign,
+            } as CSSProperties)
+          }
         >
           {[0, 1, 2, 3].map((index) => {
             const plan = yutThrowPlan(index, power, throwKey || "");

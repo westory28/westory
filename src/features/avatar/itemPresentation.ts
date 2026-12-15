@@ -7,6 +7,8 @@ import {
 
 /** Presentation only: catalog IDs, ownership and prices remain server owned. */
 export function getAvatarItemGroup(item: AvatarItem): string {
+  if (item.season === "christmas") return "크리스마스";
+  if (item.slot === "yut") return "윷";
   if (item.slot === "accessory")
     return {
       hat: "모자",

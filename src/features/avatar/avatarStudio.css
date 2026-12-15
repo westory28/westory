@@ -441,6 +441,10 @@
   .avatar-studio-categories button {
     padding-inline: 0;
   }
+  /* The season's longer name takes two of the five columns. */
+  .avatar-studio-categories button[data-tab="christmas"] {
+    grid-column: span 2;
+  }
 }
 
 @container (max-width: 760px) {

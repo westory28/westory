@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createYutRoom, addYutPlayer, readyYutPlayer, startYutGame, throwYut, moveYut as coreMoveYut, getLegalYutMoves, skipYutTurn, leaveYutRoom, closeYutRoom, addYutEmote, setYutSeat, kickYutPlayer, getYutThrowProbabilities, sampleYutSticks, sampleYutThrow, canThrowYutBack, getYutBackProbability, YUT_BACK_VALUE, YUT_EMOTE_KINDS, YUT_EMOTE_COOLDOWN_MS, YUT_EMOTE_VISIBLE_MS, YUT_WAITING_MS, YUT_IDLE_MS, YUT_ROOM_MS, readYutEffects } from '../yutCore.mjs';
+import { createYutRoom, addYutPlayer, readyYutPlayer, startYutGame, throwYut, moveYut as coreMoveYut, getLegalYutMoves, skipYutTurn, leaveYutRoom, closeYutRoom, addYutEmote, setYutSeat, kickYutPlayer, getYutThrowProbabilities, sampleYutSticks, sampleYutThrow, canThrowYutBack, getYutBackProbability, YUT_BACK_VALUE, YUT_EMOTE_KINDS, YUT_EMOTE_COOLDOWN_MS, YUT_EMOTE_VISIBLE_MS, YUT_WAITING_MS, YUT_IDLE_MS, YUT_ROOM_MS, readYutEffects, readYutStick, yutBoostLimit } from '../yutCore.mjs';
 const now = 10000;
 function game(count = 2, pieces = 1, version = 1) {
   let room = createYutRoom({ id: 'room', code: 'ABC234', classId: 'class', classLabel: '1학년 1반', host: { uid: 'a', name: '가' }, nowMs: now });
@@ -695,6 +695,37 @@ test('online skips remove a player quiet for five minutes on their second missed
   const first = skipYutTurn({ ...legacy, turnDeadlineMs: now + YUT_IDLE_MS * 3 }, now + YUT_IDLE_MS * 3, { removeIdle: true });
   assert.equal(first.players.filter((player) => player.active).length, 2);
   assert.equal(first.players[0].playedAtMs, now + YUT_IDLE_MS * 3);
+});
+test('a geol effect takes only from do and gae; every mix of effects stays a whole table', () => {
+  for (const power of [0, 0.3, 0.65, 1]) for (const previous of [0, 3, 5]) for (const boost of [undefined, 4, 5]) {
+    const base = getYutThrowProbabilities(power, previous, boost);
+    const lifted = getYutThrowProbabilities(power, previous, boost, { 'yut-geol': 15 });
+    assert.ok(Math.abs(lifted[2] - base[2] * 1.15) < 1e-9);
+    assert.ok(Math.abs(lifted[3] - base[3]) < 1e-9 && Math.abs(lifted[4] - base[4]) < 1e-9);
+    assert.ok(Math.abs(lifted[0] / lifted[1] - base[0] / base[1]) < 1e-9);
+    const most = { 'yut-geol': 999, 'yut-yut': 999, 'yut-mo': 999, 'yut-back': 999, 'yut-boost': 999 };
+    const table = getYutThrowProbabilities(power, previous, boost, most);
+    assert.ok(Math.abs(table.reduce((sum, value) => sum + value, 0) - 100) < 1e-9 && table.every(value => value > 0));
+    const back = getYutBackProbability(power, previous, boost, most);
+    assert.ok(back > 0 && back < table[0] && back < Math.min(table[3], table[4]));
+  }
+});
+test('a yut set adds one 확률 올리기 to its own thrower only; its name is read strictly', () => {
+  assert.equal(yutBoostLimit(undefined), 2);
+  assert.equal(yutBoostLimit({ 'yut-boost': 9 }), 3);
+  let room = game(2, 2, 2);
+  room.players[0].avatarEffects = { 'yut-boost': 1 };
+  const sticks = [true, true, true, true];
+  for (let count = 1; count <= 3; count += 1) {
+    room = throwYut(room, 'a', sticks, room.phaseStartsAtMs, 1, 4);
+    assert.equal(room.players[0].boostsUsed, count);
+    if (count < 3) room = moveYut(room, 'a', '1', getLegalYutMoves(room, 'a')[0].route, room.phaseStartsAtMs);
+  }
+  room = moveYut(room, 'a', '2', 'outer', room.phaseStartsAtMs);
+  assert.throws(() => throwYut(room, 'a', sticks, room.phaseStartsAtMs, 1, 4), /모두 사용/);
+  assert.equal(readYutStick('mm-yut-dragon'), 'mm-yut-dragon');
+  for (const value of [undefined, null, 'mm-none', 'mm-yut-', 'mm-yut-<b>', `mm-yut-${'a'.repeat(40)}`, ['mm-yut-dragon']])
+    assert.equal(readYutStick(value), undefined);
 });
 test('avatar effects raise yut, mo and back-do by a capped share of their own chance', () => {
   for (const power of [0, 0.3, 0.65, 1]) for (const previous of [0, 3, 5]) for (const boost of [undefined, 4, 5]) {

@@ -1,5 +1,6 @@
 import { InlineLoading } from "../../components/common/LoadingState";
 import React, {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -9,11 +10,13 @@ import React, {
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { STUDENT_AVATAR_WARDROBE_URL } from "../../lib/avatarRoutes";
+import { lazyWithRetry } from "../../lib/lazyWithRetry";
 import { useAppToast } from "../../components/common/AppToastProvider";
 import WisIcon from "../../components/common/WisIcon";
 import RefreshButton from "../../components/common/RefreshButton";
 import {
   AVATAR_ITEMS,
+  AVATAR_NONE,
   AVATAR_SLOTS,
   AVATAR_ACCESSORY_GROUPS,
   defaultAvatarLook,
@@ -62,6 +65,18 @@ import {
   sumAvatarEffects,
 } from "./effects";
 import "./avatarStudio.css";
+
+const AvatarYutTrial = lazyWithRetry(
+  () => import("./AvatarYutTrial"),
+  "avatar-yut-trial",
+);
+/** The seasonal line on sale, kept together ahead of the item tabs. */
+const SEASON = {
+  key: "christmas",
+  label: "크리스마스",
+  icon: "fa-gift",
+} as const;
+type AvatarTab = AvatarSlot | (typeof SEASON)["key"];
 
 export interface AvatarStudioAdapter {
   load(): Promise<{
@@ -119,7 +134,7 @@ export function AvatarStudio({
     revision: 0,
     prices: {},
   });
-  const [slot, setSlot] = useState<AvatarSlot>("hairStyle");
+  const [tab, setTab] = useState<AvatarTab>(isShop ? SEASON.key : "hairStyle");
   const [filter, setFilter] = useState<"all" | "owned" | "premium" | "free">(
     "all",
   );
@@ -249,7 +264,7 @@ export function AvatarStudio({
   }, [loading]);
   useEffect(() => {
     setPage(1);
-  }, [slot, filter, gender, search, accessoryGroup, look.character, mode]);
+  }, [tab, filter, gender, search, accessoryGroup, look.character, mode]);
   const onReady = useCallback((controller: StageControls) => {
     stage.current = controller;
     setReady(true);
@@ -278,26 +293,32 @@ export function AvatarStudio({
     allAvailable || ownsAvatarItem(item, owned);
   const purchaseAllowed = (item: AvatarItem) =>
     available(item) || canPurchaseAvatarItem(item, allowedPurchaseTiers);
-  const wornInSlot = pricedItems.filter(
+  const inTab = (item: AvatarItem) =>
+    tab === SEASON.key ? item.season === tab : item.slot === tab;
+  const wornInTab = pricedItems.filter(
     (item) =>
-      item.slot === slot &&
+      inTab(item) &&
       item.characters.includes(look.character) &&
       isAvatarItemWorn(look, item),
   );
   const selected =
-    wornInSlot.find((item) => item.id === picked) ??
-    wornInSlot.find((item) => !available(item)) ??
-    wornInSlot.find((item) => item.value === lookSlotValue(look, item.slot)) ??
-    wornInSlot[0];
-  const items = pricedItems.filter(
+    wornInTab.find((item) => item.id === picked) ??
+    wornInTab.find((item) => !available(item)) ??
+    wornInTab.find((item) => item.value === lookSlotValue(look, item.slot)) ??
+    wornInTab[0];
+  // Yut sets are thrown on stage instead of worn.
+  const showsYut =
+    characterChosen && (tab === "yut" || selected?.slot === "yut");
+  const matching = pricedItems.filter(
     (item) =>
-      item.slot === slot &&
+      inTab(item) &&
       item.characters.includes(look.character) &&
       (isShop || available(item)) &&
-      (gender === "all" ||
+      (tab === "yut" ||
+        gender === "all" ||
         avatarItemGender(item) === gender ||
         (gender !== "unisex" && avatarItemGender(item) === "unisex")) &&
-      (slot !== "accessory" ||
+      (tab !== "accessory" ||
         accessoryGroup === "all" ||
         avatarAccessoryGroup(item) === accessoryGroup) &&
       (!search.trim() ||
@@ -308,6 +329,12 @@ export function AvatarStudio({
       (filter !== "premium" || item.price > 0) &&
       (filter !== "free" || item.price === 0),
   );
+  // The season leads its tabs, after the "none" choice.
+  const shelf = (item: AvatarItem) =>
+    item.value === AVATAR_NONE ? 0 : item.season ? 1 : 2;
+  const items = isShop
+    ? [...matching].sort((left, right) => shelf(left) - shelf(right))
+    : matching;
   const pageSize = 18;
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -337,7 +364,7 @@ export function AvatarStudio({
       return;
     if (!isShop && !available(item)) return;
     if (item.slot !== "character" && !characterChosen) return;
-    if (item.slot === "character" && !available(item)) setSlot("character");
+    if (item.slot === "character" && !available(item)) setTab("character");
     if (item.slot === "character") setGender(item.value as "boy" | "girl");
     if (
       item.slot === "character" &&
@@ -557,6 +584,11 @@ export function AvatarStudio({
             ) : (
               <AvatarPlaceholder />
             )}
+            {showsYut && (
+              <Suspense fallback={<div className="avatar-yut-trial" />}>
+                <AvatarYutTrial value={lookSlotValue(look, "yut")} />
+              </Suspense>
+            )}
             {stageError && (
               <div className="avatar-studio-stage-error" role="alert">
                 <p>{stageError}</p>
@@ -683,17 +715,21 @@ export function AvatarStudio({
         <div className="avatar-studio-picker" ref={picker}>
           <div className="avatar-studio-toolbar">
             <div className="avatar-studio-categories" aria-label="꾸미기 종류">
-              {AVATAR_SLOTS.filter(
-                (category) =>
-                  category.key !== "character" &&
-                  AVATAR_ITEMS.filter((item) => item.slot === category.key)
-                    .length > 1,
-              ).map((category) => (
+              {[
+                ...(isShop ? [SEASON] : []),
+                ...AVATAR_SLOTS.filter(
+                  (category) =>
+                    category.key !== "character" &&
+                    AVATAR_ITEMS.filter((item) => item.slot === category.key)
+                      .length > 1,
+                ),
+              ].map((category) => (
                 <button
                   type="button"
                   key={category.key}
-                  aria-pressed={slot === category.key}
-                  onClick={() => setSlot(category.key)}
+                  data-tab={category.key}
+                  aria-pressed={tab === category.key}
+                  onClick={() => setTab(category.key)}
                 >
                   <i className={`fas ${category.icon}`} aria-hidden="true" />
                   <span>{category.label}</span>
@@ -760,7 +796,7 @@ export function AvatarStudio({
               </button>
             </form>
           </div>
-          {slot === "accessory" && (
+          {tab === "accessory" && (
             <div
               className="avatar-studio-filter avatar-studio-accessory-groups"
               role="group"
@@ -804,34 +840,38 @@ export function AvatarStudio({
                 ))}
               </div>
             )}
-            <div
-              className="avatar-studio-filter"
-              role="group"
-              aria-label="아이템 성별"
-            >
-              {(
-                [
-                  ["all", "성별 전체"],
-                  ["boy", "남자"],
-                  ["girl", "여자"],
-                  ["unisex", "공용"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={gender === key}
-                  onClick={() => setGender(key)}
-                >
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
+            {tab !== "yut" && (
+              <div
+                className="avatar-studio-filter"
+                role="group"
+                aria-label="아이템 성별"
+              >
+                {(
+                  [
+                    ["all", "성별 전체"],
+                    ["boy", "남자"],
+                    ["girl", "여자"],
+                    ["unisex", "공용"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={gender === key}
+                    onClick={() => setGender(key)}
+                  >
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div
             className="avatar-studio-items"
             aria-label={
-              AVATAR_SLOTS.find((category) => category.key === slot)?.label
+              tab === SEASON.key
+                ? SEASON.label
+                : AVATAR_SLOTS.find((category) => category.key === tab)?.label
             }
           >
             {pageItems.map((item) => (

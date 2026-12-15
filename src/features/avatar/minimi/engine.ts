@@ -42,6 +42,8 @@ const unsupportedKeys = (look: Partial<AvatarLook>): string[] =>
     .filter(
       ([key, value]) =>
         value !== undefined &&
+        // Game gear is saved with the look but never drawn on the avatar.
+        key !== "yut" &&
         !(
           SUPPORTED[key] as readonly (string | undefined)[] | undefined
         )?.includes(value),

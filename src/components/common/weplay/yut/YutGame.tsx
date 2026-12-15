@@ -24,7 +24,7 @@ import {
 import {
   getLegalYutMoves,
   moveYut,
-  YUT_BOOST_LIMIT,
+  yutBoostLimit,
   YUT_ROLES,
   YUT_MOVE_ANIMATION_MS,
   canThrowYutBack,
@@ -33,6 +33,7 @@ import {
   YUT_EMOTE_VISIBLE_MS,
   YUT_WAITING_MS,
   readYutEffects,
+  readYutStick,
   type YutBoost,
   type YutEffects,
   type YutEmoteKind,
@@ -55,6 +56,8 @@ import {
 } from "./YutArt";
 import YutBoard, { yutNodeLabel } from "./YutBoard";
 import YutThrow3D from "./YutThrow3D";
+import { savedAvatarYut } from "../../../../features/avatar/savedEffects";
+import { yutSkin } from "./yutSkins";
 import { markedYutStick, yutStepText } from "./yutThrowResult";
 import { YutTurnGauge } from "./YutReactions";
 import YutVictoryCast from "./YutVictoryCast";
@@ -184,17 +187,19 @@ function yutChargePower(start: number) {
 }
 
 const yutEffectNames = {
+  "yut-geol": "걸",
   "yut-yut": "윷",
   "yut-mo": "모",
   "yut-back": "빽도",
 } as const;
-/** "모 +15% · 빽도 +10%", or "" without an effect. */
+/** "모 +15% · 빽도 +10% · 확률 올리기 +1회", or "" without an effect. */
 export function yutEffectText(effects?: YutEffects) {
   const lifts = readYutEffects(effects);
-  return (Object.keys(yutEffectNames) as (keyof typeof yutEffectNames)[])
+  const texts = (Object.keys(yutEffectNames) as (keyof typeof yutEffectNames)[])
     .filter((kind) => lifts[kind])
-    .map((kind) => `${yutEffectNames[kind]} +${lifts[kind]}%`)
-    .join(" · ");
+    .map((kind) => `${yutEffectNames[kind]} +${lifts[kind]}%`);
+  if (lifts["yut-boost"]) texts.push(`확률 올리기 +${lifts["yut-boost"]}회`);
+  return texts.join(" · ");
 }
 
 /** V2 strength changes probabilities; the server still draws and validates the result. */
@@ -214,7 +219,7 @@ export function YutPowerThrow({
 }) {
   const effectText = yutEffectText(effects);
   const [boost, setBoost] = useState<YutBoost>();
-  const remaining = Math.max(0, YUT_BOOST_LIMIT - boostsUsed);
+  const remaining = Math.max(0, yutBoostLimit(effects) - boostsUsed);
   const [charging, setCharging] = useState(false);
   const [power, setPower] = useState(0);
   const charge = useRef<{
@@ -634,7 +639,7 @@ export default function YutGame({
   initialLobby?: YutLobbySnapshot;
   suspended?: boolean;
 }) {
-  const { config, currentUser } = useAuth();
+  const { config, currentUser, userData } = useAuth();
   const admissionSnapshot = useRef(initialLobby);
   const admissionConsumed = useRef(false);
   const expiryCheckRoom = useRef("");
@@ -2110,6 +2115,15 @@ export default function YutGame({
         : myTurn && room?.phase === "throw"
           ? "throw"
           : null;
+  // The set of whoever throws: fixed per player by the server at the start. A
+  // match played alone has no server, so it reads the player's saved avatar.
+  const thrower = pending === "throw" ? uid : currentToss?.room.turnUid;
+  const tossSkin =
+    local && thrower === YUT_PREVIEW_UID
+      ? readYutStick(savedAvatarYut(userData))
+      : currentToss?.room.players.find((person) => person.uid === thrower)
+          ?.yutStick ||
+        room?.players.find((person) => person.uid === thrower)?.yutStick;
   const completeToss = useCallback(() => {
     if (toss) {
       setLandedThrow(toss.key);
@@ -3146,12 +3160,15 @@ export default function YutGame({
                   throwKey={currentToss?.key || null}
                   sticks={currentToss?.sticks || null}
                   marked={currentToss ? markedYutStick(currentToss.room) : -1}
+                  skin={tossSkin}
                   rolling={pending === "throw"}
                   onComplete={completeToss}
                   onRelease={() =>
                     sounds.throw(currentToss?.power ?? throwPower)
                   }
-                  onImpact={sounds.impact}
+                  onImpact={(index) =>
+                    sounds.impact(index, yutSkin(tossSkin)?.tone)
+                  }
                 />
                 {celebrating && settling && !resultVisible && thrown && (
                   <div

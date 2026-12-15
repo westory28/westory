@@ -5,26 +5,30 @@
   "scale": "integer-fit",
   "format": "lossless-webp",
   "sources": {
-    "scripts/render-avatar-item-previews.mjs": "d7fe0dd201b016fb181e455c428d506dc26fe151b3b68cfb4f0cebe4ee35da71",
-    "functions/avatarCatalog.json": "33f6a906c0326867b0b0c80ed476b9f30f04ba97c0b0eb17b4ddd4180e2d8a9b",
-    "src/features/avatar/catalog.ts": "bed71fe6186e6782eeb276d7b40047d4ce0e391fa9c928b6bb4e1595ec699ff1",
-    "src/features/avatar/minimi/backgrounds.ts": "35f960ac46b6580b0045f887a58708753b1e869e86ae1251ff7b9f49ff5569b2",
+    "scripts/render-avatar-item-previews.mjs": "1e9b7340113116469dfb1262050b7d8a95f1e0b0bde94016be47ea4ec89e7c34",
+    "functions/avatarCatalog.json": "dbbe2b13789223e25b0b9acd8a4e27f55d76a0e2a2b82227f8d76e0d70054c91",
+    "src/features/avatar/catalog.ts": "38515e38e7d8e2ec6b0c7ada6a9179487286ed59d8515a558013e41b93b7782a",
+    "src/components/common/weplay/yut/YutThrowScene.ts": "b6ed3957978f9e3be05d5da3979392fb3eea7ecb18ecb6a254131df8349b459f",
+    "src/components/common/weplay/yut/yutSkins.ts": "44f4cf7e1f34c29b5e0dd501e6035d2b9d4610e9862e3c85119c171ea318b1dc",
+    "src/components/common/weplay/yut/yutStickModels.ts": "929ac16a394b4b2955a8442a491286f9846e99fb979750ef681f5731276d646b",
+    "src/features/avatar/minimi/backgrounds.ts": "8fd8879ae7d50e7d09529cf095a38d92ece9814ebb4c372cb9aafd998b0bacb5",
     "src/features/avatar/minimi/bowlHair.ts": "d94aa59ddeb07cee0a6ece2cde6e28192edfae4aab4fd37fbb1f328580a6c9ad",
+    "src/features/avatar/minimi/christmas.ts": "ad0cf98bb67bf1cc9d789b269d1ccf90d924a4eb1d18ef12581d192754a08ccd",
     "src/features/avatar/minimi/details.ts": "d5a82fae39c455e458b782f363ee33b1a550cde4b9d7548cddcd265699b96728",
-    "src/features/avatar/minimi/draw.ts": "1127927b73815e7c945360a663ee77657c7e6f20c1607e9116a6696daeba68ed",
-    "src/features/avatar/minimi/engine.ts": "3f15db92167819abb30928cc4b98b614b4b5244b738b008ad024b0f2ecd68171",
+    "src/features/avatar/minimi/draw.ts": "928af03f8c8ae93d32dbb49281617b790e495ceb3ed98758506f7409749134b2",
+    "src/features/avatar/minimi/engine.ts": "fabe907e26420a1f89baac2e937563f7d87e850d4014f3594ede90f906dbdc64",
     "src/features/avatar/minimi/fantasy.ts": "4372676464d33bdeeea429f7a5f738f29a87f0a1da57f67c5d8950e9933b1c13",
     "src/features/avatar/minimi/hanbok.ts": "f17f398913fec5c71a386312ec21ef47bb7f482e809b586c9833989cde1733d6",
-    "src/features/avatar/minimi/hatFit.ts": "fb06746b3ad6575904bf9db2d81a5b9dc4a51a11f5d9daca5cab654cf45a4e0c",
+    "src/features/avatar/minimi/hatFit.ts": "4ebfbe88c2b4769154a8367df489d2426f893de7edf6911663bbf39330419e0b",
     "src/features/avatar/minimi/heritage.ts": "41e4d1f3a4885e62eb102977ac92715fcf9761460945543ec9515e1b9d1d188a",
     "src/features/avatar/minimi/joseon.ts": "8ca2fa8db713f6872c030cbf8597365d76c6a93a54134a8d359a68a1b16d6821",
     "src/features/avatar/minimi/joseonHair.ts": "60b6b96d40007be963600a9a9fbc3545b254615eaae5b40648713c046055f841",
-    "src/features/avatar/minimi/pets.ts": "7e3f8aa0878d5a97ca3993b3133c3ebe891479ef8ec31c675fd4a15d3dba3d26",
+    "src/features/avatar/minimi/pets.ts": "5afe10ce1626e40f65ea5d56700efd91542b09626234dd0125999365715cd71c",
     "src/features/avatar/minimi/pixelRows.ts": "3465c5dae554aadafa604883e2e9274e810e9f5f348ff76195eb538a8d49e4c4",
     "src/features/avatar/minimi/rig.ts": "f2160f24440cd8a4bf12b09229f0d609c234087287bc52ae4feef4c3c09b2ae4",
     "src/features/avatar/minimi/royalHair.ts": "24414082fbfd9af614fa8000beccfd2141a75b14c2c1ab6e3ccc105e658d60e6",
     "src/features/avatar/minimi/softHair.ts": "d6367cc25fcd0e14b2365a6ce31e88df095f483451bdf4349ef4f8b11f0bf382",
-    "src/features/avatar/minimi/wardrobe.ts": "65afe5e51e07d76e261e34e0884cfb1339e11a5b959de9967e3ad30439b3b8ae",
+    "src/features/avatar/minimi/wardrobe.ts": "e651266377ee9c6995674532ec4b890b3b186493c072642fabf7a330a5d85c1e",
     "src/features/avatar/minimi/wings.ts": "b59d5410e43f88b593a9b437fc99d6abe516167ebd21af8abf03a964c5664c9e"
   },
   "items": [
@@ -1296,6 +1300,286 @@
       "sha256": "82e1ccb7436679ca222e819f5949a743ad4c7d861b4324bb80885931200278ae"
     },
     {
+      "id": "minimi-top-xmas-santa-coat",
+      "character": "girl",
+      "file": "girl/top-mm-xmas-santa-coat.webp",
+      "bytes": 518,
+      "sha256": "55c4842ba77853cb65c25968567c07347f8375899dad7f273615250666778e15"
+    },
+    {
+      "id": "minimi-top-xmas-nordic-sweater",
+      "character": "girl",
+      "file": "girl/top-mm-xmas-nordic-sweater.webp",
+      "bytes": 538,
+      "sha256": "555b0f760a2ca6f624982d1d84cc5df38732a7fe05b568deda7cdca5bec9bcdd"
+    },
+    {
+      "id": "minimi-top-xmas-reindeer-hoodie",
+      "character": "girl",
+      "file": "girl/top-mm-xmas-reindeer-hoodie.webp",
+      "bytes": 578,
+      "sha256": "772149e743b89127d5d331285885fb13f8b007a25b702e6a319ce65a864fb4fa"
+    },
+    {
+      "id": "minimi-top-xmas-elf-vest",
+      "character": "girl",
+      "file": "girl/top-mm-xmas-elf-vest.webp",
+      "bytes": 664,
+      "sha256": "03c838a6d38537707c89059a03c453cb63b19eb20b99d1ec6abb5cf9a6766387"
+    },
+    {
+      "id": "minimi-top-xmas-snow-coat",
+      "character": "girl",
+      "file": "girl/top-mm-xmas-snow-coat.webp",
+      "bytes": 478,
+      "sha256": "896a409b4e462869eb7f072cf57b14d4b1f0e3e2477ca2b4e91b3328ab07dc67"
+    },
+    {
+      "id": "minimi-bottom-xmas-santa-pants",
+      "character": "girl",
+      "file": "girl/bottom-mm-xmas-santa-pants.webp",
+      "bytes": 272,
+      "sha256": "b814d7101b9eb0b951453e543ac943df65c3716048cc11f221992284d9a8c346"
+    },
+    {
+      "id": "minimi-bottom-xmas-tartan-skirt",
+      "character": "girl",
+      "file": "girl/bottom-mm-xmas-tartan-skirt.webp",
+      "bytes": 340,
+      "sha256": "3df4ef6c450681390d8328b58a5879b8aa540b2e82a9368575cdbe8206ea907d"
+    },
+    {
+      "id": "minimi-bottom-xmas-elf-shorts",
+      "character": "girl",
+      "file": "girl/bottom-mm-xmas-elf-shorts.webp",
+      "bytes": 294,
+      "sha256": "c8c3fbbee470c62772e9eb1fa184aded1191fc8610b93b9e77985e28aeb9ab33"
+    },
+    {
+      "id": "minimi-shoes-xmas-santa-boots",
+      "character": "girl",
+      "file": "girl/shoes-mm-xmas-santa-boots.webp",
+      "bytes": 232,
+      "sha256": "7d96e60a69fc3cc90dc773176fe482f3bf0e2bb542aa1e0c0764cc4ef6c5aa60"
+    },
+    {
+      "id": "minimi-shoes-xmas-elf-shoes",
+      "character": "girl",
+      "file": "girl/shoes-mm-xmas-elf-shoes.webp",
+      "bytes": 302,
+      "sha256": "e1d442242cc4629ff30f66d3828f5fc7ae87ab5c3a0d70b4a7c1995b8a1e4754"
+    },
+    {
+      "id": "minimi-shoes-xmas-fur-boots",
+      "character": "girl",
+      "file": "girl/shoes-mm-xmas-fur-boots.webp",
+      "bytes": 224,
+      "sha256": "f195413e7fab6ba0e561b40818bbeefcc3acca9dcbd757ecd7988620540ea421"
+    },
+    {
+      "id": "minimi-accessory-xmas-santa-hat",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-santa-hat.webp",
+      "bytes": 380,
+      "sha256": "9bb1a112916e8bd92af09244589551aefbdbd37382665ee4ba81a8bc735fc327"
+    },
+    {
+      "id": "minimi-accessory-xmas-elf-hat",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-elf-hat.webp",
+      "bytes": 418,
+      "sha256": "ab52c9d69b1e204fddb713b2c6af782f25701a85f465ad7bd2d12c3d41bf32de"
+    },
+    {
+      "id": "minimi-accessory-xmas-tree-hat",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-tree-hat.webp",
+      "bytes": 414,
+      "sha256": "4cdcfa81e28b794a3bd4cd02ab1f548b6227a3c05f4ae05594b406ce33b2d770"
+    },
+    {
+      "id": "minimi-accessory-xmas-beanie",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-beanie.webp",
+      "bytes": 354,
+      "sha256": "cf94287804d1dcae1871a666ec504c9034b6869d311fec5b751f3e2d14795980"
+    },
+    {
+      "id": "minimi-accessory-xmas-antlers",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-antlers.webp",
+      "bytes": 414,
+      "sha256": "036d61b6c814b0336b7393d9a15bd93325f1396ee22b0ea4808eb8319f27fb17"
+    },
+    {
+      "id": "minimi-accessory-xmas-red-nose",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-red-nose.webp",
+      "bytes": 138,
+      "sha256": "4659e8bd2960ec4f8542eb88ab963619a96512ca7080ef85af072ef13bfe7474"
+    },
+    {
+      "id": "minimi-accessory-xmas-star-glasses",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-star-glasses.webp",
+      "bytes": 264,
+      "sha256": "d7335d006d8a518a173073c4c8d325be88e311d63be2e67e5a19426ee9ee3d00"
+    },
+    {
+      "id": "minimi-accessory-xmas-poinsettia",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-poinsettia.webp",
+      "bytes": 312,
+      "sha256": "3ad5fb792e2eb2d645761357f1484ee187eb4cf98fa8d2cafc9fdf5a1dc64b42"
+    },
+    {
+      "id": "minimi-accessory-xmas-gift-sack",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-gift-sack.webp",
+      "bytes": 496,
+      "sha256": "4ed644256b95006d5d30a4d86a409b0c9f2d7df25e427621a5a6e1ec0fc75974"
+    },
+    {
+      "id": "minimi-accessory-xmas-snow-wings",
+      "character": "girl",
+      "file": "girl/accessory-mm-xmas-snow-wings.webp",
+      "bytes": 520,
+      "sha256": "29c41e62df9f81e7e3e1baf0dabc9c3bde0444488729cbc090d4e0d9f683f103"
+    },
+    {
+      "id": "minimi-background-bg-xmas-tree",
+      "character": "girl",
+      "file": "girl/background-mm-bg-xmas-tree.webp",
+      "bytes": 1388,
+      "sha256": "4d68f2a4f2893c2e8051555b49c1c032d2689e4555fc696281b6517f5e237825"
+    },
+    {
+      "id": "minimi-background-bg-xmas-village",
+      "character": "girl",
+      "file": "girl/background-mm-bg-xmas-village.webp",
+      "bytes": 1138,
+      "sha256": "b02283cc5cb9cdc0c105066eae9af5f21c19c6ca40d85d0c8f023c56776e9e6d"
+    },
+    {
+      "id": "minimi-background-bg-xmas-fireplace",
+      "character": "girl",
+      "file": "girl/background-mm-bg-xmas-fireplace.webp",
+      "bytes": 932,
+      "sha256": "9ab367dd198d58e4ff70ba0ccc0ffaba165563419bcad72bd37ee887c234754e"
+    },
+    {
+      "id": "minimi-pet-gingerbread",
+      "character": "girl",
+      "file": "girl/pet-mm-gingerbread.webp",
+      "bytes": 384,
+      "sha256": "ba017c62286595c6853fc19edb4bf94ce911139c31fa3b5178edf200ea23423e"
+    },
+    {
+      "id": "minimi-pet-snowman",
+      "character": "girl",
+      "file": "girl/pet-mm-snowman.webp",
+      "bytes": 366,
+      "sha256": "df52c1c89f35b354251bc6399c338f60f655cbe1eb2c661807dd1dd6eced7aed"
+    },
+    {
+      "id": "minimi-pet-santa-penguin",
+      "character": "girl",
+      "file": "girl/pet-mm-santa-penguin.webp",
+      "bytes": 484,
+      "sha256": "42ab8d45ba9e2a10e2db7ae4720022edc81e40fa033592c9ecd43fcac5dace09"
+    },
+    {
+      "id": "minimi-pet-rudolph",
+      "character": "girl",
+      "file": "girl/pet-mm-rudolph.webp",
+      "bytes": 624,
+      "sha256": "d339e48b5d3d177a8706ab0c7b3504ec57ab2efc302c5ad48eaac8ca94bf2049"
+    },
+    {
+      "id": "minimi-yut-none",
+      "character": "girl",
+      "file": "girl/yut-mm-none.webp",
+      "bytes": 16518,
+      "sha256": "c97ebbe79603ac4e51dd3f1d25137a2cdd4060d967899fe3c958d4f9a733c2a9"
+    },
+    {
+      "id": "minimi-yut-yut-bamboo",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-bamboo.webp",
+      "bytes": 12102,
+      "sha256": "4b2b764694f29854f9c9c2ccc1716ef226e398311d447f9ee724533f88f8f29c"
+    },
+    {
+      "id": "minimi-yut-yut-chestnut",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-chestnut.webp",
+      "bytes": 7756,
+      "sha256": "a0e641a0706820cf3a484b1d114e7f0a36c2b1f6cb250a786f3da00ad2496f34"
+    },
+    {
+      "id": "minimi-yut-yut-candy",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-candy.webp",
+      "bytes": 8278,
+      "sha256": "979e0e11e5155502758341c9d3cc50b074b8646f3d0d8a7402e0747385a221e6"
+    },
+    {
+      "id": "minimi-yut-yut-cookie",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-cookie.webp",
+      "bytes": 12420,
+      "sha256": "9827f2fc7ae591c4e317d2e9a5cb572690b65523018bb7f17af6d2ce4cac6fcd"
+    },
+    {
+      "id": "minimi-yut-yut-frost",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-frost.webp",
+      "bytes": 10788,
+      "sha256": "97b44bf71d63f8b12b17c1978919af119940194270d03731103bf864fb48a8bb"
+    },
+    {
+      "id": "minimi-yut-yut-dancheong",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-dancheong.webp",
+      "bytes": 9968,
+      "sha256": "9e547e29be21fa6d164709b9ee6007e778d9e8abf72ab221886e6da0c784a634"
+    },
+    {
+      "id": "minimi-yut-yut-celadon",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-celadon.webp",
+      "bytes": 11152,
+      "sha256": "f59f9dc8bad04985077deea1b2264924a0ec8ed71626ea05250efe8703b4db32"
+    },
+    {
+      "id": "minimi-yut-yut-najeon",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-najeon.webp",
+      "bytes": 11078,
+      "sha256": "ba134fdf3e3a4c4283a48dc4708cfb5504b3e39048bc39c419dd6c3e04065be0"
+    },
+    {
+      "id": "minimi-yut-yut-ember",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-ember.webp",
+      "bytes": 12272,
+      "sha256": "6b8b952491ba0d859e7a4bfd0993e169625cdd3f13f8695a8eb322f9a00a43ae"
+    },
+    {
+      "id": "minimi-yut-yut-galaxy",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-galaxy.webp",
+      "bytes": 8434,
+      "sha256": "fde037cb733606ef65da75975b3bdfd9f7fd627131ae7324563bb81fdc8eb37d"
+    },
+    {
+      "id": "minimi-yut-yut-dragon",
+      "character": "girl",
+      "file": "girl/yut-mm-yut-dragon.webp",
+      "bytes": 13188,
+      "sha256": "d16a1c05bfeb9995ca5e7c23fa130c9d5009094800a6ec5ee40fb4724a52feb0"
+    },
+    {
       "id": "minimi-character-boy",
       "character": "boy",
       "file": "boy/character-boy.webp",
@@ -2554,6 +2838,286 @@
       "file": "boy/pet-mm-hyeonmu.webp",
       "bytes": 398,
       "sha256": "82e1ccb7436679ca222e819f5949a743ad4c7d861b4324bb80885931200278ae"
+    },
+    {
+      "id": "minimi-top-xmas-santa-coat",
+      "character": "boy",
+      "file": "boy/top-mm-xmas-santa-coat.webp",
+      "bytes": 518,
+      "sha256": "55c4842ba77853cb65c25968567c07347f8375899dad7f273615250666778e15"
+    },
+    {
+      "id": "minimi-top-xmas-nordic-sweater",
+      "character": "boy",
+      "file": "boy/top-mm-xmas-nordic-sweater.webp",
+      "bytes": 538,
+      "sha256": "555b0f760a2ca6f624982d1d84cc5df38732a7fe05b568deda7cdca5bec9bcdd"
+    },
+    {
+      "id": "minimi-top-xmas-reindeer-hoodie",
+      "character": "boy",
+      "file": "boy/top-mm-xmas-reindeer-hoodie.webp",
+      "bytes": 578,
+      "sha256": "772149e743b89127d5d331285885fb13f8b007a25b702e6a319ce65a864fb4fa"
+    },
+    {
+      "id": "minimi-top-xmas-elf-vest",
+      "character": "boy",
+      "file": "boy/top-mm-xmas-elf-vest.webp",
+      "bytes": 664,
+      "sha256": "03c838a6d38537707c89059a03c453cb63b19eb20b99d1ec6abb5cf9a6766387"
+    },
+    {
+      "id": "minimi-top-xmas-snow-coat",
+      "character": "boy",
+      "file": "boy/top-mm-xmas-snow-coat.webp",
+      "bytes": 478,
+      "sha256": "896a409b4e462869eb7f072cf57b14d4b1f0e3e2477ca2b4e91b3328ab07dc67"
+    },
+    {
+      "id": "minimi-bottom-xmas-santa-pants",
+      "character": "boy",
+      "file": "boy/bottom-mm-xmas-santa-pants.webp",
+      "bytes": 272,
+      "sha256": "b814d7101b9eb0b951453e543ac943df65c3716048cc11f221992284d9a8c346"
+    },
+    {
+      "id": "minimi-bottom-xmas-tartan-skirt",
+      "character": "boy",
+      "file": "boy/bottom-mm-xmas-tartan-skirt.webp",
+      "bytes": 340,
+      "sha256": "3df4ef6c450681390d8328b58a5879b8aa540b2e82a9368575cdbe8206ea907d"
+    },
+    {
+      "id": "minimi-bottom-xmas-elf-shorts",
+      "character": "boy",
+      "file": "boy/bottom-mm-xmas-elf-shorts.webp",
+      "bytes": 294,
+      "sha256": "c8c3fbbee470c62772e9eb1fa184aded1191fc8610b93b9e77985e28aeb9ab33"
+    },
+    {
+      "id": "minimi-shoes-xmas-santa-boots",
+      "character": "boy",
+      "file": "boy/shoes-mm-xmas-santa-boots.webp",
+      "bytes": 232,
+      "sha256": "7d96e60a69fc3cc90dc773176fe482f3bf0e2bb542aa1e0c0764cc4ef6c5aa60"
+    },
+    {
+      "id": "minimi-shoes-xmas-elf-shoes",
+      "character": "boy",
+      "file": "boy/shoes-mm-xmas-elf-shoes.webp",
+      "bytes": 302,
+      "sha256": "e1d442242cc4629ff30f66d3828f5fc7ae87ab5c3a0d70b4a7c1995b8a1e4754"
+    },
+    {
+      "id": "minimi-shoes-xmas-fur-boots",
+      "character": "boy",
+      "file": "boy/shoes-mm-xmas-fur-boots.webp",
+      "bytes": 224,
+      "sha256": "f195413e7fab6ba0e561b40818bbeefcc3acca9dcbd757ecd7988620540ea421"
+    },
+    {
+      "id": "minimi-accessory-xmas-santa-hat",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-santa-hat.webp",
+      "bytes": 380,
+      "sha256": "9bb1a112916e8bd92af09244589551aefbdbd37382665ee4ba81a8bc735fc327"
+    },
+    {
+      "id": "minimi-accessory-xmas-elf-hat",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-elf-hat.webp",
+      "bytes": 418,
+      "sha256": "ab52c9d69b1e204fddb713b2c6af782f25701a85f465ad7bd2d12c3d41bf32de"
+    },
+    {
+      "id": "minimi-accessory-xmas-tree-hat",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-tree-hat.webp",
+      "bytes": 414,
+      "sha256": "4cdcfa81e28b794a3bd4cd02ab1f548b6227a3c05f4ae05594b406ce33b2d770"
+    },
+    {
+      "id": "minimi-accessory-xmas-beanie",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-beanie.webp",
+      "bytes": 354,
+      "sha256": "cf94287804d1dcae1871a666ec504c9034b6869d311fec5b751f3e2d14795980"
+    },
+    {
+      "id": "minimi-accessory-xmas-antlers",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-antlers.webp",
+      "bytes": 414,
+      "sha256": "036d61b6c814b0336b7393d9a15bd93325f1396ee22b0ea4808eb8319f27fb17"
+    },
+    {
+      "id": "minimi-accessory-xmas-red-nose",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-red-nose.webp",
+      "bytes": 138,
+      "sha256": "4659e8bd2960ec4f8542eb88ab963619a96512ca7080ef85af072ef13bfe7474"
+    },
+    {
+      "id": "minimi-accessory-xmas-star-glasses",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-star-glasses.webp",
+      "bytes": 264,
+      "sha256": "d7335d006d8a518a173073c4c8d325be88e311d63be2e67e5a19426ee9ee3d00"
+    },
+    {
+      "id": "minimi-accessory-xmas-poinsettia",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-poinsettia.webp",
+      "bytes": 312,
+      "sha256": "3ad5fb792e2eb2d645761357f1484ee187eb4cf98fa8d2cafc9fdf5a1dc64b42"
+    },
+    {
+      "id": "minimi-accessory-xmas-gift-sack",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-gift-sack.webp",
+      "bytes": 496,
+      "sha256": "4ed644256b95006d5d30a4d86a409b0c9f2d7df25e427621a5a6e1ec0fc75974"
+    },
+    {
+      "id": "minimi-accessory-xmas-snow-wings",
+      "character": "boy",
+      "file": "boy/accessory-mm-xmas-snow-wings.webp",
+      "bytes": 520,
+      "sha256": "29c41e62df9f81e7e3e1baf0dabc9c3bde0444488729cbc090d4e0d9f683f103"
+    },
+    {
+      "id": "minimi-background-bg-xmas-tree",
+      "character": "boy",
+      "file": "boy/background-mm-bg-xmas-tree.webp",
+      "bytes": 1388,
+      "sha256": "4d68f2a4f2893c2e8051555b49c1c032d2689e4555fc696281b6517f5e237825"
+    },
+    {
+      "id": "minimi-background-bg-xmas-village",
+      "character": "boy",
+      "file": "boy/background-mm-bg-xmas-village.webp",
+      "bytes": 1138,
+      "sha256": "b02283cc5cb9cdc0c105066eae9af5f21c19c6ca40d85d0c8f023c56776e9e6d"
+    },
+    {
+      "id": "minimi-background-bg-xmas-fireplace",
+      "character": "boy",
+      "file": "boy/background-mm-bg-xmas-fireplace.webp",
+      "bytes": 932,
+      "sha256": "9ab367dd198d58e4ff70ba0ccc0ffaba165563419bcad72bd37ee887c234754e"
+    },
+    {
+      "id": "minimi-pet-gingerbread",
+      "character": "boy",
+      "file": "boy/pet-mm-gingerbread.webp",
+      "bytes": 384,
+      "sha256": "ba017c62286595c6853fc19edb4bf94ce911139c31fa3b5178edf200ea23423e"
+    },
+    {
+      "id": "minimi-pet-snowman",
+      "character": "boy",
+      "file": "boy/pet-mm-snowman.webp",
+      "bytes": 366,
+      "sha256": "df52c1c89f35b354251bc6399c338f60f655cbe1eb2c661807dd1dd6eced7aed"
+    },
+    {
+      "id": "minimi-pet-santa-penguin",
+      "character": "boy",
+      "file": "boy/pet-mm-santa-penguin.webp",
+      "bytes": 484,
+      "sha256": "42ab8d45ba9e2a10e2db7ae4720022edc81e40fa033592c9ecd43fcac5dace09"
+    },
+    {
+      "id": "minimi-pet-rudolph",
+      "character": "boy",
+      "file": "boy/pet-mm-rudolph.webp",
+      "bytes": 624,
+      "sha256": "d339e48b5d3d177a8706ab0c7b3504ec57ab2efc302c5ad48eaac8ca94bf2049"
+    },
+    {
+      "id": "minimi-yut-none",
+      "character": "boy",
+      "file": "boy/yut-mm-none.webp",
+      "bytes": 16518,
+      "sha256": "c97ebbe79603ac4e51dd3f1d25137a2cdd4060d967899fe3c958d4f9a733c2a9"
+    },
+    {
+      "id": "minimi-yut-yut-bamboo",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-bamboo.webp",
+      "bytes": 12102,
+      "sha256": "4b2b764694f29854f9c9c2ccc1716ef226e398311d447f9ee724533f88f8f29c"
+    },
+    {
+      "id": "minimi-yut-yut-chestnut",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-chestnut.webp",
+      "bytes": 7756,
+      "sha256": "a0e641a0706820cf3a484b1d114e7f0a36c2b1f6cb250a786f3da00ad2496f34"
+    },
+    {
+      "id": "minimi-yut-yut-candy",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-candy.webp",
+      "bytes": 8278,
+      "sha256": "979e0e11e5155502758341c9d3cc50b074b8646f3d0d8a7402e0747385a221e6"
+    },
+    {
+      "id": "minimi-yut-yut-cookie",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-cookie.webp",
+      "bytes": 12420,
+      "sha256": "9827f2fc7ae591c4e317d2e9a5cb572690b65523018bb7f17af6d2ce4cac6fcd"
+    },
+    {
+      "id": "minimi-yut-yut-frost",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-frost.webp",
+      "bytes": 10788,
+      "sha256": "97b44bf71d63f8b12b17c1978919af119940194270d03731103bf864fb48a8bb"
+    },
+    {
+      "id": "minimi-yut-yut-dancheong",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-dancheong.webp",
+      "bytes": 9968,
+      "sha256": "9e547e29be21fa6d164709b9ee6007e778d9e8abf72ab221886e6da0c784a634"
+    },
+    {
+      "id": "minimi-yut-yut-celadon",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-celadon.webp",
+      "bytes": 11152,
+      "sha256": "f59f9dc8bad04985077deea1b2264924a0ec8ed71626ea05250efe8703b4db32"
+    },
+    {
+      "id": "minimi-yut-yut-najeon",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-najeon.webp",
+      "bytes": 11078,
+      "sha256": "ba134fdf3e3a4c4283a48dc4708cfb5504b3e39048bc39c419dd6c3e04065be0"
+    },
+    {
+      "id": "minimi-yut-yut-ember",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-ember.webp",
+      "bytes": 12272,
+      "sha256": "6b8b952491ba0d859e7a4bfd0993e169625cdd3f13f8695a8eb322f9a00a43ae"
+    },
+    {
+      "id": "minimi-yut-yut-galaxy",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-galaxy.webp",
+      "bytes": 8434,
+      "sha256": "fde037cb733606ef65da75975b3bdfd9f7fd627131ae7324563bb81fdc8eb37d"
+    },
+    {
+      "id": "minimi-yut-yut-dragon",
+      "character": "boy",
+      "file": "boy/yut-mm-yut-dragon.webp",
+      "bytes": 13188,
+      "sha256": "d16a1c05bfeb9995ca5e7c23fa130c9d5009094800a6ec5ee40fb4724a52feb0"
     }
   ]
 }

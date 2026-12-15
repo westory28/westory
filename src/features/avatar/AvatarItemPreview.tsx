@@ -21,7 +21,11 @@ export default function AvatarItemPreview({
   const src = `${import.meta.env.BASE_URL}${avatarItemPreviewPath(item, character)}?v=${previewVersion}`;
   const [failedSource, setFailedSource] = useState("");
   return (
-    <span className={`avatar-item-preview ${className}`} aria-hidden="true">
+    <span
+      className={`avatar-item-preview ${className}`}
+      data-slot={item.slot}
+      aria-hidden="true"
+    >
       {failedSource === src ? (
         <span className="avatar-item-preview-unavailable">미리보기 없음</span>
       ) : (

@@ -1,4 +1,13 @@
 import * as THREE from "three";
+import { YutLandingEffects } from "./yutLandingEffects";
+import { yutSkin } from "./yutSkins";
+import {
+  createSkinMaterials,
+  createYutBelly,
+  createYutGeometry,
+} from "./yutStickModels";
+
+export { createYutGeometry };
 
 export interface YutThrowState {
   throwKey: string | null;
@@ -8,11 +17,15 @@ export interface YutThrowState {
   power?: number;
   /** The stick carrying the back-do mark on its flat face, or -1 for none. */
   marked?: number;
+  /** The thrower's bought yut set; anything unknown is the wooden set. */
+  skin?: string;
 }
 
 const TAU = Math.PI * 2;
 export const YUT_VISUAL_THROW_MS = 1400;
 const DURATION = YUT_VISUAL_THROW_MS / 1000;
+/** A landing effect plays on while the result is shown; play never waits for it. */
+const AFTERGLOW = 1.15;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (n: number) => {
   const t = clamp(n);
@@ -315,76 +328,25 @@ function backMarkTexture() {
   return texture;
 }
 
-/** A real beveled half-cylinder; the flat face is at local negative Y. */
-export function createYutGeometry() {
-  const radius = 0.2,
-    length = 1.72;
-  const shape = new THREE.Shape();
-  shape.moveTo(-radius, 0);
-  shape.lineTo(radius, 0);
-  shape.absarc(0, 0, radius, 0, Math.PI, false);
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: length,
-    bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.018,
-    bevelSegments: 3,
-    curveSegments: 24,
-    steps: 1,
-  });
-  geometry.translate(0, -radius / 2, -length / 2);
-  // ExtrudeGeometry's world-space UVs cut off the grain; wrap fibres along Z instead.
-  const points = geometry.getAttribute("position"),
-    normals = geometry.getAttribute("normal"),
-    uv = geometry.getAttribute("uv");
-  for (let i = 0; i < points.count; i++) {
-    const x = points.getX(i),
-      y = points.getY(i),
-      z = points.getZ(i);
-    if (Math.abs(normals.getZ(i)) > 0.75)
-      uv.setXY(i, (x + 0.218) / 0.436, (y + 0.118) / 0.236);
-    else
-      uv.setXY(
-        i,
-        normals.getY(i) < -0.5
-          ? (x + 0.218) / 0.436
-          : Math.atan2(y + 0.1, x) / Math.PI,
-        (z + 0.878) / 1.756,
-      );
-  }
-  // Keep even the exposed flat bevel pale. X marks belong only to curved faces.
-  const groups = [...geometry.groups];
-  geometry.clearGroups();
-  for (const group of groups) {
-    for (
-      let start = group.start;
-      start < group.start + group.count;
-      start += 3
-    ) {
-      const materialIndex =
-        group.materialIndex === 0
-          ? 0
-          : normals.getY(start) +
-                normals.getY(start + 1) +
-                normals.getY(start + 2) <
-              -1.5
-            ? 2
-            : 1;
-      const previous = geometry.groups[geometry.groups.length - 1];
-      if (previous?.materialIndex === materialIndex) previous.count += 3;
-      else geometry.addGroup(start, 3, materialIndex);
-    }
-  }
-  return geometry;
-}
+type StickSet = {
+  body: THREE.BufferGeometry;
+  belly: THREE.BufferGeometry;
+  /** Cap, back and belly, in the body geometry's group order. */
+  materials: THREE.MeshStandardMaterial[];
+};
 
 export class YutThrowScene {
   private renderer: THREE.WebGLRenderer;
   private world = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 40);
   private groups: THREE.Group[] = [];
+  private bodies: THREE.Mesh[] = [];
+  private bellies: THREE.Mesh[] = [];
   private marks: THREE.Mesh[] = [];
+  /** Every set thrown on this stage, kept: players take turns. "" is the wooden set. */
+  private sets = new Map<string, StickSet>();
+  private setShown: string | null = null;
+  private landing: YutLandingEffects | null = null;
   private trails: THREE.Line[] = [];
   private trailPoints: THREE.Vector3[][] = [];
   private dust: THREE.Points;
@@ -419,6 +381,7 @@ export class YutThrowScene {
     private onFallback: () => void,
     private onRelease?: () => void,
     private onImpact?: (index: number) => void,
+    skin?: string,
   ) {
     this.renderer = new THREE.WebGLRenderer({
       alpha: true,
@@ -459,56 +422,6 @@ export class YutThrowScene {
     floor.receiveShadow = true;
     this.world.add(floor);
 
-    const back = woodTextures(false),
-      belly = woodTextures(true),
-      endGrain = woodTextures(false, true);
-    for (const material of [back, belly, endGrain])
-      this.textures.push(material.color, material.bump, material.roughness);
-    const bodyMaterial = new THREE.MeshStandardMaterial({
-      map: back.color,
-      bumpMap: back.bump,
-      bumpScale: 0.028,
-      roughnessMap: back.roughness,
-      color: 0xffffff,
-      roughness: 1,
-      metalness: 0,
-    });
-    const capMaterial = new THREE.MeshStandardMaterial({
-      map: endGrain.color,
-      bumpMap: endGrain.bump,
-      bumpScale: 0.018,
-      roughnessMap: endGrain.roughness,
-      roughness: 0.96,
-    });
-    const flatMaterial = new THREE.MeshStandardMaterial({
-      map: belly.color,
-      bumpMap: belly.bump,
-      bumpScale: 0.024,
-      roughnessMap: belly.roughness,
-      roughness: 0.94,
-      metalness: 0,
-    });
-    void loadWoodAtlas()
-      .then((atlas) => {
-        if (this.disposed) return;
-        for (const [material, flat] of [
-          [bodyMaterial, false],
-          [flatMaterial, true],
-        ] as const) {
-          const painted = woodTextures(flat, false, atlas);
-          this.textures.push(painted.color, painted.bump, painted.roughness);
-          material.map = painted.color;
-          material.bumpMap = painted.bump;
-          material.roughnessMap = painted.roughness;
-          material.needsUpdate = true;
-        }
-        this.render();
-      })
-      .catch(() => {
-        /* Locally synthesized grain remains usable if the asset cannot load. */
-      });
-    const bodyGeometry = createYutGeometry();
-    const flatGeometry = new THREE.PlaneGeometry(0.375, 1.69);
     const backMark = backMarkTexture();
     this.textures.push(backMark);
     const markMaterial = new THREE.MeshStandardMaterial({
@@ -520,14 +433,10 @@ export class YutThrowScene {
     const markGeometry = new THREE.PlaneGeometry(0.3, 0.3);
     for (let index = 0; index < 4; index++) {
       const group = new THREE.Group();
-      const body = new THREE.Mesh(bodyGeometry, [
-        capMaterial,
-        bodyMaterial,
-        flatMaterial,
-      ]);
+      const body = new THREE.Mesh();
       body.castShadow = true;
       body.receiveShadow = true;
-      const face = new THREE.Mesh(flatGeometry, flatMaterial);
+      const face = new THREE.Mesh();
       face.rotation.x = Math.PI / 2;
       // The bevel extends 0.018 below the flat face; keep the pale belly outside.
       face.position.y = -0.119;
@@ -537,6 +446,8 @@ export class YutThrowScene {
       mark.rotation.z = Math.PI;
       mark.position.y = -0.1205;
       mark.visible = false;
+      this.bodies.push(body);
+      this.bellies.push(face);
       this.marks.push(mark);
       group.add(body, face, mark);
       this.groups.push(group);
@@ -597,13 +508,107 @@ export class YutThrowScene {
       this.contextLost,
     );
     document.addEventListener("visibilitychange", this.visibility);
+    this.wear(skin);
     this.resize();
+  }
+
+  /** The plain wooden set, with the painted grain once its atlas arrives. */
+  private woodSet(): StickSet {
+    const back = woodTextures(false),
+      belly = woodTextures(true),
+      endGrain = woodTextures(false, true);
+    for (const material of [back, belly, endGrain])
+      this.textures.push(material.color, material.bump, material.roughness);
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      map: back.color,
+      bumpMap: back.bump,
+      bumpScale: 0.028,
+      roughnessMap: back.roughness,
+      color: 0xffffff,
+      roughness: 1,
+      metalness: 0,
+    });
+    const capMaterial = new THREE.MeshStandardMaterial({
+      map: endGrain.color,
+      bumpMap: endGrain.bump,
+      bumpScale: 0.018,
+      roughnessMap: endGrain.roughness,
+      roughness: 0.96,
+    });
+    const flatMaterial = new THREE.MeshStandardMaterial({
+      map: belly.color,
+      bumpMap: belly.bump,
+      bumpScale: 0.024,
+      roughnessMap: belly.roughness,
+      roughness: 0.94,
+      metalness: 0,
+    });
+    void loadWoodAtlas()
+      .then((atlas) => {
+        if (this.disposed) return;
+        for (const [material, flat] of [
+          [bodyMaterial, false],
+          [flatMaterial, true],
+        ] as const) {
+          const painted = woodTextures(flat, false, atlas);
+          this.textures.push(painted.color, painted.bump, painted.roughness);
+          material.map = painted.color;
+          material.bumpMap = painted.bump;
+          material.roughnessMap = painted.roughness;
+          material.needsUpdate = true;
+        }
+        this.render();
+      })
+      .catch(() => {
+        /* Locally synthesized grain remains usable if the asset cannot load. */
+      });
+    return {
+      body: createYutGeometry(),
+      belly: createYutBelly(),
+      materials: [capMaterial, bodyMaterial, flatMaterial],
+    };
+  }
+
+  private wear(value?: string) {
+    const skin = yutSkin(value);
+    const key = skin?.value ?? "";
+    if (key === this.setShown) return;
+    let set = this.sets.get(key);
+    if (!set) {
+      if (skin) {
+        const { cap, back, belly } = createSkinMaterials(skin, this.textures);
+        set = {
+          body: createYutGeometry(skin.shape),
+          belly: createYutBelly(skin.shape),
+          materials: [cap, back, belly],
+        };
+      } else set = this.woodSet();
+      this.sets.set(key, set);
+    }
+    for (let index = 0; index < 4; index++) {
+      this.bodies[index].geometry = set.body;
+      this.bodies[index].material = set.materials;
+      this.bellies[index].geometry = set.belly;
+      this.bellies[index].material = set.materials[2];
+    }
+    this.landing?.dispose();
+    this.landing = null;
+    this.setShown = key;
+    if (skin) {
+      this.landing = new YutLandingEffects(
+        skin,
+        this.camera.quaternion,
+        this.media.matches,
+      );
+      this.world.add(this.landing.group);
+    }
   }
 
   update(state: YutThrowState) {
     if (this.disposed) return;
     this.state = state;
     this.power = Number.isFinite(state.power) ? clamp(state.power!) : 0.65;
+    this.wear(state.skin);
     const valid = Boolean(
       state.throwKey &&
       state.sticks?.length === 4 &&
@@ -653,6 +658,7 @@ export class YutThrowScene {
     this.didComplete = false;
     this.didRelease = false;
     this.impacts.clear();
+    this.landing?.reset();
     this.running = true;
     this.trailPoints.forEach((points) => points.splice(0));
     this.lastFrame = 0;
@@ -660,8 +666,10 @@ export class YutThrowScene {
   }
 
   private complete() {
-    this.running = false;
-    this.cancelFrame();
+    if (!this.lingers()) {
+      this.running = false;
+      this.cancelFrame();
+    }
     if (this.key) {
       this.seen.add(this.key);
       if (this.seen.size > 24)
@@ -671,6 +679,18 @@ export class YutThrowScene {
       this.didComplete = true;
       this.onComplete();
     }
+  }
+
+  /** Still drawing a landing effect after the result has been handed over. */
+  private lingers() {
+    return Boolean(
+      this.landing &&
+      this.result &&
+      this.didRelease &&
+      this.impacts.size &&
+      this.elapsed < DURATION + AFTERGLOW &&
+      this.lastFrame,
+    );
   }
 
   private schedule() {
@@ -700,9 +720,13 @@ export class YutThrowScene {
     }
     this.pose();
     this.render();
-    if (this.elapsed >= DURATION && this.result) this.complete();
-    else if (!this.result) this.lastFrame = 0;
-    else this.schedule();
+    if (!this.result) this.lastFrame = 0;
+    else if (this.elapsed < DURATION) this.schedule();
+    else {
+      if (!this.didComplete) this.complete();
+      if (this.lingers()) this.schedule();
+      else this.running = false;
+    }
   };
 
   private pose() {
@@ -731,9 +755,17 @@ export class YutThrowScene {
         !this.impacts.has(index)
       ) {
         this.impacts.add(index);
+        this.landing?.strike(
+          index,
+          plan.x,
+          plan.z,
+          plan.yaw,
+          plan.delay + plan.flight,
+        );
         this.onImpact?.(index);
       }
     }
+    this.landing?.update(time);
     const dustTime = clamp((time - 0.9) / 0.5);
     const dustStrength = this.media.matches ? 0.55 : 1;
     this.dust.visible = dustTime > 0 && dustTime < 1;
@@ -813,8 +845,13 @@ export class YutThrowScene {
       "webglcontextlost",
       this.contextLost,
     );
+    this.landing?.dispose();
     const geometries = new Set<THREE.BufferGeometry>(),
       materials = new Set<THREE.Material>();
+    for (const set of this.sets.values()) {
+      geometries.add(set.body).add(set.belly);
+      set.materials.forEach((material) => materials.add(material));
+    }
     this.world.traverse((object) => {
       if (
         object instanceof THREE.Mesh ||

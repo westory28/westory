@@ -1,4 +1,8 @@
-import { renderYutSound, type YutSoundCue } from "./yutSoundDesign";
+import {
+  renderYutSound,
+  type YutLandingCue,
+  type YutSoundCue,
+} from "./yutSoundDesign";
 export type WeplaySoundCue = "word" | "cannon" | "special" | YutSoundCue;
 
 // Original, deterministic PCM sound design. These short buffers need no network
@@ -53,6 +57,9 @@ function mix(
     target[start + index] += source[index] * gain;
 }
 
+const isYutLanding = (cue: WeplaySoundCue): cue is YutLandingCue =>
+  cue.startsWith("yut-land-");
+
 export function renderWeplaySound(
   cue: WeplaySoundCue,
   sampleRate = SAMPLE_RATE,
@@ -61,7 +68,8 @@ export function renderWeplaySound(
     cue === "yut-throw" ||
     cue === "yut-impact" ||
     cue === "yut-step" ||
-    cue === "yut-applause"
+    cue === "yut-applause" ||
+    isYutLanding(cue)
   )
     return renderYutSound(cue, sampleRate);
   const duration = cue === "word" ? 0.23 : cue === "cannon" ? 1.12 : 2.44;

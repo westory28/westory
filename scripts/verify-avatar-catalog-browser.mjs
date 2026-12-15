@@ -395,7 +395,7 @@ try {
   await ready();
   await button('장식').click();
   await page.getByRole('group',{name:'장식 종류'}).getByRole('button',{name:'안경',exact:true}).click();
-  assert.equal(await page.locator('.avatar-studio-item').count(),2,'glasses and sunglasses grouped together');
+  assert.equal(await page.locator('.avatar-studio-item').count(),catalog.items.filter(i=>i.slot==='accessory'&&i.accessoryGroup==='glasses'&&i.characters.includes('boy')).length,'glasses and sunglasses grouped together');
   await itemButton(labelFor('mm-sunglasses')).click();
   await ready();
   await page.getByRole('group',{name:'장식 종류'}).getByRole('button',{name:'모자',exact:true}).click();

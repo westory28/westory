@@ -3007,6 +3007,909 @@
           "percent": 15
         }
       ]
+    },
+    {
+      "id": "minimi-top-xmas-santa-coat",
+      "slot": "top",
+      "value": "mm-xmas-santa-coat",
+      "label": "산타 코트",
+      "price": 340,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "소매와 밑단에 하얀 털을 두르고 검은 허리띠를 맨 빨간 코트입니다. 산타 모자·바지와 함께 입으면 윷 확률 효과가 최대로 모입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 15
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-top-xmas-nordic-sweater",
+      "slot": "top",
+      "value": "mm-xmas-nordic-sweater",
+      "label": "눈꽃 니트 스웨터",
+      "price": 260,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "초록 실에 눈꽃과 작은 트리를 떠 넣은 겨울 스웨터입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-top-xmas-reindeer-hoodie",
+      "slot": "top",
+      "value": "mm-xmas-reindeer-hoodie",
+      "label": "루돌프 후드티",
+      "price": 280,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "배에 빨간 코 루돌프 얼굴을 넣은 폭신한 갈색 후드티입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-top-xmas-elf-vest",
+      "slot": "top",
+      "value": "mm-xmas-elf-vest",
+      "label": "꼬마 요정 조끼",
+      "price": 260,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "방울 달린 빨간 깃과 톱니 모양 밑단의 초록 조끼입니다. 안에는 줄무늬 셔츠를 받쳐 입었습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-top-xmas-snow-coat",
+      "slot": "top",
+      "value": "mm-xmas-snow-coat",
+      "label": "눈꽃 왕국 코트",
+      "price": 380,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "하얀 털깃에 푸른 보석을 단 긴 겨울 코트입니다. 치맛자락에 눈꽃이 흩날립니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 15
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-bottom-xmas-santa-pants",
+      "slot": "bottom",
+      "value": "mm-xmas-santa-pants",
+      "label": "산타 바지",
+      "price": 200,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "발목에 하얀 털을 두른 따뜻한 빨간 바지입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-bottom-xmas-tartan-skirt",
+      "slot": "bottom",
+      "value": "mm-xmas-tartan-skirt",
+      "label": "크리스마스 체크 치마",
+      "price": 220,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "girl",
+      "description": "빨강과 초록 체크에 금빛 선을 넣고 밑단에 털을 두른 치마입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-bottom-xmas-elf-shorts",
+      "slot": "bottom",
+      "value": "mm-xmas-elf-shorts",
+      "label": "꼬마 요정 반바지",
+      "price": 180,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "초록 반바지 아래로 사탕 줄무늬 긴 양말이 보입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-shoes-xmas-santa-boots",
+      "slot": "shoes",
+      "value": "mm-xmas-santa-boots",
+      "label": "산타 부츠",
+      "price": 180,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "하얀 털과 금빛 버클이 달린 검은 부츠입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-geol",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-shoes-xmas-elf-shoes",
+      "slot": "shoes",
+      "value": "mm-xmas-elf-shoes",
+      "label": "요정 방울 신발",
+      "price": 160,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "말린 코끝에 방울이 달랑거리는 초록 신발입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-shoes-xmas-fur-boots",
+      "slot": "shoes",
+      "value": "mm-xmas-fur-boots",
+      "label": "눈꽃 털부츠",
+      "price": 180,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "눈꽃을 수놓은 하늘색 털부츠입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-santa-hat",
+      "slot": "accessory",
+      "value": "mm-xmas-santa-hat",
+      "label": "산타 모자",
+      "price": 240,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "hat",
+      "wearZone": "head",
+      "description": "끝에 하얀 방울이 달린 빨간 산타 모자입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-elf-hat",
+      "slot": "accessory",
+      "value": "mm-xmas-elf-hat",
+      "label": "요정 고깔모자",
+      "price": 220,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "hat",
+      "wearZone": "head",
+      "description": "끝에 방울이 달린 초록 고깔모자입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-tree-hat",
+      "slot": "accessory",
+      "value": "mm-xmas-tree-hat",
+      "label": "반짝 트리 모자",
+      "price": 300,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "hat",
+      "wearZone": "head",
+      "description": "꼭대기 별과 색색의 장식을 단 세 단 트리 모자입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-beanie",
+      "slot": "accessory",
+      "value": "mm-xmas-beanie",
+      "label": "눈꽃 방울 털모자",
+      "price": 220,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "hat",
+      "wearZone": "head",
+      "description": "눈꽃무늬 털모자에 귀덮개와 방울 술을 달았습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-antlers",
+      "slot": "accessory",
+      "value": "mm-xmas-antlers",
+      "label": "루돌프 뿔 머리띠",
+      "price": 220,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "accessory",
+      "wearZone": "head",
+      "description": "갈색 뿔과 귀가 달린 빨간 머리띠입니다. 가운데에 방울과 호랑가시 잎을 달았습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-red-nose",
+      "slot": "accessory",
+      "value": "mm-xmas-red-nose",
+      "label": "루돌프 빨간 코",
+      "price": 90,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "accessory",
+      "wearZone": "eyes",
+      "description": "반짝이는 빨간 코입니다. 안경과는 함께 쓸 수 없습니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-star-glasses",
+      "slot": "accessory",
+      "value": "mm-xmas-star-glasses",
+      "label": "반짝 별 안경",
+      "price": 160,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "glasses",
+      "wearZone": "eyes",
+      "description": "금빛 별 모양 테의 파티 안경입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-geol",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-poinsettia",
+      "slot": "accessory",
+      "value": "mm-xmas-poinsettia",
+      "label": "포인세티아 머리꽃",
+      "price": 150,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "accessory",
+      "wearZone": "side",
+      "description": "크리스마스 무렵 붉게 물드는 포인세티아를 머리 옆에 꽂습니다. 꽃잎처럼 보이는 붉은 부분은 실제로는 잎입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-gift-sack",
+      "slot": "accessory",
+      "value": "mm-xmas-gift-sack",
+      "label": "산타의 선물 보따리",
+      "price": 360,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "accessory",
+      "wearZone": "back",
+      "description": "선물과 지팡이 사탕이 삐죽 나온 커다란 보따리를 어깨 뒤로 멥니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-geol",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-accessory-xmas-snow-wings",
+      "slot": "accessory",
+      "value": "mm-xmas-snow-wings",
+      "label": "눈꽃 얼음 날개",
+      "price": 440,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "accessoryGroup": "wings",
+      "wearZone": "back",
+      "description": "얼음 결정이 여러 갈래로 뻗은 투명한 하늘빛 날개입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-background-bg-xmas-tree",
+      "slot": "background",
+      "value": "mm-bg-xmas-tree",
+      "label": "크리스마스트리 광장",
+      "price": 300,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "커다란 트리에 불이 켜진 눈 내리는 광장입니다. 전구가 번갈아 반짝입니다.",
+      "minPurchaseTier": "tier_1",
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-background-bg-xmas-village",
+      "slot": "background",
+      "value": "mm-bg-xmas-village",
+      "label": "산타 마을의 밤",
+      "price": 350,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "창마다 불이 켜진 눈 덮인 마을 위로 썰매가 지나갑니다.",
+      "minPurchaseTier": "tier_1",
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-background-bg-xmas-fireplace",
+      "slot": "background",
+      "value": "mm-bg-xmas-fireplace",
+      "label": "벽난로 거실",
+      "price": 300,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "양말을 걸어 둔 벽난로에서 불꽃이 일렁이는 아늑한 거실입니다.",
+      "minPurchaseTier": "tier_1",
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-pet-gingerbread",
+      "slot": "pet",
+      "value": "mm-gingerbread",
+      "label": "진저브레드",
+      "price": 1000,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "설탕 장식을 바른 생강 쿠키 친구입니다. 통통 뛰며 따라다닙니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 5
+        },
+        {
+          "kind": "rhythm-shield",
+          "percent": 1
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-pet-snowman",
+      "slot": "pet",
+      "value": "mm-snowman",
+      "label": "꼬마 눈사람",
+      "price": 1200,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "빨간 목도리를 두른 작은 눈사람입니다. 녹지 않고 곁을 지킵니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "rhythm-perfect",
+          "percent": 10
+        },
+        {
+          "kind": "rhythm-shield",
+          "percent": 1
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-pet-santa-penguin",
+      "slot": "pet",
+      "value": "mm-santa-penguin",
+      "label": "산타 펭귄",
+      "price": 1500,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "산타 모자를 쓴 꼬마 펭귄입니다. 뒤뚱뒤뚱 걸으며 선물을 나릅니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        },
+        {
+          "kind": "yut-back",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-pet-rudolph",
+      "slot": "pet",
+      "value": "mm-rudolph",
+      "label": "루돌프",
+      "price": 1800,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "반짝이는 빨간 코로 밤길을 밝히는 아기 사슴입니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 15
+        },
+        {
+          "kind": "yut-geol",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-yut-none",
+      "slot": "yut",
+      "value": "mm-none",
+      "label": "기본 윷",
+      "price": 0,
+      "tier": "basic",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "둥근 등에 엑스 자를 새긴 나무 윷입니다.",
+      "minPurchaseTier": "tier_1"
+    },
+    {
+      "id": "minimi-yut-yut-bamboo",
+      "slot": "yut",
+      "value": "mm-yut-bamboo",
+      "label": "대나무 윷",
+      "price": 200,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "마디가 살아 있는 푸른 대나무 윷입니다. 바닥에 떨어지면 댓잎이 흩날립니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-geol",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-yut-yut-chestnut",
+      "slot": "yut",
+      "value": "mm-yut-chestnut",
+      "label": "알밤 윷",
+      "price": 250,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "밤알만 하게 짧고 통통한 윷입니다. 종지에 담아 던지던 밤윷을 본떴습니다. 떨어질 때 밤톨이 톡톡 튑니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-geol",
+          "percent": 15
+        }
+      ]
+    },
+    {
+      "id": "minimi-yut-yut-candy",
+      "slot": "yut",
+      "value": "mm-yut-candy",
+      "label": "지팡이 사탕 윷",
+      "price": 350,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "빨강과 하양이 빙글 감긴 둥근 사탕 윷입니다. 떨어지면 별사탕이 쏟아집니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-yut-yut-cookie",
+      "slot": "yut",
+      "value": "mm-yut-cookie",
+      "label": "생강 쿠키 윷",
+      "price": 350,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "설탕 무늬를 짜 올린 물결 모양 쿠키 윷입니다. 떨어지면 쿠키 부스러기와 설탕이 튑니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-yut-yut-frost",
+      "slot": "yut",
+      "value": "mm-yut-frost",
+      "label": "서리꽃 얼음 윷",
+      "price": 500,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "각지게 깎은 얼음 속에 서리꽃이 핀 윷입니다. 떨어지면 얼음 조각이 튀고 서리 고리가 퍼집니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-back",
+          "percent": 15
+        }
+      ],
+      "season": "christmas"
+    },
+    {
+      "id": "minimi-yut-yut-dancheong",
+      "slot": "yut",
+      "value": "mm-yut-dancheong",
+      "label": "단청 윷",
+      "price": 500,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "양 끝이 벌어진 윷에 전각의 단청 무늬를 둘렀습니다. 떨어지면 오방색 꽃잎이 피어오릅니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        },
+        {
+          "kind": "yut-geol",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-yut-yut-celadon",
+      "slot": "yut",
+      "value": "mm-yut-celadon",
+      "label": "청자 상감 윷",
+      "price": 650,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "배흘림 모양에 구름과 학을 새긴 비취빛 윷입니다. 고려청자의 상감 무늬를 본떴습니다. 떨어지면 푸른 물결이 번집니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 15
+        }
+      ]
+    },
+    {
+      "id": "minimi-yut-yut-najeon",
+      "slot": "yut",
+      "value": "mm-yut-najeon",
+      "label": "나전칠기 윷",
+      "price": 800,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "검은 옻칠에 자개로 꽃과 잎을 박은 윷입니다. 떨어지면 무지갯빛 자개 조각이 빛납니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 10
+        },
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        }
+      ]
+    },
+    {
+      "id": "minimi-yut-yut-ember",
+      "slot": "yut",
+      "value": "mm-yut-ember",
+      "label": "불씨 윷",
+      "price": 900,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "갈라진 틈으로 불씨가 이글거리는 숯 윷입니다. 떨어지면 불꽃이 솟고 불티가 날립니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 20
+        }
+      ]
+    },
+    {
+      "id": "minimi-yut-yut-galaxy",
+      "slot": "yut",
+      "value": "mm-yut-galaxy",
+      "label": "은하수 윷",
+      "price": 900,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "밤하늘과 별자리를 담은 윷입니다. 떨어지면 별빛 고리가 퍼지고 별이 쏟아집니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-mo",
+          "percent": 10
+        },
+        {
+          "kind": "yut-boost",
+          "percent": 1
+        }
+      ]
+    },
+    {
+      "id": "minimi-yut-yut-dragon",
+      "slot": "yut",
+      "value": "mm-yut-dragon",
+      "label": "황금 용비늘 윷",
+      "price": 1500,
+      "tier": "premium",
+      "characters": [
+        "girl",
+        "boy"
+      ],
+      "gender": "unisex",
+      "description": "양 끝에 금테를 두르고 용비늘을 새긴 윷입니다. 떨어지면 금빛 충격파와 번개가 터집니다.",
+      "minPurchaseTier": "tier_1",
+      "effects": [
+        {
+          "kind": "yut-yut",
+          "percent": 15
+        },
+        {
+          "kind": "yut-mo",
+          "percent": 15
+        },
+        {
+          "kind": "yut-boost",
+          "percent": 1
+        }
+      ]
     }
   ]
 }

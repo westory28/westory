@@ -2,13 +2,14 @@ const { createHash } = require('node:crypto');
 const catalog = require('./avatarCatalog.json');
 
 const SLOTS = Object.freeze(['character', 'skinTone', 'faceShape', 'expression', 'hairStyle', 'hairTone', 'pose', 'top', 'bottom', 'shoes', 'accessory']);
-// Optional look keys: further accessories worn with `accessory`, a background
-// and a pet. A key is left out while it holds nothing, so a look without them
+// Optional look keys: further accessories worn with `accessory`, a background,
+// a pet and the yut set thrown in 윷놀이 (game gear: never drawn on the avatar).
+// A key is left out while it holds nothing, so a look without them
 // keeps the eleven keys, and the hash, it had before they existed.
 const NONE = 'mm-none';
 const EXTRA_ACCESSORY_KEYS = Object.freeze(['accessoryTwo', 'accessoryThree', 'accessoryFour', 'accessoryFive']);
 const ACCESSORY_KEYS = Object.freeze(['accessory', ...EXTRA_ACCESSORY_KEYS]);
-const OPTIONAL_SLOTS = Object.freeze(['background', 'pet']);
+const OPTIONAL_SLOTS = Object.freeze(['background', 'pet', 'yut']);
 const LOOK_KEYS = Object.freeze([...SLOTS, ...EXTRA_ACCESSORY_KEYS, ...OPTIONAL_SLOTS]);
 const ITEM_SLOTS = Object.freeze([...SLOTS, ...OPTIONAL_SLOTS]);
 // One accessory per place it is worn: two hats, two pairs of glasses or two
@@ -19,10 +20,14 @@ const slotForKey = key => ACCESSORY_KEYS.includes(key) ? 'accessory' : key;
 const PURCHASE_TIER_CODES = Object.freeze(['tier_1', 'tier_2', 'tier_3', 'tier_4', 'tier_5']);
 const itemMinPurchaseTier = item => item.minPurchaseTier ?? 'tier_1';
 // Game effects of worn items, in percent; 'rhythm-shield' counts the 어이쿠
-// a run cancels. The caps equal YUT_EFFECT_LIMITS in yutCore.mjs,
+// a run cancels and 'yut-boost' extra 확률 올리기 uses per match. The caps equal YUT_EFFECT_LIMITS in yutCore.mjs,
 // RHYTHM_EFFECT_LIMIT and RHYTHM_SHIELD_LIMIT in rhythmCore.ts (checked by
 // tests); the games cap again when they read a saved record.
-const AVATAR_EFFECT_LIMITS = Object.freeze({ 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20, 'rhythm-perfect': 20, 'rhythm-shield': 3 });
+const AVATAR_EFFECT_LIMITS = Object.freeze({ 'yut-geol': 30, 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20, 'yut-boost': 1, 'rhythm-perfect': 20, 'rhythm-shield': 3 });
+// One item, one game: effects only add up inside a single game. The pets sold
+// before 2026-12-15 keep the effects their owners paid for.
+const effectGame = kind => kind.slice(0, kind.indexOf('-'));
+const MIXED_GAME_ITEMS = new Set(['jangseung', 'dolhareubang', 'sapsal', 'bulgasari', 'cheongnyong', 'baekho', 'jujak', 'hyeonmu'].map(name => `minimi-pet-${name}`));
 const validEffects = effects => effects === undefined || (Array.isArray(effects) && effects.length <= 3
   && new Set(effects.map(effect => effect?.kind)).size === effects.length
   && effects.every(effect => effect && Object.keys(effect).length === 2 && Object.hasOwn(AVATAR_EFFECT_LIMITS, effect.kind)
@@ -61,7 +66,8 @@ for (const item of catalog.items) {
     || !Number.isSafeInteger(item.price) || item.price < 0 || !Array.isArray(item.characters)
     || (itemPricePolicy(item) === 'free' ? item.price !== 0 : itemPricePolicy(item) === 'paid' && item.price === 0)
     || !item.characters.length || item.characters.some(value => !['girl', 'boy'].includes(value))
-    || !validEffects(item.effects)) {
+    || !validEffects(item.effects)
+    || (!MIXED_GAME_ITEMS.has(item.id) && new Set((item.effects || []).map(effect => effectGame(effect.kind))).size > 1)) {
     throw new Error('Invalid server avatar catalog');
   }
   items.set(item.id, Object.freeze(item));
@@ -163,4 +169,4 @@ const sanitizePublicAvatar = value => {
   return result;
 };
 
-module.exports = { AVATAR_EFFECT_LIMITS, avatarEffectsForLook, avatarEffectsRecord, SLOTS, LOOK_KEYS, ACCESSORY_KEYS, OPTIONAL_SLOTS, ITEM_SLOTS, WEAR_ZONES, PET_MIN_PRICE, petMinPrice, slotForKey, lookItemIds, PURCHASE_TIER_CODES, itemMinPurchaseTier, catalog, items, itemIdFor, itemMetadata, itemPricePolicy, effectiveAvatarPrice, defaultLook, validateLook, canWearItem, validateWearableLook, restoreStoredLook, lookHash, sanitizePublicAvatar };
+module.exports = { AVATAR_EFFECT_LIMITS, MIXED_GAME_ITEMS, effectGame, avatarEffectsForLook, avatarEffectsRecord, SLOTS, LOOK_KEYS, ACCESSORY_KEYS, OPTIONAL_SLOTS, ITEM_SLOTS, WEAR_ZONES, PET_MIN_PRICE, petMinPrice, slotForKey, lookItemIds, PURCHASE_TIER_CODES, itemMinPurchaseTier, catalog, items, itemIdFor, itemMetadata, itemPricePolicy, effectiveAvatarPrice, defaultLook, validateLook, canWearItem, validateWearableLook, restoreStoredLook, lookHash, sanitizePublicAvatar };

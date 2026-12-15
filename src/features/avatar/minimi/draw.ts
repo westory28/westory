@@ -28,6 +28,18 @@ import {
 } from "./fantasy";
 import { WING_ACCESSORIES, isMinimiWings, drawMinimiWings } from "./wings";
 import {
+  CHRISTMAS_ACCESSORIES,
+  CHRISTMAS_BACK_ACCESSORIES,
+  christmasHatHairLine,
+  drawChristmasAccessory,
+  drawChristmasBack,
+  drawChristmasBottomTrim,
+  drawChristmasShoe,
+  drawChristmasSleeve,
+  drawChristmasTop,
+  isChristmasBack,
+} from "./christmas";
+import {
   HAIRPIN_ACCESSORIES,
   JOSEON_HAIR_STYLES,
   drawJoseonHair,
@@ -120,6 +132,8 @@ export const MINIMI_VALUES = Object.freeze({
     ...FANTASY_ACCESSORIES,
     ...WING_ACCESSORIES,
     ...HAIRPIN_ACCESSORIES,
+    ...CHRISTMAS_ACCESSORIES,
+    ...CHRISTMAS_BACK_ACCESSORIES,
   ],
 });
 /** Values of the shop's hat group, whatever line they clip the hair at. */
@@ -337,7 +351,10 @@ export function drawMinimi(
   const hatLine = bodyVisible
     ? worn.reduce(
         (line, value) =>
-          line || (value === "mm-cap" ? 21 : hanbokHatHairLine(value)),
+          line ||
+          (value === "mm-cap"
+            ? 21
+            : christmasHatHairLine(value) || hanbokHatHairLine(value)),
         0,
       )
     : 0;
@@ -501,6 +518,10 @@ export function drawMinimi(
   for (const value of worn.filter(isMinimiWings)) {
     attach(rig.body);
     drawMinimiWings([pen, mirrored], value);
+  }
+  for (const value of worn.filter(isChristmasBack)) {
+    attach(rig.body);
+    drawChristmasBack([pen, mirrored], value);
   }
 
   // Legs and shoes share one family of anchors; each knee folds its own rows.
@@ -669,6 +690,11 @@ export function drawMinimi(
             line([x, 82], [x + 4, 82], customBottom.palette[0]);
             rect(x + 2, 84, 1, 1, customBottom.palette[3]);
           }
+        drawChristmasBottomTrim(
+          part,
+          customBottom.detail,
+          customBottom.palette,
+        );
       }
       ctx.restore();
     }
@@ -688,7 +714,14 @@ export function drawMinimi(
             : "#fffdf2");
       if (
         customShoe &&
-        ["boot", "high", "traditionalBoot", "starBoot"].includes(customShoe.cut)
+        [
+          "boot",
+          "high",
+          "traditionalBoot",
+          "starBoot",
+          "xmasSantaBoot",
+          "xmasFurBoot",
+        ].includes(customShoe.cut)
       ) {
         poly(
           [
@@ -721,7 +754,14 @@ export function drawMinimi(
         102,
         11,
         2,
-        ["boot", "traditionalBoot", "starBoot"].includes(customShoe?.cut || "")
+        [
+          "boot",
+          "traditionalBoot",
+          "starBoot",
+          "xmasSantaBoot",
+          "xmasFurBoot",
+          "xmasElf",
+        ].includes(customShoe?.cut || "")
           ? customShoe.palette[3]
           : look.shoes === "mm-loafers"
             ? "#3f3434"
@@ -730,6 +770,7 @@ export function drawMinimi(
       if (customShoe) {
         line([x + 1, 101], [x + 4, 98], customShoe.palette[0], 2);
         drawFantasyShoe(pen, customShoe.cut, x);
+        drawChristmasShoe(pen, customShoe.cut, x, customShoe.palette);
         if (customShoe.cut === "flat") {
           rect(x + 4, 98, 5, 2, "#fff3dc");
           rect(x + 3, 100, 3, 2, customShoe.palette[3]);
@@ -817,6 +858,7 @@ export function drawMinimi(
       if (customTop) {
         drawHanbokSleeve(pen, customTop.cut, s, e, w, fabric);
         drawFantasySleeve(pen, customTop.cut, arm, fabric);
+        drawChristmasSleeve(pen, customTop.cut, arm, fabric);
       }
       if (winter) {
         for (const offset of [-2, 0, 2]) {
@@ -910,7 +952,8 @@ export function drawMinimi(
     if (customTop) {
       if (
         !drawHanbokTop(pen, customTop.cut, fabric) &&
-        !drawFantasyTop(pen, customTop.cut, fabric, arms)
+        !drawFantasyTop(pen, customTop.cut, fabric, arms) &&
+        !drawChristmasTop(pen, customTop.cut, fabric)
       )
         drawTopDetails(pen, customTop.cut, fabric, arms);
     } else if (winter) {
@@ -1590,7 +1633,10 @@ export function drawMinimi(
           (value) =>
             ["mm-glasses", "mm-sunglasses", "mm-round-glasses"].includes(
               value,
-            ) || isMinimiWings(value),
+            ) ||
+            isMinimiWings(value) ||
+            isChristmasBack(value) ||
+            ["mm-xmas-star-glasses", "mm-xmas-red-nose"].includes(value),
         ),
     );
     ctx.restore();
@@ -1600,12 +1646,14 @@ export function drawMinimi(
     const drawHat = (hatPen: PixelPen) =>
       drawHanbokAccessory(hatPen, value) ||
       drawFantasyAccessory(hatPen, value) ||
+      drawChristmasAccessory(hatPen, value) ||
       (value === "mm-cap" && drawCap(hatPen));
     if (HAT_ACCESSORIES.has(value)) {
       drawHat(fitHatPen(pen, penOver, value, drawHat));
     } else if (
       drawHanbokAccessory(pen, value) ||
-      drawFantasyAccessory(pen, value)
+      drawFantasyAccessory(pen, value) ||
+      drawChristmasAccessory(pen, value)
     ) {
       // Traditional headwear shares the exact head anchors of all hairstyles.
     } else if (value === "mm-glasses") {

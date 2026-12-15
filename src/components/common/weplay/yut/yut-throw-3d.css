@@ -72,6 +72,17 @@
     ),
     #edd9a6;
 }
+/* A bought yut set without WebGL keeps its plain colours. */
+.yut-throw-3d__fallback[data-skin] .yut-throw-3d__wood {
+  border-color: var(--yut-plain-edge);
+  background: var(--yut-plain-back);
+}
+.yut-throw-3d__fallback[data-skin] .yut-throw-3d__wood.is-flat {
+  background: var(--yut-plain-belly);
+}
+.yut-throw-3d__fallback[data-skin] .yut-throw-3d__wood i {
+  color: var(--yut-plain-sign);
+}
 .yut-throw-3d__fallback.has-result .yut-throw-3d__wood {
   animation:
     var(--stick-flight-name) var(--stick-flight) var(--stick-delay, 0ms) linear

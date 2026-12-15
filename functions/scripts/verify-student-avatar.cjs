@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 const sharp = require('sharp');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { createStudentAvatarHandlers, createStudentAvatarDeletionHandler, encodeThumbnail } = require('../studentAvatar');
-const { defaultLook, catalog, validateLook, canWearItem, sanitizePublicAvatar, lookHash, SLOTS, PET_MIN_PRICE, petMinPrice, effectiveAvatarPrice, avatarEffectsForLook } = require('../studentAvatarCatalog');
+const { defaultLook, catalog, validateLook, canWearItem, sanitizePublicAvatar, lookHash, SLOTS, PET_MIN_PRICE, petMinPrice, effectiveAvatarPrice, MIXED_GAME_ITEMS, effectGame, avatarEffectsForLook } = require('../studentAvatarCatalog');
 const { accountIdFor } = require('../studentWisWallet');
 
 const uid = 'avatar-student', semesterId = '2026-2', accountId = accountIdFor(semesterId, uid);
@@ -337,6 +337,30 @@ test('accessories stack one per wear zone; background and pet are optional keys 
   }
   assert.deepEqual(avatarEffectsForLook({ ...defaultLook(), pet: 'mm-hyeonmu' }), { 'rhythm-perfect': 10, 'rhythm-shield': 3, 'yut-back': 15 });
   assert.deepEqual(avatarEffectsForLook({ ...defaultLook(), pet: 'mm-haetae' }), { 'rhythm-perfect': 5, 'rhythm-shield': 2 });
+});
+test('an item counts in one game only; only pets sold before the rule keep two', () => {
+  const games = item => new Set((item.effects || []).map(effect => effectGame(effect.kind)));
+  const mixed = catalog.items.filter(item => games(item).size > 1);
+  assert.deepEqual(new Set(mixed.map(item => item.id)), MIXED_GAME_ITEMS);
+  assert.ok(mixed.every(item => item.slot === 'pet' && !item.season));
+  const season = catalog.items.filter(item => item.season === 'christmas');
+  for (const slot of ['top', 'bottom', 'shoes', 'accessory', 'background', 'pet', 'yut'])
+    assert.ok(season.some(item => item.slot === slot && item.price > 0), slot);
+  for (const set of catalog.items.filter(item => item.slot === 'yut' && item.value !== 'mm-none'))
+    assert.deepEqual([...games(set)], ['yut'], set.id);
+});
+test('a yut set is bought, saved with the look and recorded without changing older hashes', async () => {
+  const state = fixture(3000), set = catalog.items.find(item => item.slot === 'yut' && item.value === 'mm-yut-dragon');
+  await assert.rejects(state.api.saveStudentAvatar(await save({ look: { ...defaultLook(), yut: set.value } })), reason('AVATAR_ITEM_NOT_OWNED'));
+  const bought = await state.api.purchaseStudentAvatarItem(purchase(set, 'purchase-yut-01'));
+  assert.equal(bought.charged, set.price);
+  const saved = await state.api.saveStudentAvatar(await save({ look: { ...defaultLook(), yut: set.value }, expectedRevision: bought.avatar.revision }));
+  assert.equal(saved.look.yut, set.value);
+  const profile = state.documents.get(`users/${uid}`);
+  assert.deepEqual(profile.avatarEffects.values, { 'yut-yut': 15, 'yut-mo': 15, 'yut-boost': 1 });
+  assert.deepEqual(sanitizePublicAvatar(profile.avatar), profile.avatar);
+  assert.equal(lookHash(validateLook({ ...defaultLook(), yut: 'mm-none' })), lookHash(defaultLook()));
+  assert.equal(validateLook({ ...defaultLook(), yut: 'mm-yut-unknown' }), null);
 });
 test('a stacked look with a bought pet saves once and records its effects', async () => {
   const state = fixture(3000), pet = catalog.items.find(item => item.slot === 'pet' && item.value === 'mm-jangseung');

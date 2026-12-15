@@ -533,7 +533,7 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
           // Read the pointer before any writes; a later room pointer is never cleared.
           removedPlayer = await transaction.get(ref(scope, 'yut_players', data.targetUid));
         }
-        const startEffects = new Map();
+        const startEffects = new Map(), startSticks = new Map();
         if (action === 'start') {
           // Every participant still needs an active enrollment in this semester,
           // but each may belong to a different class. Their independent checks
@@ -541,6 +541,7 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
           const [rewardPolicy] = await Promise.all([rewards.snapshot(transaction, scope), Promise.all(room.players.map(async (member) => {
             const memberProfile = (await reader.get(db.doc(`users/${member.uid}`))).data() || {};
             startEffects.set(member.uid, avatarEffectsOf(memberProfile));
+            startSticks.set(member.uid, core.readYutStick(memberProfile.avatar?.look?.yut));
             if (memberProfile.isDeleted || memberProfile.deletedAt || memberProfile.weplayDeletionPending
               || (Object.hasOwn(memberProfile, 'registrationApprovalStatus') && memberProfile.registrationApprovalStatus !== 'APPROVED')) fail('failed-precondition', '참가자 정보가 변경되었습니다. 대기실을 다시 만들어 주세요.');
             if (memberProfile.role !== 'student' && memberProfile.role !== 'teacher'
@@ -581,6 +582,9 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
               const effects = core.readYutEffects(startEffects.get(member.uid));
               if (Object.keys(effects).length) member.avatarEffects = effects;
               else delete member.avatarEffects;
+              const stick = startSticks.get(member.uid);
+              if (stick) member.yutStick = stick;
+              else delete member.yutStick;
             }
           }
           if (action === 'start' && room.visibility !== 'public') room.privatePlayChargedAtMs = receivedAt;

@@ -13,7 +13,8 @@ export const YUT_WAITING_MS = 5 * 60_000;
 export const YUT_IDLE_MS = 5 * 60_000;
 // Saved-avatar effects, in percent of the base chance. The server snapshots
 // them per player at the start of a match; values above these caps are cut.
-export const YUT_EFFECT_LIMITS = Object.freeze({ 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20 });
+// 'yut-boost' is no percentage: it counts extra 확률 올리기 uses per match.
+export const YUT_EFFECT_LIMITS = Object.freeze({ 'yut-geol': 30, 'yut-yut': 30, 'yut-mo': 30, 'yut-back': 20, 'yut-boost': 1 });
 export function readYutEffects(effects) {
   const result = {};
   if (!effects || typeof effects !== 'object' || Array.isArray(effects)) return result;
@@ -23,12 +24,16 @@ export function readYutEffects(effects) {
   }
   return result;
 }
+// The bought yut set a player throws, as saved in the avatar's look. It is only
+// a look: clients that do not know the value draw the plain wooden set.
+export const readYutStick = (value) => (typeof value === 'string' && value.length <= 40 && /^mm-yut-[a-z]+(?:-[a-z]+)*$/.test(value) ? value : undefined);
 export const YUT_ROLES = ['sa', 'nong', 'gong', 'sang'];
 export const YUT_EMOTE_KINDS = ['hello', 'nice', 'oops', 'wow', 'thanks', 'gg', 'angry', 'ready'];
 export const YUT_EMOTE_COOLDOWN_MS = 5_000;
 export const YUT_EMOTE_VISIBLE_MS = 4_000;
 const labels = ['', '도', '개', '걸', '윷', '모'];
 export const YUT_BOOST_LIMIT = 2;
+export const yutBoostLimit = (effects) => YUT_BOOST_LIMIT + (readYutEffects(effects)['yut-boost'] ?? 0);
 export const YUT_BACK_VALUE = -1;
 const YUT_BACK_LABEL = '빽도', YUT_BACK_RATIO = 0.8;
 const probabilityAnchors = [[33, 35, 24, 6, 2], [25, 34, 31, 7, 3], [20, 31, 35, 10, 4]];
@@ -51,6 +56,13 @@ export function getYutThrowProbabilities(power = 0.65, previousValue = 0, boost,
   // An avatar effect raises yut or mo by a share of its own chance, taken from
   // do, gae and geol in proportion, like the boost above.
   const lifts = readYutEffects(effects);
+  // A geol effect comes first and takes only from do and gae.
+  if (lifts['yut-geol']) {
+    const extra = probabilities[2] * lifts['yut-geol'] / 100;
+    const ordinary = probabilities[0] + probabilities[1];
+    for (let low = 0; low < 2; low += 1) probabilities[low] *= (ordinary - extra) / ordinary;
+    probabilities[2] += extra;
+  }
   for (const [index, kind] of [[3, 'yut-yut'], [4, 'yut-mo']]) {
     if (!lifts[kind]) continue;
     const extra = probabilities[index] * lifts[kind] / 100;
@@ -247,7 +259,7 @@ export function throwYut(source, uid, sticks, nowMs, power, boost, arrivedAtMs =
   if (boost !== undefined) {
     if (room.rulesVersion !== 2 || ![4, 5].includes(boost)) fail('윷 또는 모 중 하나를 선택해 주세요.');
     const used = player.boostsUsed ?? 0;
-    if (!Number.isSafeInteger(used) || used < 0 || used >= YUT_BOOST_LIMIT) fail('이번 판의 확률 올리기 기회를 모두 사용했습니다.');
+    if (!Number.isSafeInteger(used) || used < 0 || used >= yutBoostLimit(player.avatarEffects)) fail('이번 판의 확률 올리기 기회를 모두 사용했습니다.');
     player.boostsUsed = used + 1;
   }
   room.pendingThrow = { value, label, sticks: [...sticks] };

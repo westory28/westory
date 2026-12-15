@@ -1,18 +1,21 @@
 export type YutRole = 'sa' | 'nong' | 'gong' | 'sang';
 export type YutBoost = 4 | 5;
-export type YutEffectKind = 'yut-yut' | 'yut-mo' | 'yut-back';
-/** Percent of the base chance, already capped by the server. */
+export type YutEffectKind = 'yut-geol' | 'yut-yut' | 'yut-mo' | 'yut-back' | 'yut-boost';
+/** Percent of the base chance ('yut-boost': extra boosts), already capped by the server. */
 export type YutEffects = Partial<Record<YutEffectKind, number>>;
 export const YUT_EFFECT_LIMITS: Readonly<Record<YutEffectKind, number>>;
 export function readYutEffects(effects: unknown): YutEffects;
 export const YUT_IDLE_MS: number;
 export const YUT_BOOST_LIMIT: number;
+export function yutBoostLimit(effects: unknown): number;
+/** The saved yut set when it has a known form, otherwise undefined. */
+export function readYutStick(value: unknown): string | undefined;
 export type YutRoute = 'outer' | 'a' | 'b';
 export type YutEmoteKind = 'hello' | 'nice' | 'oops' | 'wow' | 'thanks' | 'gg' | 'angry' | 'ready';
 export interface YutEmote { id: string; uid: string; kind: YutEmoteKind; atMs: number }
 export type YutNode = 'home' | 'finish' | `o${number}` | 'a1' | 'a2' | 'center' | 'a4' | 'a5' | 'b1' | 'b2' | 'b4' | 'b5';
 export interface YutPiece { id: string; node: YutNode; lane: YutRoute; stackId?: string }
-export interface YutPlayer { uid: string; name: string; role: YutRole; ready: boolean; active: boolean; pieces: YutPiece[]; boostsUsed?: number; playedAtMs?: number; missedTurns?: number; avatarEffects?: YutEffects; lastThrow?: { value: number; label: string; atMs: number; power?: number } }
+export interface YutPlayer { uid: string; name: string; role: YutRole; ready: boolean; active: boolean; pieces: YutPiece[]; boostsUsed?: number; playedAtMs?: number; missedTurns?: number; avatarEffects?: YutEffects; yutStick?: string; lastThrow?: { value: number; label: string; atMs: number; power?: number } }
 export interface YutRoom {
   id: string; code: string; classId: string; classLabel: string; hostUid: string;
   visibility?: 'public' | 'private'; maxPlayers?: number; rulesVersion?: number; pieceCount?: number; throwSeconds?: number; moveSeconds?: number;

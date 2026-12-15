@@ -36,14 +36,19 @@ export default function AvatarShopItemCard({
   onSelect?: () => void;
 }) {
   const effects = avatarItemEffects(item.id);
+  // One effect is a badge on the picture. Several (pets) are listed in full
+  // under the name, as is a yut set's, whose sticks fill the picture.
+  const listed = effects.length > 1 || item.slot === "yut";
   const content = (
     <>
       <span className="avatar-shop-item-image">
         <AvatarItemPreview item={item} character={character} />
-        <span className="avatar-shop-item-gender">
-          {avatarGenderLabel(item)}
-        </span>
-        {effects.length === 1 && (
+        {item.slot !== "yut" && (
+          <span className="avatar-shop-item-gender">
+            {avatarGenderLabel(item)}
+          </span>
+        )}
+        {effects.length > 0 && !listed && (
           <span
             className="avatar-shop-item-effect"
             title={effects.map(describeAvatarEffect).join(", ")}
@@ -62,8 +67,7 @@ export default function AvatarShopItemCard({
       <span className="avatar-studio-item-name avatar-shop-item-name">
         {item.label}
       </span>
-      {effects.length > 1 && (
-        // Several effects (pets) are listed in full under the name.
+      {effects.length > 0 && listed && (
         <span
           className="avatar-shop-item-effect-list"
           title={effects.map(describeAvatarEffect).join(", ")}

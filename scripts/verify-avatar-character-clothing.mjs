@@ -47,7 +47,7 @@ assert.equal(previous.top,unisex.value,"repair leaves stored input untouched");
 assert.equal(restoreAvatarLook({...boy,hairStyle:longHair.value}).hairStyle,longHair.value,"historical geometry-valid reads remain intact");
 for(const item of AVATAR_ITEMS.filter(item=>item.slot==='accessory')) assert(['hat','accessory','glasses','wings'].includes(avatarAccessoryGroup(item)));
 // Wings are their own group so they can be filtered; every wing value is one the back layer paints.
-for(const item of AVATAR_ITEMS.filter(item=>item.slot==='accessory')) assert.equal(avatarAccessoryGroup(item)==='wings', item.value.startsWith('mm-wings-'), item.id);
+for(const item of AVATAR_ITEMS.filter(item=>item.slot==='accessory')) assert.equal(avatarAccessoryGroup(item)==='wings', /^mm-(?:xmas-snow-)?wings/.test(item.value), item.id);
 assert(AVATAR_ACCESSORY_GROUPS.some(group=>group.key==='wings'&&group.label==='날개'));
 assert.equal(skirts.length, 1);
 for (const skirt of skirts) {

@@ -406,6 +406,7 @@ async function verifySpectatorRules(roomRef) {
     await denied(roomCommand('a', room, 'start'), ['failed-precondition']);
     for (const player of room.players.slice(1)) room = (await roomCommand(player.uid.slice(4), room, 'ready', { ready: true })).room;
     await db.doc(`${base}/yut_players/${uid('a')}`).update({ lastCommandAtMs: 0 });
+    await db.doc(`users/${uid('b')}`).update({ avatar: { lookHash: 'gear', look: { yut: 'mm-yut-dragon' } }, avatarEffects: { schemaVersion: 1, lookHash: 'gear', values: { 'yut-boost': 1 } } });
     const startRequest = request('a', { action: 'start', requestKey: key(), roomId: room.id, expectedRevision: room.revision });
     identityReads.length = 0; identityWrites.length = 0;
     room = (await countedHandlers.commandYutRoom(startRequest)).room;
@@ -423,6 +424,11 @@ async function verifySpectatorRules(roomRef) {
     readBudget.stale = { reads: identityReads.length, writes: identityWrites.length };
     console.log('YUT_COMMAND_DOCUMENT_BUDGET excluding shared session guard: ' + JSON.stringify(readBudget));
     assert.equal(room.rulesVersion, 2); assert.equal(room.pieceCount, 2);
+    // The yut set and its effects are fixed per player when the match starts.
+    for (const player of room.players) {
+      assert.equal(player.yutStick, player.uid === uid('b') ? 'mm-yut-dragon' : undefined);
+      assert.deepEqual(player.avatarEffects, player.uid === uid('b') ? { 'yut-boost': 1 } : undefined);
+    }
     assert.equal(room.players.every(player => player.pieces.length === 2), true);
     await denied(roomCommand('a', room, 'seat', { seat: 1, blocked: false }), ['failed-precondition']);
     const managed = await deployed.getYutManagement.run(request('teacher'));

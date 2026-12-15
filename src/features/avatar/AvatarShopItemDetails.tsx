@@ -17,7 +17,8 @@ export default function AvatarShopItemDetails({
     <div className="avatar-shop-item-details">
       <strong>{item.label}</strong>
       <span className="avatar-shop-item-meta">
-        {avatarItemTypeLabel(item)} · {avatarGenderLabel(item)}
+        {avatarItemTypeLabel(item)}
+        {item.slot === "yut" ? "" : ` · ${avatarGenderLabel(item)}`}
         {" · "}
         {item.price === 0
           ? "전 등급"
@@ -26,7 +27,7 @@ export default function AvatarShopItemDetails({
       {item.description && <p>{item.description}</p>}
       {avatarItemEffects(item.id).length > 0 && (
         <span className="avatar-shop-item-effects">
-          착용 효과 ·{" "}
+          {item.slot === "yut" ? "효과" : "착용 효과"} ·{" "}
           {avatarItemEffects(item.id).map(describeAvatarEffect).join(", ")}
         </span>
       )}

@@ -55,6 +55,10 @@ export const HAT_FIT: Readonly<Record<string, HatFit>> = {
   "mm-goguryeo-jougwan": { band: 20 },
   "mm-joseon-jeollip": { band: 23 },
   "mm-joseon-chilbo-hwagwan": { band: 14 },
+  "mm-xmas-santa-hat": { band: 25, wraps: true },
+  "mm-xmas-elf-hat": { band: 22, wraps: true },
+  "mm-xmas-tree-hat": { band: 24, wraps: true },
+  "mm-xmas-beanie": { band: 24, wraps: true },
 };
 
 /** Equal steps on both sides of the centre column keep a hat symmetric. */
@@ -93,13 +97,10 @@ export function fitHatPen(
   if (!Number.isFinite(top)) return pen;
   // Taller only as far as the top of the sprite allows.
   const sy =
-    top < band
-      ? Math.min(GROWTH, (band + drop - TOP) / (band - top))
-      : GROWTH;
+    top < band ? Math.min(GROWTH, (band + drop - TOP) / (band - top)) : GROWTH;
   let sx = sy;
   // One column past the hair; the scaled outline may land a column short.
-  if (fit.wraps && half)
-    sx = Math.max(sx, (WIDEST_HAIR_HALF_WIDTH + 1) / half);
+  if (fit.wraps && half) sx = Math.max(sx, (WIDEST_HAIR_HALF_WIDTH + 1) / half);
   sx = Math.min(
     sx,
     fit.maxWidth ?? Infinity,

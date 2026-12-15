@@ -1,4 +1,4 @@
-/** Build lossless item previews with the exact runtime pixel painter. */
+/** Build lossless item previews with the exact runtime painters. */
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -22,6 +22,9 @@ const sourceNames = [
   "scripts/render-avatar-item-previews.mjs",
   "functions/avatarCatalog.json",
   "src/features/avatar/catalog.ts",
+  ...["YutThrowScene", "yutSkins", "yutStickModels"].map(
+    (file) => `src/components/common/weplay/yut/${file}.ts`,
+  ),
   ...(await fs.readdir(path.join(root, "src/features/avatar/minimi")))
     .filter((x) => x.endsWith(".ts"))
     .sort()
@@ -114,6 +117,25 @@ import {drawMinimi,MINIMI_WIDTH,MINIMI_HEIGHT} from './src/features/avatar/minim
 import {drawMinimiBackground} from './src/features/avatar/minimi/backgrounds';
 import {drawMinimiPet} from './src/features/avatar/minimi/pets';
 import {defaultAvatarLook} from './src/features/avatar/catalog';
+import {YutThrowScene} from './src/components/common/weplay/yut/YutThrowScene';
+// Two sticks of the set on the game's own stage: round side and flat side up.
+window.renderYut=async(value)=>{
+ const size=512,host=document.createElement('div');host.style.cssText='position:absolute;left:0;top:0;width:'+size+'px;height:'+size+'px';document.body.replaceChildren(host);
+ const stage=new YutThrowScene(host,new Set(),()=>{},()=>{throw new Error('No WebGL')},undefined,undefined,value==='mm-none'?undefined:value);
+ stage.update({throwKey:'preview',sticks:[false,true,false,false],rolling:false,skin:value==='mm-none'?undefined:value});
+ // The painted grain of the wooden set arrives as an image.
+ await new Promise(resolve=>setTimeout(resolve,value==='mm-none'?1500:50));
+ stage.cancelFrame();stage.schedule=()=>{};
+ const reach=1.08/Math.sin((stage.camera.fov*Math.PI)/360);
+ stage.camera.position.set(0,reach*.9,reach*.45);stage.camera.lookAt(0,0,0);
+ stage.landing?.reset();
+ for(const extra of [stage.dust,...stage.trails])extra.visible=false;
+ stage.groups.forEach((stick,index)=>{stick.visible=index<2;stick.position.set(index?.36:-.36,.12,index?-.06:.06);stick.rotation.set(0,-.42,index?Math.PI:0,'YXZ');});
+ stage.renderer.render(stage.world,stage.camera);
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';
+ ctx.drawImage(stage.renderer.domElement,0,0,256,256);stage.dispose();
+ return canvas.toDataURL('image/png');
+};
 window.renderItem=(item,character)=>{
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
  const optional=item.slot==='background'||item.slot==='pet';
@@ -145,7 +167,14 @@ window.renderItem=(item,character)=>{
   platform: "browser",
   define: { "import.meta.env.BASE_URL": '"/"' },
 });
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
+  if (
+    /^\/[\w/.-]+\.webp$/.test(req.url.split("?")[0]) &&
+    !req.url.includes("..")
+  )
+    return res
+      .writeHead(200, { "Content-Type": "image/webp" })
+      .end(await fs.readFile(path.join(root, "public", req.url.split("?")[0])));
   if (req.url === "/stage.js")
     return res
       .writeHead(200, { "Content-Type": "text/javascript" })
@@ -163,6 +192,11 @@ const browser = await playwright.chromium.launch({
   channel:
     process.env.PLAYWRIGHT_BROWSER_CHANNEL ||
     (process.platform === "win32" ? "msedge" : undefined),
+  args: [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader",
+    "--ignore-gpu-blocklist",
+  ],
 });
 try {
   const page = await browser.newPage();
@@ -182,14 +216,32 @@ try {
     sources,
     items: [],
   };
+  // A yut set looks the same beside either character.
+  const yutBytes = new Map();
   for (const entry of entries) {
-    const data = await page.evaluate(
-      ({ item, character }) => window.renderItem(item, character),
-      entry,
-    );
-    const bytes = await sharp(Buffer.from(data.split(",")[1], "base64"))
-      .webp({ lossless: true, effort: 6 })
-      .toBuffer();
+    const yut = entry.item.slot === "yut";
+    let bytes = yut ? yutBytes.get(entry.item.value) : undefined;
+    if (!bytes) {
+      const data = await page.evaluate(
+        ({ item, character }) =>
+          item.slot === "yut"
+            ? window.renderYut(item.value)
+            : window.renderItem(item, character),
+        entry,
+      );
+      const png = Buffer.from(data.split(",")[1], "base64");
+      // The shaded 3D picture keeps 160 colours to stay as light as pixel art.
+      bytes = await sharp(
+        yut
+          ? await sharp(png)
+              .png({ palette: true, colours: 160, dither: 0.6 })
+              .toBuffer()
+          : png,
+      )
+        .webp({ lossless: true, effort: 6 })
+        .toBuffer();
+      if (yut) yutBytes.set(entry.item.value, bytes);
+    }
     const target = path.join(destination, entry.file);
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, bytes);

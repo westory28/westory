@@ -6,23 +6,30 @@
  * AVATAR_EFFECT_LIMITS in functions/studentAvatarCatalog.js.
  */
 export type AvatarEffectKind =
+  | "yut-geol"
   | "yut-yut"
   | "yut-mo"
   | "yut-back"
+  | "yut-boost"
   | "rhythm-perfect"
   | "rhythm-shield";
 export interface AvatarEffect {
   kind: AvatarEffectKind;
-  /** A percentage, except "rhythm-shield", which counts misses forgiven. */
+  /**
+   * A percentage, except "rhythm-shield", which counts misses forgiven, and
+   * "yut-boost", which counts extra 확률 올리기 uses.
+   */
   percent: number;
 }
 export type AvatarEffectValues = Partial<Record<AvatarEffectKind, number>>;
 
 export const AVATAR_EFFECT_LIMITS: Readonly<Record<AvatarEffectKind, number>> =
   Object.freeze({
+    "yut-geol": 30,
     "yut-yut": 30,
     "yut-mo": 30,
     "yut-back": 20,
+    "yut-boost": 1,
     "rhythm-perfect": 20,
     "rhythm-shield": 3,
   });
@@ -66,3 +73,8 @@ export function savedAvatarEffects(profile: unknown): AvatarEffectValues {
   }
   return result;
 }
+
+/** The yut set of the saved avatar, read from the same profile document. */
+export const savedAvatarYut = (profile: unknown): unknown =>
+  (profile as { avatar?: { look?: { yut?: unknown } } } | null | undefined)
+    ?.avatar?.look?.yut;

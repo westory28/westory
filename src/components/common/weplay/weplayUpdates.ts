@@ -21,6 +21,14 @@ export type WeplayUpdate = {
 
 export const WEPLAY_UPDATES: readonly WeplayUpdate[] = [
   {
+    gameId: "joseon-yut",
+    date: "2026-12-15",
+    kind: "update",
+    headline: "새 윷 11종",
+    summary:
+      "아바타 상점 게임 탭에서 윷을 골라 던져요. 윷마다 무늬도, 바닥에 떨어질 때 효과도 달라요.",
+  },
+  {
     gameId: "yongmo-pagi",
     date: "2026-12-06",
     kind: "new",

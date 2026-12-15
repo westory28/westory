@@ -421,6 +421,336 @@ function palaceYard(p: Painter, frame: number) {
   }
 }
 
+/** A lit string of bulbs sagging between two points; bulbs take turns. */
+const BULBS = ["#ff5d55", "#ffd45c", "#5ad08a", "#6bb8ff", "#ff9fd0"];
+const bulbString = (
+  p: Painter,
+  frame: number,
+  x0: number,
+  x1: number,
+  y: number,
+  sag: number,
+  every = 5,
+) => {
+  for (let x = x0; x <= x1; x++) {
+    const t = (x - x0) / Math.max(1, x1 - x0);
+    const wire = y + Math.round(4 * sag * t * (1 - t));
+    p.rect(x, wire, 1, 1, "#3a4154");
+    const i = Math.round((x - x0) / every);
+    if ((x - x0) % every) continue;
+    const lit = (Math.floor(frame / 4) + i) % 3 !== 0;
+    const color = BULBS[mod(i, BULBS.length)];
+    p.rect(x, wire + 1, 2, 2, lit ? color : "#7c8092");
+    if (lit) p.rect(x, wire + 1, 1, 1, "#fff8e0");
+  }
+};
+
+const snowflakes = (p: Painter, frame: number, count: number, speed = 0.6) =>
+  falling(p, frame, count, speed, (x, y, i) => {
+    p.rect(x, y, 1, 1, "#ffffff");
+    if (i % 5 === 0) {
+      p.rect(x - 1, y, 3, 1, "#ffffff");
+      p.rect(x, y - 1, 1, 3, "#ffffff");
+    }
+  });
+
+/** A snow-topped fir drawn in stacked tiers. */
+const firTree = (
+  p: Painter,
+  x: number,
+  ground: number,
+  height: number,
+  colors: readonly [string, string, string],
+  snow = true,
+) => {
+  p.rect(x - 2, ground - 6, 4, 6, "#6b4630");
+  const tiers = Math.max(3, Math.round(height / 13));
+  const body = height - 5;
+  for (let tier = 0; tier < tiers; tier++) {
+    const y1 = ground - 5 - Math.round((body * tier) / tiers) * 0.94;
+    const tall = Math.round(body / tiers) + 5;
+    const wide = Math.round((height / 2.5) * (1 - tier / (tiers + 0.6)));
+    for (let row = 0; row < tall; row++) {
+      const half = Math.max(1, Math.round((wide * (row + 1)) / tall));
+      const y = y1 - tall + row;
+      p.rect(x - half, y, half * 2, 1, colors[1]);
+      p.rect(x - half, y, Math.ceil(half * 0.7), 1, colors[0]);
+      p.rect(
+        x + Math.ceil(half * 0.5),
+        y,
+        Math.floor(half * 0.5),
+        1,
+        colors[2],
+      );
+      if (snow && row >= tall - 2)
+        for (let k = -half; k < half; k += 5)
+          p.rect(x + k + (row % 2), y, 3, 1, "#f5faff");
+    }
+  }
+};
+
+function christmasTreeSquare(p: Painter, frame: number) {
+  sky(p, ["#1b2147", "#232c5a", "#2e3a70", "#3d4c86", "#55659c"], 82);
+  const { left, right, top } = p.bounds;
+  for (let i = 0; i < 26; i++) {
+    const x = left + Math.floor(noise(i + 61) * (right - left));
+    const y = top + Math.floor(noise(i + 73) * (48 - top));
+    p.rect(x, y, 1, 1, (frame + i * 7) % 18 < 3 ? "#ffffff" : "#b7c2ee");
+  }
+  // Shops around the square, their windows lit.
+  repeatAcross(p, 32, -4, (x, i) => {
+    const tall = 30 + mod(i * 7, 3) * 5;
+    const wall = ["#8a4f4a", "#6d5a86", "#4f6e8d"][mod(i, 3)];
+    const y = 84 - tall;
+    p.rect(x, y, 28, tall, wall);
+    p.rect(x - 2, y - 3, 32, 4, "#f1f6ff");
+    p.rect(x, y + 1, 28, 1, "#c7d3ea");
+    for (let row = 0; row < 2; row++)
+      for (const dx of [4, 16]) {
+        const lit = mod(i * 3 + row + dx, 4) !== 0;
+        p.rect(x + dx, y + 6 + row * 11, 8, 7, lit ? "#ffd98a" : "#39405e");
+        p.rect(x + dx + 4, y + 6 + row * 11, 1, 7, "#4b3b42");
+        p.rect(x + dx, y + 9 + row * 11, 8, 1, "#4b3b42");
+      }
+  });
+  p.band(84, p.bounds.bottom, "#e8effa");
+  p.band(84, 85, "#cdd9ec");
+  repeatAcross(p, 15, 3, (x, i) =>
+    p.ellipse(x, 88 + (i % 3) * 8, 6, 1, "#d3deef"),
+  );
+  // The great tree behind the avatar with a star, garlands and baubles.
+  firTree(p, 40, 92, 88, ["#3f9a5a", "#2c7a48", "#1f5c38"]);
+  const trim = [
+    [30, 34],
+    [47, 41],
+    [36, 48],
+    [52, 56],
+    [26, 57],
+    [43, 63],
+    [20, 73],
+    [58, 73],
+    [33, 72],
+    [48, 79],
+    [15, 84],
+    [64, 85],
+  ] as const;
+  trim.forEach(([x, y], i) => {
+    const lit = (Math.floor(frame / 4) + i) % 3 !== 0;
+    p.ellipse(x, y, 1.6, 1.6, BULBS[i % BULBS.length]);
+    if (lit) p.rect(x - 1, y - 1, 1, 1, "#ffffff");
+  });
+  const glow = Math.floor(frame / 5) % 2;
+  p.rect(39, 0, 2, 9, "#ffe98a");
+  p.rect(36, 3, 8, 2, "#ffe98a");
+  p.rect(37, 2, 6, 5, "#ffd24a");
+  if (glow) {
+    p.rect(39, -4, 2, 2, "#fff6c8");
+    p.rect(31, 3, 2, 2, "#fff6c8");
+    p.rect(47, 3, 2, 2, "#fff6c8");
+  }
+  // Presents at the foot of the tree.
+  for (const [x, w, h, box, ribbon] of [
+    [8, 10, 9, "#d2443e", "#ffe08a"],
+    [66, 9, 11, "#3f7fc4", "#fff3dd"],
+    [76, 11, 7, "#8d5bb5", "#ffd0e4"],
+    [-4, 10, 7, "#3f9a55", "#ffe08a"],
+  ] as const) {
+    p.rect(x, 100 - h, w, h, box);
+    p.rect(x + Math.floor(w / 2) - 1, 100 - h, 2, h, ribbon);
+    p.rect(x, 100 - Math.ceil(h / 2) - 1, w, 1, ribbon);
+    p.rect(x + Math.floor(w / 2) - 3, 98 - h, 2, 2, ribbon);
+    p.rect(x + Math.floor(w / 2) + 1, 98 - h, 2, 2, ribbon);
+  }
+  bulbString(p, frame, left, right, top + 8, 5);
+  snowflakes(p, frame, 46);
+}
+
+function santaVillage(p: Painter, frame: number) {
+  sky(p, ["#10183a", "#17224f", "#203063", "#2d4379", "#42609a"], 84);
+  const { left, right, top } = p.bounds;
+  for (let i = 0; i < 40; i++) {
+    const x = left + Math.floor(noise(i + 301) * (right - left));
+    const y = top + Math.floor(noise(i + 317) * (56 - top));
+    p.rect(x, y, 1, 1, (frame + i * 5) % 20 < 4 ? "#ffffff" : "#a9b7ea");
+  }
+  p.ellipse(right - 20, top + 18, 9, 9, "#fff4cf");
+  p.ellipse(right - 23, top + 15, 2, 1.6, "#eedfa6");
+  p.ellipse(right - 17, top + 21, 1.4, 1.2, "#eedfa6");
+  // A sleigh and two reindeer cross in front of the moon.
+  const span = right - left + 70;
+  const sx = right + 20 - mod(frame * 0.6, span);
+  const sy = top + 22 + Math.round(Math.sin(frame / 10) * 2);
+  const dark = "#0b1230";
+  for (const dx of [0, 9]) {
+    p.rect(sx + dx, sy + 2, 6, 2, dark);
+    p.rect(sx + dx - 2, sy, 2, 3, dark);
+    p.rect(sx + dx - 2, sy - 2, 1, 2, dark);
+    p.rect(sx + dx, sy + 4, 1, 2, dark);
+    p.rect(sx + dx + 5, sy + 4, 1, 2, dark);
+  }
+  p.rect(sx - 3, sy + 1, 1, 1, "#ff5d55");
+  p.rect(sx + 15, sy + 2, 5, 1, "#5d6a9a");
+  p.rect(sx + 20, sy + 1, 11, 4, dark);
+  p.rect(sx + 29, sy - 2, 2, 4, dark);
+  p.rect(sx + 22, sy - 2, 3, 3, "#c03a38");
+  p.rect(sx + 26, sy - 1, 3, 2, "#7a5236");
+  p.rect(sx + 19, sy + 6, 13, 1, dark);
+  // Snowy hills, then cottages with smoking chimneys.
+  repeatAcross(p, 54, 12, (x, i) =>
+    p.ellipse(x, 88, 34, 18 + mod(i, 2) * 6, "#6f88bd"),
+  );
+  repeatAcross(p, 40, -12, (x, i) => {
+    const y = 64 + mod(i, 2) * 4;
+    p.rect(
+      x,
+      y + 10,
+      26,
+      84 - y - 8,
+      ["#a2624d", "#8f6a52", "#7d5a74"][mod(i, 3)],
+    );
+    for (let row = 0; row < 12; row++)
+      p.rect(x + 12 - row - 2, y + row - 2, (row + 2) * 2 + 1, 1, "#f2f7ff");
+    p.rect(x - 2, y + 10, 30, 1, "#c4d2ea");
+    p.rect(x + 18, y - 4, 4, 8, "#7a4b40");
+    p.rect(x + 17, y - 5, 6, 2, "#f2f7ff");
+    for (let k = 0; k < 4; k++) {
+      const rise = mod(frame * 0.25 + k * 5 + i * 3, 20);
+      p.ellipse(
+        x + 20 + Math.sin((rise + i) / 3) * 2,
+        y - 7 - rise,
+        1 + rise / 9,
+        1 + rise / 12,
+        "#8fa2cc",
+      );
+    }
+    const warm = (Math.floor(frame / 6) + i) % 5 ? "#ffd27a" : "#ffbf5a";
+    p.rect(x + 4, y + 13, 6, 6, warm);
+    p.rect(x + 6, y + 13, 1, 6, "#4b3b42");
+    p.rect(x + 4, y + 16, 6, 1, "#4b3b42");
+    p.rect(x + 15, y + 12, 6, 84 - y - 10, "#5a3a2c");
+    p.ellipse(x + 18, y + 14.5, 1.6, 1.6, "#3f9a55");
+    p.rect(x + 18, y + 16, 1, 1, "#e0443e");
+  });
+  for (const [x, h] of [
+    [-6, 34],
+    [86, 38],
+    [-34, 30],
+    [112, 32],
+  ] as const)
+    firTree(p, x, 92, h, ["#3b7d63", "#2b6350", "#1f4b3e"]);
+  p.band(88, p.bounds.bottom, "#eaf1fc");
+  p.band(88, 89, "#c9d7ee");
+  repeatAcross(p, 17, 5, (x, i) =>
+    p.ellipse(x, 93 + (i % 3) * 8, 7, 1, "#d2def1"),
+  );
+  // Lanterns along the path.
+  for (const x of [8, 72]) {
+    p.rect(x, 80, 2, 20, "#3a3346");
+    p.rect(x - 2, 75, 6, 7, "#3a3346");
+    p.rect(x - 1, 76, 4, 5, Math.floor(frame / 5) % 2 ? "#ffe08a" : "#ffd066");
+    p.rect(x - 2, 74, 6, 1, "#f2f7ff");
+  }
+  snowflakes(p, frame, 40, 0.5);
+}
+
+function fireplaceRoom(p: Painter, frame: number) {
+  p.band(p.bounds.top, 88, "#7a3f3c");
+  repeatAcross(p, 10, 0, (x, i) =>
+    p.rect(
+      x,
+      p.bounds.top,
+      5,
+      88 - p.bounds.top,
+      i % 2 ? "#84474a" : "#7f4341",
+    ),
+  );
+  p.band(80, 88, "#5b3428");
+  p.band(80, 81, "#8a5740");
+  p.band(88, p.bounds.bottom, "#9c6a42");
+  for (const y of [93, 99, 106, 114]) p.band(y, y + 1, "#85573a");
+  // Snow falls past the windows on both sides.
+  repeatAcross(p, 120, -34, (x) => {
+    p.rect(x - 2, 22, 26, 36, "#e7d6bd");
+    p.clip(x, 24, 22, 32, () => {
+      p.rect(x, 24, 22, 32, "#26376b");
+      p.rect(x, 48, 22, 8, "#dfe9f8");
+      for (let i = 0; i < 12; i++)
+        p.rect(
+          x + Math.floor(noise(i + 11) * 22),
+          24 + mod(noise(i + 23) * 32 + frame * (0.3 + noise(i) * 0.3), 32),
+          1,
+          1,
+          "#ffffff",
+        );
+    });
+    p.rect(x + 10, 24, 2, 32, "#e7d6bd");
+    p.rect(x, 39, 22, 2, "#e7d6bd");
+    p.rect(x - 4, 58, 30, 3, "#c9b493");
+  });
+  // Brick hearth.
+  p.rect(6, 34, 68, 54, "#a8584a");
+  for (let y = 36, row = 0; y < 88; y += 4, row++)
+    for (let x = 6 + (row % 2) * 4; x < 74; x += 8) {
+      p.rect(x, y, 1, 3, "#8a4238");
+      if (x === 6 + (row % 2) * 4) p.rect(6, y + 3, 68, 1, "#8a4238");
+    }
+  p.rect(2, 29, 76, 5, "#6b4330");
+  p.rect(2, 29, 76, 1, "#95644a");
+  p.rect(18, 50, 44, 38, "#2a1a1c");
+  p.rect(20, 52, 40, 36, "#3a2022");
+  p.ellipse(40, 84, 17, 9, "#5c2a22");
+  // Logs and a dancing fire.
+  p.rect(26, 83, 28, 4, "#6b4630");
+  p.rect(30, 80, 20, 3, "#83583c");
+  for (let i = 0; i < 9; i++) {
+    const x = 28 + i * 3;
+    const flick =
+      Math.sin(frame * 0.9 + i * 1.7) + Math.sin(frame * 0.5 + i * 2.9);
+    const tall = 9 + (4 - Math.abs(i - 4)) * 2.4 + flick * 2.2;
+    p.rect(x - 1, 82 - tall, 4, tall, "#f2682c");
+    p.rect(x, 82 - tall * 0.7, 2, tall * 0.7, "#ffab3d");
+    if (i > 1 && i < 7) p.rect(x, 82 - tall * 0.36, 2, tall * 0.36, "#ffe58a");
+  }
+  // Stockings under the mantel.
+  for (const [x, color] of [
+    [10, "#d2352f"],
+    [66, "#3f8f4e"],
+  ] as const) {
+    p.rect(x, 36, 6, 3, "#fffaf2");
+    p.rect(x + 1, 39, 5, 8, color);
+    p.rect(x - 2, 45, 8, 4, color);
+    p.rect(x - 2, 47, 2, 2, "#fffaf2");
+  }
+  // Garland, candles and a wreath on the mantel.
+  repeatAcross(p, 4, 0, (x, i) => {
+    if (x < 3 || x > 74) return;
+    p.ellipse(x, 30 + (i % 2), 2.4, 1.8, i % 2 ? "#2f7d48" : "#3f9a55");
+    const lit = (Math.floor(frame / 4) + i) % 3 !== 0;
+    if (i % 2 === 0)
+      p.rect(x, 31, 2, 2, lit ? BULBS[mod(i / 2, BULBS.length)] : "#7c8092");
+  });
+  for (const x of [8, 70]) {
+    p.rect(x, 21, 3, 8, "#fff3dd");
+    p.rect(x + 1, 18 - (Math.floor(frame / 3) % 2), 1, 3, "#ffcf5c");
+  }
+  p.ellipse(40, 17, 9, 9, "#2f7d48");
+  p.ellipse(40, 17, 7, 7, "#3f9a55");
+  p.ellipse(40, 17, 4, 4, "#7f4341");
+  for (const [x, y] of [
+    [33, 13],
+    [46, 12],
+    [47, 20],
+    [34, 21],
+  ])
+    p.rect(x, y, 2, 2, "#e0443e");
+  p.rect(37, 23, 6, 3, "#d2352f");
+  p.rect(39, 25, 2, 4, "#a0222b");
+  // A rug under the avatar.
+  p.ellipse(40, 106, 44, 8, "#b43c3a");
+  p.ellipse(40, 106, 38, 6, "#f0dcc0");
+  p.ellipse(40, 106, 33, 5, "#3f8f4e");
+}
+
 const SCENES: Readonly<Record<string, (p: Painter, frame: number) => void>> =
   Object.freeze({
     "mm-bg-classroom": classroom,
@@ -430,6 +760,9 @@ const SCENES: Readonly<Record<string, (p: Painter, frame: number) => void>> =
     "mm-bg-blossom": blossomPath,
     "mm-bg-starry": starryNight,
     "mm-bg-palace": palaceYard,
+    "mm-bg-xmas-tree": christmasTreeSquare,
+    "mm-bg-xmas-village": santaVillage,
+    "mm-bg-xmas-fireplace": fireplaceRoom,
   });
 
 export const MINIMI_BACKGROUND_VALUES = Object.freeze([
@@ -472,6 +805,18 @@ export const MINIMI_BACKGROUND_GROUND = GROUND;
 const SCENE_FOCUS: Readonly<Record<string, { veil: string; glow: string }>> =
   Object.freeze({
     "mm-bg-starry": {
+      veil: "rgba(255, 255, 255, 0.05)",
+      glow: "rgba(255, 255, 255, 0.05)",
+    },
+    "mm-bg-xmas-tree": {
+      veil: "rgba(255, 255, 255, 0.05)",
+      glow: "rgba(255, 255, 255, 0.05)",
+    },
+    "mm-bg-xmas-village": {
+      veil: "rgba(255, 255, 255, 0.05)",
+      glow: "rgba(255, 255, 255, 0.05)",
+    },
+    "mm-bg-xmas-fireplace": {
       veil: "rgba(255, 255, 255, 0.05)",
       glow: "rgba(255, 255, 255, 0.05)",
     },

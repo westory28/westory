@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import useWeplaySoundEffects from "./useWeplaySoundEffects";
+import type { YutLandingTone } from "./yut/yutSkins";
 
 /** Shares the existing mute, gesture, visibility and bounded-voice lifecycle. */
 export default function useYutSoundEffects() {
@@ -10,7 +11,11 @@ export default function useYutSoundEffects() {
     [play],
   );
   const impact = useCallback(
-    (index = 0) => play("yut-impact", [0.94, 1.08, 0.99, 1.14][index % 4]),
+    (index = 0, tone?: YutLandingTone) => {
+      const rate = [0.94, 1.08, 0.99, 1.14][index % 4];
+      play("yut-impact", rate);
+      if (tone) play(`yut-land-${tone}`, rate);
+    },
     [play],
   );
   const step = useCallback(

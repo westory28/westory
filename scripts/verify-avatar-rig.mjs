@@ -16,6 +16,7 @@ export { resolveMinimiRig, kneeRow, limbFrame, MINIMI_KNEE_ROW } from './src/fea
 export { TOPS, BOTTOMS } from './src/features/avatar/minimi/wardrobe';
 export { hanbokHatHairLine } from './src/features/avatar/minimi/hanbok';
 export { WING_ACCESSORIES } from './src/features/avatar/minimi/wings';
+export { CHRISTMAS_BACK_ACCESSORIES, christmasHatHairLine } from './src/features/avatar/minimi/christmas';
 export { HAIRPIN_ACCESSORIES } from './src/features/avatar/minimi/joseonHair';
 export { defaultAvatarLook, AVATAR_ITEMS, avatarAccessoryGroup } from './src/features/avatar/catalog';`,
     resolveDir: root,
@@ -39,6 +40,8 @@ const {
   TOPS,
   BOTTOMS,
   hanbokHatHairLine,
+  christmasHatHairLine,
+  CHRISTMAS_BACK_ACCESSORIES,
   WING_ACCESSORIES,
   HAIRPIN_ACCESSORIES,
   defaultAvatarLook,
@@ -48,6 +51,9 @@ const {
   "data:text/javascript;base64," +
     Buffer.from(outputFiles[0].contents).toString("base64")
 );
+
+// Everything worn on the back follows the torso and stays behind the figure.
+const BACK_ACCESSORIES = [...WING_ACCESSORIES, ...CHRISTMAS_BACK_ACCESSORIES];
 
 /** The subset of CanvasRenderingContext2D the painter uses, on whole pixels. */
 function raster() {
@@ -195,10 +201,10 @@ const moved = (image, [dx, dy], look, motion) => {
     }
   return out;
 };
-// Wings hang from the back, so they follow the torso; other accessories the head.
+// Wings and sacks hang from the back, so they follow the torso; other accessories the head.
 const attachedTo = {
   accessory: (rig, value) =>
-    WING_ACCESSORIES.includes(value) ? rig.body : rig.head,
+    BACK_ACCESSORIES.includes(value) ? rig.body : rig.head,
   hairStyle: (rig) => rig.head,
   expression: (rig) => rig.head,
   top: (rig) => rig.body,
@@ -276,7 +282,10 @@ for (const bottom of V.bottom) {
 // 3. A hat keeps covering the crown when the head moves under it.
 let hats = 0;
 for (const accessory of V.accessory) {
-  const brim = accessory === "mm-cap" ? 21 : hanbokHatHairLine(accessory);
+  const brim =
+    accessory === "mm-cap"
+      ? 21
+      : christmasHatHairLine(accessory) || hanbokHatHairLine(accessory);
   if (!brim) continue;
   for (const hairStyle of V.hairStyle)
     for (const motion of [
@@ -455,7 +464,7 @@ for (const pose of V.pose) {
 // stay small: between the ears and the waist, a few pixels past the arms.
 let wingChecks = 0;
 const ink = hex("#262331");
-for (const accessory of WING_ACCESSORIES)
+for (const accessory of BACK_ACCESSORIES)
   for (const character of V.character)
     for (const pose of V.pose)
       for (const [index, motion] of [{}, ...motions].entries())
@@ -473,7 +482,8 @@ for (const accessory of WING_ACCESSORIES)
           if (!added) fail("Wings hidden entirely", { ...look, accessory }, motion);
           wingChecks++;
         }
-for (const accessory of WING_ACCESSORIES) {
+// A sack hangs over one shoulder, so only the winged pairs have a fixed size.
+for (const accessory of BACK_ACCESSORIES.filter((value) => value !== "mm-xmas-gift-sack")) {
   const look = { ...girl, accessory };
   const wings = paint(look, { itemOnly: "accessory" });
   const bare = paint({ ...girl, accessory: "mm-none" });

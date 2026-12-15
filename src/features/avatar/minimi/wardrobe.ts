@@ -33,7 +33,12 @@ export type TopCut =
   | "heritage-daeryebok"
   | "fantasy-mage"
   | "fantasy-knight"
-  | "fantasy-idol";
+  | "fantasy-idol"
+  | "xmas-santa"
+  | "xmas-nordic"
+  | "xmas-reindeer"
+  | "xmas-elf"
+  | "xmas-snow";
 export const TOPS: Record<
   string,
   { palette: PixelPalette; cut: TopCut; long: boolean }
@@ -208,6 +213,31 @@ export const TOPS: Record<
     cut: "fantasy-idol",
     long: true,
   },
+  "mm-xmas-santa-coat": {
+    palette: ["#f5867c", "#d2352f", "#a0222b", "#6a1522"],
+    cut: "xmas-santa",
+    long: true,
+  },
+  "mm-xmas-nordic-sweater": {
+    palette: ["#7fc08f", "#33805a", "#235d43", "#153d2d"],
+    cut: "xmas-nordic",
+    long: true,
+  },
+  "mm-xmas-reindeer-hoodie": {
+    palette: ["#d9ab7c", "#a9713f", "#7f5230", "#4f3222"],
+    cut: "xmas-reindeer",
+    long: true,
+  },
+  "mm-xmas-elf-vest": {
+    palette: ["#93cf7b", "#3f8f4e", "#2b6b3d", "#1b4729"],
+    cut: "xmas-elf",
+    long: true,
+  },
+  "mm-xmas-snow-coat": {
+    palette: ["#f2faff", "#c3def5", "#93b9e0", "#5d85b5"],
+    cut: "xmas-snow",
+    long: true,
+  },
 };
 export const BOTTOMS: Record<
   string,
@@ -312,6 +342,21 @@ export const BOTTOMS: Record<
     cut: "skirt",
     detail: "sakura-frill",
   },
+  "mm-xmas-santa-pants": {
+    palette: ["#f5867c", "#d2352f", "#a0222b", "#6a1522"],
+    cut: "trousers",
+    detail: "xmas-fur",
+  },
+  "mm-xmas-tartan-skirt": {
+    palette: ["#f5867c", "#c2332f", "#932430", "#5f1722"],
+    cut: "skirt",
+    detail: "xmas-tartan",
+  },
+  "mm-xmas-elf-shorts": {
+    palette: ["#93cf7b", "#3f8f4e", "#2b6b3d", "#1b4729"],
+    cut: "shorts",
+    detail: "xmas-candy",
+  },
 };
 export const SHOES: Record<
   string,
@@ -327,7 +372,10 @@ export const SHOES: Record<
       | "flower"
       | "straw"
       | "traditionalBoot"
-      | "starBoot";
+      | "starBoot"
+      | "xmasSantaBoot"
+      | "xmasFurBoot"
+      | "xmasElf";
   }
 > = {
   "mm-ribbon-flats": {
@@ -373,6 +421,18 @@ export const SHOES: Record<
   "mm-starlight-boots": {
     palette: ["#7c8ed0", "#2e3b78", "#222b5c", "#151b3e"],
     cut: "starBoot",
+  },
+  "mm-xmas-santa-boots": {
+    palette: ["#6a6675", "#34313f", "#24222d", "#15141b"],
+    cut: "xmasSantaBoot",
+  },
+  "mm-xmas-elf-shoes": {
+    palette: ["#93cf7b", "#3f8f4e", "#2b6b3d", "#1b4729"],
+    cut: "xmasElf",
+  },
+  "mm-xmas-fur-boots": {
+    palette: ["#d8ecfb", "#7fb0dc", "#5584b4", "#345c86"],
+    cut: "xmasFurBoot",
   },
 };
 

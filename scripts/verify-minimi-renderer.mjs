@@ -33,6 +33,7 @@ import {drawMinimi,MINIMI_WIDTH as W,MINIMI_HEIGHT as H,MINIMI_VALUES as V,creat
 import {defaultAvatarLook,AVATAR_ITEMS} from './src/features/avatar/catalog';
 import {hanbokHatHairLine,HANBOK_ACCESSORIES} from './src/features/avatar/minimi/hanbok';
 import {WING_ACCESSORIES} from './src/features/avatar/minimi/wings';
+import {CHRISTMAS_BACK_ACCESSORIES,christmasHatHairLine} from './src/features/avatar/minimi/christmas';
 import {HAT_FIT,WIDEST_HAIR_HALF_WIDTH} from './src/features/avatar/minimi/hatFit';
 window.run=async()=>{
 const assert=(condition,message)=>{if(!condition)throw Error(message)};
@@ -54,7 +55,7 @@ let headwearChecks=0;
 for(const character of V.character)for(const hairStyle of V.hairStyle)for(const accessory of V.accessory)for(const pose of V.pose)for(const skinTone of V.skinTone){
  const look={...defaultAvatarLook(character),hairStyle,accessory,pose,skinTone};const full=pixels(look).slice();
  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(full[(y*W+x)*4+3])assert(x>0&&x<W-1&&y>0&&y<H-1,'Headwear clipping: '+JSON.stringify(look));
- const brim=accessory==='mm-cap'?21:hanbokHatHairLine(accessory);
+ const brim=accessory==='mm-cap'?21:christmasHatHairLine(accessory)||hanbokHatHairLine(accessory);
  if(brim){drawMinimi(ctx,look,{itemOnly:'accessory'});const hat=ctx.getImageData(0,0,W,H).data;for(let y=0;y<brim;y++)for(let x=0;x<W;x++){const n=(y*W+x)*4;assert(full.slice(n,n+4).every((v,i)=>v===hat[n+i]),'Hair protrudes above hat: '+JSON.stringify(look));}}
  headwearChecks++;
 }
@@ -92,9 +93,9 @@ for(const [accessory,fit] of Object.entries(HAT_FIT)){
  let left=0,right=0;for(let y=fit.band+drop-3;y<=fit.band+drop;y++)for(let x=0;x<W;x++)if(data[(y*W+x)*4+3]){left=Math.max(left,40-x);right=Math.max(right,x-40)}
  assert(Math.min(left,right)>=WIDEST_HAIR_HALF_WIDTH,'Hat band narrower than the hair: '+accessory);hatSizeChecks++;
 }
-// Wings hang behind the body: every pixel of the figure is unchanged in every pose, skin and character.
+// Wings and sacks hang behind the body: every pixel of the figure is unchanged in every pose, skin and character.
 let wingFitChecks=0;
-for(const accessory of WING_ACCESSORIES)for(const character of V.character)for(const pose of V.pose)for(const skinTone of V.skinTone){
+for(const accessory of [...WING_ACCESSORIES,...CHRISTMAS_BACK_ACCESSORIES])for(const character of V.character)for(const pose of V.pose)for(const skinTone of V.skinTone){
  const look={...defaultAvatarLook(character),pose,skinTone};const bare=pixels({...look,accessory:'mm-none'}).slice(),winged=pixels({...look,accessory});
  let added=0;for(let i=0;i<bare.length;i+=4){if(bare[i+3])assert(bare.slice(i,i+4).every((v,k)=>v===winged[i+k]),'Wings cover the figure: '+JSON.stringify({...look,accessory}));else if(winged[i+3])added++}
  assert(added>20,'Wings are hidden: '+accessory);wingFitChecks++;

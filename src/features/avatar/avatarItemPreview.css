@@ -15,6 +15,10 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
+/* Yut sets are pictures of the 3D model, not pixel art. */
+.avatar-item-preview[data-slot="yut"] img {
+  image-rendering: auto;
+}
 .avatar-item-preview-unavailable {
   padding: 8px;
   color: var(--ws-muted, #64748b);

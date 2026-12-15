@@ -48,7 +48,8 @@ type AvatarBaseLook = {
 /**
  * Optional look keys, left out while they hold nothing (as the server stores
  * them): further accessories worn with `accessory` in catalog order, a
- * background and a pet. Looks without them keep their earlier shape and hash.
+ * background, a pet and the yut set thrown in 윷놀이 (game gear, never drawn
+ * on the avatar). Looks without them keep their earlier shape and hash.
  */
 export const EXTRA_ACCESSORY_KEYS = [
   "accessoryTwo",
@@ -57,7 +58,7 @@ export const EXTRA_ACCESSORY_KEYS = [
   "accessoryFive",
 ] as const;
 export const ACCESSORY_KEYS = ["accessory", ...EXTRA_ACCESSORY_KEYS] as const;
-export const OPTIONAL_AVATAR_SLOTS = ["background", "pet"] as const;
+export const OPTIONAL_AVATAR_SLOTS = ["background", "pet", "yut"] as const;
 export type AvatarAccessoryKey = (typeof ACCESSORY_KEYS)[number];
 export type AvatarOptionalSlot = (typeof OPTIONAL_AVATAR_SLOTS)[number];
 export type AvatarLook = AvatarBaseLook &
@@ -81,6 +82,8 @@ export interface AvatarItem {
   gender?: AvatarItemGender;
   accessoryGroup?: AvatarAccessoryGroup;
   wearZone?: AvatarWearZone;
+  /** A seasonal line shown together in the shop. */
+  season?: "christmas";
   /** A pet's lowest allowed price when above PET_MIN_PRICE. */
   minPrice?: number;
   description?: string;
@@ -199,6 +202,8 @@ export const AVATAR_SLOTS: { key: AvatarSlot; label: string; icon: string }[] =
     { key: "accessory", label: "장식", icon: "fa-star" },
     { key: "background", label: "배경", icon: "fa-image" },
     { key: "pet", label: "펫", icon: "fa-paw" },
+    // Gear for the games. Another game adds its own slot beside the yut sets.
+    { key: "yut", label: "게임", icon: "fa-gamepad" },
     { key: "hairTone", label: "염색", icon: "fa-palette" },
     { key: "faceShape", label: "얼굴형", icon: "fa-circle-user" },
     { key: "pose", label: "포즈", icon: "fa-person" },
