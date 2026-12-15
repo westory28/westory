@@ -553,6 +553,11 @@
 /* Each strike effect keeps its own visible length (180-480ms) inside a 600ms
    animation. They then end together with the score flight, so the browser
    finishes them in one main-thread pass instead of one pass per effect. */
+.rhythm-combo-count {
+  position: relative;
+  isolation: isolate;
+  font-size: 32px;
+}
 .rhythm-combo strong {
   display: inline-block;
   animation: rhythm-combo-pop 600ms ease-out;
@@ -1366,7 +1371,8 @@
     flex-basis: 40px;
     padding: 0 24px 4px;
   }
-  .rhythm-scorebar strong {
+  .rhythm-scorebar strong,
+  .rhythm-combo-count {
     font-size: 24px;
   }
   .rhythm-scorebar span {
@@ -1762,11 +1768,10 @@
   color: var(--rh-red);
 }
 /* Fever: the drum, the lane and the combo burn hotter with each tier
-   (10·20·50·100 combo). Only transform and opacity move; gradients, masks and
-   shadows stay still, and every flame passes touches through. */
-.rhythm-game {
-  --rh-flame-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 80'%3E%3Cpath d='M25 80C10 80 2 70 3 57C4 46 11 41 13 31C14 24 12 17 9 10C17 15 22 22 23 30C25 21 26 12 24 0C33 10 40 22 41 34C44 31 45 27 45 22C50 34 49 48 47 58C45 72 38 80 25 80Z'/%3E%3C/svg%3E");
-}
+   (10·20·50·100 combo). The fires of all four tiers are painted on canvases
+   before the first note (rhythmFirePaint.ts) and wait hidden; igniting a tier
+   only shows its surfaces. Only transform and opacity move, and every flame
+   passes touches through. */
 .rhythm-game[data-fever="1"] {
   --rh-fire-hot: #fffbe8;
   --rh-fire-core: #fde68a;
@@ -1774,7 +1779,6 @@
   --rh-fire-edge: #f59e0b;
   --rh-fire-glow: #fbbf2466;
   --rh-fire-text: #b45309;
-  --rh-fire-scale: 0.7;
 }
 .rhythm-game[data-fever="2"] {
   --rh-fire-hot: #fff4cc;
@@ -1783,7 +1787,6 @@
   --rh-fire-edge: #ea580c;
   --rh-fire-glow: #fb923c88;
   --rh-fire-text: #c2410c;
-  --rh-fire-scale: 0.85;
 }
 .rhythm-game[data-fever="3"] {
   --rh-fire-hot: #fff1c2;
@@ -1792,71 +1795,54 @@
   --rh-fire-edge: #dc2626;
   --rh-fire-glow: #ef4444a0;
   --rh-fire-text: #b91c1c;
-  --rh-fire-scale: 1;
 }
 .rhythm-game:is([data-fever="4"], [data-fever-warmup]) {
   --rh-fire-hot: #ffffff;
   --rh-fire-core: #bfe8ff;
-  --rh-fire-core-stop: 24%;
   --rh-fire-mid: #fde047;
   --rh-fire-edge: #f97316;
   --rh-fire-glow: #facc15b8;
   --rh-fire-text: #9a3412;
-  --rh-fire-scale: 1.18;
 }
+.rhythm-fire,
 .rhythm-fever-aura,
 .rhythm-lane-sparks {
   position: absolute;
   pointer-events: none;
 }
-.rhythm-flame,
+.rhythm-fire {
+  inset: 0;
+}
+/* A tier that is not burning keeps its painted surfaces out of every frame. */
+.rhythm-fever-aura:not([data-lit]),
+.rhythm-rim-fire > :not([data-lit]),
+.rhythm-combo-fire > :not([data-lit]) {
+  visibility: hidden;
+}
+.rhythm-fire-layer {
+  position: absolute;
+  display: block;
+  will-change: transform, opacity;
+}
+.rhythm-fire-layer--glow {
+  opacity: 0.9;
+}
+.rhythm-fire-layer--b,
+.rhythm-fire-layer--flare {
+  opacity: 0;
+}
+/* Only the two poses of a fire move: they cross-fade with a slight swell. Each
+   loop is long and starts with its tier, so the main thread wakes for a loop's
+   end only every few seconds. */
+[data-lit] > .rhythm-fire-layer--a {
+  animation: rhythm-pose-a 6s ease-in-out infinite;
+}
+[data-lit] > .rhythm-fire-layer--b {
+  animation: rhythm-pose-b 6s ease-in-out infinite;
+}
 .rhythm-ember {
   position: absolute;
   display: block;
-}
-/* The box sits still at its base point; its body flickers. */
-.rhythm-flame {
-  width: calc(var(--rh-flame-width) * var(--size, 1));
-  aspect-ratio: 5 / 8;
-  transform: translate(-50%, -100%) rotate(var(--lean, 0deg))
-    scale(var(--rh-fire-scale));
-  transform-origin: 50% 100%;
-}
-.rhythm-flame::before,
-.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
-  .rhythm-combo
-  strong::before {
-  content: "";
-  position: absolute;
-  background:
-    radial-gradient(36% 26% at 50% 68%, var(--rh-fire-hot) 25%, transparent),
-    linear-gradient(
-      to top,
-      var(--rh-fire-core) var(--rh-fire-core-stop, 8%),
-      var(--rh-fire-mid) 42%,
-      var(--rh-fire-edge) 72%,
-      transparent
-    );
-  -webkit-mask: var(--rh-flame-shape) center / 100% 100% no-repeat;
-  mask: var(--rh-flame-shape) center / 100% 100% no-repeat;
-}
-.rhythm-flame::before {
-  inset: 0;
-}
-/* Only the two pose groups of a fire move: they cross-fade with a slight
-   swell while every flame inside stays still. Each loop is long and starts
-   with its layer, so the main thread wakes for a loop's end only every few
-   seconds. */
-.rhythm-fire-pose {
-  position: absolute;
-  inset: 0;
-  animation: rhythm-pose-a 6s ease-in-out infinite;
-}
-.rhythm-fire-pose--b {
-  opacity: 0;
-  animation-name: rhythm-pose-b;
-}
-.rhythm-ember {
   width: 1.6%;
   aspect-ratio: 1;
   margin: -0.8% 0 0 -0.8%;
@@ -1868,102 +1854,58 @@
     transparent
   );
   opacity: 0;
+}
+[data-lit] > .rhythm-ember {
   animation: rhythm-ember-left 5700ms ease-out var(--delay, 0ms) infinite;
 }
-.rhythm-ember--right {
+[data-lit] > .rhythm-ember--right {
   animation-name: rhythm-ember-right;
 }
 .rhythm-fever-aura--drum {
-  --rh-flame-width: 9%;
   left: calc(50% - var(--rh-drum) / 2);
   bottom: calc(var(--rh-drum) * (var(--rh-drum-show) - 1));
   width: var(--rh-drum);
   aspect-ratio: 1;
+}
+.rhythm-fever-aura--drum[data-lit] {
   animation: rhythm-fever-ignite 640ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.rhythm-fever-aura--drum::before,
-.rhythm-fever-aura--drum::after {
-  content: "";
-  position: absolute;
-  inset: -9%;
-  border-radius: 50%;
-}
-/* Wider than tall: the glow spreads over the open sides and has faded out
-   before the lane above. */
-.rhythm-fever-aura--drum::before {
-  inset: -2% -11%;
-  background: radial-gradient(
-    closest-side,
-    var(--rh-fire-glow) 76%,
-    transparent
-  );
-  opacity: 0.9;
-}
-/* A one-time flare when a tier ignites; the aura remounts for each tier. */
-.rhythm-fever-aura--drum::after {
-  background: radial-gradient(
-    closest-side,
-    var(--rh-fire-hot) 45%,
-    var(--rh-fire-mid) 72%,
-    transparent
-  );
-  opacity: 0;
+/* A one-time flare when a tier ignites. */
+[data-lit] > .rhythm-fire-layer--flare {
   animation: rhythm-fever-flare 700ms ease-out both;
 }
 /* The drum outline itself glows; it moves with the drum's strike. */
-.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
-  .rhythm-drum-visual::after {
-  content: "";
+.rhythm-rim-fire,
+.rhythm-rim-fire > div {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    transparent 89%,
-    var(--rh-fire-mid) 93%,
-    var(--rh-fire-hot) 96%,
-    var(--rh-fire-edge) 98.5%,
-    transparent
-  );
   pointer-events: none;
+}
+.rhythm-rim-fire canvas {
+  display: block;
+  width: 100%;
+  will-change: opacity;
+}
+.rhythm-rim-fire > [data-lit] > canvas {
   animation: rhythm-fever-glow 8.32s ease-in-out infinite;
 }
 .rhythm-fever-aura--belt {
-  --rh-flame-width: clamp(22px, 2.6cqw, 34px);
   inset: 0 0 24px;
-  border-radius: 48px;
   transform-origin: 50% 0;
+}
+.rhythm-fever-aura--belt[data-lit] {
   animation: rhythm-belt-ignite 560ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.rhythm-fever-aura--belt .rhythm-flame {
-  top: 12px;
-}
-.rhythm-fever-aura--belt .rhythm-fire-pose {
-  transform-origin: 50% 0;
-  animation-name: rhythm-belt-pose-a;
-}
-.rhythm-fever-aura--belt .rhythm-fire-pose--b {
-  animation-name: rhythm-belt-pose-b;
-}
-.rhythm-fever-aura--belt::before,
-.rhythm-fever-aura--belt::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--rh-fire-mid);
-}
-.rhythm-fever-aura--belt::before {
-  box-shadow:
-    0 0 16px 5px var(--rh-fire-glow),
-    0 -9px 20px -2px var(--rh-fire-mid);
+.rhythm-fever-aura--belt > .rhythm-fire-layer--glow {
   opacity: 0.85;
 }
-.rhythm-fever-aura--belt::after {
-  box-shadow:
-    0 0 0 4px var(--rh-fire-hot),
-    0 0 26px 10px var(--rh-fire-mid);
-  opacity: 0;
+.rhythm-fever-aura--belt[data-lit] > .rhythm-fire-layer--a {
+  animation-name: rhythm-belt-pose-a;
+}
+.rhythm-fever-aura--belt[data-lit] > .rhythm-fire-layer--b {
+  animation-name: rhythm-belt-pose-b;
+}
+.rhythm-fever-aura--belt[data-lit] > .rhythm-fire-layer--flare {
   animation: rhythm-belt-flare 650ms ease-out both;
 }
 /* The scorebar stays over flames that reach it. */
@@ -1994,8 +1936,7 @@
   bottom: 0;
   width: 9px;
   margin: 0;
-  animation-name: rhythm-lane-spark;
-  animation-duration: 4800ms;
+  animation: rhythm-lane-spark 4800ms ease-out var(--delay, 0ms) infinite;
 }
 .rhythm-game:not([data-fever="0"]) .rhythm-hit-line svg {
   fill: var(--rh-fire-mid);
@@ -2049,82 +1990,67 @@
 .rhythm-game:not([data-fever="0"]) .rhythm-combo span {
   color: var(--rh-fire-text);
 }
-.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
-  .rhythm-combo
-  strong {
-  position: relative;
-  isolation: isolate;
-}
 .rhythm-game:not([data-fever="0"]) .rhythm-combo strong {
   color: var(--rh-fire-text);
   text-shadow:
     0 0 2px var(--rh-paper),
     0 0 10px var(--rh-fire-mid);
 }
-.rhythm-game:is(:not([data-fever="0"]), [data-fever-warmup])
-  .rhythm-combo
-  strong::before {
+/* Sized in the number's own ems; it covers the digits, not the 콤보 after them. */
+.rhythm-combo-fire canvas {
+  position: absolute;
   z-index: -1;
-  will-change: opacity;
   left: -0.2em;
-  right: 1.1em;
   bottom: 0;
+  width: calc(100% - 0.9em);
   height: 1.8em;
+  will-change: opacity;
 }
-/* [data-fever] lifts these over the fever rules that start each animation. */
+/* [data-fever] lifts these over the rules that start each animation. */
 .rhythm-game--paused[data-fever]
-  :is(.rhythm-fever-aura, .rhythm-fire-pose, .rhythm-ember),
-.rhythm-game--paused[data-fever]
-  :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
-.rhythm-game--paused[data-fever]
-  :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+  :is(
+    .rhythm-fever-aura,
+    .rhythm-fire-layer,
+    .rhythm-ember,
+    .rhythm-rim-fire canvas
+  ),
+.rhythm-game--paused[data-fever] .rhythm-hit-line::before {
   animation-play-state: paused;
 }
 /* Slow devices and reduced motion keep still flames: no flicker, no embers,
    no flare. */
 .rhythm-game[data-compact-effects]
-  :is(.rhythm-fever-aura, .rhythm-fire-pose, .rhythm-ember),
-.rhythm-game[data-compact-effects]
-  :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
-.rhythm-game[data-compact-effects]
-  :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+  :is(.rhythm-fever-aura, .rhythm-fire-layer, .rhythm-rim-fire canvas),
+.rhythm-game[data-compact-effects] .rhythm-hit-line::before {
   animation: none;
 }
 .rhythm-game[data-compact-effects] .rhythm-ember {
   display: none;
 }
-/* Count-in warm-up: every fire layer is drawn once at full strength in its
-   own layer, which the screen then shows at 1%. */
-.rhythm-game[data-fever-warmup] :is(.rhythm-fever-aura, .rhythm-lane-sparks),
+/* Count-in warm-up: every painted fire and fire mark is shown once at 1%, so
+   the browser has each surface ready before the first tier ignites. */
 .rhythm-game[data-fever-warmup]
-  :is(
-    .rhythm-lanes,
-    .rhythm-hit-line,
-    .rhythm-note,
-    .rhythm-combo strong
-  )::before,
-.rhythm-game[data-fever-warmup] .rhythm-drum-visual::after {
+  :is(.rhythm-fever-aura, .rhythm-rim-fire > div, .rhythm-combo-fire > canvas) {
+  visibility: visible;
+  opacity: 0.01;
+}
+.rhythm-game[data-fever-warmup] .rhythm-fire-layer {
+  opacity: 1;
+}
+.rhythm-game[data-fever-warmup]
+  :is(.rhythm-lanes, .rhythm-hit-line, .rhythm-note)::before,
+.rhythm-game[data-fever-warmup] :is(.rhythm-lane-sparks, .rhythm-combo-cheer) {
   opacity: 0.01;
   will-change: opacity;
 }
-/* The pose groups keep moving: the browser then prepares them as the moving
-   layers they become at ignition. */
-.rhythm-game[data-fever-warmup] :is(.rhythm-fever-aura, .rhythm-ember),
-.rhythm-game[data-fever-warmup]
-  :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
-.rhythm-game[data-fever-warmup]
-  :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+.rhythm-game[data-fever-warmup] .rhythm-hit-line::before,
+.rhythm-game[data-fever-warmup] .rhythm-combo-cheer {
   animation: none;
-}
-.rhythm-game[data-fever-warmup] .rhythm-ember,
-.rhythm-game[data-fever-warmup] .rhythm-fever-aura::after {
-  opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
   .rhythm-game[data-fever]
-    :is(.rhythm-fever-aura, .rhythm-fire-pose, .rhythm-ember),
-  .rhythm-game[data-fever] :is(.rhythm-fever-aura, .rhythm-hit-line)::before,
-  .rhythm-game[data-fever] :is(.rhythm-fever-aura, .rhythm-drum-visual)::after {
+    :is(.rhythm-fever-aura, .rhythm-fire-layer, .rhythm-rim-fire canvas),
+  .rhythm-game[data-fever] .rhythm-hit-line::before {
     animation: none;
   }
   .rhythm-game .rhythm-ember {

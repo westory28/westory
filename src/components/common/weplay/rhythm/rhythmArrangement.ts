@@ -75,6 +75,8 @@ const LEAD: Record<
     pluck?: boolean;
   }
 > = {
+  // A slow attack is heard behind the beat the lane shows, so even the soft
+  // voices speak within about 20ms.
   // 태평소-like reed: bright, scooped into notes, quick vibrato.
   piri: {
     attack: 0.016,
@@ -86,7 +88,7 @@ const LEAD: Record<
     rate: 5.8,
   },
   daegeum: {
-    attack: 0.035,
+    attack: 0.02,
     sustain: 0.9,
     release: 0.12,
     level: 0.3,
@@ -95,7 +97,7 @@ const LEAD: Record<
     rate: 5,
   },
   brass: {
-    attack: 0.045,
+    attack: 0.022,
     sustain: 0.88,
     release: 0.1,
     level: 0.19,
@@ -642,11 +644,15 @@ export function createRhythmSoundRig(
         return;
       }
       case "snare": {
-        burst(noiseAt(), buses.snare, at, 0.62 * level, 0.17, grain(at));
-        burst(noiseAt(), buses.sizzle, at, 0.3 * level, 0.1, grain(at + 0.31));
-        const tone = osc(232, at, "triangle");
-        tone.frequency.exponentialRampToValueAtTime(186, at + 0.05);
-        burst(tone, out, at, 0.28 * level, 0.08);
+        // 덕: a crack of the stick on the rim over the snare. It must carry over
+        // the melody as 쿵 does, or a rim note passes with no beat to hear; the
+        // light strokes of 휘모리 keep most of it.
+        const crack = 0.4 + 0.6 * level;
+        burst(noiseAt(), buses.snare, at, 1.15 * crack, 0.15, grain(at));
+        burst(noiseAt(), buses.sizzle, at, 0.5 * crack, 0.08, grain(at + 0.31));
+        const tone = osc(420, at, "triangle");
+        tone.frequency.exponentialRampToValueAtTime(300, at + 0.04);
+        burst(tone, out, at, 0.62 * crack, 0.075);
         return;
       }
       case "hat":

@@ -33,8 +33,10 @@ import WeplayRanking from "../WeplayRanking";
 import RhythmDrum from "./RhythmDrum";
 import {
   RhythmBeltFire,
+  RhythmComboFire,
   RhythmDrumFire,
   RhythmLaneSparks,
+  RhythmRimFire,
 } from "./RhythmFever";
 import {
   RhythmBrand,
@@ -70,6 +72,13 @@ import "./rhythm.css";
 
 type Phase = "ready" | "starting" | "playing" | "paused" | "result";
 const PAUSE_LIMIT_SECONDS = RHYTHM_PAUSE_LIMIT_SECONDS;
+// A missed note is counted this long after its window closes: a strike made just
+// in time can still be on its way from the keyboard or screen.
+const MISS_GRACE_SECONDS = 0.04;
+// A timer this late means the page was busy, with strikes waiting behind it.
+const LATE_WAKE_MS = 16;
+// The combos that raise the fever; each is cheered once.
+const FEVER_COMBOS = [10, 20, 50, 100];
 // The server refuses a challenge start within 5 s of the previous one.
 const CHALLENGE_RESTART_COOLDOWN_MS = 5500;
 const DIFFICULTIES: { id: RhythmDifficulty; name: string }[] = [
@@ -157,7 +166,8 @@ export default function RhythmGame({
   const phaseRef = useRef<Phase>("ready");
   const playableRef = useRef(playable);
   playableRef.current = playable;
-  const [countIn, setCountIn] = useState(COUNT_IN_SECONDS);
+  // Beats left before the song begins; Infinity until its clock runs.
+  const [countIn, setCountIn] = useState(Infinity);
   const progressRef = useRef<HTMLProgressElement>(null);
   const [score, setScore] = useState(createScore);
   const [feedback, setFeedback] = useState("");
@@ -243,6 +253,8 @@ export default function RhythmGame({
   const audio = useRef<RhythmAudio | null>(null);
   const judged = useRef(new Set<string>());
   const blockedUntil = useRef(0);
+  // Song time up to which strikes and misses are settled; it never goes back.
+  const settledUntil = useRef(-Infinity);
   const scoreRef = useRef(createScore());
   const generation = useRef(0);
   const gameRef = useRef<HTMLElement>(null);
@@ -403,9 +415,10 @@ export default function RhythmGame({
     audio.current = player;
     judged.current = new Set();
     blockedUntil.current = 0;
+    settledUntil.current = -Infinity;
     scoreRef.current = createScore();
     setScore(scoreRef.current);
-    setCountIn(COUNT_IN_SECONDS);
+    setCountIn(Infinity);
     setFeedback("");
     setFeedbackGrade(null);
     setFeedbackPoints(0);
@@ -649,8 +662,10 @@ export default function RhythmGame({
   useEffect(() => {
     if (phase !== "playing") return;
     let timer = 0;
+    let dueAt = Infinity;
     let lastDisplayTime = -Infinity;
     let previousCount = -1;
+    const beatSeconds = 60 / song.bpm;
     let active = true;
     let recovering = false;
     // The browser held the sound, not the player. Continue as soon as the page
@@ -678,6 +693,13 @@ export default function RhythmGame({
       window.clearTimeout(timer);
       const player = audio.current;
       if (!active || phaseRef.current !== "playing" || !player) return;
+      // Let the strikes a busy page held back be judged before any miss.
+      const late = !document.hidden && performance.now() - dueAt > LATE_WAKE_MS;
+      dueAt = Infinity;
+      if (late) {
+        timer = window.setTimeout(wake, 0);
+        return;
+      }
       if (player.state !== "running" || !playableRef.current) {
         if (modeRef.current !== "challenge") {
           pause();
@@ -688,11 +710,12 @@ export default function RhythmGame({
         return;
       }
       const time = player.currentTime;
+      const missedUntil = time - offset / 1000 - MISS_GRACE_SECONDS;
       const advanced = advanceMissedNotes(
         chart,
         judged.current,
         scoreRef.current,
-        time - offset / 1000,
+        missedUntil,
         runMissLimit.current,
         missShield.current,
       );
@@ -704,8 +727,12 @@ export default function RhythmGame({
         setFeedbackId((value) => value + 1);
         scoreRef.current = next;
         setScore(next);
+        settledUntil.current = Math.max(settledUntil.current, missedUntil);
       }
-      const remaining = Math.max(0, Math.ceil(COUNT_IN_SECONDS - time));
+      const remaining = Math.max(
+        0,
+        Math.ceil((COUNT_IN_SECONDS - time) / beatSeconds - 1e-3),
+      );
       if (remaining !== previousCount) {
         previousCount = remaining;
         setCountIn(remaining);
@@ -725,14 +752,21 @@ export default function RhythmGame({
         return;
       }
       let due = Math.min(end, time + 0.25);
-      if (time < COUNT_IN_SECONDS) due = Math.min(due, Math.floor(time) + 1);
+      if (remaining)
+        due = Math.min(due, COUNT_IN_SECONDS - (remaining - 1) * beatSeconds);
       const pending = chart.find((note) => !judged.current.has(note.id));
       if (pending)
         due = Math.min(
           due,
-          pending.time + HIT_WINDOW_SECONDS + offset / 1000 + 0.002,
+          pending.time +
+            HIT_WINDOW_SECONDS +
+            MISS_GRACE_SECONDS +
+            offset / 1000 +
+            0.002,
         );
-      timer = window.setTimeout(wake, Math.max(4, (due - time) * 1000));
+      const wait = Math.max(4, (due - time) * 1000);
+      dueAt = performance.now() + wait;
+      timer = window.setTimeout(wake, wait);
     };
     wake();
     // Timers are slowed while a tab is hidden; catch up the moment it returns.
@@ -742,7 +776,16 @@ export default function RhythmGame({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [phase, chart, song.duration, offset, finish, pause, setGamePhase]);
+  }, [
+    phase,
+    chart,
+    song.bpm,
+    song.duration,
+    offset,
+    finish,
+    pause,
+    setGamePhase,
+  ]);
 
   const noteWidth = Math.min(106, Math.max(72, canvasWidth * 0.08));
   const closestNoteGap = useMemo(
@@ -819,7 +862,12 @@ export default function RhythmGame({
   }, [phase, stage.rotated, stage.fullscreen]);
 
   const strike = useCallback(
-    (kind: DrumKind, hand: DrumHand, point?: { x: number; y: number }) => {
+    (
+      kind: DrumKind,
+      hand: DrumHand,
+      event: Pick<Event, "timeStamp">,
+      point?: { x: number; y: number },
+    ) => {
       if (
         phaseRef.current !== "playing" ||
         !playableRef.current ||
@@ -828,12 +876,17 @@ export default function RhythmGame({
         audio.current.state !== "running"
       )
         return;
-      const now = audio.current.currentTime;
+      // Judged at the moment it was struck, however late the page handles it.
+      const now = Math.max(
+        audio.current.timeOf(event) - offset / 1000,
+        settledUntil.current,
+      );
+      settledUntil.current = now;
       const advanced = advanceMissedNotes(
         chart,
         judged.current,
         scoreRef.current,
-        now - offset / 1000,
+        now,
         runMissLimit.current,
         missShield.current,
       );
@@ -852,7 +905,7 @@ export default function RhythmGame({
       }
       if (rankingRun.current?.sessionId)
         rankingRun.current.events.push({
-          time: now - offset / 1000,
+          time: now,
           kind,
           hand,
         });
@@ -875,7 +928,7 @@ export default function RhythmGame({
         judged.current,
         kind,
         hand,
-        now - offset / 1000,
+        now,
         blockedUntil.current,
         perfectBonus.current,
       );
@@ -919,7 +972,7 @@ export default function RhythmGame({
       setFeedbackGrade(shielded ? "good" : judgement);
       setFeedbackId((value) => value + 1);
       if (scoreRef.current.miss >= runMissLimit.current) {
-        finish(now - offset / 1000, true);
+        finish(now, true);
         return;
       }
       if (!note || judgement === "miss") return;
@@ -927,8 +980,7 @@ export default function RhythmGame({
       if (geometry) {
         const x =
           geometry.hitX +
-          ((note.time - (now - offset / 1000)) * geometry.laneWidth * 0.78) /
-            laneTravelSeconds;
+          ((note.time - now) * geometry.laneWidth * 0.78) / laneTravelSeconds;
         const flight = {
           id,
           kind,
@@ -979,6 +1031,7 @@ export default function RhythmGame({
           event.code === "ArrowLeft" || event.code === "KeyZ"
             ? "left"
             : "right",
+          event,
         );
       }
     };
@@ -992,7 +1045,7 @@ export default function RhythmGame({
     audio.current = null;
     blockedUntil.current = 0;
     setGamePhase("ready");
-    setCountIn(COUNT_IN_SECONDS);
+    setCountIn(Infinity);
     setError("");
     setEffects([]);
     setCollected([]);
@@ -1059,14 +1112,14 @@ export default function RhythmGame({
       )
     : 0;
   const feverTier = getFeverTier(score.combo);
-  // Loading and the count-in draw the flames once at 1% opacity, so the
-  // browser's one-time GPU setup for them is done before the first fever
-  // ignites mid-song.
+  // Loading and the count-in show every tier's painted flames once at 1%
+  // opacity, so the browser's one-time GPU setup for them is done before the
+  // first fever ignites mid-song.
   const feverWarmup =
     (phase === "starting" || (phase === "playing" && countIn > 0)) &&
     feverTier === 0 &&
     !compactEffects;
-  const fireTier = feverTier || (feverWarmup ? 4 : 0);
+  const sparkTier = feverTier || (feverWarmup ? 4 : 0);
 
   return (
     <section
@@ -1549,10 +1602,13 @@ export default function RhythmGame({
                         ? `피버 +${FEVER_BONUSES[feverTier] * 100}%`
                         : "이어치기"}
                     </span>
-                    <strong key={compactEffects ? "compact" : score.combo}>
-                      {score.combo}
-                      <small>콤보</small>
-                    </strong>
+                    <span className="rhythm-combo-count">
+                      <RhythmComboFire tier={feverTier} />
+                      <strong key={compactEffects ? "compact" : score.combo}>
+                        {score.combo}
+                        <small>콤보</small>
+                      </strong>
+                    </span>
                   </div>
                   {mode === "challenge" && (
                     <div className="rhythm-miss-counter">
@@ -1573,19 +1629,14 @@ export default function RhythmGame({
                 />
                 <div className="rhythm-play-field">
                   <div className="rhythm-lane-wrap">
-                    {fireTier > 0 && (
-                      <RhythmBeltFire
-                        key={`fever-${feverTier}`}
-                        tier={fireTier}
-                      />
-                    )}
+                    <RhythmBeltFire tier={feverTier} />
                     <div
                       className="rhythm-lanes"
                       role="img"
                       aria-label="오른쪽에서 왼쪽으로 오는 한 줄 악보: 주홍 쿵, 남색 덕"
                     >
                       <div className="rhythm-lane-thread" />
-                      {fireTier >= 3 && <RhythmLaneSparks tier={fireTier} />}
+                      {sparkTier >= 3 && <RhythmLaneSparks tier={sparkTier} />}
                       <div className="rhythm-hit-line" ref={hitLineRef}>
                         <svg viewBox="0 0 100 100" aria-hidden="true">
                           <path d="M50 5Q63 18 70 12Q72 28 88 30Q82 42 95 50Q82 63 88 70Q72 72 70 88Q58 82 50 95Q37 82 30 88Q28 72 12 70Q18 58 5 50Q18 37 12 30Q28 28 30 12Q42 18 50 5Z" />
@@ -1615,44 +1666,52 @@ export default function RhythmGame({
                     </div>
                   </div>
                   <div className="rhythm-drum-zone">
-                    {/* A string key: the numeric keys of the feedback and
-                        cheer beside it must never collide with this one. */}
-                    {fireTier > 0 && (
-                      <RhythmDrumFire
-                        key={`fever-${feverTier}`}
-                        tier={fireTier}
-                      />
-                    )}
+                    <RhythmDrumFire tier={feverTier} />
                     <div className="rhythm-stage-mascot" ref={mascotRef}>
                       <RhythmMascot />
                     </div>
+                    {/* The feedback and the cheer are siblings: a bare number
+                        as the key of both left the 10th judgement on screen
+                        for good when it was also the 10th combo. */}
                     <div
-                      key={compactEffects ? "compact" : feedbackId}
+                      key={
+                        compactEffects
+                          ? "feedback"
+                          : countIn
+                            ? `count-${countIn}`
+                            : `feedback-${feedbackId}`
+                      }
                       className="rhythm-feedback"
                       data-grade={feedbackGrade}
                       aria-hidden="true"
                     >
-                      {countIn || feedback}
+                      {countIn > Math.max(3, song.beatsPerBar)
+                        ? "준비"
+                        : countIn || feedback}
                       {!countIn &&
                         feedbackGrade &&
                         feedbackGrade !== "miss" && (
                           <small>+{feedbackPoints.toLocaleString()}</small>
                         )}
                     </div>
-                    {[10, 20, 50, 100].includes(score.combo) && (
-                      <div
-                        key={score.combo}
-                        className="rhythm-combo-cheer"
-                        aria-hidden="true"
-                      >
-                        {score.combo}콤보 · 피버 +
-                        {FEVER_BONUSES[feverTier] * 100}%
-                      </div>
+                    {FEVER_COMBOS.map(
+                      (combo) =>
+                        (feverWarmup || combo === score.combo) && (
+                          <div
+                            key={`cheer-${combo}`}
+                            className="rhythm-combo-cheer"
+                            aria-hidden="true"
+                          >
+                            {combo}콤보 · 피버 +
+                            {FEVER_BONUSES[getFeverTier(combo)] * 100}%
+                          </div>
+                        ),
                     )}
                     <div className="rhythm-drum-crop">
                       <div className="rhythm-play-drum">
                         <div ref={drumArtRef} className="rhythm-drum-visual">
                           <RhythmDrum />
+                          <RhythmRimFire tier={feverTier} />
                         </div>
                         <div
                           className="rhythm-drum-touch"
@@ -1678,6 +1737,7 @@ export default function RhythmGame({
                               strike(
                                 hitButton.dataset.hitKind as DrumKind,
                                 hitButton.dataset.hand as DrumHand,
+                                event.nativeEvent,
                               );
                               return;
                             }
@@ -1695,6 +1755,7 @@ export default function RhythmGame({
                               strike(
                                 kind,
                                 point.x < 0.5 ? "left" : "right",
+                                event.nativeEvent,
                                 point,
                               );
                             }
@@ -1715,7 +1776,11 @@ export default function RhythmGame({
                               disabled={phase !== "playing" || !playable}
                               onClick={(event) => {
                                 if (event.detail === 0)
-                                  strike(spot.kind, spot.hand);
+                                  strike(
+                                    spot.kind,
+                                    spot.hand,
+                                    event.nativeEvent,
+                                  );
                               }}
                             >
                               <span>

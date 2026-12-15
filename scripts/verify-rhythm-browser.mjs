@@ -91,10 +91,15 @@ qa.songs=RHYTHM_SONGS;qa.legacySongs=LEGACY_RHYTHM_SONGS;qa.chart=(song=0,diffic
 qa.replay=replayRhythmPerformance;qa.hitWindow=HIT_WINDOW_SECONDS;
 const originalTime=Object.getOwnPropertyDescriptor(RhythmAudio.prototype,'currentTime').get;
 Object.defineProperty(RhythmAudio.prototype,'currentTime',{get(){
-  const value=qa.time??originalTime.call(this);
+  return qa.time??originalTime.call(this);
+}});
+const originalTimeOf=RhythmAudio.prototype.timeOf;
+RhythmAudio.prototype.timeOf=function(event){
+  // A fixed test time is the strike's own time, however late it is handled.
+  const value=qa.time??originalTimeOf.call(this,event);
   if (qa.captureStrikeTime) {qa.strikeTime=value;qa.captureStrikeTime=false;}
   return value;
-}});
+};
 const originalStart=RhythmAudio.prototype.start;
 RhythmAudio.prototype.start=async function(...args){qa.audio.push(this);return originalStart.apply(this,args)};
 const originalHit=RhythmAudio.prototype.hit;
@@ -697,7 +702,7 @@ const antiSpamCheck = async () => {
     "duplicate physical taps add no points",
   );
   assert.equal(await combo(page), 0, "duplicate physical taps reset combo");
-  await time(page, fastNotes.at(-1).time + 0.17);
+  await time(page, fastNotes.at(-1).time + 0.21);
   for (const code of ["ArrowLeft", "ArrowRight", "z", "x"])
     await page.keyboard.press(code);
   await time(
@@ -1063,6 +1068,76 @@ if (process.argv.includes('--settings-only')) {
     assert.deepEqual(external, []);
     await fs.writeFile(path.join(evidence, 'settings-report.json'), JSON.stringify({checks,errors,external}, null, 2));
     console.log(JSON.stringify({settingsPassed:checks.length,errors,external}));
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+  process.exit(0);
+}
+// Real keys on the real clock while the page is stuck drawing: a strike is
+// judged by when it was made, so the stall cannot break the combo.
+const busyPageCheck = async () => {
+  const page = await pageFor();
+  await page.goto(`${base}/?open`);
+  await phase(page, "ready");
+  await page.getByRole("button", { name: "연주 시작", exact: false }).click();
+  await phase(page, "playing");
+  const STRIKES = 24;
+  const schedule = await page.evaluate((count) => {
+    const qa = window.rhythmQA;
+    const player = qa.audio.at(-1);
+    return new Promise((resolve) => {
+     // Wait out the opening of the device and the first readings of its delay.
+     const settled = setInterval(() => {
+      if (player.currentTime < 1.2) return;
+      clearInterval(settled);
+      const zero = performance.now() - player.currentTime * 1000;
+      const notes = qa.chart().slice(0, count);
+      // Held from 60ms before every fourth strike until 240ms after it, well
+      // past the time at which the note would count as missed.
+      for (const [index, note] of notes.entries()) {
+        if (index % 4 !== 3) continue;
+        const from = zero + note.time * 1000 - 60;
+        setTimeout(() => {
+          const until = from + 300;
+          while (performance.now() < until) { /* a page busy drawing */ }
+        }, from - performance.now());
+      }
+      resolve(notes.map((note) => ({ ...note, at: zero + note.time * 1000 })));
+     }, 50);
+    });
+  }, STRIKES);
+  // The quickest of a few round trips gives the page's clock in this process.
+  let ahead = 0, quickest = Infinity;
+  for (let i = 0; i < 12; i++) {
+    const sent = performance.now();
+    const there = await page.evaluate(() => performance.now());
+    const trip = performance.now() - sent;
+    if (trip < quickest) [quickest, ahead] = [trip, there - sent - trip / 2];
+  }
+  const pressed = [];
+  for (const note of schedule) {
+    const wait = note.at - ahead - performance.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    pressed.push(page.keyboard.press(physicalNoteKey(note)));
+  }
+  await Promise.all(pressed);
+  await frames(page);
+  const result = await page.evaluate(() => ({
+    combo: parseInt(document.querySelector(".rhythm-combo strong").textContent, 10),
+    fever: document.querySelector(".rhythm-game").dataset.fever,
+    words: document.querySelectorAll(".rhythm-feedback").length,
+  }));
+  assert.deepEqual(result, { combo: STRIKES, fever: "2", words: 1 }, "strikes made while the page was stuck keep the combo");
+  checks.push({ busyPage: result });
+  await page.close();
+};
+if (process.argv.includes("--busy-page-only")) {
+  try {
+    await busyPageCheck();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+    console.log(JSON.stringify(checks));
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
@@ -1435,6 +1510,7 @@ try {
     await new Promise(resolve => server.close(resolve));
     process.exit(0);
   }
+  await busyPageCheck();
   const challengePage = await pageFor();
   await challengePage.goto(`${base}/?open`);
   await phase(challengePage, "ready");
@@ -1447,18 +1523,25 @@ try {
     await time(challengePage, feverNotes[index].time);
     await challengePage.keyboard.press(physicalNoteKey(feverNotes[index]));
     const hit = index + 1;
+    // The 10th strike is also the 10th combo: no earlier word may stay behind.
+    assert.equal(await challengePage.locator('.rhythm-feedback').count(), 1, `one judgement word after strike ${hit}`);
     expectedFeverScore += hit >= 100 ? 1500 : hit >= 50 ? 1250 : hit >= 20 ? 1100 : hit >= 10 ? 1050 : 1000;
     if ([10, 20, 50, 100].includes(hit)) {
       assert.equal(await score(challengePage), expectedFeverScore);
       assert.equal(await challengePage.locator('.rhythm-game').getAttribute('data-fever'), String([10, 20, 50, 100].indexOf(hit) + 1));
-      assert.equal(await challengePage.locator('.rhythm-fever-aura').count(), 2);
+      // Every tier waits painted; only the one just reached burns.
+      assert.equal(await challengePage.locator('.rhythm-fever-aura').count(), 8);
+      assert.equal(await challengePage.locator('.rhythm-fever-aura[data-lit]').count(), 2);
+      assert.equal(await challengePage.locator('[data-lit] canvas[data-tier], canvas[data-tier][data-lit]').evaluateAll(
+        (canvases, tier) => canvases.length === 10 && canvases.every((canvas) => canvas.dataset.tier === tier && canvas.width > 1),
+        String([10, 20, 50, 100].indexOf(hit) + 1)), true, 'the fire of this tier was painted beforehand');
       await shot(challengePage, `fever-${hit}`);
     }
   }
   assert.equal(expectedFeverScore, 116500);
   await challengePage.keyboard.press(physicalNoteKey(feverNotes[99]));
   assert.equal(await challengePage.locator('.rhythm-game').getAttribute('data-fever'), '0');
-  assert.equal(await challengePage.locator('.rhythm-fever-aura').count(), 0);
+  assert.equal(await challengePage.locator('[data-lit]').count(), 0);
   assert.equal(await challengePage.evaluate(() => window.rhythmQA.rankingCalls.length), 0, 'practice has zero ranking network requests');
   await resetToLobby(challengePage);
   await challengePage.getByRole('button', { name: '도전', exact: true }).click();
@@ -1575,7 +1658,7 @@ try {
   // A hidden tab does not stop the challenge clock: the run still ends and is saved.
   const finishedBefore = calls.filter(call => call.name === 'finishRhythmRankingGame').length;
   await challengePage.evaluate(() => window.rhythmQA.visibility(false));
-  await time(challengePage, feverNotes[29].time + .17);
+  await time(challengePage, feverNotes[29].time + .21);
   await phase(challengePage, 'result');
   await challengePage.waitForFunction(count => window.rhythmQA.rankingCalls.filter(call => call.name === 'finishRhythmRankingGame').length === count + 1, finishedBefore);
   const hiddenFinish = await challengePage.evaluate(() => window.rhythmQA.rankingCalls.filter(call => call.name === 'finishRhythmRankingGame').at(-1).data);
@@ -2010,7 +2093,7 @@ try {
     await phase(page, 'paused');
     await page.getByText('이번 주 기록이 없습니다.').waitFor();
     const hitsBeforeRankingKey = await hitCount(page);
-    await page.getByLabel('랭킹 장단', { exact: true }).focus();
+    await page.getByRole('button', { name: /^랭킹 장단:/ }).focus();
     await page.keyboard.press('ArrowRight');
     assert.equal(await hitCount(page), hitsBeforeRankingKey, 'ranking keys do not hit drum');
     await page.keyboard.press('Escape');
@@ -2354,7 +2437,7 @@ try {
       "one touch emits one strike",
     );
     await missCheck(page, "duplicate touch");
-    await time(page, notes[3].time + 0.161);
+    await time(page, notes[3].time + 0.201);
     assert.equal(await score(page), 1950, "miss adds zero points");
     assert.equal(await combo(page), 0, "miss resets combo");
     assert.equal(

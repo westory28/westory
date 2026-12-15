@@ -26,6 +26,24 @@ const RIM_STRIKE_OFFSET = 0.5;
 const RENDER_AHEAD_SECONDS = 12;
 // A span still rendering after this long is voiced live instead.
 const RENDER_DEADLINE_MS = 8000;
+// No speaker or headset is further behind than this; a larger value is a bad reading.
+const MAX_OUTPUT_LAG_SECONDS = 0.5;
+// A small scheduling lead keeps even the first cue out of the past.
+const START_LEAD_SECONDS = 0.08;
+// An input older than this was not held back by a busy page.
+const MAX_INPUT_DELAY_MS = 1000;
+
+/**
+ * Beats clicked before the song, at the song's own tempo: two bars when they
+ * fit the fixed three-second count-in, otherwise one bar, and never under three.
+ */
+export function rhythmCountInBeats(
+  song: Pick<RhythmSong, "bpm" | "beatsPerBar">,
+): number {
+  const fits = Math.floor((COUNT_IN_SECONDS * song.bpm) / 60 + 1e-6);
+  const bars = Math.min(2, Math.floor(fits / song.beatsPerBar));
+  return Math.min(fits, Math.max(3, bars * song.beatsPerBar));
+}
 
 interface RhythmSpanState {
   from: number;
@@ -63,6 +81,8 @@ export class RhythmAudio {
     since: 0,
     at: 0,
     last: 0,
+    lag: 0,
+    measured: false,
     samples: [] as { at: number; base: number }[],
   };
   private generation = 0;
@@ -70,26 +90,61 @@ export class RhythmAudio {
   private volume = 0.7;
 
   /**
-   * Audio seconds since start, including the three-second count-in. Notes and
-   * judgement read this one clock. A device advances its audio clock in uneven
-   * steps (a few milliseconds, or 40 to 100 on Bluetooth and some tablets), so
-   * the middle of recent readings is followed and time never moves backwards.
+   * Seconds between the sound being made and it leaving the speaker: 30 to 50ms
+   * on a laptop, over 100 on some tablets and Bluetooth. The browser names the
+   * moment now being heard; older ones, and every one for the first half second,
+   * give only the length of their buffers.
+   */
+  private outputLag(
+    context: AudioContext,
+    now: number,
+  ): { lag: number; measured: boolean } {
+    const valid = (lag: number | undefined): lag is number =>
+      typeof lag === "number" && lag > 0 && lag <= MAX_OUTPUT_LAG_SECONDS;
+    const heard = context.getOutputTimestamp?.();
+    if (heard?.contextTime && heard.performanceTime) {
+      const lag =
+        context.currentTime -
+        heard.contextTime -
+        (now - heard.performanceTime) / 1000;
+      if (valid(lag)) return { lag, measured: true };
+    }
+    const buffered = (context.outputLatency || 0) + (context.baseLatency || 0);
+    return { lag: valid(buffered) ? buffered : 0, measured: false };
+  }
+
+  /**
+   * Seconds of the song as the player hears it, including the three-second
+   * count-in. Notes and judgement read this one clock. A device advances its
+   * audio clock in uneven steps (a few milliseconds, or 40 to 100 on Bluetooth
+   * and some tablets), so the middle of recent readings is followed and time
+   * never moves backwards.
    */
   get currentTime(): number {
     if (!this.context || !this.master) return 0;
-    const raw = this.context.currentTime - this.origin;
+    const made = this.context.currentTime - this.origin;
     const clock = this.clock;
     if (this.context.state !== "running") {
       clock.base = NaN;
-      return (clock.last = Math.max(clock.last, raw, 0));
+      return (clock.last = Math.max(clock.last, made - clock.lag, 0));
     }
+    // A device can take a second to open: the song waits for its first sound.
+    if (made <= 1e-4 - START_LEAD_SECONDS) return clock.last;
     const now = performance.now();
-    const base = now - raw * 1000;
+    const { lag, measured } = this.outputLag(this.context, now);
+    clock.lag = lag;
+    const base = now - (made - clock.lag) * 1000;
     // A pause, a held device or a jump of the clock starts the reading afresh.
     if (!Number.isFinite(clock.base) || Math.abs(base - clock.base) > 250) {
       clock.base = base;
       clock.since = now;
       clock.at = now;
+      clock.measured = measured;
+      clock.samples = [];
+    } else if (measured && !clock.measured) {
+      // The first true reading replaces the estimate at once, in the count-in.
+      clock.measured = true;
+      clock.since = now;
       clock.samples = [];
     }
     const samples = clock.samples;
@@ -107,6 +162,18 @@ export class RhythmAudio {
     }
     clock.at = now;
     return (clock.last = Math.max(clock.last, (now - clock.base) / 1000, 0));
+  }
+
+  /**
+   * The song time at which an input was made. A page busy drawing handles a key
+   * or touch late; the event's own time keeps the judgement where it was struck.
+   */
+  timeOf(event?: Pick<Event, "timeStamp">): number {
+    const time = this.currentTime;
+    const delay = event ? performance.now() - event.timeStamp : 0;
+    return delay > 0 && delay <= MAX_INPUT_DELAY_MS
+      ? Math.max(0, time - delay / 1000)
+      : time;
   }
 
   get state(): string {
@@ -173,8 +240,7 @@ export class RhythmAudio {
       this.bassWave = this.wave([0, 1, 0.2, 0.07]);
       this.noise = this.makeNoise(context);
       void this.prepareStrikeBuffer(context);
-      // A small scheduling lead keeps even the first cue out of the past.
-      this.origin = context.currentTime + 0.08;
+      this.origin = context.currentTime + START_LEAD_SECONDS;
       if (song.arrangement) this.scheduleArrangement(song);
       else this.scheduleSong(song);
       this.pump();
@@ -298,7 +364,15 @@ export class RhythmAudio {
     this.generation += 1;
     clearInterval(this.ticker);
     this.queue = [];
-    this.clock = { base: NaN, since: 0, at: 0, last: 0, samples: [] };
+    this.clock = {
+      base: NaN,
+      since: 0,
+      at: 0,
+      last: 0,
+      lag: 0,
+      measured: false,
+      samples: [],
+    };
     const context = this.context;
     this.context = null;
     if (context) context.onstatechange = null;
@@ -511,16 +585,19 @@ export class RhythmAudio {
     if (this.spans.length) this.pumpSpans(context, now);
   }
 
+  /** Clicks on the beats before the song, higher on the first beat of a bar. */
+  private countIn(song: RhythmSong): { at: number; play: () => void }[] {
+    const beatSeconds = 60 / song.bpm;
+    return Array.from({ length: rhythmCountInBeats(song) }, (_, index) => {
+      const left = rhythmCountInBeats(song) - index;
+      const at = this.origin + COUNT_IN_SECONDS - left * beatSeconds;
+      const midi = left % song.beatsPerBar ? 79 : 84;
+      return { at, play: () => this.tone(midi, at, 0.065, 0.12, "pluck") };
+    });
+  }
+
   private scheduleArrangement(song: RhythmSong): void {
-    const queue: { at: number; play: () => void }[] = [];
-    for (let count = 0; count < COUNT_IN_SECONDS; count++) {
-      const at = this.origin + count;
-      queue.push({
-        at,
-        play: () => this.tone(count === 2 ? 84 : 79, at, 0.065, 0.12, "pluck"),
-      });
-    }
-    this.queue = queue;
+    this.queue = this.countIn(song);
     this.arranged = song;
     this.spans = rhythmSpans(song).map((span) => ({
       ...span,
@@ -619,7 +696,7 @@ export class RhythmAudio {
   }
 
   private scheduleSong(song: RhythmSong): void {
-    const queue: { at: number; play: () => void }[] = [];
+    const queue = this.countIn(song);
     const tone = (...args: Parameters<RhythmAudio["tone"]>) =>
       queue.push({ at: args[1], play: () => this.tone(...args) });
     const drum = (...args: Parameters<RhythmAudio["drum"]>) =>
@@ -628,8 +705,6 @@ export class RhythmAudio {
       queue.push({ at: args[0], play: () => this.noiseHit(...args) });
     const beatSeconds = 60 / song.bpm;
     const start = this.origin + COUNT_IN_SECONDS;
-    for (let count = 0; count < COUNT_IN_SECONDS; count++)
-      tone(count === 2 ? 84 : 79, this.origin + count, 0.065, 0.12, "pluck");
     for (const event of song.melody) {
       const voice = song.style === "festival" ? "pluck" : "flute";
       tone(

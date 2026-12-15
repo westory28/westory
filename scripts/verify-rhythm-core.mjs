@@ -889,10 +889,17 @@ assert(stateChanges > 8);
   const live = contexts.at(-1);
   const songStart = 10.08 + 3;
   const countIn = live.sources.filter((source) => source.startTime < songStart);
-  assert.deepEqual(
-    countIn.map((source) => source.startTime),
-    [10.08, 11.08, 12.08],
+  // The count-in clicks the song's own beats, so the first note is the next one.
+  const clicks = rendering.rhythmCountInBeats(song);
+  assert.equal(clicks, 4);
+  assert.equal(countIn.length, clicks);
+  countIn.forEach((source, index) =>
+    assert(Math.abs(source.startTime - (songStart - (clicks - index) * spb)) < 1e-9),
   );
+  for (const each of [...songs, ...legacySongs]) {
+    const beats = rendering.rhythmCountInBeats(each);
+    assert(beats >= 3 && beats * (60 / each.bpm) <= 3 + 1e-6, each.id);
+  }
   await settle();
   const buffers = () =>
     live.sources.filter((source) => source.startTime >= songStart - 1e-9);
@@ -1013,6 +1020,69 @@ assert(stateChanges > 8);
     assert(Math.max(...errors.map(Math.abs)) < step + 0.02);
     player.stop();
   }
+}
+{
+  // A device still opening holds the song at its start.
+  const opening = new RhythmAudio();
+  await opening.start(legacySongs[0], 0.7);
+  const device = contexts.at(-1);
+  const clockNow = performance.now.bind(performance);
+  const opened = clockNow();
+  try {
+    performance.now = () => opened + 1200;
+    assert.equal(opening.currentTime, 0);
+    device.currentTime += 0.18;
+    assert(Math.abs(opening.currentTime - 0.1) < 1e-6, "the song starts with the sound");
+  } finally {
+    performance.now = clockNow;
+  }
+  opening.stop();
+  // The song clock is what the player hears. A browser estimates the delay of
+  // the speaker from its buffers until it can name the moment now being heard.
+  const player = new RhythmAudio();
+  await player.start(legacySongs[0], 0.7);
+  const context = contexts.at(-1);
+  const realNow = performance.now.bind(performance);
+  let now = realNow();
+  const started = now;
+  performance.now = () => now;
+  const heardLag = 0.12;
+  context.baseLatency = 0.01;
+  context.outputLatency = 0.04;
+  context.getOutputTimestamp = () =>
+    now - started < 450
+      ? { contextTime: 0, performanceTime: 0 }
+      : { contextTime: context.currentTime - heardLag - 0.005, performanceTime: now - 5 };
+  try {
+    let last = 0;
+    const run = (milliseconds) => {
+      for (const end = now + milliseconds; now < end; ) {
+        now += 16;
+        context.currentTime = 10.08 + (now - started) / 1000;
+        const time = player.currentTime;
+        assert(time >= last, "a corrected clock never runs backwards");
+        last = time;
+      }
+      return (now - started) / 1000 - last;
+    };
+    assert(Math.abs(run(400) - 0.05) < 1e-6, "the buffers are the first estimate");
+    run(300);
+    assert(Math.abs(run(300) - heardLag) < 1e-6, "the true delay is followed within the count-in");
+    // A strike counts when it was made, however late the page handles it.
+    const struck = player.timeOf({ timeStamp: now });
+    now += 180;
+    context.currentTime += 0.18;
+    assert(Math.abs(player.timeOf({ timeStamp: now - 180 }) - struck) < 1e-6);
+    assert(Math.abs(player.timeOf() - struck - 0.18) < 1e-6);
+    assert(Math.abs(player.timeOf({ timeStamp: now - 5000 }) - player.timeOf()) < 1e-6, "a stale event time is ignored");
+    // A reading no speaker could have falls back to the buffers.
+    context.getOutputTimestamp = () => ({ contextTime: context.currentTime - 3, performanceTime: now });
+    run(6000);
+    assert(Math.abs((now - started) / 1000 - player.currentTime - 0.05) < 1e-3);
+  } finally {
+    performance.now = realNow;
+  }
+  player.stop();
 }
 audio.dispose();
 assert.equal(audio.state, "closed");
@@ -1408,10 +1478,13 @@ if (process.argv.includes("--audio-render")) {
           }
         };
         const controller = new RhythmAudio();
+        // The first song leaves out its count-in clicks, so that the strikes
+        // compared below sound in silence.
+        if (song === LEGACY_RHYTHM_SONGS[0]) controller.countIn = () => [];
         await controller.start(song, 1);
         if (song === LEGACY_RHYTHM_SONGS[0]) {
-          // Compare matched center/rim pairs in the quiet spaces after the
-          // first two identical count-in cues, including compressor output.
+          // Compare matched center/rim pairs one second apart before the song,
+          // including compressor output.
           const until = performance.now() + 5000;
           while (!controller.strikeBuffer && performance.now() < until)
             await new Promise(resolve => setTimeout(resolve, 5));
