@@ -18,7 +18,7 @@
   - asia-northeast3: `getwiseconomystate-00033-mad`, `managegongsinmoongo-00010-pij`
   - 서울 `commandYutRoom`은 옛 화면용 옛 판이라 다시 배포하지 않았다.
 - 화면: 함수 배포 뒤 Vercel `dpl_42CxRZgakKk9MstCMhnHV4A61Kp5`(4cad6382, 용모파기 `dd917e4d` 포함)를 운영으로 승격했다.
-- 알림: 개발자 일지 `3RI2MleC1KXCH2cBJ6bd`(카드 2장)와 이 글에 연결한 알림장 배너(공지, 전체 공통, 종료 없음).
+- 알림: 개발자 일지 `3RI2MleC1KXCH2cBJ6bd`(카드 2장)와 이 글에 연결한 알림장 배너(공지, 전체 공통, 종료 없음). 처음 올린 펠트 인형 사진풍 그림은 "기존 알림장 이미지풍과 너무 다르다"는 사용자 정정에 따라 2026-12-16에 같은 학생 셋이 나오는 기존 그림체의 배너 1장·카드 2장으로 바꿨다. 글 본문·연결·공개 시작은 그대로다.
 - 검증: `npm run build`의 사전 검사와 빌드, `npm --prefix functions run check`, `verify-yut-integration.cjs`(에뮬레이터), 새 검사 `scripts/verify-yut-skins-browser.mjs`(윷 11종의 앞뒤 구분·착지 효과)와 `scripts/verify-avatar-game-shop-browser.mjs`(390·768·1280 폭 구매 흐름). 빌드는 커밋을 나눠 돌렸다: 옷 검사 기준을 고치기 전 커밋에서 앞쪽 검사를, 고친 뒤 커밋에서 나머지 검사와 `tsc`·`vite build`를 통과시켰고, 최종 커밋은 Vercel 빌드로 확인했다. 운영 Chrome(방재석 교사)에서 아바타 상점 관리의 `게임` 종류, 학생 상점 미리보기의 크리스마스·게임 탭, 산타 한 벌 겹쳐 입기와 효과 합산, 용비늘·서리꽃 윷 던져 보기, 알림장에서 개발자 일지로 이동을 확인했다(콘솔 오류 없음).
 - 확인하지 못한 것: 학생 계정으로 실제 구매한 뒤 여러 학생이 하는 윷놀이 방에서 서로의 윷이 보이는지는 운영에서 해 보지 않았다(에뮬레이터 통합 검사로만 확인).
 - 알려진 사항: `scripts/verify-yut-sound-browser.mjs`와 `scripts/verify-yut-avatar-browser.mjs`는 이 변경 전부터 통과하지 않는다.
