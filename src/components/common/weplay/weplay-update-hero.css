@@ -96,6 +96,13 @@
   top: 16%;
   width: clamp(40px, 7%, 76px);
 }
+/* Past 760px the fixed 340px height would crop the top stick and the faces,
+   so on wide banners the picture stops growing and stays on the right. */
+@media (min-width: 1024px) {
+  .weplay-hero-slide[data-game="joseon-yut"] .weplay-hero-art {
+    left: max(36%, calc(100% - 760px));
+  }
+}
 /* 윷놀이: the scene covers the picture area like object-fit, and the thrown
    sticks keep their places on it at every size. --yut-w is the scene's width;
    the horse's open hand is at 59.5% / 29.5% of it. */
@@ -108,7 +115,7 @@
   --yut-w: max(100cqw, 176.8cqh);
   --yut-h: calc(var(--yut-w) * 0.5656);
   position: absolute;
-  top: calc((100cqh - var(--yut-h)) * 0.22);
+  top: calc((100cqh - var(--yut-h)) * 0.1);
   left: calc((100cqw - var(--yut-w)) * 0.7);
   width: var(--yut-w);
   height: var(--yut-h);
