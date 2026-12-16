@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import frameAtlases from "./yutCharacterFrames.json";
 import type { YutAvatarSheet } from "./yutAvatar";
+import YutThrowLoading from "./YutThrowLoading";
 import "./yut-character.css";
 
 export type YutProfession = "sa" | "nong" | "gong" | "sang";
@@ -180,10 +181,12 @@ export function YutStackOptionArt({
 export function YutPortrait({
   role,
   avatar,
+  loading = false,
 }: {
   role: YutProfession;
   pose?: YutSpritePose;
   avatar?: YutAvatarSheet;
+  loading?: boolean;
 }) {
   return (
     <span
@@ -199,7 +202,11 @@ export function YutPortrait({
           : undefined
       }
     >
-      <YutSprite role={role} pose="idle" avatar={avatar} />
+      {loading ? (
+        <YutThrowLoading />
+      ) : (
+        <YutSprite role={role} pose="idle" avatar={avatar} />
+      )}
     </span>
   );
 }

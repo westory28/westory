@@ -1,0 +1,222 @@
+/* A character's place while its avatar is on the way: one throw of four yut.
+   Every stick fills the square and turns about its middle, so translate
+   percentages are measured in the square itself at any seat size. */
+.yut-game .yut-throw-loading {
+  position: relative;
+  aspect-ratio: 1;
+  height: auto;
+  background: none;
+  image-rendering: auto;
+}
+.yut-throw-loading__scene {
+  position: absolute;
+  inset: 0;
+  /* Frames that are already here replace this before anything is seen. */
+  animation: yut-throw-loading-in 140ms 90ms ease-out both;
+}
+.yut-throw-loading__stick {
+  position: absolute;
+  inset: 0;
+  animation: yut-throw-loading-toss 1500ms linear infinite;
+  will-change: transform;
+}
+.yut-throw-loading__stick > i {
+  position: absolute;
+  left: 42.5%;
+  top: 27.5%;
+  width: 15%;
+  height: 45%;
+  background: url("/assets/weplay/yut/loading-sticks.webp") 0 0 / 200% 100%
+    no-repeat;
+  animation: yut-throw-loading-front 1500ms steps(1, end) infinite;
+}
+.yut-throw-loading__stick > i:last-child {
+  background-position-x: 100%;
+  animation-name: yut-throw-loading-back;
+}
+/* held: the bundle in the hand; apex and landed: its own way through the air. */
+.yut-throw-loading__stick:nth-of-type(1) {
+  --held-x: -9%;
+  --held-turn: -15deg;
+  --apex-x: -19%;
+  --apex-y: -27%;
+  --landed-x: -25%;
+  --landed-y: 27%;
+  --landed-turn: -68deg;
+  --spin: -360deg;
+}
+.yut-throw-loading__stick:nth-of-type(2) {
+  --held-x: -3%;
+  --held-turn: -5deg;
+  --apex-x: -6%;
+  --apex-y: -35%;
+  --landed-x: 2%;
+  --landed-y: 15%;
+  --landed-turn: 81deg;
+  --spin: 360deg;
+}
+.yut-throw-loading__stick:nth-of-type(3) {
+  --held-x: 3%;
+  --held-turn: 5deg;
+  --apex-x: 8%;
+  --apex-y: -31%;
+  --landed-x: 0%;
+  --landed-y: 33%;
+  --landed-turn: -96deg;
+  --spin: -360deg;
+}
+.yut-throw-loading__stick:nth-of-type(4) {
+  --held-x: 9%;
+  --held-turn: 15deg;
+  --apex-x: 21%;
+  --apex-y: -24%;
+  --landed-x: 25%;
+  --landed-y: 25%;
+  --landed-turn: 62deg;
+  --spin: 360deg;
+}
+/* Two land on their backs and two on their faces. */
+.yut-throw-loading__stick:nth-of-type(even) > i {
+  animation-name: yut-throw-loading-back;
+}
+.yut-throw-loading__stick:nth-of-type(even) > i:last-child {
+  animation-name: yut-throw-loading-front;
+}
+.yut-throw-loading__shadow {
+  position: absolute;
+  left: 14%;
+  top: 76%;
+  width: 72%;
+  height: 16%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #3b281b66, #3b281b00);
+  animation: yut-throw-loading-shadow 1500ms linear infinite;
+}
+@keyframes yut-throw-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes yut-throw-loading-toss {
+  0% {
+    transform: translate(var(--held-x), 12%) rotate(var(--held-turn));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.7, 1);
+  }
+  9% {
+    transform: translate(var(--held-x), 19%) rotate(var(--held-turn));
+    animation-timing-function: cubic-bezier(0.15, 0.7, 0.45, 1);
+  }
+  36% {
+    transform: translate(var(--apex-x), var(--apex-y))
+      rotate(calc(var(--held-turn) + var(--spin) * 0.55));
+    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.5);
+  }
+  58% {
+    transform: translate(var(--landed-x), var(--landed-y))
+      rotate(calc(var(--landed-turn) + var(--spin)));
+    animation-timing-function: ease-out;
+  }
+  63% {
+    transform: translate(var(--landed-x), calc(var(--landed-y) - 6%))
+      rotate(calc(var(--landed-turn) * 0.92 + var(--spin)));
+    animation-timing-function: ease-in;
+  }
+  68%,
+  84% {
+    transform: translate(var(--landed-x), var(--landed-y))
+      rotate(calc(var(--landed-turn) + var(--spin)));
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translate(var(--held-x), 12%)
+      rotate(calc(var(--held-turn) + var(--spin)));
+  }
+}
+/* The stick rolls over in the air: the marked face, its back, and again. */
+@keyframes yut-throw-loading-front {
+  0%,
+  26%,
+  42% {
+    opacity: 1;
+  }
+  18%,
+  34%,
+  50% {
+    opacity: 0;
+  }
+  92%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes yut-throw-loading-back {
+  0%,
+  26%,
+  42% {
+    opacity: 0;
+  }
+  18%,
+  34%,
+  50% {
+    opacity: 1;
+  }
+  92%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes yut-throw-loading-shadow {
+  0%,
+  9%,
+  100% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  36% {
+    transform: scale(0.8);
+    opacity: 0.3;
+  }
+  58%,
+  84% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+/* The character steps in where the sticks were. */
+.yut-game .yut-seat .yut-frame-sprite {
+  transition: opacity 180ms ease-out;
+}
+@starting-style {
+  .yut-game .yut-seat .yut-frame-sprite {
+    opacity: 0;
+  }
+}
+/* A round portrait frames the same throw, with room for its highest point. */
+.yut-game .yut-portrait .yut-throw-loading {
+  position: absolute;
+  inset: 14%;
+  width: 72%;
+}
+.yut-game[data-motion-paused="true"] .yut-throw-loading * {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .yut-throw-loading__stick {
+    transform: translate(calc(var(--held-x) * 1.6), 4%)
+      rotate(calc(var(--held-turn) * 1.6));
+    animation: yut-throw-loading-soft 1500ms ease-in-out infinite;
+  }
+  .yut-throw-loading__stick > i,
+  .yut-throw-loading__shadow {
+    animation: none;
+  }
+  .yut-throw-loading__stick:nth-of-type(odd) > i:last-child,
+  .yut-throw-loading__stick:nth-of-type(even) > i:first-child {
+    opacity: 0;
+  }
+}
+@keyframes yut-throw-loading-soft {
+  50% {
+    opacity: 0.55;
+  }
+}

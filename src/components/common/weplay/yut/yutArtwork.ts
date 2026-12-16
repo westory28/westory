@@ -12,6 +12,7 @@ const STAGES = [
     YUT_ENTRY_BACKGROUND,
     "entry-characters.webp",
     "entry-sticks.webp",
+    "loading-sticks.webp",
   ],
   ["board.webp", "animation-idle.webp", "animation-walk.webp"],
 ];

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useAuth } from "../../../contexts/AuthContext";
 import type { YutSettings } from "../../../lib/yut";
 import useYutPublication from "./useYutPublication";
 import WeplayStudioIntro from "./WeplayStudioIntro";
@@ -7,6 +8,7 @@ import WeplayGameFrame from "./WeplayGameFrame";
 import WeplayGameLoading from "./WeplayGameLoading";
 import WeplayMusicButton from "./WeplayMusicButton";
 import useYutMusic from "./useYutMusic";
+import { prepareYutCast } from "./yut/useYutCast";
 import { preloadYutArtwork } from "./yut/yutArtwork";
 import "./weplay.css";
 import "./weplay-catalog.css";
@@ -24,6 +26,8 @@ export default function YutGameEntry({
   initialSettings?: YutSettings;
 }) {
   const access = useYutPublication(portal, true);
+  const { config, currentUser } = useAuth();
+  const uid = currentUser?.uid || "";
   const [introduced, setIntroduced] = useState(false);
   const [params, setParams] = useSearchParams();
   const [musicActive, setMusicActive] = useState(true);
@@ -54,6 +58,12 @@ export default function YutGameEntry({
       active = false;
     };
   }, [allowed]);
+  useEffect(() => {
+    // My avatar is asked for and drawn behind the opening as well, so the
+    // first seat never starts as an animal.
+    if (allowed) prepareYutCast(config, uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per admission
+  }, [allowed, access.scope]);
   const accessNotice = !allowed && (
     <>
       <p role={access.status === "error" ? "alert" : "status"}>

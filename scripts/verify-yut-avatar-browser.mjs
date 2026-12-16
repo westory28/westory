@@ -1,6 +1,7 @@
 /**
  * Avatar pieces in the Yut game: who is drawn as an avatar, every action's
- * three frames, the fallbacks to the animal piece, the cast being asked only
+ * three frames, the fallbacks to the animal piece, seats that throw yut while
+ * an avatar is on the way instead of showing an animal first, the cast being asked only
  * when the players change, the piece choice, the teacher's view, and an
  * unchanged layout. Synthetic transport and synthetic looks only.
  * Screenshots go to YUT_AVATAR_EVIDENCE (default output/yut-avatar-20261125).
@@ -130,6 +131,7 @@ import Spectator from ${source("src/pages/teacher/components/YutSpectator.tsx")}
 import {YutSprite} from ${source("src/components/common/weplay/yut/YutArt.tsx")};
 import {YUT_PIECE_ACTIONS} from ${source("src/components/common/weplay/yut/yutAvatar.ts")};
 import {bakeYutAvatarSheet} from ${source("src/components/common/weplay/yut/yutAvatarSheet.ts")};
+import {prepareYutCast} from ${source("src/components/common/weplay/yut/useYutCast.ts")};
 import ${source("src/assets/index.css")};import ${source("assets/css/style.css")};import ${source("src/pages/teacher/components/YutManagement.css")};
 const params=new URLSearchParams(location.search),view=params.get('view')||'game';
 const music={enabled:false,failed:false,start(){},toggle(){}};
@@ -145,7 +147,11 @@ function App(){
   if(view==='spectator')return <div className="fixture-shell"><div className="fixture-body yut-management"><Spectator roomId="room-a" config={{year:'2026',semester:'2'}} actorKey="teacher-t/2026/2/true"/></div></div>;
   return <Game portal={params.get('portal')==='teacher'?'teacher':'student'} music={music} onBack={()=>{}} onMusicActiveChange={()=>{}}/>;
 }
-createRoot(document.getElementById('root')).render(<App/>);
+// What every filled seat showed, frame by frame, without repeats.
+const seen=window.yutQA&&(window.yutQA.seats=[]);
+(function watch(){const now=Array.from(document.querySelectorAll('.yut-seat.is-filled')).map(seat=>seat.querySelector('.yut-throw-loading')?'loading':seat.querySelector('.yut-avatar-sprite')?'avatar':seat.querySelector('.yut-frame-sprite')?'animal':'empty').join();if(seen&&now&&seen.at(-1)!==now)seen.push(now);requestAnimationFrame(watch)})();
+const start=()=>createRoot(document.getElementById('root')).render(<App/>);
+if(params.get('prepare')){prepareYutCast({year:'2026',semester:'2'},params.get('uid'));setTimeout(start,1500)}else start();
 `;
 async function bundleFor(withCast) {
   const bundled = await build({
@@ -852,6 +858,108 @@ try {
   }
   pass(
     "Fallback to the animal piece: failed cast, old server (asked once, never again), a service without the view, data saver (not asked), an undrawable look, and while the answer is pending; a move plays in every case.",
+  );
+
+  // A waiting seat is never an animal that turns into an avatar.
+  {
+    const steps = (page) => page.evaluate(() => window.yutQA.seats);
+    const room = await open("uid=a&cast=hold", { seed: "waiting" });
+    await room.locator(".yut-seat .yut-throw-loading").first().waitFor();
+    await room.waitForTimeout(450);
+    const loading = await room.evaluate(() =>
+      Array.from(document.querySelectorAll(".yut-throw-loading")).map(
+        (node) => {
+          const seat = node.closest(".yut-seat").getBoundingClientRect();
+          return {
+            sticks: node.querySelectorAll(".yut-throw-loading__stick").length,
+            moving: node
+              .querySelector(".yut-throw-loading__stick")
+              .getAnimations()
+              .some((animation) => animation.playState === "running"),
+            inside: Array.from(
+              node.querySelectorAll(".yut-throw-loading__stick > i"),
+            ).every((face) => {
+              const box = face.getBoundingClientRect();
+              return (
+                box.left >= seat.left &&
+                box.right <= seat.right &&
+                box.top >= seat.top &&
+                box.bottom <= seat.bottom
+              );
+            }),
+          };
+        },
+      ),
+    );
+    assert.deepEqual(
+      loading,
+      Array(4).fill({ sticks: 4, moving: true, inside: true }),
+      "every undecided seat throws its four yut",
+    );
+    await shot(room, "waiting-loading-1280x800");
+    await room.evaluate(() => window.yutQA.releaseCast());
+    await settle(room, 2);
+    await room.waitForTimeout(300);
+    const held = await steps(room);
+    assert.equal(held[0], "loading,loading,loading,loading");
+    assert.equal(held.at(-1), "avatar,avatar,animal,animal");
+    assert.ok(
+      held.every((step) => !/^animal|^[a-z]+,animal/.test(step)),
+      "the two avatars were never animals first: " + held.join(" > "),
+    );
+    // A newcomer loads alone; whoever is already shown stays as they are.
+    await room.evaluate(() => {
+      const qa = window.yutQA;
+      qa.seats.length = 0;
+      qa.castMode = "ok";
+      qa.looks.e = qa.looks.b;
+      const next = structuredClone(qa.room);
+      next.players[3] = {
+        ...next.players[3],
+        uid: "e",
+        name: "최지우(3학년 1반)",
+      };
+      next.participantUids[3] = "e";
+      qa.push({
+        ...next,
+        syncRevision: (next.syncRevision ?? next.revision) + 1,
+      });
+    });
+    await settle(room, 3);
+    assert.deepEqual(await steps(room), [
+      "avatar,avatar,animal,loading",
+      "avatar,avatar,animal,avatar",
+    ]);
+    await room.context().close();
+
+    // A failed answer ends the loading with the animal pieces.
+    const failed = await open("uid=a&cast=fail", { seed: "waiting" });
+    await failed.locator(".yut-seat .yut-frame-sprite").first().waitFor();
+    await failed.waitForTimeout(300);
+    assert.equal((await steps(failed)).at(-1), "animal,animal,animal,animal");
+    await failed.context().close();
+
+    // Prepared behind the opening: the practice room opens on the avatar.
+    const ready = await open("uid=a&portal=teacher&prepare=1", {
+      seed: "none",
+    });
+    await ready.getByRole("button", { name: /대기실부터 체험하기/ }).click();
+    await settle(ready, 1);
+    const first = await steps(ready);
+    assert.equal(first.at(-1), "avatar,animal,animal,animal");
+    assert.ok(
+      first.every((step) => !step.startsWith("animal")),
+      "my seat was never an animal: " + first.join(" > "),
+    );
+    assert.equal(
+      await ready.evaluate(() => window.yutQA.castCalls.length),
+      1,
+      "the game reuses the prepared answer",
+    );
+    await ready.context().close();
+  }
+  pass(
+    "Waiting seats: four yut are thrown inside every undecided seat, the avatar follows with no animal in between, a newcomer loads alone, a failed answer ends on the animal piece, and an avatar prepared behind the opening is asked for once.",
   );
 
   // 5. No layout shift: the same scene with and without avatars has the same boxes.

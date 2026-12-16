@@ -64,7 +64,8 @@ import { YutTurnGauge } from "./YutReactions";
 import YutVictoryCast from "./YutVictoryCast";
 import YutStackChoice from "./YutStackChoice";
 import { YutEntryScene } from "./YutEntryScene";
-import { useYutCast } from "./useYutCast";
+import { useYutCast, yutAccountScope } from "./useYutCast";
+import YutThrowLoading from "./YutThrowLoading";
 import type { YutAvatarSheets, YutPieceChoice } from "./yutAvatar";
 import WeplayGameLoading from "../WeplayGameLoading";
 import WeplayMusicButton from "../WeplayMusicButton";
@@ -803,7 +804,7 @@ export default function YutGame({
     return () => onMusicActiveChange(true);
   }, [portrait, onMusicActiveChange]);
   const uid = local ? YUT_PREVIEW_UID : currentUser?.uid || "";
-  const accountScope = `${currentUser?.uid || ""}:${config?.year || ""}:${config?.semester || ""}`;
+  const accountScope = yutAccountScope(currentUser?.uid, config);
   const notifiedReward = useRef("");
   useEffect(() => {
     if (
@@ -855,15 +856,20 @@ export default function YutGame({
           : lobby?.enabled === true),
   });
   const ownSheet = cast.sheets[signedInUid];
+  const localSelf = portal === "teacher" || localMode === "single";
   const avatars = useMemo<YutAvatarSheets>(
     () =>
       !local
         ? cast.sheets
-        : ownSheet && (portal === "teacher" || localMode === "single")
+        : ownSheet && localSelf
           ? { [YUT_PREVIEW_UID]: ownSheet }
           : {},
-    [local, localMode, portal, cast.sheets, ownSheet],
+    [local, localSelf, cast.sheets, ownSheet],
   );
+  const avatarLoading = (person: string) =>
+    local
+      ? localSelf && person === YUT_PREVIEW_UID && cast.waiting.has(signedInUid)
+      : cast.waiting.has(person);
   const [pieceSaving, setPieceSaving] = useState(false);
   const choosePiece = (choice: YutPieceChoice) => {
     if (pieceSaving || cast.piece === choice) return;
@@ -2740,11 +2746,15 @@ export default function YutGame({
                         </span>
                         <div className="yut-avatar">
                           {emoteBubble(person.uid)}
-                          <YutSprite
-                            role={person.role}
-                            motionKey={person.uid}
-                            avatar={avatars[person.uid]}
-                          />
+                          {avatarLoading(person.uid) ? (
+                            <YutThrowLoading />
+                          ) : (
+                            <YutSprite
+                              role={person.role}
+                              motionKey={person.uid}
+                              avatar={avatars[person.uid]}
+                            />
+                          )}
                         </div>
                         <strong className="yut-seat-name" title={person.name}>
                           <span>
@@ -2846,6 +2856,7 @@ export default function YutGame({
                         <YutPortrait
                           role={person.role}
                           avatar={avatars[person.uid]}
+                          loading={avatarLoading(person.uid)}
                           pose={
                             room.status === "finished" &&
                             room.winnerUid === person.uid

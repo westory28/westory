@@ -178,7 +178,8 @@ const supported = (look: AvatarLook) =>
 const idle = () =>
   new Promise<void>((resolve) => {
     if (typeof window.requestIdleCallback === "function")
-      window.requestIdleCallback(() => resolve(), { timeout: 200 });
+      // Asked eight times per sheet: a busy page may hold it up a little only.
+      window.requestIdleCallback(() => resolve(), { timeout: 40 });
     else window.setTimeout(resolve, 16);
   });
 
