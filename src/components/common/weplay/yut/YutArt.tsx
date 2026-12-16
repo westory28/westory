@@ -246,6 +246,23 @@ export function YutOrientationGuide() {
   );
 }
 
+/** The four yut, fanned as they leave the hand. */
+export function YutThrowMark() {
+  return (
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      {[-39, -13, 13, 39].map((turn, index) => (
+        <g
+          key={turn}
+          className="yut-throw-mark-stick"
+          style={{ "--turn": `${turn}deg` } as React.CSSProperties}
+        >
+          <rect x="13.7" y="4" width="4.6" height="19" rx="2.3" />
+          {index % 2 === 0 && <path d="M16 9.4v7.6" />}
+        </g>
+      ))}
+    </svg>
+  );
+}
 export function YutIcon({
   name,
 }: {

@@ -30,6 +30,15 @@
 
 초기 시트의 프레임 경계가 일부 겹쳐 idle을 제외한 7종을 여백을 늘려 재제작했습니다. 재제작 지시는 `.layout.prompt.txt`입니다. 생성 이미지의 실제 간격은 정규 격자와 다르므로 `yutCharacterFrames.json`에 각 전신 그림의 사각형과 같은 행의 공통 발 기준선을 기록합니다. SVG viewport가 이 사각형 전체를 비율을 유지해 보여 주며, opacity를 steps로 바꿉니다. 원본 픽셀을 자르거나 합성한 파생 그림은 만들지 않았습니다.
 
+## 크리스마스 한옥 마을과 홍보 배너 (2026-12-16)
+
+Higgsfield `gpt_image_2_6`(quality high, 2k)으로 새로 만든 그림이며 글자와 로고는 넣지 않았습니다. 기존 그림을 참고 이미지로 주어 화풍과 구도를 맞췄습니다.
+
+- `courtyard-christmas.webp` (1672×945): `courtyard.webp`와 같은 시점의 겨울 저녁 한옥 마당. 조건은 눈 덮인 기와지붕·청사초롱·꼬마전구·장식한 소나무, 사람과 글자 없음, 윷판이 놓일 가운데 마당 비우기.
+- `entry-background-christmas.webp` (1448×1086): 기존 `entry-background.webp`의 윷판 위치와 시점을 유지한 첫 화면 배경. 동물 네 마리와 윷은 기존 레이어를 그대로 겹칩니다.
+- `banner-throw.webp` (1600×905): 홍보 배너의 던지는 장면. 윷은 그리지 않고 하늘을 비웠습니다.
+- `banner-stick-frost.webp`(440×423), `banner-stick-candy.webp`(434×440), `banner-stick-ember.webp`(426×440), `banner-stick-dragon.webp`(440×431): 나만의 윷 네 가락과 효과를 그린 투명 그림. 한 장의 원화에서 하나씩 나눠 잘랐습니다.
+
 ## 썸네일 대기 장면 (2026-10-18 후속)
 
 `entry-toss-b.webp`, `entry-toss-c.webp`는 기존 `catalog-toss.webp`를 편집 대상으로 내장 image_gen으로 만든 두 개의 완전한 1448×1086 후속 원화입니다. B는 소의 눈깜박임·말의 손짓·개의 고개, C는 말의 눈깜박임·돼지의 손짓을 중심으로 달리 그렸으며 윷의 각도·위치도 조금씩 다릅니다. 그림 전체를 교체하므로 몸 일부를 잘라 흔들지 않습니다. 원본 PNG의 크기를 바꾸거나 합성하지 않고 WebP quality 86으로 인코딩했습니다. 추가 전송량은 두 파일 합계 459,452바이트이며 반복 재생 중 재요청하지 않습니다. 전체 편집 지시는 각 `.prompt.txt`에 보존했습니다. 생성 PNG는 기본 생성 폴더에 남아 있습니다.

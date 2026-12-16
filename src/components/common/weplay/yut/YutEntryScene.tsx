@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { YUT_ENTRY_BACKGROUND } from "./yutArtwork";
 import "./yut-entry-scene.css";
 const asset = (file: string) =>
   `${import.meta.env.BASE_URL}assets/weplay/yut/${file}`;
 const LAYERS = [
-  "entry-background.webp",
+  YUT_ENTRY_BACKGROUND,
   "entry-characters.webp",
   "entry-sticks.webp",
 ];
@@ -153,7 +154,7 @@ export function YutEntryScene() {
         {!ready ? (
           <img
             className="yut-entry-scene-still"
-            src={asset("catalog-toss.webp")}
+            src={asset(YUT_ENTRY_BACKGROUND)}
             alt=""
             draggable={false}
           />
@@ -171,7 +172,7 @@ export function YutEntryScene() {
             </defs>
             <image
               className="yut-entry-background"
-              href={asset("entry-background.webp")}
+              href={asset(YUT_ENTRY_BACKGROUND)}
               width="1448"
               height="1086"
             />
@@ -221,7 +222,7 @@ export function YutEntryScene() {
             ))}
             <image
               className="yut-entry-foreground"
-              href={asset("entry-background.webp")}
+              href={asset(YUT_ENTRY_BACKGROUND)}
               width="1448"
               height="1086"
               clipPath={`url(#${sceneId}-foreground)`}

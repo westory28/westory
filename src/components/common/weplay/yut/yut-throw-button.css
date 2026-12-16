@@ -1,0 +1,188 @@
+/* The throw: a lacquered capsule, round-ended like a yut stick, with a gold
+   hairline and the four yut on a hanji disc. Holding it lets the colour run
+   along the capsule with the same power the gauge above shows. */
+.yut-game .yut-power-control .yut-throw-button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 26px 6px 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(#c43c29, #a12a1c 52%, #831c13);
+  color: #fff7e6;
+  box-shadow:
+    inset 0 0 0 2px #6f160f,
+    inset 0 0 0 3px #efcf86,
+    0 2px 0 #4c0f0a,
+    0 10px 22px #060a1ea6;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px #4a0d08;
+  touch-action: none;
+  user-select: none;
+  transition:
+    filter 160ms ease,
+    transform 120ms ease,
+    box-shadow 160ms ease;
+}
+/* The power inside the capsule. */
+.yut-game .yut-throw-button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a12a1c, #c2411a 55%, #b85a0c);
+  clip-path: inset(
+    0 calc(100% - var(--throw-power, 0) * 100%) 0 0 round 999px
+  );
+}
+/* One pass of light when the turn comes. */
+.yut-game .yut-throw-button::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px auto 4px -30%;
+  width: 24%;
+  background: linear-gradient(90deg, transparent, #fff1c94d, transparent);
+  opacity: 0;
+  transform: skewX(-18deg);
+}
+.yut-throw-button__mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 28%, #fffaf0, #f2dcae 72%, #dfbf7f);
+  box-shadow: 0 1px 3px #4a0d0899;
+}
+.yut-throw-button__label {
+  text-align: center;
+  white-space: nowrap;
+}
+.yut-throw-mark-stick {
+  transform: rotate(var(--turn));
+  transform-origin: 16px 27px;
+  transition: transform 180ms ease;
+}
+.yut-throw-mark-stick rect {
+  fill: #a12a1c;
+  stroke: #f9ecd0;
+  stroke-width: 0.9;
+}
+.yut-throw-mark-stick path {
+  fill: none;
+  stroke: #f9ecd0;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.yut-game .yut-power-control .yut-throw-button:not(:disabled):hover {
+  background: linear-gradient(#d24633, #ad3021 52%, #8e2016);
+}
+.yut-throw-button:not(:disabled):hover .yut-throw-mark-stick {
+  transform: rotate(calc(var(--turn) * 1.22)) translateY(-1px);
+}
+.yut-game .yut-power-control .yut-throw-button:not(:disabled):active,
+.yut-game .yut-power-control.is-charging .yut-throw-button {
+  transform: translateY(2px) scale(0.98);
+  box-shadow:
+    inset 0 0 0 2px #6f160f,
+    inset 0 0 0 3px #ffe6a6,
+    0 0 0 4px #ffd77a40,
+    0 4px 12px #060a1ea6;
+}
+.yut-power-control.is-charging .yut-throw-mark-stick {
+  transform: rotate(calc(var(--turn) * 0.45));
+}
+.yut-game .yut-throw-button:focus-visible {
+  outline: 3px solid #fff2d2;
+  outline-offset: 3px;
+}
+/* The gauge stays above the button: a finger covers the button on touch. */
+.yut-power-meter {
+  position: relative;
+  width: calc(100% - 32px);
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #0b1022d9;
+  box-shadow:
+    0 0 0 1px #efcf8699,
+    0 2px 6px #060a1e99;
+}
+.yut-power-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f7dc8a, #f2a33c 60%, #e2552b);
+}
+.yut-power-meter > i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #fff6 1px, transparent 1px) 0 0 / 25% 100%;
+}
+.yut-game .yut-power-control .yut-power-help {
+  border-radius: 999px;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .yut-game .yut-power-control .yut-throw-button {
+    grid-template-columns: 34px 1fr;
+    min-height: 44px;
+    padding: 5px 20px 5px 5px;
+    font-size: 17px;
+  }
+  .yut-throw-button__mark {
+    width: 34px;
+    height: 34px;
+  }
+  .yut-throw-button__mark svg {
+    width: 23px;
+    height: 23px;
+  }
+  .yut-power-meter {
+    height: 8px;
+  }
+}
+@container yut-canvas (max-height: 560px) {
+  .yut-game--rotated-fullscreen .yut-power-control .yut-throw-button {
+    grid-template-columns: 34px 1fr;
+    min-height: 44px;
+    padding: 5px 20px 5px 5px;
+    font-size: 17px;
+  }
+  .yut-game--rotated-fullscreen .yut-throw-button__mark {
+    width: 34px;
+    height: 34px;
+  }
+  .yut-game--rotated-fullscreen .yut-throw-button__mark svg {
+    width: 23px;
+    height: 23px;
+  }
+  .yut-game--rotated-fullscreen .yut-power-meter {
+    height: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yut-game .yut-throw-button:not(:disabled)::after {
+    animation: yut-throw-button-light 900ms ease-out 250ms 1;
+  }
+}
+@keyframes yut-throw-button-light {
+  from {
+    left: -30%;
+    opacity: 1;
+  }
+  to {
+    left: 110%;
+    opacity: 1;
+  }
+}

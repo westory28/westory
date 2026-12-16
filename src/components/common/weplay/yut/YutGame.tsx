@@ -52,6 +52,7 @@ import {
   YutSprite,
   YutPortrait,
   YutIcon,
+  YutThrowMark,
   YutOrientationGuide,
 } from "./YutArt";
 import YutBoard, { yutNodeLabel } from "./YutBoard";
@@ -77,6 +78,7 @@ import "./yut.css";
 import "./yut-back-font.css";
 import "./yut-feedback.css";
 import "./yut-menu-controls.css";
+import "./yut-throw-button.css";
 
 async function withYutTimeout<T>(request: Promise<T>): Promise<T> {
   let timer: number | undefined;
@@ -326,6 +328,7 @@ export function YutPowerThrow({
         }
         aria-describedby="yut-power-help"
         aria-pressed={charging}
+        style={{ "--throw-power": power } as React.CSSProperties}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -362,14 +365,16 @@ export function YutPowerThrow({
           }
         }}
       >
-        <span>
+        <span className="yut-throw-button__mark">
+          <YutThrowMark />
+        </span>
+        <span className="yut-throw-button__label">
           {charging
             ? charge.current?.mode === "toggle"
               ? "멈추고 던지기"
               : "손을 떼면 던집니다"
             : "윷 던지기"}
         </span>
-        <YutIcon name="arrow" />
       </button>
       <span id="yut-power-help" className="yut-power-help">
         {charging

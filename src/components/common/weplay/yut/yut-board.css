@@ -1,3 +1,9 @@
+/* The yard behind every yut screen and the teacher's monitor. Christmas season
+   2026; courtyard.webp is the everyday yard. Change it together with
+   YUT_ENTRY_BACKGROUND in yutArtwork.ts. */
+:root {
+  --yut-courtyard: url("/assets/weplay/yut/courtyard-christmas.webp");
+}
 .yut-isometric-board-wrap {
   width: 100%;
   min-width: 0;

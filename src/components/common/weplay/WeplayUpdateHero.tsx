@@ -20,9 +20,17 @@ import "./weplay-update-hero.css";
 
 const AUTOPLAY_MS = 6000;
 const BASE = import.meta.env.BASE_URL;
-// Same addresses as the list's cover pictures, so the banner reuses them.
+// Same address as the list's cover picture, so the banner reuses it.
 const NAVAL_COVER = `${BASE}assets/weplay/naval/catalog-yi-sunsin.webp?v=sujagi-2`;
-const YUT_COVER = `${BASE}assets/weplay/yut/catalog-toss.webp`;
+// The yut banner has its own scene: four of the shop's sets leave the horse's
+// hand one after another each time the slide comes up (weplay-update-hero.css).
+const YUT_BANNER = `${BASE}assets/weplay/yut/banner-`;
+const YUT_BANNER_STICKS = [
+  { set: "frost", width: 440, height: 423 },
+  { set: "candy", width: 434, height: 440 },
+  { set: "ember", width: 426, height: 440 },
+  { set: "dragon", width: 440, height: 431 },
+] as const;
 
 const PANEL: Record<WeplayCatalogGameId, string> = {
   "history-rain": "#0f2740",
@@ -43,7 +51,36 @@ const formatDate = (date: string) => {
   return `${month}월 ${day}일`;
 };
 
+function YutHeroArt() {
+  return (
+    <div className="weplay-hero-yut">
+      <div className="weplay-hero-yut-stage">
+        <img
+          className="weplay-hero-yut-scene"
+          src={`${YUT_BANNER}throw.webp`}
+          alt=""
+          width={1600}
+          height={905}
+          draggable={false}
+        />
+        {YUT_BANNER_STICKS.map(({ set, width, height }) => (
+          <span key={set} className="weplay-hero-yut-stick" data-set={set}>
+            <img
+              src={`${YUT_BANNER}stick-${set}.webp`}
+              alt=""
+              width={width}
+              height={height}
+              draggable={false}
+            />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function HeroArt({ gameId }: { gameId: WeplayCatalogGameId }) {
+  if (gameId === "joseon-yut") return <YutHeroArt />;
   if (gameId === "gungdeok-rock")
     return (
       <div
@@ -81,13 +118,11 @@ function HeroArt({ gameId }: { gameId: WeplayCatalogGameId }) {
       </div>
     );
   const [src, width, height] =
-    gameId === "joseon-yut"
-      ? [YUT_COVER, 1448, 1086]
-      : gameId === "bbang-jumak"
-        ? [jumakArt("cover"), 960, 720]
-        : gameId === "yongmo-pagi"
-          ? [yongmoArt("cover"), 1600, 905]
-          : [NAVAL_COVER, 960, 720];
+    gameId === "bbang-jumak"
+      ? [jumakArt("cover"), 960, 720]
+      : gameId === "yongmo-pagi"
+        ? [yongmoArt("cover"), 1600, 905]
+        : [NAVAL_COVER, 960, 720];
   return (
     <img src={src} alt="" width={width} height={height} draggable={false} />
   );

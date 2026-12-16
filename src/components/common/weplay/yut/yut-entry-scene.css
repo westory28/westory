@@ -233,7 +233,4 @@
   .yut-entry-actor[data-role="dog"] {
     transform: translateX(-160px);
   }
-  .yut-entry-scene-still {
-    object-fit: contain;
-  }
 }

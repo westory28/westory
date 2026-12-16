@@ -2,7 +2,7 @@
 .yut-spectator-status { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; font-size: 14px; }
 .yut-spectator-status > strong { font-size: 16px; }
 .yut-spectator-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
-.yut-spectator-board { min-width: 0; padding: 16px; border-radius: 12px; background: url('/assets/weplay/yut/courtyard.webp') center / cover; --yut-board-ratio: 9 / 7; }
+.yut-spectator-board { min-width: 0; padding: 16px; border-radius: 12px; background: var(--yut-courtyard) center / cover; --yut-board-ratio: 9 / 7; }
 .yut-spectator-board .yut-isometric-board-wrap { padding-top: 24px; }
 .yut-spectator-players { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; list-style: none; padding: 0; margin: 0; }
 .yut-spectator-players > li { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--ws-border, #e5e7eb); }

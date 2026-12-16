@@ -1,11 +1,15 @@
 const ART = `${import.meta.env.BASE_URL}assets/weplay/yut/`;
+// Christmas season 2026. The everyday pair is courtyard.webp (--yut-courtyard
+// in yut-board.css) and entry-background.webp; both share the same layout.
+const YUT_COURTYARD = "courtyard-christmas.webp";
+export const YUT_ENTRY_BACKGROUND = "entry-background-christmas.webp";
 // What the first screen paints, then what the waiting room and board show.
 // The remaining sheets are requested by the game itself once it has mounted.
 const STAGES = [
   [
-    "courtyard.webp",
+    YUT_COURTYARD,
     "materials.webp",
-    "entry-background.webp",
+    YUT_ENTRY_BACKGROUND,
     "entry-characters.webp",
     "entry-sticks.webp",
   ],
