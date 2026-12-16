@@ -182,8 +182,11 @@ const createStudentAvatarHandlers = ({ db, bucket, assertSession = assertScoreWo
     // Games read these effects from the profile they already load, so a match
     // costs no extra read. Only this server write sets them; rules keep the
     // field out of every client write, and a stale record never matches the look.
-    const avatar = publicState(data);
-    tx.set(db.doc(`users/${uid}`), { avatar, avatarEffects: avatarEffectsRecord(avatar.look), updatedAt: timestamp }, { merge: true });
+    // Each field is replaced whole: a deep merge would keep an accessory,
+    // background, pet or effect taken off since, and a copy that no longer
+    // matches its look hash is hidden from every ranking.
+    const avatar = publicState(data), profile = { avatar, avatarEffects: avatarEffectsRecord(avatar.look), updatedAt: timestamp };
+    tx.set(db.doc(`users/${uid}`), profile, { mergeFields: Object.keys(profile) });
   };
   const writeReceipt = (tx, ref, uid, digest, result, timestamp) => tx.create(ref, {
     schemaVersion: 1, catalogVersion: catalog.version, [ownerField]: uid, payloadHash: digest, result, createdAt: timestamp,

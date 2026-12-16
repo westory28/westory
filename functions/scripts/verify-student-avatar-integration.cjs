@@ -408,6 +408,26 @@ let rules;
     assert.equal((await get(`teacher_avatars/${teacherUid}`)).revision, 1);
     assert.equal(bucket.objects.size, 1);
   });
+  await check('taking off optional items removes them from the real public copy for students and teachers', async () => {
+    await seed(); await seedTeacher();
+    const extras = { background: 'mm-bg-classroom', pet: 'mm-jangseung', yut: 'mm-yut-dragon' }, look = { ...defaultLook(), ...extras };
+    await db.doc(fixture.avatarPath).set({ schemaVersion: 1, catalogVersion: catalog.version, studentUid: fixture.uid, revision: 1,
+      look: defaultLook(), lookHash: lookHash(defaultLook()), ownedItemIds: Object.entries(extras).map(([slot, value]) => itemIdFor(slot, value)) });
+    for (const [saveLook, inventoryPath, profilePath, revision] of [
+      [input => api.saveStudentAvatar(authenticated(input)), fixture.avatarPath, `users/${fixture.uid}`, 1],
+      [input => teacherApi.saveStudentAvatar(teacherRequest(input.data)), `teacher_avatars/${teacherUid}`, `users/${teacherUid}`, 0]]) {
+      const before = await get(profilePath);
+      const first = await saveLook(await fixture.save({ look, expectedRevision: revision, requestId: 'extras-on-save' }));
+      assert.deepEqual((await get(profilePath)).avatar.look, look);
+      await db.doc(inventoryPath).update({ lastSavedAtMs: Date.now() - 10000 });
+      const bare = await saveLook(await fixture.save({ expectedRevision: first.revision, requestId: 'extras-off-save' }));
+      const profile = await get(profilePath);
+      assert.deepEqual(profile.avatar.look, defaultLook()); assert.equal(lookHash(profile.avatar.look), profile.avatar.lookHash);
+      assert.equal(profile.avatar.thumbnailUrl, bare.thumbnailUrl); assert.deepEqual(profile.avatarEffects.values, {});
+      if (inventoryPath === fixture.avatarPath) assert.equal(sanitizePublicAvatar(profile.avatar).thumbnailUrl, bare.thumbnailUrl);
+      for (const key of Object.keys(before)) if (!['avatar', 'avatarEffects', 'updatedAt'].includes(key)) assert.deepEqual(profile[key], before[key]);
+    }
+  });
   await check('real session save commits public projection and private inventory atomically', async () => {
     await seed(); const result = await api.saveStudentAvatar(authenticated(await fixture.save()));
     assert.equal(result.revision, 1);

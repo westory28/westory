@@ -50,6 +50,13 @@ function memoryBucket() {
 function fixture(balance = 1000) {
   const documents = new Map(Object.entries(initialDocuments(balance))), versions = new Map(), writes = [], reads = [];
   let clock = 100000, rejectSession = false, sessionUid;
+  // Firestore's merge keeps nested keys the new map leaves out; mergeFields
+  // replaces each named field as a whole.
+  const plain = value => value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+  const deepMerge = (before, after) => Object.entries(after).reduce((result, [key, value]) => ({ ...result,
+    [key]: plain(value) && plain(result[key]) ? deepMerge(result[key], value) : value }), { ...before });
+  const written = (before, { data, options }) => options?.merge ? deepMerge(before, data)
+    : options?.mergeFields ? { ...before, ...Object.fromEntries(options.mergeFields.map(key => [key, data[key]])) } : data;
   const snapshot = (source, path) => ({ exists: source.has(path), data: () => structuredClone(source.get(path)) });
   const db = {
     doc(path) { return { path, get: async () => { reads.push(path); return snapshot(documents, path); } }; },
@@ -90,7 +97,7 @@ function fixture(balance = 1000) {
         for (const entry of pending) if (entry.create) assert.equal(documents.has(entry.path), false, 'Immutable create only');
         for (const entry of pending) {
           if (entry.delete) documents.delete(entry.path);
-          else documents.set(entry.path, { ...(entry.options?.merge ? documents.get(entry.path) : {}), ...entry.data });
+          else documents.set(entry.path, { ...written(documents.get(entry.path), entry) });
           versions.set(entry.path, (versions.get(entry.path) || 0) + 1); writes.push(entry);
         }
         return result;
@@ -373,6 +380,32 @@ test('a stacked look with a bought pet saves once and records its effects', asyn
   assert.equal(profile.avatarEffects.lookHash, profile.avatar.lookHash);
   assert.deepEqual(profile.avatarEffects.values, { 'rhythm-shield': 1, 'yut-yut': 10 });
   assert.deepEqual(sanitizePublicAvatar(profile.avatar), profile.avatar);
+});
+test('taking off optional items clears them from the public copy, so the avatar stays visible everywhere', async () => {
+  const state = fixture();
+  const worn = ['background', 'pet', 'yut'].map(slot => catalog.items.find(item => item.slot === slot && item.value !== 'mm-none'
+    && canWearItem(item, 'girl') && (slot === 'background' || item.effects?.length)));
+  const accessories = ['head', 'back', 'side'].map(zone => catalog.items.find(item => item.slot === 'accessory' && item.wearZone === zone && canWearItem(item, 'girl')));
+  state.documents.set(avatarPath, { schemaVersion: 1, catalogVersion: catalog.version, studentUid: uid, revision: 1,
+    look: defaultLook(), lookHash: lookHash(defaultLook()), ownedItemIds: [...worn, ...accessories].map(item => item.id) });
+  const dressed = { ...defaultLook(), ...Object.fromEntries(worn.map(item => [item.slot, item.value])),
+    accessory: accessories[0].value, accessoryTwo: accessories[1].value, accessoryThree: accessories[2].value };
+  const visible = expected => {
+    const profile = state.documents.get(`users/${uid}`), stored = state.documents.get(avatarPath);
+    assert.deepEqual(profile.avatar.look, expected); assert.deepEqual(profile.avatar.look, stored.look);
+    assert.equal(sanitizePublicAvatar(profile.avatar)?.thumbnailUrl, stored.thumbnailUrl);
+    assert.deepEqual(profile.avatarEffects.values, avatarEffectsForLook(expected));
+    assert.equal(profile.untouched, 'kept'); assert.equal(profile.role, 'student');
+  };
+  const first = await state.api.saveStudentAvatar(await save({ look: dressed, expectedRevision: 1 }));
+  visible(validateLook(dressed)); assert.ok(Object.keys(state.documents.get(`users/${uid}`).avatarEffects.values).length);
+  state.advance();
+  await state.api.saveStudentAvatar(await save({ look: defaultLook(), expectedRevision: first.revision, requestId: 'save-undressed' }));
+  visible(defaultLook());
+  // A purchase rewrites the same copy and must keep the saved picture.
+  const item = paid.find(entry => !state.documents.get(avatarPath).ownedItemIds.includes(entry.id));
+  await state.api.purchaseStudentAvatarItem(purchase(item, 'purchase-after-undress'));
+  visible(defaultLook());
 });
 test('save persists only validated public projection and immutable bounded reencoded WebP', async () => {
   const state = fixture(), saved = await state.api.saveStudentAvatar(await save());
