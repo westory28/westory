@@ -137,8 +137,7 @@ export default function YutManagement() {
   const [saveError, setSaveError] = useState("");
   const [conflict, setConflict] = useState(false);
   const current = loadedScope === scope ? data : null;
-  const monitorVisible =
-    monitorOpen && !!current && !["preview", "online"].includes(view || "");
+  const monitorVisible = monitorOpen && !!current && view !== "preview";
   const monitor = useYutMonitoring(
     config,
     scope,
@@ -417,12 +416,12 @@ export default function YutManagement() {
         <p role="alert">위플레이 관리 화면을 볼 권한이 없습니다.</p>
       </main>
     );
-  if (current && ((view === "preview" && validDraft) || view === "online"))
+  if (current && view === "preview" && validDraft)
     return (
       <YutGameEntry
         key={`${scope}/${view}`}
         portal="teacher"
-        initialSettings={view === "preview" ? validDraft! : current.settings}
+        initialSettings={validDraft}
       />
     );
   return (
@@ -702,21 +701,6 @@ export default function YutManagement() {
                     체험하기
                   </button>
                 )}
-                <Link
-                  className="yut-management-button"
-                  to="/teacher/weplay?game=joseon-yut&view=online"
-                  onClick={(event) => {
-                    if (
-                      !event.ctrlKey &&
-                      !event.metaKey &&
-                      !event.shiftKey &&
-                      !event.altKey
-                    )
-                      prepareWeplayIntroAudio();
-                  }}
-                >
-                  온라인 대기방
-                </Link>
                 <button
                   type="button"
                   className="yut-management-button"
