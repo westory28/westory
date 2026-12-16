@@ -441,24 +441,27 @@ const ThinkCloud: React.FC = () => {
       className="ws-page think-workspace student-think"
       data-motion={motionEnabled ? "on" : "off"}
     >
+      {view === "detail" && (
+        <button
+          type="button"
+          className="think-back"
+          disabled={submitLoading}
+          onClick={() => setView("list")}
+        >
+          <Arrow back /> 주제 목록
+        </button>
+      )}
       <div className="ws-page-header think-header">
-        <h1 className="think-title">
-          {getStudentMenuLabel(
-            menuConfig,
-            "/student/lesson/think-cloud",
-            "생각모아",
-          )}
+        <h1 className="think-title" ref={headingRef} tabIndex={-1}>
+          {(view === "detail" &&
+            topicsState === "ready" &&
+            selectedSession?.title) ||
+            getStudentMenuLabel(
+              menuConfig,
+              "/student/lesson/think-cloud",
+              "생각모아",
+            )}
         </h1>
-        {view === "detail" && (
-          <button
-            type="button"
-            className="think-back"
-            disabled={submitLoading}
-            onClick={() => setView("list")}
-          >
-            <Arrow back /> 주제 목록
-          </button>
-        )}
       </div>
       {topicsState === "loading" && (
         <div className="think-empty">
@@ -466,7 +469,7 @@ const ThinkCloud: React.FC = () => {
         </div>
       )}
       {topicsState === "error" && (
-        <div className="think-error student-think-load-error" role="alert">
+        <div className="think-error think-read-error" role="alert">
           <p>생각모아를 불러오지 못했습니다.</p>
           <button
             type="button"
@@ -498,10 +501,7 @@ const ThinkCloud: React.FC = () => {
             </section>
           )}
           {openSessions.length === 0 && (
-            <div className="think-empty student-think-wait">
-              <span className="student-think-wait-mark" aria-hidden="true">
-                생각
-              </span>
+            <div className="think-empty">
               <p>아직 열린 주제가 없습니다.</p>
             </div>
           )}
@@ -530,29 +530,23 @@ const ThinkCloud: React.FC = () => {
           className="student-think-detail"
           data-testid="think-student-detail"
         >
-          <section
-            className="student-think-question"
-            aria-labelledby="think-question"
-          >
-            <div className="think-topic-meta">
-              <span
-                className="think-status"
-                data-state={sessionState(selectedSession)}
-              >
-                {stateLabel(sessionState(selectedSession))}
-              </span>
-              <span>
-                {options.anonymous ? "익명으로 참여" : "이름과 함께 참여"}
-              </span>
-              {!options.allowDuplicateByStudent && <span>한 번만 보내기</span>}
-            </div>
-            <h2 id="think-question" ref={headingRef} tabIndex={-1}>
-              {selectedSession.title}
-            </h2>
-            {selectedSession.description && (
-              <p>{selectedSession.description}</p>
-            )}
-          </section>
+          <div className="think-detail-meta">
+            <span
+              className="think-status"
+              data-state={sessionState(selectedSession)}
+            >
+              {stateLabel(sessionState(selectedSession))}
+            </span>
+            <span>
+              {options.anonymous ? "익명으로 참여" : "이름과 함께 참여"}
+            </span>
+            {!options.allowDuplicateByStudent && <span>한 번만 보내기</span>}
+          </div>
+          {selectedSession.description && (
+            <p className="think-detail-description">
+              {selectedSession.description}
+            </p>
+          )}
           <section
             className="student-think-board"
             aria-labelledby="think-board-title"
@@ -560,16 +554,16 @@ const ThinkCloud: React.FC = () => {
           >
             <div className="student-think-board-heading">
               <div>
-                <h3 id="think-board-title" className="think-section-label">
+                <h2 id="think-board-title" className="think-section-label">
                   모인 생각
-                </h3>
+                </h2>
                 {responsesReady && (
                   <span className="think-count">{responses.length}개</span>
                 )}
               </div>
               <button
                 type="button"
-                className="student-think-motion"
+                className="think-button"
                 aria-pressed={motionEnabled}
                 onClick={() => setMotionEnabled((enabled) => !enabled)}
               >
@@ -602,9 +596,9 @@ const ThinkCloud: React.FC = () => {
             data-complete={singleResponseComplete}
           >
             <div className="student-think-compose-heading">
-              <h3 id="think-input-label" className="think-section-label">
+              <h2 id="think-input-label" className="think-section-label">
                 내 생각
-              </h3>
+              </h2>
               {!singleResponseComplete && (
                 <span id="think-input-limit">
                   {draftInput.length} / {options.maxLength}자

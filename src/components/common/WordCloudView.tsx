@@ -34,16 +34,24 @@ interface WordFrame {
 }
 
 // An absolute count scale keeps a word's size independent of other responses.
+// Repeated words grow fast at first (2 → 39px, 5 → 69px, 10 → 93px for a short
+// word, 1 stays 22px) and keep growing across the supported 1–200 range.
+const WORD_BASE_SIZE = 22;
+const WORD_HALF_GROWTH = 6;
 const wordSize = (count: number, length: number) => {
-  const ceiling = length > 24 ? 40 : length > 12 ? 56 : 80;
-  // Preserve growth across the complete server-supported 1–200 response range.
-  // A hard clamp after 35 responses would make frequent words stop growing.
+  const ceiling = length > 24 ? 44 : length > 12 ? 64 : length > 6 ? 104 : 140;
+  const repeats = Math.min(200, Math.max(1, count)) - 1;
   return (
-    22 +
-    (ceiling - 22) *
-      (Math.log(Math.min(200, Math.max(1, count))) / Math.log(200))
+    WORD_BASE_SIZE +
+    ((ceiling - WORD_BASE_SIZE) * repeats) / (repeats + WORD_HALF_GROWTH)
   );
 };
+
+// A word of up to 12 characters stays on one line: its size stops where the
+// longest word of the response fills the board width, but not below 36px.
+const UNBROKEN_LENGTH = 12;
+const longestWord = (text: string) =>
+  Math.max(...text.split(/\s+/).map((part) => [...part].length));
 
 // Blue → violet → rose → orange, all readable on the pale board.
 const wordColors = [
@@ -61,7 +69,9 @@ const wordTone = (text: string) =>
   wordColors[wordHash(text) % wordColors.length];
 
 // The full-screen board keeps its size. As responses accumulate, every word
-// shrinks by one shared factor so the count-based size ratios are preserved.
+// shrinks by one shared factor. The extra size of repeated words shrinks a
+// little faster (wordCloudView.css), so single responses stay readable while
+// more responses still never look smaller.
 const MIN_FIT_SCALE = 0.3;
 const FIT_SEARCH_STEPS = 6;
 // Gaps never drop below 9px: opposite float phases consume at most 6px.
@@ -249,6 +259,7 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
     }
     let width = list.clientWidth;
     if (!width) return;
+    list.style.setProperty("--think-board-width", String(width));
     const available = fitted ? Math.floor(list.clientHeight) : 0;
     if (fitted && !available) return;
     const minHeight = fitted
@@ -358,6 +369,7 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
         list.style.height = `${result.layout.height}px`;
         if (list.clientWidth && list.clientWidth !== width) {
           width = list.clientWidth;
+          list.style.setProperty("--think-board-width", String(width));
           result = arrange(result.scale);
           list.style.height = `${result.layout.height}px`;
         }
@@ -500,6 +512,9 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
             data-count={word.count}
             data-tone={wordTone(word.text)}
             data-weight={word.count > 1 ? "strong" : "soft"}
+            data-unbroken={
+              longestWord(word.text) <= UNBROKEN_LENGTH ? "true" : undefined
+            }
             style={
               {
                 "--think-word-color": wordTone(word.text),
@@ -509,6 +524,7 @@ const WordCloudView: React.FC<WordCloudViewProps> = ({
                   word.count,
                   [...word.text].length,
                 ),
+                "--think-word-length": longestWord(word.text),
               } as React.CSSProperties
             }
           >

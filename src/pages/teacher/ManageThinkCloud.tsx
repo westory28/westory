@@ -687,7 +687,7 @@ const ManageThinkCloud: React.FC = () => {
             </span>
             <input
               id="think-topic-title"
-              className="think-input teacher-think-title-input"
+              className="think-input"
               lang="ko"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -718,7 +718,7 @@ const ManageThinkCloud: React.FC = () => {
           className="teacher-think-preview"
           aria-label="학생 화면 미리보기"
         >
-          <span className="think-section-label">학생 화면</span>
+          <span className="think-label">학생 화면</span>
           <div className="teacher-think-preview-question">
             {title.trim() || "우리의 생각이 만나는 질문"}
           </div>
@@ -922,7 +922,7 @@ const ManageThinkCloud: React.FC = () => {
         !readError &&
         (filteredSessions.length ? (
           <ul className="think-topic-list">
-            {filteredSessions.map((session, index) => (
+            {filteredSessions.map((session) => (
               <li key={session.id}>
                 <button
                   type="button"
@@ -931,12 +931,6 @@ const ManageThinkCloud: React.FC = () => {
                   data-think-session={session.id}
                   onClick={() => selectSession(session.id)}
                 >
-                  <span
-                    className="teacher-think-topic-index"
-                    aria-hidden="true"
-                  >
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
                   <span className="teacher-think-topic-content">
                     <span className="think-topic-title">{session.title}</span>
                     <span className="think-topic-meta">
@@ -963,10 +957,7 @@ const ManageThinkCloud: React.FC = () => {
             ))}
           </ul>
         ) : (
-          <div className="think-empty teacher-think-empty">
-            <span className="teacher-think-empty-mark" aria-hidden="true">
-              ＋
-            </span>
+          <div className="think-empty">
             <p>
               {sessions.length
                 ? "이 학급에 등록된 주제가 없습니다."
@@ -995,7 +986,7 @@ const ManageThinkCloud: React.FC = () => {
         className="teacher-think-detail"
         data-testid="teacher-think-detail"
       >
-        <div className="teacher-think-detail-meta">
+        <div className="think-detail-meta">
           <span className="think-status" data-state={status}>
             {statusLabel(status)}
           </span>
@@ -1011,7 +1002,7 @@ const ManageThinkCloud: React.FC = () => {
           </span>
         </div>
         {selectedSession.description && (
-          <p className="teacher-think-description">
+          <p className="think-detail-description">
             {selectedSession.description}
           </p>
         )}
@@ -1201,7 +1192,7 @@ const ManageThinkCloud: React.FC = () => {
           )}
         </div>
         {readError && (
-          <div className="think-error teacher-think-read-error" role="alert">
+          <div className="think-error think-read-error" role="alert">
             <p>{readErrorMessage || "생각모아를 불러오지 못했습니다."}</p>
             <button
               className="think-button"

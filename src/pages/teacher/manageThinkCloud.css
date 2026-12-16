@@ -1,14 +1,7 @@
 .teacher-think-page {
   min-height: calc(100vh - 160px);
 }
-.teacher-think-page > .think-back {
-  margin-bottom: 12px;
-}
-.teacher-think-page .think-title:focus {
-  outline: none;
-}
 .teacher-think-page .think-button svg,
-.teacher-think-page .think-back svg,
 .teacher-think-presentation .think-button svg {
   flex: 0 0 auto;
   width: 20px;
@@ -21,76 +14,53 @@
 }
 .teacher-think-filters {
   align-items: center;
-  margin-bottom: 8px;
 }
 .teacher-think-filters .think-input {
   width: auto;
   min-width: 120px;
-  background: transparent;
-  box-shadow: none;
+  font-size: 14px;
 }
 .teacher-think-list-count {
   margin-left: auto;
-  color: var(--think-muted);
+  color: var(--think-page-muted);
   font-size: 14px;
-}
-.teacher-think-topic {
-  border-left: 3px solid transparent;
-  padding-left: 16px;
-  padding-right: 16px;
 }
 .teacher-think-topic[data-state="active"] {
-  border-left-color: var(--think-blue);
-}
-.teacher-think-topic-index {
-  flex: 0 0 40px;
-  align-self: flex-start;
-  padding-top: 4px;
-  color: var(--think-muted);
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  background: var(--think-page-primary-soft);
 }
 .teacher-think-topic-content {
+  display: grid;
   flex: 1;
+  gap: 4px;
   min-width: 0;
 }
 .teacher-think-topic > svg {
   flex: 0 0 20px;
   width: 20px;
   height: 20px;
-  color: var(--think-muted);
-  transition: transform var(--motion-fast, 160ms) ease-out;
-}
-.teacher-think-topic:hover > svg {
-  transform: translateX(4px);
+  color: var(--think-page-muted);
 }
 .teacher-think-topic-description {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  margin-top: 8px;
-  color: var(--think-muted);
+  color: var(--think-page-muted);
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
-.teacher-think-empty {
-  border-top: 1px solid var(--think-line);
-}
-.teacher-think-empty-mark {
-  display: inline-block;
-  color: var(--think-blue);
-  font-size: 36px;
-  font-weight: 300;
-  margin-bottom: 8px;
+.teacher-think-create {
+  padding: 24px;
+  border: 1px solid var(--think-page-line);
+  border-radius: 12px;
+  background: var(--think-page-surface);
 }
 .teacher-think-create-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 32px;
+  gap: 24px;
 }
 .teacher-think-question-fields {
   display: flex;
@@ -102,38 +72,35 @@
   min-height: 144px;
   resize: vertical;
 }
-.teacher-think-title-input {
-  font-size: 20px;
-  font-weight: 700;
-}
 .teacher-think-optional {
   margin-left: 4px;
-  color: var(--think-muted);
+  color: var(--think-page-muted);
   font-size: 12px;
   font-weight: 500;
 }
 .teacher-think-preview {
   align-self: start;
   min-width: 0;
-  padding: 24px;
-  border: 1px solid var(--think-line);
-  border-radius: 16px;
-  background: #eff6ff;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--think-page-subtle);
 }
-.teacher-think-preview > .think-section-label {
+.teacher-think-preview > .think-label {
   display: block;
-  margin-bottom: 24px;
+  margin-bottom: 12px;
+  color: var(--think-page-muted);
+  font-size: 12px;
 }
 .teacher-think-preview-question {
-  font-size: 24px;
+  color: var(--think-page-strong);
+  font-size: 18px;
   font-weight: 800;
   line-height: 1.4;
-  letter-spacing: -0.035em;
   overflow-wrap: anywhere;
 }
 .teacher-think-preview > p {
-  margin: 12px 0 0;
-  color: var(--think-muted);
+  margin: 8px 0 0;
+  color: var(--think-page-muted);
   font-size: 14px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -143,12 +110,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 24px;
-  padding: 16px 0;
-  border-bottom: 2px solid var(--think-blue);
-  color: var(--think-blue-deep);
-  font-size: 16px;
-  font-weight: 700;
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--think-page-line);
+  border-radius: 8px;
+  background: var(--think-page-surface);
+  color: var(--think-page-muted);
+  font-size: 14px;
 }
 .teacher-think-preview-input svg {
   width: 20px;
@@ -158,16 +127,16 @@
 .teacher-think-preview-note {
   display: block;
   margin-top: 12px;
-  color: var(--think-muted);
+  color: var(--think-page-muted);
   font-size: 12px;
 }
 .teacher-think-form-settings {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  margin-top: 32px;
+  margin-top: 24px;
   padding-top: 24px;
-  border-top: 1px solid var(--think-line);
+  border-top: 1px solid var(--think-page-line);
 }
 .teacher-think-settings-row {
   display: flex;
@@ -196,14 +165,10 @@
 .teacher-think-class-selects .think-input {
   width: 112px;
 }
-.teacher-think-mode-options .think-choice {
-  min-height: 48px;
-  padding-inline: 16px;
-}
 .teacher-think-form-settings .think-choice:has(input:checked) {
   border-color: #93c5fd;
-  background: #eff6ff;
-  color: var(--think-blue-deep);
+  background: var(--think-page-primary-soft);
+  color: var(--think-page-primary-hover);
 }
 .teacher-think-form-settings .think-choice:has(input:disabled) {
   cursor: not-allowed;
@@ -218,29 +183,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 32px;
-  padding-top: 24px;
-  border-top: 1px solid var(--think-line);
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--think-page-line);
 }
 .teacher-think-create-footer p {
   margin: 0;
-  color: var(--think-muted);
+  color: var(--think-page-muted);
   font-size: 14px;
-}
-.teacher-think-detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  color: var(--think-muted);
-  font-size: 14px;
-}
-.teacher-think-description {
-  margin: 16px 0 0;
-  font-size: 16px;
-  line-height: 1.75;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .teacher-think-board-toolbar {
   display: flex;
@@ -250,16 +200,12 @@
   gap: 12px;
   margin: 24px 0 12px;
 }
-.teacher-think-board-toolbar .think-section-label {
-  margin: 0;
-}
 .teacher-think-board-toolbar .think-count {
-  margin-left: 8px;
-  font-size: 20px;
+  margin-left: 4px;
 }
 .teacher-think-management {
   margin-top: 24px;
-  border-top: 1px solid var(--think-line);
+  border-top: 1px solid var(--think-page-line);
 }
 .teacher-think-participation > summary {
   display: flex;
@@ -269,7 +215,7 @@
   padding: 8px 0;
   list-style: none;
   cursor: pointer;
-  color: var(--think-ink);
+  color: var(--think-page-ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -277,7 +223,7 @@
   display: none;
 }
 .teacher-think-participation > summary > span:nth-child(2) {
-  color: var(--think-muted);
+  color: var(--think-page-muted);
   font-weight: 500;
 }
 .teacher-think-participation > summary > svg {
@@ -295,19 +241,19 @@
   flex-wrap: wrap;
   gap: 8px 16px;
   padding: 8px 0 16px;
-  color: var(--think-ink);
+  color: var(--think-page-ink);
   font-size: 14px;
 }
 .teacher-think-pending-label {
-  color: var(--think-muted);
+  color: var(--think-page-muted);
 }
 .teacher-think-policy {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
   padding: 12px 0;
-  color: var(--think-muted);
-  font-size: 13px;
+  color: var(--think-page-muted);
+  font-size: 14px;
 }
 .teacher-think-operations {
   display: flex;
@@ -317,21 +263,23 @@
   padding-top: 12px;
 }
 .teacher-think-operations > [role="status"] {
-  color: var(--think-muted);
+  color: var(--think-page-muted);
   font-size: 14px;
 }
 .teacher-think-operations .is-danger {
   margin-left: auto;
 }
-.teacher-think-read-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.teacher-think-read-error p {
-  margin: 0;
-  overflow-wrap: anywhere;
+/* The full-screen word board keeps its own look, unlike the pages around it. */
+dialog.teacher-think-presentation {
+  --think-page-ink: var(--think-ink);
+  --think-page-muted: var(--think-muted);
+  --think-page-line: var(--think-line);
+  --think-page-surface: transparent;
+  --think-page-subtle: #eff6ff;
+  --think-page-primary: var(--think-blue-deep);
+  --think-control-radius: 12px;
+  font-family: var(--think-font);
+  letter-spacing: -0.015em;
 }
 .teacher-think-presentation {
   position: fixed;
@@ -359,6 +307,8 @@
 }
 .teacher-think-presentation-heading {
   flex: 0 0 auto;
+  gap: 16px;
+  margin-bottom: 24px;
 }
 .teacher-think-presentation-title-group {
   flex: 1;
@@ -372,7 +322,6 @@
 }
 .teacher-think-presentation-heading h2 {
   overflow-wrap: anywhere;
-  font-family: var(--think-font);
 }
 /* The word board fits inside this fixed area instead of scrolling it. */
 .teacher-think-presentation-body {
@@ -403,48 +352,22 @@
   }
 }
 @media (max-width: 600px) {
-  .teacher-think-topic {
-    position: relative;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 16px 8px 16px 12px;
-  }
-  .teacher-think-topic-index {
-    display: none;
-  }
   .teacher-think-topic > svg {
     display: none;
-  }
-  .teacher-think-topic > .think-status {
-    font-size: 12px;
-    padding: 3px 8px;
   }
   .teacher-think-list-count {
     width: 100%;
     margin-left: 0;
-    margin-top: 4px;
   }
   .teacher-think-filters .think-input {
     flex: 1;
   }
-  .teacher-think-create-footer {
-    align-items: stretch;
+  .teacher-think-create {
+    padding: 16px;
   }
   .teacher-think-create-footer .think-actions {
     width: 100%;
     justify-content: flex-end;
-  }
-  .teacher-think-title-input {
-    font-size: 18px;
-  }
-  .teacher-think-preview {
-    padding: 20px;
-  }
-  .teacher-think-preview-question {
-    font-size: 20px;
-  }
-  .teacher-think-settings-row {
-    gap: 20px;
   }
   .teacher-think-operations .is-danger {
     margin-left: 0;

@@ -934,6 +934,68 @@ try {
     checks.push({ scenario: "100 to 101 responses still grow" });
     await context.close();
   }
+  for (const role of ["student", "teacher"]) {
+    // 2026-12-16 user request: pages around the board share the portal tone,
+    // repeated words clearly grow and short words stay on one line.
+    const { context, page } = await pageFor(role, 390);
+    const look = (selector) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el) => {
+          const s = getComputedStyle(el);
+          return [
+            s.fontFamily.split(",")[0].replaceAll('"', ""),
+            s.fontSize,
+            s.fontWeight,
+            s.color,
+          ].join("/");
+        });
+    const title = "Noto Sans KR/28px/800/rgb(17, 24, 39)";
+    assert.equal(await look("h1"), title, `${role} list title tone`);
+    await openActive(page);
+    assert.equal(await look("h1"), title, `${role} detail title tone`);
+    assert.match(
+      await look(".think-word__text"),
+      /^SUIT Variable/,
+      "the word board keeps its own font",
+    );
+    await page.evaluate(() => {
+      window.thinkQa.add("대한민국임시정부", 30);
+      window.thinkQa.add("광복", 10);
+      window.thinkQa.add("평화", 2);
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.think-word[data-word="평화"]')?.dataset
+          .count === "2",
+    );
+    await settle(page);
+    const size = (word) =>
+      page
+        .locator(`.think-word[data-word="${word}"] .think-word__text`)
+        .evaluate((el) => {
+          const s = getComputedStyle(el);
+          return {
+            font: parseFloat(s.fontSize),
+            lines: Math.round(
+              el.getBoundingClientRect().height / parseFloat(s.lineHeight),
+            ),
+          };
+        });
+    const [once, twice, ten, long] = [
+      await size("배움"),
+      await size("평화"),
+      await size("광복"),
+      await size("대한민국임시정부"),
+    ];
+    assert(twice.font >= once.font * 1.5, "two responses look clearly larger");
+    assert(ten.font >= once.font * 3.5, "ten responses look much larger");
+    assert.equal(long.lines, 1, "a long repeated word is not split");
+    await fit(page, `${role} grown words`);
+    checks.push({ role, scenario: "page tone and growth", once, twice, ten });
+    await context.close();
+  }
   assert.deepEqual(errors, [], "no browser runtime errors");
   await fs.writeFile(
     path.join(out, "result.json"),

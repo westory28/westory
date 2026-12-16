@@ -1,5 +1,6 @@
 .think-word-board {
   --think-word-scale: 1;
+  --think-word-side-space: 108;
   position: relative;
   isolation: isolate;
   min-width: 0;
@@ -9,6 +10,7 @@
   background: #fbfcfe;
   color: var(--think-ink, #172554);
   font-family: var(--think-font, "Noto Sans KR", sans-serif);
+  letter-spacing: -0.015em;
   box-shadow: 0 2px 8px rgb(23 37 84 / 4%);
 }
 
@@ -25,7 +27,8 @@
 }
 
 /* Full-screen presentation: the board keeps the space it is given. Words
-   shrink together through --think-fit-scale instead of growing the board. */
+   shrink together through --think-fit-scale instead of growing the board.
+   Growth above the 22px base shrinks faster so single responses stay legible. */
 .think-word-board--modal {
   --think-fit-scale: 1;
   display: flex;
@@ -61,9 +64,15 @@
   font-size: max(
     9px,
     calc(18px * var(--think-fit-scale)),
-    calc(
-      var(--think-word-size) * var(--think-word-scale) *
-        var(--think-fit-scale) * 1px
+    min(
+      calc(
+        (
+            22 + (var(--think-word-size) - 22) *
+              (0.4 + 0.6 * var(--think-fit-scale))
+          ) *
+          var(--think-word-scale) * var(--think-fit-scale) * 1px
+      ),
+      var(--think-word-limit)
     )
   );
 }
@@ -89,7 +98,10 @@
   pointer-events: none;
 }
 
+/* A glyph is about 0.83em wide, so 1.16 fills one line with a little room.
+   The side space covers the list margin, button padding and counter. */
 .think-word {
+  --think-word-limit: 9999px;
   position: absolute;
   width: max-content;
   min-width: 0;
@@ -98,6 +110,16 @@
   padding: 0;
   color: var(--think-word-color, #2452d6);
   transform-origin: center;
+}
+
+.think-word[data-unbroken="true"] {
+  --think-word-limit: max(
+    36px,
+    calc(
+      (var(--think-board-width, 9999) - var(--think-word-side-space)) /
+        var(--think-word-length) * 1.16px
+    )
+  );
 }
 
 .think-word__button {
@@ -170,7 +192,10 @@
   max-width: 100%;
   font-size: max(
     18px,
-    calc(var(--think-word-size) * var(--think-word-scale) * 1px)
+    min(
+      calc(var(--think-word-size) * var(--think-word-scale) * 1px),
+      var(--think-word-limit)
+    )
   );
   font-weight: 750;
   line-height: 1.25;
@@ -271,6 +296,7 @@
 @media (max-width: 600px) {
   .think-word-board {
     --think-word-scale: 0.75;
+    --think-word-side-space: 70;
     border-radius: 16px;
   }
 
