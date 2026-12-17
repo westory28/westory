@@ -7,7 +7,10 @@
 - 30초 최소 학습 시간과 자료당 1회 지급은 그대로다. 30초 전에 저장하면 남은 시간을 알리고 시간이 되면 자동으로 지급을 확인한다. 이미 받은 자료는 저장 안내에 표시한다.
 - 저장은 끝났지만 지급이 확인되지 않은 자료를 다시 열면 30초 뒤 한 번 확인한다. 기존 누락 학생도 이때 지급된다. 저장 뒤 자료가 수정됐거나 답안이 비어 있으면 새로 저장해야 한다. 시험 복습 팝업은 저장할 때만 확인한다.
 - 지급 여부는 서버 영수증이 결정한다. 기기에는 확인이 끝난 자료 표시(`westoryLessonRewardSettled:*`)만 남겨 같은 자료의 중복 요청을 막는다. 표시가 없는 기기에서는 자료마다 한 번 더 확인할 수 있다.
-- 검사: `node scripts/verify-student-lesson-read-flow-browser.mjs`. Functions·규칙 변경과 운영 위스 직접 지급은 없다.
+- 검사: `node scripts/verify-student-lesson-read-flow-browser.mjs`(보상 시나리오 7개 추가), `npm run build`. Functions·규칙 변경과 운영 위스 직접 지급은 없다.
+- 커밋 `c338b616`. 화면: Vercel `dpl_3vRj9J5jFqviX2fhtX4BqhsXi9M1`을 운영으로 승격했다. 승격 전 운영은 `dpl_6MjqxETs9yVupyrpndTxX96ccwLX`(12abe6a3)였다.
+- 운영 확인(Chrome 방재석 교사): 수업 자료 관리의 학생 미리보기에서 학습지와 빈칸 46개가 보이고, 운영 `LessonContent` 파일에 새 안내 문구가 있다. 실제 학생 계정으로 저장·지급하는 과정은 운영에서 해 보지 않았다.
+- 되돌리기: `git revert c338b616` 후 배포하거나 위 이전 배포를 다시 승격한다.
 
 ## 위스 상점 품목당 1개·모바일 알림장 버튼 압축·개발자 일지 이미지 본문 첨부 (2026-12-17)
 
