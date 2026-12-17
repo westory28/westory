@@ -912,3 +912,10 @@
     flex-wrap: wrap;
   }
 }
+
+/* Narrow phones: leave slack so the compact notice buttons stay on one row. */
+@media (max-width: 399px) {
+  .teacher-weekly-dashboard .teacher-notice-board__playback button {
+    width: 32px;
+  }
+}

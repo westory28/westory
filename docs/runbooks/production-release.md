@@ -1,5 +1,19 @@
 # 운영 배포 절차
 
+## 위스 상점 품목당 1개·모바일 알림장 버튼 압축·개발자 일지 이미지 본문 첨부 (2026-12-17)
+
+- 사용자 지시: (1) 학생이 한 품목을 2개 이상 사지 못하게 한다. (2) 모바일 교사 알림장에서 페이지 점이 전부 보이게 하고 버튼은 아이콘(쓰기=연필, 순서=1·2·3, 게시물 연동=링크)으로 압축한다. (3) 크리스마스 선물가게 개발자 일지 이미지를 슬라이드 대신 본문에 붙인다.
+- 커밋 `e5afddbb`(상점), `04447c00`(알림장·개발자 일지). 좁은 폰의 넘김 버튼 폭 보정은 이 기록과 같은 커밋이다.
+- 품목의 기준: 상점 상품 카드 하나다. 옵션 묶음(`semester_wis_shop_layouts`)의 색·구성은 모두 같은 품목으로 센다. 운영 주문에서 같은 볼펜을 색별로 여러 개 산 경우가 있어 옵션별 제한으로는 부족했다. 판정은 `functions/wisItemLimit.js`에 있고 일반 주문·예약·경매 입찰이 함께 쓴다(거절 사유 `WIS_ITEM_LIMIT_REACHED`). 취소·반려된 주문, 돌려받은 예약, 밀려난 입찰은 세지 않는다. 경매 모집 참여 신청(`joinAuction`)은 막지 않고 입찰 때 거절한다.
+- 이미 받은 주문은 바꾸지 않았다. 규칙 이전에 들어온 2개 주문과 같은 묶음의 여러 주문은 교사가 그대로 승인하거나 반려할 수 있다.
+- 함수(`scripts/prepare-function-release.mjs`, 기준 `d57de31a`, `--add wisItemLimit.js`, 폴더 `output/item-limit-release-20261217`, 배포 뒤 `verify` 모두 일치): `executewiscommandfast-00006-ciy`(us-central1, 운영 파일이 저장소보다 예전 판이라 다른 줄 57개는 그대로 둠), `executecommand-00054-qof`(asia-northeast3), `bidwisauction-00004-pol`(us-central1). `bidWisAuction`은 첫 시도에서 `adminSdkConfig` 요청 실패로 배포 전에 멈췄고 재시도에서 성공했다. 되돌릴 원본은 각 `release/original.zip`이다.
+- 개발자 일지: 이미지 3장 이하는 분류와 관계없이 본문 위에 한 열로 붙고, 4장 이상만 슬라이드다. 수행평가 전자 서명 글(11장)은 슬라이드 그대로다.
+- 알림장: 767px 이하에서 첫 행은 점 전체, 둘째 행은 넘김 버튼·이미지 수정·아이콘 버튼이다. 링크 버튼은 연동된 개발자 일지를 연다. 768px 이상은 글자 버튼 그대로다.
+- 화면: Vercel `dpl_EfNz8mHs74aHgN4wRPas5dZEwEqN`(04447c00)을 운영으로 승격했다. 승격 전 운영은 `dpl_BbcV215um2kBbLUp3KZUuvtjcqBd`(e3d1baf3)였다.
+- 검증: `npm run build`, `npm --prefix functions run check`, `verify-wis-shop.cjs`(두 배포본 안에서도 실행), `npm --prefix functions run test:wis-auction` 20개, 상점 클라이언트 17개, `verify-wis-hall-loading.mjs`, `verify-developer-log-browser.mjs` 72개, `verify-teacher-notice-edge-browser.mjs --layout`(점 12개, 320~767px). 같은 스크립트의 가장자리 픽셀 검사(54장면)는 이번 변경과 무관해 생략했다.
+- 운영 확인(Chrome 방재석 교사): 크리스마스 글의 이미지 2장이 본문에 720px로 붙고 슬라이드가 없다. 390px 알림장에서 점 9개와 버튼이 두 행에 모두 보이고 링크 버튼이 글을 연다. 학생 상점 미리보기의 구매 창은 `1개 (품목당 1개)`다. 실제 학생 계정의 두 번째 구매 거절은 운영에서 해 보지 않았다.
+- 되돌리기: 화면은 `git revert 04447c00 e5afddbb` 후 배포하거나 위 이전 배포를 다시 승격한다. 구매 제한만 풀려면 함수 3개를 `release/original.zip` 원본으로 다시 배포한다.
+
 ## 생각모아: 바깥 화면 톤 통일과 많이 나온 단어 확대 (2026-12-16)
 
 - 사용자 지시: 단어 보드를 뺀 생각모아 화면을 다른 메뉴와 같은 톤으로 맞추고, 여러 번 나온 단어는 지금보다 확실히 크게 보인다(완전 비례가 아니어도 된다).
