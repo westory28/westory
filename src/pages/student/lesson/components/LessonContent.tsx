@@ -34,11 +34,16 @@ import {
 } from "../../../../lib/lessonProgressAnswers";
 import { claimPointActivityReward } from "../../../../lib/points";
 import {
+  isLessonRewardSettled,
+  markLessonRewardSettled,
+} from "../../../../lib/lessonRewardStatus";
+import {
   saveLessonAnswers,
   recordLessonCorePointFind,
   claimLessonCorePointReward,
 } from "../../../../lib/learningCommands";
 import { emitSessionActivity } from "../../../../lib/sessionActivity";
+import { isSemesterArchive } from "../../../../lib/semesterArchive";
 import { getSemesterCollectionPath } from "../../../../lib/semesterScope";
 import {
   readStudentLesson,
@@ -84,6 +89,7 @@ interface LessonContentProps {
 
 const EMPTY_BLANK_LABEL = "빈칸";
 const LESSON_CORE_POINTS_REWARD_LABEL = "500위스";
+const LESSON_REWARD_MIN_VIEW_MS = 30000;
 const EMPTY_CORE_POINT_OVERVIEW: CorePointOverviewState = {
   loaded: false,
   totalCount: 0,
@@ -230,6 +236,7 @@ const LessonContent: React.FC<LessonContentProps> = ({
   const highlightTimerRef = useRef<number | null>(null);
   const viewStartedAtRef = useRef(Date.now());
   const interactedRef = useRef(false);
+  const lessonRewardTimerRef = useRef<number | null>(null);
   const answerRevisionRef = useRef<number | null>(null);
   const draftVersionRef = useRef(0);
   const savingRef = useRef(false);
@@ -263,6 +270,67 @@ const LessonContent: React.FC<LessonContentProps> = ({
     setPendingCorePointRequests(new Set(requests));
   };
   const canPersist = Boolean(!disablePersistence && currentUser?.uid && unitId);
+  const clearLessonRewardTimer = () => {
+    if (lessonRewardTimerRef.current === null) return;
+    window.clearTimeout(lessonRewardTimerRef.current);
+    lessonRewardTimerRef.current = null;
+  };
+  const claimLessonReward = async () => {
+    const result = await claimPointActivityReward({
+      config,
+      activityType: "lesson",
+      sourceId: `lesson-${unitId}`,
+      sourceLabel: lesson?.title || "수업 자료 학습",
+    });
+    if (result.awarded || result.duplicate) {
+      markLessonRewardSettled(activeScope);
+    }
+    const amount = result.awarded
+      ? Number(result.totalAwarded || result.amount) || 0
+      : 0;
+    if (amount > 0) notifyPointsUpdated();
+    return { amount, duplicate: result.duplicate };
+  };
+  // Answers saved before the minimum study time still earn the reward once the
+  // student has stayed long enough; saving must never drop it silently.
+  const scheduleLessonReward = (afterSave: boolean) => {
+    clearLessonRewardTimer();
+    const operationScope = activeScope;
+    const waitMs = Math.max(
+      0,
+      LESSON_REWARD_MIN_VIEW_MS - (Date.now() - viewStartedAtRef.current),
+    );
+    lessonRewardTimerRef.current = window.setTimeout(async () => {
+      lessonRewardTimerRef.current = null;
+      try {
+        const { amount, duplicate } = await claimLessonReward();
+        if (activeScopeRef.current !== operationScope) return;
+        if (amount > 0) {
+          showToast({
+            tone: "reward",
+            title: "수업 자료 학습 완료",
+            message: `+${amount}위스가 반영되었습니다.`,
+          });
+        } else if (afterSave && duplicate) {
+          showToast({
+            tone: "info",
+            title: "수업 자료 저장 완료",
+            message: "이미 위스를 받은 자료입니다.",
+          });
+        }
+      } catch (pointError) {
+        console.error("Failed to claim lesson point reward:", pointError);
+        if (!afterSave || activeScopeRef.current !== operationScope) return;
+        showToast({
+          tone: "warning",
+          title: "위스 반영을 확인하지 못했습니다.",
+          message: "답안은 저장됐습니다. 자료를 다시 열면 위스를 확인합니다.",
+        });
+      }
+    }, waitMs);
+    return Math.ceil(waitMs / 1000);
+  };
+  useEffect(() => clearLessonRewardTimer, [activeScope, lesson]);
   useEffect(() => {
     onDraftStateChange?.(hasUnsavedChanges, isSaving);
   }, [hasUnsavedChanges, isSaving, onDraftStateChange]);
@@ -685,35 +753,30 @@ const LessonContent: React.FC<LessonContentProps> = ({
         saved.totalCount > 0
           ? `정답률 ${accuracyPercent}% · 정답 ${saved.correctCount}/${saved.totalCount}`
           : "저장되었습니다.";
-      let toastTitle = "수업 자료 저장 완료";
       let toastMessage = accuracyMessage;
       let awardedPointAmount = 0;
-      if (lesson && interactedRef.current && unitId) {
+      if (interactedRef.current) {
         const elapsedMs = Date.now() - viewStartedAtRef.current;
-        if (elapsedMs >= 30000) {
+        if (isLessonRewardSettled(operationScope)) {
+          toastMessage = `${accuracyMessage} · 이미 위스를 받은 자료입니다.`;
+        } else if (elapsedMs < LESSON_REWARD_MIN_VIEW_MS) {
+          const waitSeconds = scheduleLessonReward(true);
+          toastMessage = `${accuracyMessage} · 이 자료를 ${waitSeconds}초 더 학습하면 위스 지급을 확인합니다.`;
+        } else {
+          clearLessonRewardTimer();
           try {
-            const pointResult = await claimPointActivityReward({
-              config,
-              activityType: "lesson",
-              sourceId: `lesson-${unitId}`,
-              sourceLabel: lesson.title || "수업 자료 학습",
-            });
+            const reward = await claimLessonReward();
             if (activeScopeRef.current !== operationScope) return;
-            if (pointResult.awarded && pointResult.amount > 0) {
-              awardedPointAmount =
-                Number(pointResult.totalAwarded || pointResult.amount) || 0;
-              notifyPointsUpdated();
-              toastTitle = "수업 자료 저장 완료";
-              toastMessage =
-                answerSnapshot.totalCount > 0
-                  ? `${accuracyMessage} · +${awardedPointAmount}위스`
-                  : `저장되었습니다. · +${awardedPointAmount}위스`;
+            awardedPointAmount = reward.amount;
+            if (reward.amount > 0) {
+              toastMessage = `${accuracyMessage} · +${reward.amount}위스`;
+            } else if (reward.duplicate) {
+              toastMessage = `${accuracyMessage} · 이미 위스를 받은 자료입니다.`;
             }
           } catch (pointError) {
             console.error("Failed to claim lesson point reward:", pointError);
-            toastTitle = "수업 자료 저장 완료";
             toastMessage =
-              "입력 내용은 저장됐지만 위스 반영 상태를 바로 확인하지 못했습니다.";
+              "답안은 저장됐지만 위스 반영을 확인하지 못했습니다. 자료를 다시 열면 위스를 확인합니다.";
           }
         }
       }
@@ -721,7 +784,7 @@ const LessonContent: React.FC<LessonContentProps> = ({
       setSaveCompletionPopup(null);
       showToast({
         tone: awardedPointAmount > 0 ? "success" : "info",
-        title: toastTitle,
+        title: "수업 자료 저장 완료",
         message: toastMessage,
       });
     } catch (saveError) {
@@ -957,6 +1020,8 @@ const LessonContent: React.FC<LessonContentProps> = ({
         const data = snap.data() as {
           answers?: Record<string, { value?: string; status?: AnswerStatus }>;
           corePointFinds?: unknown;
+          completed?: boolean;
+          contentRevision?: number;
         };
         const answers = data.answers || {};
         const currentCorePointIdSet = new Set(
@@ -977,6 +1042,19 @@ const LessonContent: React.FC<LessonContentProps> = ({
         foundCorePointIdsRef.current = restoredCorePointIds;
         setHasUnsavedChanges(false);
         setSaveMessage("");
+        // Recover a reward that an earlier visit saved but never received.
+        if (
+          !reviewPopup &&
+          !isSemesterArchive &&
+          data.completed === true &&
+          Number(answerRevisionRef.current) >= 1 &&
+          Number(data.contentRevision || 0) ===
+            Number(lesson.contentRevision || 0) &&
+          Object.values(answers).some((answer) => answer?.value?.trim()) &&
+          !isLessonRewardSettled(activeScope)
+        ) {
+          scheduleLessonReward(false);
+        }
       } catch (restoreError) {
         if (!cancelled) setProgressLoadError(true);
         console.error("Failed to restore lesson progress:", restoreError);

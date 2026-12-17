@@ -20,7 +20,7 @@ const evidence = path.resolve("output/broad-stability-20261111/lessons");
 await fs.mkdir(evidence, { recursive: true });
 const service = `
 const makeUser=uid=>({uid,getIdTokenResult:async()=>({claims:{auth_time:100}})});
-export const qa=window.lessonQa={reads:[],saves:[],toasts:[],config:{year:'2026',semester:'2'},user:makeUser('student-a'),failLesson:false,failProgress:false,failTree:false,gates:{},hidden:false};
+export const qa=window.lessonQa={reads:[],saves:[],toasts:[],config:{year:'2026',semester:'2'},user:makeUser('student-a'),failLesson:false,failProgress:false,failTree:false,gates:{},hidden:false,claims:[],claimResults:[],progress:{}};
 export const auth={currentUser:qa.user};export const db={};
 export const useAuth=()=>({config:qa.config,currentUser:qa.user,menuConfig:null});
 export const useAppToast=()=>({showToast:value=>qa.toasts.push(value)});
@@ -33,12 +33,12 @@ const tree=[{id:'big',title:'대단원',children:[{id:'middle',title:'중단원'
 const lesson=id=>({unitId:id,title:'자료 '+id,updatedAt:id==='a'?1:2,contentRevision:2,semesterRevision:1,contentHtml:'<p>합성 수업 자료 '+id+' [고조선]</p>',worksheetPageImages:[1,2].map(page=>({page,width:1000,height:1400,imageUrl:'/worksheet.svg'})),worksheetBlanks:[{id:'blank',page:1,leftRatio:.1,topRatio:.1,widthRatio:.3,heightRatio:.05,answer:'고조선',source:'manual'}],worksheetExamHighlights:[{id:'point',page:1,leftRatio:.1,topRatio:.3,widthRatio:.3,heightRatio:.05}],isVisibleToStudents:true});
 qa.previewLesson=lesson('a');
 export const getHistoryDictionaryCallable=async()=>async request=>{qa.reads.push({type:'callable',...request});const gate=qa.gates[request.unitId||request.view];if(gate)await gate;if(qa.failLesson&&request.unitId){qa.failLesson=false;throw Error('Lesson offline')}const rows=request.unitId?(qa.hidden?[]:[lesson(request.unitId)]):['a','b'].map(lesson);return{data:{scopedLessons:request.view==='catalog'?rows.map(({unitId,title,updatedAt})=>({unitId,title,updatedAt})):rows,legacyLessons:[]}}};
-export const getDoc=async ref=>{qa.reads.push({type:'doc',path:ref.path});if(ref.path.endsWith('/curriculum/tree')){if(qa.failTree){qa.failTree=false;throw Error('Tree offline')}return{exists:()=>true,data:()=>({tree})}}if(ref.path.includes('/units/')){const uid=ref.path.includes('/student-a/')?'student-a':'student-b';if(qa.gates.progress)await qa.gates.progress;if(qa.failProgress){qa.failProgress=false;throw Error('Progress offline')}return{exists:()=>true,data:()=>({answerRevision:4,answers:{blank:{value:uid==='student-a'?'고조선':'조선',status:'correct'},0:{value:uid==='student-a'?'고조선':'조선',status:'correct'}},corePointFinds:['point']})}}return{exists:()=>true,data:()=>({corePointRewardClaimed:false})}};
+export const getDoc=async ref=>{qa.reads.push({type:'doc',path:ref.path});if(ref.path.endsWith('/curriculum/tree')){if(qa.failTree){qa.failTree=false;throw Error('Tree offline')}return{exists:()=>true,data:()=>({tree})}}if(ref.path.includes('/units/')){const uid=ref.path.includes('/student-a/')?'student-a':'student-b';if(qa.gates.progress)await qa.gates.progress;if(qa.failProgress){qa.failProgress=false;throw Error('Progress offline')}return{exists:()=>true,data:()=>({answerRevision:4,answers:{blank:{value:uid==='student-a'?'고조선':'조선',status:'correct'},0:{value:uid==='student-a'?'고조선':'조선',status:'correct'}},corePointFinds:['point'],...qa.progress})}}return{exists:()=>true,data:()=>({corePointRewardClaimed:false})}};
 export const getDocs=async ref=>{qa.reads.push({type:'query',path:ref.path});if(qa.gates.overview)await qa.gates.overview;return{docs:['a','b'].map(id=>({id,data:()=>({unitId:id,corePointFinds:['point']})}))}};
 export const getFirebaseStorage=async()=>({});export const ref=(_storage,path)=>({path});export const getDownloadURL=async()=>'/worksheet.svg';
 const forbidden=()=>{throw Error('Unexpected command')};
 export const recordLessonCorePointFind=forbidden,claimLessonCorePointReward=forbidden,getHttpsCallable=forbidden;
-export const claimPointActivityReward=async()=>({awarded:false});
+export const claimPointActivityReward=async input=>{qa.claims.push(input.sourceId);const result=qa.claimResults.shift();if(result==='offline')throw Error('Reward offline');return result||{awarded:false,duplicate:false,amount:0}};
 export const saveLessonAnswers=async(_config,input)=>{qa.saves.push(input);return{answerRevision:5,answers:Object.fromEntries(Object.entries(input.answers).map(([id,value])=>[id,{value,status:'correct'}])),totalCount:1,correctCount:1}};
 export const changeIdentity=(uid,semester)=>{qa.user=makeUser(uid);auth.currentUser=qa.user;qa.config={year:'2026',semester}};
 `;
@@ -415,6 +415,165 @@ try {
       lessonReads: 0,
       repeatedClicks: 8,
     };
+    assert.equal(
+      await page.evaluate(() => lessonQa.claims.length),
+      0,
+      "Reading a lesson without a completed save never asks for a reward",
+    );
+
+    // A quick save, an early exit or a failed request must not lose the reward.
+    const paid = { awarded: true, duplicate: false, amount: 300 };
+    const already = { awarded: false, duplicate: true, amount: 0 };
+    const saved = { completed: true, contentRevision: 2 };
+    const openLesson = async ({
+      progress = {},
+      results = [],
+      context,
+    } = {}) => {
+      const owner = context || (await browser.newContext());
+      const tab = await owner.newPage();
+      tab.on("pageerror", (error) => errors.push(error.message));
+      await tab.clock.install();
+      await tab.goto(origin);
+      await tab.locator(".worksheet-blank-input").waitFor();
+      // Reopen under a new semester so progress and rewards use this scenario.
+      await tab.evaluate(
+        ([nextProgress, nextResults]) => {
+          lessonQa.progress = nextProgress;
+          lessonQa.claimResults = nextResults;
+          window.lessonIdentity("student-a", "1");
+        },
+        [progress, results],
+      );
+      await tab.waitForFunction(
+        () =>
+          lessonQa.reads.filter(
+            (r) => r.type === "doc" && r.path.includes("/units/"),
+          ).length === 2,
+      );
+      await tab.locator(".worksheet-blank-input").waitFor();
+      return {
+        tab,
+        context: owner,
+        pass: async (ms) => {
+          await tab.clock.runFor(ms);
+          await tab.evaluate(() => Promise.resolve());
+        },
+        save: async (value) => {
+          const before = await tab.evaluate(() => lessonQa.toasts.length);
+          await tab.locator(".worksheet-blank-input").fill(value);
+          await tab.locator('button[data-session-action="true"]').click();
+          await tab.waitForFunction(
+            (count) => lessonQa.toasts.length > count,
+            before,
+          );
+          return tab.evaluate(() => lessonQa.toasts.at(-1).message);
+        },
+        claims: () => tab.evaluate(() => lessonQa.claims.length),
+        toast: () => tab.evaluate(() => lessonQa.toasts.at(-1)),
+      };
+    };
+    const quick = await openLesson({ results: [paid] });
+    await quick.pass(5000);
+    assert.match(
+      await quick.save("고조선"),
+      /초 더 학습하면 위스 지급을 확인합니다/,
+    );
+    assert.equal(await quick.claims(), 0, "The minimum study time still holds");
+    await quick.pass(31000);
+    await quick.tab.waitForFunction(() => lessonQa.claims.length === 1);
+    assert.deepEqual(await quick.toast(), {
+      tone: "reward",
+      title: "수업 자료 학습 완료",
+      message: "+300위스가 반영되었습니다.",
+    });
+    assert.match(await quick.save("조선"), /이미 위스를 받은 자료입니다/);
+    await quick.pass(60000);
+    assert.equal(
+      await quick.claims(),
+      1,
+      "A settled lesson is not asked again",
+    );
+    const settled = await openLesson({
+      progress: saved,
+      context: quick.context,
+    });
+    await settled.pass(60000);
+    assert.equal(
+      await settled.claims(),
+      0,
+      "Reopening a paid lesson is silent",
+    );
+
+    const slow = await openLesson({ results: [paid] });
+    await slow.pass(31000);
+    assert.match(await slow.save("고조선"), /\+300위스/);
+    assert.equal(await slow.claims(), 1);
+
+    const recovered = await openLesson({ progress: saved, results: [paid] });
+    await recovered.pass(20000);
+    assert.equal(await recovered.claims(), 0);
+    await recovered.pass(11000);
+    await recovered.tab.waitForFunction(() => lessonQa.toasts.length === 1);
+    assert.equal(
+      (await recovered.toast()).message,
+      "+300위스가 반영되었습니다.",
+    );
+
+    const otherDevice = await openLesson({
+      progress: saved,
+      results: [already],
+    });
+    await otherDevice.pass(31000);
+    await otherDevice.tab.waitForFunction(() => lessonQa.claims.length === 1);
+    assert.equal(
+      await otherDevice.tab.evaluate(() => lessonQa.toasts.length),
+      0,
+    );
+
+    const offline = await openLesson({ results: ["offline"] });
+    await offline.pass(31000);
+    assert.match(
+      await offline.save("고조선"),
+      /자료를 다시 열면 위스를 확인합니다/,
+    );
+    const retried = await openLesson({
+      progress: saved,
+      results: [paid],
+      context: offline.context,
+    });
+    await retried.pass(31000);
+    await retried.tab.waitForFunction(() => lessonQa.toasts.length === 1);
+    assert.equal((await retried.toast()).message, "+300위스가 반영되었습니다.");
+
+    for (const progress of [
+      { ...saved, contentRevision: 1 },
+      { ...saved, answers: { blank: { value: "", status: "wrong" } } },
+    ]) {
+      const skipped = await openLesson({ progress });
+      await skipped.pass(60000);
+      assert.equal(
+        await skipped.claims(),
+        0,
+        "An outdated or empty save is not claimed without a new save",
+      );
+      await skipped.context.close();
+    }
+    const left = await openLesson({ results: [paid] });
+    await left.pass(5000);
+    await left.save("고조선");
+    await left.tab.evaluate(() => window.lessonNavigate("b"));
+    await left.tab.waitForFunction(
+      () => document.querySelector("h1")?.textContent === "자료 b",
+    );
+    await left.pass(60000);
+    assert.equal(
+      await left.claims(),
+      0,
+      "Leaving early never pays another lesson",
+    );
+    report.lessonReward =
+      "quick, slow, recovered, duplicate, offline, skipped, left";
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
