@@ -231,8 +231,13 @@ await check('student shop and orders retain first-visit reads after direct Hall 
   const page = createPage('student'); await page.resolveAll();
   page.navigate('shop');
   assert.equal(page.pending('transactionPage').length, 1); assert.equal(page.pending('products').length, 1);
-  assert.equal(page.pending('orders').length, 0); await page.resolveAll();
+  // The shop reads my orders to mark items already bought (one per item), but never waits for them.
+  const shopOrders = page.pending('orders'); assert.equal(shopOrders.length, 1);
+  page.pending().filter(call => call.name !== 'orders').forEach(call => call.resolve()); await page.tick();
   assert.equal(page.nodes('StudentPointShopTab').length, 1);
+  shopOrders[0].resolve([{ id: 'bought' }]); await page.tick();
+  assert.equal(page.nodes('StudentPointShopTab')[0].props.myOrders[0].id, 'bought');
+  await page.resolveAll();
   page.navigate('orders'); assert.equal(page.pending('orders').length, 1);
   assert.equal(page.pending('wallet').length, 0); await page.resolveAll();
   assert.equal(page.nodes('StudentPointOrdersTab').length, 1); page.dispose();

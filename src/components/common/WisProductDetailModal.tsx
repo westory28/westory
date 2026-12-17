@@ -8,11 +8,14 @@ interface WisProductDetailModalProps {
   open: boolean;
   product: PointProduct | null;
   walletBalance: number;
+  /** 기본 상태 문구(구매 가능·품절 등)를 대신할 문구. */
+  statusNote?: string;
   onClose: () => void;
   footer?: React.ReactNode;
   busy?: boolean;
 }
 const WisProductDetailModal: React.FC<WisProductDetailModalProps> = ({
+  statusNote,
   open,
   product,
   walletBalance,
@@ -120,7 +123,13 @@ const WisProductDetailModal: React.FC<WisProductDetailModalProps> = ({
             )}
           </div>
           <div className="wis-product-detail-info">
-            <span className={statusClassName}>{statusText}</span>
+            <span
+              className={
+                statusNote ? "wis-shop-status--muted" : statusClassName
+              }
+            >
+              {statusNote || statusText}
+            </span>
             <h2 id={titleId}>{product.name}</h2>
             <strong className="wis-product-detail-price">
               {formatWisAmount(price)}

@@ -47,7 +47,6 @@ export default function TeacherShopStudentPreview({
   >([]);
   const [selectedProductId, setSelectedProductId] = useState("");
   const [purchaseMemo, setPurchaseMemo] = useState("");
-  const [purchaseQuantity, setPurchaseQuantity] = useState(1);
 
   // 미리보기를 열 때 한 번만 읽는다(옵션 묶음 저장 뒤에는 상위 화면이 다시 마운트한다).
   const loadExtrasRef = useRef(loadExtras);
@@ -111,13 +110,10 @@ export default function TeacherShopStudentPreview({
       onOpenAuction={() => notSent("경매장으로 가기")}
       selectedProduct={selectedProduct}
       purchaseMemo={purchaseMemo}
-      purchaseQuantity={purchaseQuantity}
-      onPurchaseQuantityChange={setPurchaseQuantity}
       purchaseSubmitting={false}
       purchaseFeedback=""
       onSelectProduct={(productId) => {
         setSelectedProductId(productId);
-        setPurchaseQuantity(1);
         setPurchaseMemo("");
       }}
       onPurchaseMemoChange={setPurchaseMemo}

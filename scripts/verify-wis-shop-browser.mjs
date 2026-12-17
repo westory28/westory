@@ -222,7 +222,6 @@ function App(){
  const [balance,setBalance]=useState(950);
  const [selectedProductId,setSelectedProductId]=useState('');
  const [memo,setMemo]=useState('');
- const [purchaseQuantity,setPurchaseQuantity]=useState(1);
  const [purchaseFeedback,setPurchaseFeedback]=useState('');
  const [purchaseSubmitting,setPurchaseSubmitting]=useState(false);
  const [orderFilter,setOrderFilter]=useState('all');
@@ -243,15 +242,15 @@ function App(){
  const record=(action,detail)=>activity.push({action,detail});
  const delay=()=>new Promise(resolve=>setTimeout(resolve,scenario==='loading'?6000:650));
  const failOnce=()=>{if(scenario==='error'&&errorCount===0){setErrorCount(1);return true}return false};
- const selectProduct=id=>{setSelectedProductId(id);setMemo('');setPurchaseQuantity(1);setPurchaseFeedback('')};
+ const selectProduct=id=>{setSelectedProductId(id);setMemo('');setPurchaseFeedback('')};
  const submitPurchase=async()=>{
   if(readOnly||purchaseSubmitting||!selectedProduct)return;
   setPurchaseSubmitting(true);await delay();
   if(failOnce()){setPurchaseFeedback('주문을 저장하지 못했습니다. 입력한 메모를 확인하고 다시 시도해 주세요.');setPurchaseSubmitting(false);return;}
-  record('purchase',{productId:selectedProduct.id,quantity:purchaseQuantity});
-  setBalance(v=>v-selectedProduct.price*purchaseQuantity);
-  setProducts(list=>list.map(p=>p.id===selectedProduct.id?{...p,availableStock:p.availableStock-purchaseQuantity,reservedStock:p.reservedStock+purchaseQuantity}:p));
-  setOrders(list=>[{...initialOrders[0],id:'order-new-'+(list.length+1),productId:selectedProduct.id,productName:selectedProduct.name,quantity:purchaseQuantity,unitPrice:selectedProduct.price,priceSnapshot:selectedProduct.price*purchaseQuantity,memo,studentMemo:memo,requestedAt:at(3)},...list]);
+  record('purchase',{productId:selectedProduct.id,quantity:1});
+  setBalance(v=>v-selectedProduct.price);
+  setProducts(list=>list.map(p=>p.id===selectedProduct.id?{...p,availableStock:p.availableStock-1,reservedStock:p.reservedStock+1}:p));
+  setOrders(list=>[{...initialOrders[0],id:'order-new-'+(list.length+1),productId:selectedProduct.id,productName:selectedProduct.name,quantity:1,unitPrice:selectedProduct.price,priceSnapshot:selectedProduct.price,memo,studentMemo:memo,requestedAt:at(3)},...list]);
   setSelectedProductId('');setPurchaseFeedback('주문이 접수되었습니다.');setPurchaseSubmitting(false);
  };
  const cancelOrder=async(orderOrId)=>{
@@ -300,7 +299,7 @@ function App(){
    {view==='image-quality'&&<ImageQualityProbe/>}
    {view==='crop-quality'&&<CropQualityProbe/>}
    {view==='watermark-quality'&&<WatermarkQualityProbe/>}
-   {view==='student-shop'&&<StudentPointShopTab wallet={wallet} products={products.filter(p=>p.isActive)} selectedProduct={selectedProduct} purchaseMemo={memo} purchaseSubmitting={purchaseSubmitting} purchaseFeedback={purchaseFeedback} purchaseQuantity={purchaseQuantity} onPurchaseQuantityChange={setPurchaseQuantity} onSelectProduct={selectProduct} onPurchaseMemoChange={setMemo} onCloseRequest={()=>!purchaseSubmitting&&setSelectedProductId('')} onSubmitPurchaseRequest={submitPurchase} onOpenOrders={()=>changeView('student-orders')}/>}
+   {view==='student-shop'&&<StudentPointShopTab wallet={wallet} products={products.filter(p=>p.isActive)} selectedProduct={selectedProduct} purchaseMemo={memo} purchaseSubmitting={purchaseSubmitting} purchaseFeedback={purchaseFeedback} myOrders={orders} onSelectProduct={selectProduct} onPurchaseMemoChange={setMemo} onCloseRequest={()=>!purchaseSubmitting&&setSelectedProductId('')} onSubmitPurchaseRequest={submitPurchase} onOpenOrders={()=>changeView('student-orders')}/>}
    {view==='student-orders'&&<StudentPointOrdersTab orders={filteredOrders} orderFilter={orderFilter} onOrderFilterChange={setOrderFilter} onCancelOrder={readOnly?undefined:cancelOrder} cancellingOrderId={savingOrderId} feedback={orderFeedback} onOpenShop={()=>changeView('student-shop')}/>}
    {view==='teacher-products'&&<PointProductsTab products={products} productForm={productForm} productFeedback={productFeedback} canManage={!readOnly} readOnly={readOnly} productImagePreviewUrl={productImagePreviewUrl} productImageUploading={productSaving} productSaving={productSaving} productOrderDirty={false} productOrderSaving={false} productOrderFeedback="" onProductFormChange={setProductForm} onProductImageChange={file=>{if(file){setProductImagePreviewUrl(URL.createObjectURL(file));record('local-image',file.name)}}} onEditProduct={editProduct} onResetForm={()=>{setProductForm(emptyForm());setProductImagePreviewUrl('');setProductFeedback('')}} onToggleProduct={p=>{record('toggle',p.id);setProducts(list=>list.map(item=>item.id===p.id?{...item,isActive:!item.isActive}:item))}} onDeleteProduct={p=>{record('delete',p.id);setProducts(list=>list.filter(item=>item.id!==p.id))}} onReorderProducts={()=>{}} onSaveProductOrder={()=>{}} onSubmit={saveProduct}/>}
    {view==='teacher-orders'&&<PointRequestsTab orders={teacherOrders} canManage={!readOnly} onReviewOrders={reviewTeacherOrders} onRefresh={()=>delay()}/>}

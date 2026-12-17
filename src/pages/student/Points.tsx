@@ -182,7 +182,6 @@ const Points: React.FC = () => {
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
   const [selectedProductId, setSelectedProductId] = useState("");
-  const [purchaseQuantity, setPurchaseQuantity] = useState(1);
   const [cancellingOrderId, setCancellingOrderId] = useState("");
   const { confirm } = useAppDialog();
   const [purchaseMemo, setPurchaseMemo] = useState("");
@@ -544,7 +543,6 @@ const Points: React.FC = () => {
     setSelectedProductId("");
     setPurchaseMemo("");
     setPurchaseRequestKey("");
-    setPurchaseQuantity(1);
     setCancellingOrderId("");
     setReservationSubmitting(false);
     reservationRequestKeyRef.current = "";
@@ -564,6 +562,8 @@ const Points: React.FC = () => {
       void loadOrdersData({ force: true });
     } else if (activeTab === "shop" && shopView === "products") {
       void loadShopData({ force: true });
+      // 이미 산 품목 표시. 읽지 못해도 상점은 열리고 서버가 구매 때 거절한다.
+      void loadOrdersData({ force: true });
     }
   }, [activeTab, shopView, requestScope]);
 
@@ -657,7 +657,6 @@ const Points: React.FC = () => {
 
   const handleSelectProduct = (productId: string) => {
     setSelectedProductId(productId);
-    setPurchaseQuantity(1);
     setPurchaseMemo("");
     setPurchaseRequestKey(
       `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
@@ -749,6 +748,8 @@ const Points: React.FC = () => {
         ].includes(reason)
       )
         void loadShopData({ force: true, showLoading: false });
+      if (reason === "WIS_ITEM_LIMIT_REACHED")
+        void loadOrdersData({ force: true, showLoading: false });
     } finally {
       if (isCurrentScope()) setReservationSubmitting(false);
     }
@@ -846,7 +847,6 @@ const Points: React.FC = () => {
         config,
         productId: selectedProduct.id,
         expectedPrice: selectedProduct.price,
-        quantity: purchaseQuantity,
         memo: purchaseMemo,
         requestKey,
       });
@@ -864,6 +864,8 @@ const Points: React.FC = () => {
     } catch (error: any) {
       console.error("Failed to create point purchase request:", error);
       if (!isCurrentScope()) return;
+      if (error?.details?.reason === "WIS_ITEM_LIMIT_REACHED")
+        void loadOrdersData({ force: true, showLoading: false });
       if (error?.message?.includes("Insufficient point balance")) {
         showToast({
           tone: "warning",
@@ -1095,6 +1097,7 @@ const Points: React.FC = () => {
                 activeAuctions={activeAuctions}
                 reservationBoards={reservationBoards}
                 myReservations={myReservations}
+                myOrders={orders}
                 reservationSubmitting={reservationSubmitting}
                 onReserve={() => void handleReserveProduct()}
                 onCancelReservation={(inventoryId) =>
@@ -1109,8 +1112,6 @@ const Points: React.FC = () => {
                 }}
                 selectedProduct={selectedProduct}
                 purchaseMemo={purchaseMemo}
-                purchaseQuantity={purchaseQuantity}
-                onPurchaseQuantityChange={setPurchaseQuantity}
                 purchaseSubmitting={purchaseSubmitting}
                 purchaseFeedback=""
                 onSelectProduct={handleSelectProduct}

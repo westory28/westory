@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const { HttpsError } = require("firebase-functions/v2/https");
 const { inspectWisLedger } = require("../wisLedgerIntegrity");
+const { ITEM_LIMIT_REASON, ITEM_LIMIT_MESSAGES, findHeldItem } = require("../wisItemLimit");
 
 const semesterCore = require("./semesterCore");
 const archiveEnrollment = require("./archiveEnrollment");
@@ -2365,6 +2366,15 @@ const createWisCommandAdapter = ({ projectId, now } = {}) => ({
           "예약 상품은 예약으로 신청해 주세요.",
           "WIS_RESERVATION_REQUIRED",
         );
+      // 한 품목은 학생당 1개만 판다. 이미 처리된 명령의 재전송은 영수증에서 먼저 걸러진다.
+      const heldItem = payload.quantity > 1 ? "QUANTITY" : await findHeldItem({
+        rows: async (collection, where) => (await transaction.query(collection, {
+          filters: Object.entries(where).map(([field, value]) => ({ field, operator: "==", value })),
+        })).map((row) => row.data),
+        docs: async (paths) => (await transaction.getAll(paths)).map((snapshot) => snapshot.data || {}),
+      }, { semesterId: payload.semesterId, accountId, productId: inventory.productId });
+      if (heldItem)
+        fail("failed-precondition", ITEM_LIMIT_MESSAGES[heldItem], ITEM_LIMIT_REASON);
       assertInventoryIntegrity(inventory);
       if (!Number.isSafeInteger(inventory.price) || inventory.price < 1)
         fail("failed-precondition", "상품 가격을 확인해 주세요.", "WIS_PRODUCT_UNAVAILABLE");

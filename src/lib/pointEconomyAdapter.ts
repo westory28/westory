@@ -840,12 +840,8 @@ export const createCanonicalPurchase = async (input: {
   expectedPrice?: number;
   memo?: string;
   requestKey: string;
-  quantity?: number;
 }) => {
   if (!input.requestKey) throw new Error("구매할 상품을 다시 선택해 주세요.");
-  const quantity = input.quantity ?? 1;
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99)
-    throw new Error("구매 수량은 1~99개로 입력해 주세요.");
   return runWisOperation(
     ["purchase", wisSemesterId(input.config), input.requestKey],
     false,
@@ -857,7 +853,7 @@ export const createCanonicalPurchase = async (input: {
           (item) =>
             item.productId === input.productId &&
             item.active &&
-            item.available >= quantity,
+            item.available >= 1,
         );
         if (!inventory)
           throw new Error("재고가 없습니다. 상품 목록을 새로고침해 주세요.");
@@ -875,7 +871,8 @@ export const createCanonicalPurchase = async (input: {
             inventoryId: inventory.inventoryId,
             expectedInventoryRevision: inventory.revision,
             expectedAccountRevision: account.revision,
-            quantity,
+            // 한 품목은 학생당 1개만 산다(서버가 2개 이상을 거절한다).
+            quantity: 1,
             memo: input.memo?.trim() || "",
           },
         };

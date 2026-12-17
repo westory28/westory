@@ -243,34 +243,30 @@ const purchase = {
   productId: "book",
   expectedPrice: 120,
   requestKey: "synthetic-key",
-  quantity: 2,
   memo: "  파란색  ",
 };
 await check(
-  "복수 구매는 수량·가격 확인 후 학기/재고/계좌 revision을 전달",
+  "구매는 항상 1개이며 가격 확인 후 학기/재고/계좌 revision을 전달",
   async () => {
-    await adapter.createCanonicalPurchase(purchase);
+    await adapter.createCanonicalPurchase({ ...purchase, quantity: 2 });
     const command = commands.at(-1);
     assert.equal(command.commandType, "placeWisOrder");
-    assert.equal(command.payload.quantity, 2);
+    assert.equal(command.payload.quantity, 1);
     assert.equal(command.payload.memo, "파란색");
     assert.equal(command.payload.expectedInventoryRevision, 6);
     assert.equal(command.payload.expectedAccountRevision, 5);
     assert.equal(command.payload.semesterId, "2025-2");
   },
 );
-await check("잘못된 수량·부족한 가용재고·가격변경은 명령 전 거절", async () => {
+await check("품절·가격변경은 명령 전 거절", async () => {
   const before = commands.length;
-  for (const quantity of [0, -1, 1.5, 100, Number.NaN]) {
-    await assert.rejects(
-      adapter.createCanonicalPurchase({ ...purchase, quantity }),
-      /수량/,
-    );
-  }
-  await assert.rejects(
-    adapter.createCanonicalPurchase({ ...purchase, quantity: 5 }),
-    /재고/,
-  );
+  const inStock = adapterState;
+  adapterState = {
+    ...inStock,
+    inventory: inStock.inventory.map((row) => ({ ...row, available: 0 })),
+  };
+  await assert.rejects(adapter.createCanonicalPurchase(purchase), /재고/);
+  adapterState = inStock;
   await assert.rejects(
     adapter.createCanonicalPurchase({ ...purchase, expectedPrice: 100 }),
     /가격이 변경/,

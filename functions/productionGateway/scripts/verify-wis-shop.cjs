@@ -195,9 +195,27 @@ const runCommands = async (moduleName) => {
     assert.equal(i.stock, i.available + i.reserved + i.sold);
     assert.ok([i.available, i.reserved, i.sold].every((value) => value >= 0));
   };
-  const place = async (quantity = 1) => apply("placeWisOrder", { inventoryId,
+  const placeOrder = async (quantity) => apply("placeWisOrder", { inventoryId,
     expectedInventoryRevision: (await inventory()).revision, expectedAccountRevision: (await account()).revision,
     quantity, memo: "파란색 부탁드립니다." }, student);
+  // 한 품목 1개 규칙(2026-12-17) 전에 받은 2개 주문도 계속 처리돼야 한다. 조회 전용
+  // 사본은 그 규칙이 없어 2개 주문을 직접 만들고, 본 모듈은 1개 주문을 2개로 늘려 놓는다.
+  const place = async (quantity = 1) => {
+    if (moduleName !== "wisEconomy" || quantity === 1) return placeOrder(quantity);
+    const placed = await placeOrder(1);
+    const extra = quantity - 1;
+    const bump = async (path, change) => store.tx.set(path, change((await store.get(path)).data), { merge: true });
+    const current = await order(placed.result.orderId);
+    const cost = current.unitPrice * extra;
+    await bump("semester_wis_orders/" + current.orderId, () => ({ quantity, totalPrice: current.unitPrice * quantity }));
+    await bump("semester_wis_ledger/" + current.debitLedgerEntryId, (row) => ({ delta: row.delta - cost, balanceAfter: row.balanceAfter - cost }));
+    await bump("semester_wis_accounts/" + accountId, (row) => ({ balance: row.balance - cost, spentTotal: row.spentTotal + cost }));
+    await bump("semester_wis_inventory/" + inventoryId, (row) => ({ available: row.available - extra, reserved: row.reserved + extra }));
+    return placed;
+  };
+  const limited = moduleName === "wisEconomy";
+  // 이후 단계가 같은 상품을 다시 사도록, 이미 산 주문을 다른 학생의 주문으로 돌린다.
+  const releaseItem = (id) => store.tx.set("semester_wis_orders/" + id, { accountId: "other-account" }, { merge: true });
   const review = async (id, action) => apply("reviewWisOrder", { orderId: id, action,
     expectedOrderRevision: (await order(id)).revision, reason: "교사 처리" });
   const cancel = async (id, actor = student) => apply("cancelWisOrder", { orderId: id,
@@ -266,7 +284,12 @@ const runCommands = async (moduleName) => {
   assert.equal(edited.result.reserved, 0);
   assert.equal((await inventory()).available, 4, "handed-over items must not reappear after editing inventory");
   await noChange(() => editInventory(1), "WIS_INVENTORY_RESERVED_CONFLICT");
-  await noChange(() => place(5), "WIS_INSUFFICIENT_STOCK");
+  if (limited) {
+    // 지급까지 끝난 품목도 다시 살 수 없고, 처음 사는 학생도 한 번에 1개만 살 수 있다.
+    await noChange(() => place(1), "WIS_ITEM_LIMIT_REACHED");
+    releaseItem(fulfilled);
+    await noChange(() => placeOrder(2), "WIS_ITEM_LIMIT_REACHED");
+  } else await noChange(() => place(5), "WIS_INSUFFICIENT_STOCK");
   await invariant();
 
   const requested = (await place()).result.orderId;
@@ -326,8 +349,11 @@ const runCommands = async (moduleName) => {
   assert.equal((await inventory()).available, 0);
   await invariant();
   // 예약 상품([예약])은 일반 주문으로 살 수 없다. 조회 전용 사본(wisEconomyQuery)은 명령을 받지 않아 제외한다.
-  if (moduleName === "wisEconomy") {
+  if (limited) {
+    const held = simultaneous.find((result) => result.status === "fulfilled").value.result.orderId;
     await editInventory(4); // one available again
+    await noChange(() => place(1), "WIS_ITEM_LIMIT_REACHED");
+    releaseItem(held);
     await apply("upsertWisProduct", { ...productInput, name: "[예약] 연필",
       expectedProductRevision: (await data("wis_product_catalog", "pencil")).revision });
     assert.equal((await inventory()).available, 1);
@@ -335,9 +361,45 @@ const runCommands = async (moduleName) => {
     await noChange(() => place(1), "WIS_RESERVATION_REQUIRED");
     await apply("upsertWisProduct", { ...productInput, name: "연필",
       expectedProductRevision: (await data("wis_product_catalog", "pencil")).revision });
-    await place(1);
+    const pencil = (await place(1)).result.orderId;
     assert.equal((await inventory()).available, 0);
     await invariant();
+
+    // 품목은 상점의 상품 카드 하나다. 옵션 묶음의 다른 색도 같은 품목으로 센다.
+    const penInventoryId = wis.inventoryIdFor("2026-2", "pen");
+    store.tx.set("wis_product_catalog/pen", { productId: "pen", revision: 1, name: "연필 (파랑)", active: true });
+    store.tx.set("semester_wis_inventory/" + penInventoryId, { inventoryId: penInventoryId, semesterId: "2026-2",
+      productId: "pen", productName: "연필 (파랑)", productRevision: 1, revision: 1, active: true, price: 100,
+      stock: 9, available: 9, reserved: 0, sold: 0 });
+    const buyPen = async () => apply("placeWisOrder", { inventoryId: penInventoryId,
+      expectedInventoryRevision: (await data("semester_wis_inventory", penInventoryId)).revision,
+      expectedAccountRevision: (await account()).revision, quantity: 1 }, student);
+    const group = (name, ids) => store.tx.set("semester_wis_shop_layouts/2026-2", { optionGroups: [
+      { groupId: "g", name, items: ids.map((productId) => ({ productId, label: productId })) }] });
+    group("색연필", ["pencil", "pen"]);
+    await noChange(buyPen, "WIS_ITEM_LIMIT_REACHED");
+    // 주문이 취소·반려되면 같은 품목을 다시 살 수 있다.
+    await cancel(pencil);
+    await review((await buyPen()).result.orderId, "REJECT");
+    const penOrder = (await buyPen()).result.orderId;
+    await noChange(() => place(1), "WIS_ITEM_LIMIT_REACHED");
+    // 옵션으로 나누기 전에 묶음 이름으로 산 주문도 같은 품목이다.
+    store.tx.set("semester_wis_orders/" + penOrder, { productId: "pen-before-split", productName: "색연필" }, { merge: true });
+    await noChange(buyPen, "WIS_ITEM_LIMIT_REACHED");
+    group("색연필", ["pencil", "eraser"]);
+    const separate = (await buyPen()).result.orderId;
+    await noChange(buyPen, "WIS_ITEM_LIMIT_REACHED");
+    // 예약금을 맡긴 품목과 낙찰권 안에 있는 품목도 다시 살 수 없다.
+    await cancel(separate);
+    store.tx.set("semester_wis_reservations/r", { accountId, productId: "pen", status: "ACTIVE" });
+    await noChange(buyPen, "WIS_ITEM_LIMIT_REACHED");
+    store.tx.set("semester_wis_reservations/r", { status: "CANCELLED" }, { merge: true });
+    store.tx.set("semester_wis_auctions/a", { productId: "pen" });
+    store.tx.set("semester_wis_auction_bidders/b", { accountId, auctionId: "a", status: "LEADING" });
+    await noChange(buyPen, "WIS_ITEM_LIMIT_REACHED");
+    store.tx.set("semester_wis_auction_bidders/b", { status: "OUTBID" }, { merge: true });
+    await buyPen();
+    console.log("PASS wisEconomy: one per item across quantity, repeat orders, option groups, reservations and auctions");
   }
   console.log("PASS " + moduleName + ": transitions, ownership, lifecycle timestamps, no duplicate refund, stock accounting, stale concurrent revisions, image URL contract");
 };

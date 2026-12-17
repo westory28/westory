@@ -21,6 +21,7 @@ const { Timestamp, FieldValue } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { createStudentWisWallet } = require('./studentWisWallet');
+const { ITEM_LIMIT_REASON, ITEM_LIMIT_MESSAGES, findHeldItem } = require('./wisItemLimit');
 
 const ADMIN_EMAIL = 'westoria28@gmail.com';
 const AUCTIONS = 'semester_wis_auctions';
@@ -845,6 +846,16 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
     return null;
   };
 
+  // 한 품목은 학생당 1개만. 다른 경매의 낙찰권·예약·주문에 같은 품목이 있으면 거절한다.
+  const assertItemAvailable = async (tx, item) => {
+    const held = await findHeldItem({
+      rows: async (name, where) => (await tx.get(Object.entries(where)
+        .reduce((query, [field, value]) => query.where(field, '==', value), db.collection(name)))).docs.map((doc) => doc.data()),
+      docs: async (paths) => (await tx.getAll(...paths.map(ref))).map((snap) => snap.data() || {}),
+    }, item);
+    if (held) fail('failed-precondition', ITEM_LIMIT_MESSAGES[held], ITEM_LIMIT_REASON);
+  };
+
   // ── 학생: 입찰 ────────────────────────────────────────────────────
   const placeBid = async (request, scope) => {
     const data = request.data;
@@ -879,6 +890,8 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
         fail('failed-precondition', `지금은 ${minimum.toLocaleString('ko-KR')}위스부터 입찰할 수 있습니다.`, 'WIS_AUCTION_BID_TOO_LOW', { minimumBid: minimum });
       if (data.amount > account.balance)
         fail('failed-precondition', '위스 잔액이 부족합니다.', 'WIS_INSUFFICIENT_BALANCE', { balance: account.balance, required: data.amount });
+      await assertItemAvailable(tx, { semesterId: scope.id, accountId: account.accountId,
+        productId: auction.productId, auctionId: data.auctionId });
       const enrollmentSnap = await tx.get(ref(`semester_enrollments/${account.enrollmentId}`));
       const enrollment = enrollmentSnap.data() || {};
       const standing = [...auction.standing];
@@ -976,6 +989,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
       if (!safe(price, 1) || price > MAX_PRICE) fail('failed-precondition', '상품 가격을 확인하지 못했습니다.', 'WIS_PRODUCT_INVALID');
       if (account.balance < price)
         fail('failed-precondition', '위스 잔액이 부족합니다.', 'WIS_INSUFFICIENT_BALANCE', { balance: account.balance, required: price });
+      await assertItemAvailable(tx, { semesterId: scope.id, accountId: account.accountId, productId: inventory.productId });
       const enrollment = (await tx.get(ref(`semester_enrollments/${account.enrollmentId}`))).data() || {};
       const count = ctx.holders.length + 1;
       if (count > RESERVATION_LIMIT) await readRecruitExtras(tx, scope, ctx);

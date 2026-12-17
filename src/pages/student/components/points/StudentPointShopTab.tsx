@@ -12,10 +12,12 @@ import type {
   WisReservationBoard,
   WisShopOptionGroup,
 } from "../../../../lib/wisAuction";
-import type { PointProduct, PointWallet } from "../../../../types";
+import { ownsWisShopItem } from "../../../../lib/wisShopItems";
+import type { PointOrder, PointProduct, PointWallet } from "../../../../types";
 
 // 예약 상품은 이름에 [예약]이 들어간 상품이다(교사 화면·서버와 같은 판정).
 const RESERVED_PRODUCT = /\[예약\]/;
+const OWNED_ITEM_NOTE = "이미 구매한 품목이에요. 한 품목은 1개만 살 수 있어요.";
 const isReservedProduct = (product: PointProduct) =>
   RESERVED_PRODUCT.test(product.name || "");
 
@@ -81,6 +83,8 @@ interface StudentPointShopTabProps {
   activeAuctions?: WisAuction[];
   reservationBoards?: WisReservationBoard[];
   myReservations?: WisMyReservation[];
+  /** 내 주문. 한 품목은 1개만 살 수 있어 이미 산 품목을 가리는 데 쓴다. */
+  myOrders?: PointOrder[];
   reservationSubmitting?: boolean;
   onReserve?: () => void;
   /** inventoryId를 주면 목록에서 빠진 상품의 예약을, 없으면 열어 둔 상품의 예약을 취소한다. */
@@ -90,8 +94,6 @@ interface StudentPointShopTabProps {
   purchaseMemo: string;
   purchaseSubmitting: boolean;
   purchaseFeedback: string;
-  purchaseQuantity?: number;
-  onPurchaseQuantityChange?: (quantity: number) => void;
   onSelectProduct: (productId: string) => void;
   onPurchaseMemoChange: (value: string) => void;
   onCloseRequest: () => void;
@@ -105,8 +107,6 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
   purchaseMemo,
   purchaseSubmitting,
   purchaseFeedback,
-  purchaseQuantity = 1,
-  onPurchaseQuantityChange,
   onSelectProduct,
   onPurchaseMemoChange,
   onCloseRequest,
@@ -116,6 +116,7 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
   activeAuctions = [],
   reservationBoards = [],
   myReservations = [],
+  myOrders = [],
   reservationSubmitting = false,
   onReserve,
   onCancelReservation,
@@ -128,13 +129,21 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
   const status = selectedProduct
     ? getWisProductCardStatus(selectedProduct, balance)
     : null;
-  const total = Number(selectedProduct?.price || 0) * purchaseQuantity;
-  const maxQuantity = Math.min(99, status?.stock || 0);
-  const canOrder =
-    status?.canRequest &&
-    purchaseQuantity >= 1 &&
-    purchaseQuantity <= maxQuantity &&
-    balance >= total;
+  const total = Number(selectedProduct?.price || 0);
+  const ownedProductIds = useMemo(
+    () =>
+      new Set(
+        products
+          .filter((product) =>
+            ownsWisShopItem(myOrders, optionGroups, product.id),
+          )
+          .map((product) => product.id),
+      ),
+    [products, myOrders, optionGroups],
+  );
+  const selectedOwned = Boolean(
+    selectedProduct && ownedProductIds.has(selectedProduct.id),
+  );
   const entries = useMemo(
     () => buildShopEntries(products, optionGroups),
     [products, optionGroups],
@@ -204,6 +213,8 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
     );
   }, [products, myReservations]);
   const badgeFor = (options: PointProduct[]) => {
+    if (options.some((product) => ownedProductIds.has(product.id)))
+      return "구매함";
     const auctions = options.flatMap((product) => {
       const auction = auctionByProduct.get(product.id);
       return auction ? [auction] : [];
@@ -236,7 +247,9 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
         (!query || haystack.includes(query)) &&
         (!availableOnly ||
           options.some(
-            (product) => getWisProductCardStatus(product, balance).canRequest,
+            (product) =>
+              !ownedProductIds.has(product.id) &&
+              getWisProductCardStatus(product, balance).canRequest,
           ))
       );
     });
@@ -245,7 +258,7 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
     if (sort === "price-high")
       list.sort((a, b) => entryMinPrice(b) - entryMinPrice(a));
     return list;
-  }, [entries, search, availableOnly, sort, balance]);
+  }, [entries, search, availableOnly, sort, balance, ownedProductIds]);
   const liveAuctions = activeAuctions.filter(
     (auction) => auction.status === "ACTIVE",
   ).length;
@@ -266,6 +279,7 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
   const canReserve =
     Boolean(status?.canRequest) &&
     Boolean(selectedProduct?.inventoryId) &&
+    !selectedOwned &&
     balance >= deposit;
   const busy = purchaseSubmitting || reservationSubmitting;
   return (
@@ -439,6 +453,7 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
         open={Boolean(selectedProduct)}
         product={selectedProduct}
         walletBalance={balance}
+        statusNote={selectedOwned ? "구매함" : undefined}
         onClose={onCloseRequest}
         busy={busy}
         footer={
@@ -557,10 +572,13 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                     </div>
                     {!selectedReservation && (
                       <p className="wis-shop-note">
-                        {balance >= deposit
-                          ? "예약 후 잔액 " + formatWisAmount(balance - deposit)
-                          : formatWisAmount(deposit - balance) +
-                            "가 부족합니다."}
+                        {selectedOwned
+                          ? OWNED_ITEM_NOTE
+                          : balance >= deposit
+                            ? "예약 후 잔액 " +
+                              formatWisAmount(balance - deposit)
+                            : formatWisAmount(deposit - balance) +
+                              "가 부족합니다."}
                       </p>
                     )}
                     {selectedReservation ? (
@@ -595,75 +613,39 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                 <>
                   <div className="wis-shop-quantity">
                     <span>수량</span>
-                    <div className="wis-shop-quantity-control">
-                      <button
-                        type="button"
-                        className="wis-shop-icon-button"
-                        aria-label="수량 줄이기"
-                        onClick={() =>
-                          onPurchaseQuantityChange?.(purchaseQuantity - 1)
-                        }
-                        disabled={purchaseSubmitting || purchaseQuantity <= 1}
-                      >
-                        −
-                      </button>
-                      <input
-                        aria-label="구매 수량"
-                        type="number"
-                        min={1}
-                        max={Math.max(1, maxQuantity)}
-                        value={purchaseQuantity}
-                        disabled={purchaseSubmitting || maxQuantity < 1}
-                        onChange={(event) =>
-                          onPurchaseQuantityChange?.(
-                            Math.max(
-                              1,
-                              Math.min(
-                                Math.max(1, maxQuantity),
-                                Math.floor(Number(event.target.value) || 1),
-                              ),
-                            ),
-                          )
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="wis-shop-icon-button"
-                        aria-label="수량 늘리기"
-                        onClick={() =>
-                          onPurchaseQuantityChange?.(purchaseQuantity + 1)
-                        }
-                        disabled={
-                          purchaseSubmitting || purchaseQuantity >= maxQuantity
-                        }
-                      >
-                        +
-                      </button>
-                    </div>
+                    <strong>1개 (품목당 1개)</strong>
                   </div>
-                  <label>
-                    요청 메모 <span className="sr-only">(선택)</span>
-                    <textarea
-                      value={purchaseMemo}
-                      onChange={(event) =>
-                        onPurchaseMemoChange(event.target.value)
-                      }
-                      rows={2}
-                      maxLength={500}
-                      disabled={purchaseSubmitting}
-                      placeholder="요청 사항 (선택)"
-                    />
-                  </label>
+                  {!selectedOwned && (
+                    <label>
+                      요청 메모 <span className="sr-only">(선택)</span>
+                      <textarea
+                        value={purchaseMemo}
+                        onChange={(event) =>
+                          onPurchaseMemoChange(event.target.value)
+                        }
+                        rows={2}
+                        maxLength={500}
+                        disabled={purchaseSubmitting}
+                        placeholder="요청 사항 (선택)"
+                      />
+                    </label>
+                  )}
                   <div className="wis-shop-total">
                     <span>총 주문 금액</span>
                     <strong>{formatWisAmount(total)}</strong>
                   </div>
                   <p className="wis-shop-note">
-                    {balance >= total
-                      ? "주문 후 잔액 " + formatWisAmount(balance - total)
-                      : formatWisAmount(total - balance) + "가 부족합니다."}
-                    <br />
-                    주문 시 위스가 차감되며, 취소·반려 시 돌려받습니다.
+                    {selectedOwned ? (
+                      OWNED_ITEM_NOTE
+                    ) : (
+                      <>
+                        {balance >= total
+                          ? "주문 후 잔액 " + formatWisAmount(balance - total)
+                          : formatWisAmount(total - balance) + "가 부족합니다."}
+                        <br />
+                        주문 시 위스가 차감되며, 취소·반려 시 돌려받습니다.
+                      </>
+                    )}
                   </p>
                   {purchaseFeedback && (
                     <p className="wis-shop-feedback" role="alert">
@@ -674,9 +656,18 @@ const StudentPointShopTab: React.FC<StudentPointShopTabProps> = ({
                     type="button"
                     className="wis-shop-button wis-shop-button--primary"
                     onClick={onSubmitPurchaseRequest}
-                    disabled={purchaseSubmitting || optionPending || !canOrder}
+                    disabled={
+                      purchaseSubmitting ||
+                      optionPending ||
+                      selectedOwned ||
+                      !status?.canRequest
+                    }
                   >
-                    {purchaseSubmitting ? "주문 처리 중…" : "주문하기"}
+                    {purchaseSubmitting
+                      ? "주문 처리 중…"
+                      : selectedOwned
+                        ? "구매함"
+                        : "주문하기"}
                   </button>
                 </>
               )}

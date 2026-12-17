@@ -52,6 +52,8 @@ const serviceError = (error: any) => {
     message = "보유 위스가 부족합니다.";
   else if (reason === "WIS_RESERVATION_REQUIRED")
     message = "예약 상품은 예약으로 신청해 주세요.";
+  else if (reason === "WIS_ITEM_LIMIT_REACHED")
+    message = "이미 구매한 품목이에요. 한 품목은 1개만 살 수 있어요.";
   else if (/STOCK|INVENTORY_RESERVED/.test(reason))
     message = "상품 재고가 변경되었습니다. 목록을 새로고침해 주세요.";
   else if (/REVISION_CONFLICT/.test(reason))

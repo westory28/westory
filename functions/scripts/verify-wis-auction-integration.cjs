@@ -316,6 +316,32 @@ const check = async (name, action) => { await action(); cases.push(name); consol
     assert.equal(cleared.revision, 2);
   });
 
+  await check('one per item: an order, reservation or leading bid in the same option group blocks another', async () => {
+    await seed();
+    const own = (id, data) => db.doc(id).set({ semesterId, accountId: accountIdFor('stu-a'), ...data });
+    const limited = reason('WIS_ITEM_LIMIT_REACHED');
+    await db.doc(`semester_wis_shop_layouts/${semesterId}`).set({ optionGroups: [
+      { groupId: 'g', name: '머리 장식', items: [{ productId, label: '금관' }, { productId: otherProductId, label: '빗' }, { productId: reserveProductId, label: '공기' }] }] });
+    // 이미 산 품목은 예약도 입찰도 안 되고, 주문이 취소되면 다시 된다.
+    const { auctionId } = await createAuction({ startPrice: 3000 });
+    await own('semester_wis_orders/own', { productId: otherProductId, productName: '까치 빗', status: 'REQUESTED' });
+    await assert.rejects(reserve('stu-a'), limited);
+    await assert.rejects(bid('stu-a', auctionId, 3000), limited);
+    assert.equal(await balanceOf('stu-a'), 10000, 'a refused reservation or bid takes no deposit');
+    assert.equal((await reserve('stu-b')).status, 'ACTIVE', 'the limit is per student');
+    await db.doc('semester_wis_orders/own').update({ status: 'CANCELLED' });
+    // 예약 중이면 같은 품목의 경매에 입찰할 수 없다.
+    await reserve('stu-a');
+    await assert.rejects(bid('stu-a', auctionId, 3000), limited);
+    await cancelReserve('stu-a');
+    // 낙찰권 안에 있으면 같은 품목을 예약할 수 없고, 밀려나면 다시 입찰할 수 있다.
+    await bid('stu-a', auctionId, 3000);
+    await assert.rejects(reserve('stu-a'), limited);
+    await bid('stu-d', auctionId, 3500);
+    await bid('stu-a', auctionId, 4000);
+    await assertIntegrity();
+  });
+
   await check('teacher sees bidder names; students cannot', async () => {
     await seed();
     const { auctionId } = await createAuction();
