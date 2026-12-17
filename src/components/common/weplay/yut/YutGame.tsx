@@ -628,7 +628,6 @@ const portraitViewport = () =>
   window.innerHeight > window.innerWidth;
 export default function YutGame({
   portal,
-  preview = false,
   onBack,
   music,
   onMusicActiveChange,
@@ -637,7 +636,6 @@ export default function YutGame({
   suspended = false,
 }: {
   portal: "student" | "teacher";
-  preview?: boolean;
   onBack: () => void;
   music: ReturnType<typeof useYutMusic>;
   onMusicActiveChange: (active: boolean) => void;
@@ -687,9 +685,9 @@ export default function YutGame({
       .load('400 120px "Yut Brush"', "도개걸윷모!")
       .catch(() => {});
   }, []);
-  const [localMode, setLocalMode] = useState<YutLocalMode | null>(
-    preview ? "preview" : null,
-  );
+  // A teacher's 체험하기 opens the same main screen as students and every
+  // other Weplay game: solo, online and room code all start from here.
+  const [localMode, setLocalMode] = useState<YutLocalMode | null>(null);
   const local = localMode !== null;
   const [singleCount, setSingleCount] = useState<2 | 3 | 4>(
     initialSettings?.defaultPlayerCount ?? 4,
@@ -742,7 +740,7 @@ export default function YutGame({
     initialSettings || lobby?.settings || localSettings.current,
   );
   const remainingPrivate = lobby?.privatePlaysRemaining ?? null;
-  const [loading, setLoading] = useState(!preview);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [pending, setPending] = useState("");
@@ -1692,8 +1690,7 @@ export default function YutGame({
     if (local) {
       try {
         if (action === "leave" || action === "close") {
-          if (preview) onBack();
-          else setLocalMode(null);
+          setLocalMode(null);
           return;
         }
         if (roomRef.current) {
@@ -3204,13 +3201,12 @@ export default function YutGame({
             )}
           </div>
         )}
-        {(portal === "teacher" || !preview) && (
-          <WeplayRanking
-            gameId="joseon-yut"
-            portal={portal}
-            disabled={suspended || initialLoading || !!dialog || !!stackChoice}
-          />
-        )}
+        <WeplayRanking
+          gameId="joseon-yut"
+          portal={portal}
+          disabled={suspended || initialLoading || !!dialog || !!stackChoice}
+        />
+
         {!portrait && (
           <button
             type="button"

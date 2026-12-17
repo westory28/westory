@@ -3406,6 +3406,9 @@ async function verifyBoardLayout() {
       await preview.evaluate(() => { Element.prototype.requestFullscreen = undefined; });
       await preview.getByRole("button", { name: "전체 화면으로 열기", exact: true }).click();
     }
+    // 체험하기 opens the main screen like students; the practice room is one step in.
+    await preview.getByRole("button", { name: "혼자서 시작", exact: true }).waitFor();
+    await preview.getByRole("button", { name: "대기실부터 체험하기", exact: true }).click();
     await preview.getByRole("button", { name: "게임 시작", exact: true }).click();
     await preview.locator(".yut-throw-button").waitFor();
     await preview.waitForTimeout(200);

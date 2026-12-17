@@ -29,7 +29,7 @@ export default function YutGameEntry({
   const { config, currentUser } = useAuth();
   const uid = currentUser?.uid || "";
   const [introduced, setIntroduced] = useState(false);
-  const [params, setParams] = useSearchParams();
+  const [, setParams] = useSearchParams();
   const [musicActive, setMusicActive] = useState(true);
   const allowed = access.status === "open";
   const admittedScope = useRef("");
@@ -149,9 +149,6 @@ export default function YutGameEntry({
                 music={music}
                 onMusicActiveChange={setMusicActive}
                 portal={portal}
-                preview={
-                  portal === "teacher" && params.get("view") === "preview"
-                }
                 onBack={() =>
                   setParams(portal === "teacher" ? { game: "joseon-yut" } : {})
                 }

@@ -112,7 +112,7 @@ const bundled = await build({
             args.path === "service"
               ? service
               : args.path === "game"
-                ? `import React from 'react';export default function Game({onBack,preview,initialSettings}){window.yutAccessQA.preview=initialSettings;return <section data-testid='game-mounted'><h1>검증용 게임 대기</h1><span>{preview?'교사 체험':'온라인 대기'}</span><button onClick={onBack}>게임 관리</button></section>}`
+                ? `import React from 'react';export default function Game({onBack,portal,initialSettings}){window.yutAccessQA.preview=initialSettings;return <section data-testid='game-mounted'><h1>검증용 게임 대기</h1><span>{portal==='teacher'?'교사 체험':'학생 게임'}</span><button onClick={onBack}>게임 관리</button></section>}`
                 : args.path === "spectator"
                   ? `import React,{useEffect} from 'react';export default function Spectator({roomId,actorKey,config,serverOffsetMs}){window.yutAccessQA.spectatorOffset=serverOffsetMs;useEffect(()=>{const qa=window.yutAccessQA;qa.activeSpectators.push(roomId);qa.spectatorEvents.push({kind:'subscribe',roomId,actorKey,config,serverOffsetMs});return()=>{qa.activeSpectators=qa.activeSpectators.filter(id=>id!==roomId);qa.spectatorEvents.push({kind:'unsubscribe',roomId});};},[roomId,actorKey,config.year,config.semester,serverOffsetMs]);return <section data-testid='spectator-mounted' data-room-id={roomId} style={{minHeight:'100%'}}>읽기 전용 관전 화면</section>}`
                 : args.path === "music"
