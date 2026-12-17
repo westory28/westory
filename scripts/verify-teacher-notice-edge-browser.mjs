@@ -2,8 +2,11 @@
  * Teacher notice carousel: at rest, no neighbouring slide may show at the
  * viewport edges. Renders the real TeacherNoticeBoard with three solid-colour
  * slides at fractional widths and device scales, then reads the edge pixels.
- * All data services are mocked; no backend access.
+ * Also checks the phone control rows: every page dot stays visible on the first
+ * row and the compact buttons share the second. All data services are mocked; no
+ * backend access.
  *
+ * --layout runs only the control row check.
  * NOTICE_BOARD_PATH=<file> runs the same checks against another copy.
  */
 import assert from "node:assert/strict";
@@ -27,7 +30,7 @@ const colors = { a: [255, 0, 0], b: [0, 255, 0], c: [0, 0, 255] };
 const svg = ([r, g, b]) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675"><rect width="1200" height="675" fill="rgb(${r},${g},${b})"/></svg>`;
 const mocks = {
-  state: `export const config={year:2026,semester:2};export const getNotices=()=>['a','b','c'].map((n,i)=>({id:'n'+i,category:'normal',content:'',imageUrl:'/'+n+'.svg',imageWidth:1200,imageHeight:675,noticeOrder:i,developerLogPostId:'',createdAt:null}));`,
+  state: `export const config={year:2026,semester:2};const search=new URLSearchParams(location.search);export const getNotices=()=>Array.from({length:Number(search.get('count')??3)},(_,i)=>'abc'[i%3]).map((n,i)=>({id:'n'+i,category:'normal',content:'',imageUrl:'/'+n+'.svg',imageWidth:1200,imageHeight:675,noticeOrder:i,developerLogPostId:search.get('linked')??'',createdAt:null}));`,
   auth: `import {config} from 'fixture:state';export const useAuth=()=>({config,configReady:true});`,
   firebase: `export const db={};`,
   firestore: `import {getNotices} from 'fixture:state';export const collection=()=>({}),limit=()=>({}),orderBy=()=>({}),query=()=>({});export const onSnapshot=(_,next)=>{next({docs:getNotices().map(n=>({id:n.id,data:()=>n}))});return()=>{}};`,
@@ -95,7 +98,7 @@ const css = await fs.readFile(
   "utf8",
 );
 const tailwind = await tailwindFixtureRuntime();
-const html = `<!doctype html><meta charset="utf-8"><script>${tailwind}</script><style>${css}body{margin:0}#box{display:block;margin:20px}</style><div id="root"></div><script type="module" src="/app.js"></script>`;
+const html = `<!doctype html><meta charset="utf-8"><script>${tailwind}</script><style>${css}body{margin:0}#box{display:block;margin:20px}.fas{display:inline-block;width:1.1em}</style><div id="root"></div><script type="module" src="/app.js"></script>`;
 const server = http.createServer((req, res) => {
   const name = req.url.slice(1).replace(".svg", "");
   if (colors[name]) {
@@ -154,12 +157,84 @@ const samplePixels = (page, png) =>
     };
   }, png.toString("base64"));
 
+// 12 linked notices: the dots once shrank to nothing beside the two labels.
+const checkControlRows = async () => {
+  const page = await browser.newPage();
+  for (const width of [320, 360, 390, 430, 767]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${origin}/?count=12&linked=post`);
+    await page.addStyleTag({ content: "#box{margin:0!important}" });
+    const controls = page.locator(".teacher-notice-board__controls");
+    await controls.waitFor();
+    const layout = await controls.evaluate((node) => {
+      const box = (element) => element.getBoundingClientRect().toJSON();
+      const pagination = node.querySelector(
+        ".teacher-notice-board__pagination",
+      );
+      const named = (name) =>
+        [...node.querySelectorAll("button")].find(
+          (button) =>
+            (button.getAttribute("aria-label") || button.textContent.trim()) ===
+            name,
+        );
+      return {
+        bounds: box(node),
+        clip: box(pagination),
+        dots: [...pagination.children].map(box),
+        actions: [
+          node.querySelector(".teacher-notice-board__playback"),
+          ...["이미지 수정", "연동된 게시물 열기", "순서", "쓰기"].map(named),
+        ].map(box),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    const label = `width=${width}`;
+    if (process.env.NOTICE_SHOT_DIR) {
+      await page.addStyleTag({
+        url: "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css",
+      });
+      await page.evaluate(() =>
+        document.fonts.load("900 14px 'Font Awesome 6 Free'"),
+      );
+      await page.screenshot({
+        path: path.join(process.env.NOTICE_SHOT_DIR, `controls-${width}.png`),
+      });
+    }
+    assert.equal(layout.dots.length, 12, label);
+    for (const dot of layout.dots) {
+      assert.ok(
+        dot.width >= 10 &&
+          dot.left >= layout.bounds.left - 0.5 &&
+          dot.right <= Math.min(layout.clip.right, layout.bounds.right) + 0.5,
+        `${label}: every dot is visible ${JSON.stringify(dot)}`,
+      );
+    }
+    const firstRowBottom = Math.max(...layout.dots.map((dot) => dot.bottom));
+    const middles = layout.actions.map(({ top, bottom }) => (top + bottom) / 2);
+    assert.ok(
+      layout.actions.every(({ top }) => top >= firstRowBottom - 0.5),
+      `${label}: buttons sit below the dots`,
+    );
+    // The row needs about 305px; the narrowest phones may wrap once more.
+    if (width >= 360)
+      assert.ok(
+        Math.max(...middles) - Math.min(...middles) <= 2,
+        `${label}: buttons share one row ${JSON.stringify(middles)}`,
+      );
+    assert.ok(layout.overflow <= 0, `${label}: no horizontal overflow`);
+  }
+  await page.close();
+  console.log("PASS teacher notice controls (12 dots visible, 320-767px)");
+};
+
 const failures = [];
 let cases = 0;
 const midSlide = new Set();
 const resting = new Set();
+const layoutOnly = process.argv.includes("--layout");
 try {
-  for (const dpr of [1, 1.25, 1.5]) {
+  await checkControlRows();
+  for (const dpr of layoutOnly ? [] : [1, 1.25, 1.5]) {
     const page = await browser.newPage({
       viewport: { width: 1100, height: 900 },
       deviceScaleFactor: dpr,
@@ -231,6 +306,7 @@ try {
   await browser.close();
   server.close();
 }
+if (layoutOnly) process.exit();
 for (const failure of failures) console.log(`BLEED ${failure}`);
 assert.deepEqual([...resting], [1], "only the active slide is visible at rest");
 assert.deepEqual(

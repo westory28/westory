@@ -71,6 +71,8 @@ const EMPTY_FORM: FormState = {
 };
 
 const MAX_CARD_IMAGE_COUNT = 20;
+// Up to this many cards read as article images; only longer decks use the slider.
+const MAX_STACKED_IMAGE_COUNT = 3;
 const VIEWED_STORAGE_PREFIX = "developerLogViewed:";
 
 const getDeveloperLogItemsCollection = () =>
@@ -763,11 +765,11 @@ const DeveloperLog: React.FC = () => {
     const imageArticle =
       eventArticle && hasNoticeImageArticleMarkup(post.bodyHtml);
     const imageCount = post.images.length;
-    // A single card is a poster, not a slide deck: show it above the body like event images.
+    // A few cards are posters, not a slide deck: show them above the body like event images.
     const topImages =
       !imageArticle &&
       imageCount > 0 &&
-      (post.category === "event" || imageCount === 1);
+      (post.category === "event" || imageCount <= MAX_STACKED_IMAGE_COUNT);
     const stackedLayout = eventArticle || topImages;
     const activeImageIndex =
       imageCount > 0 ? Math.min(activeCardImageIndex, imageCount - 1) : 0;

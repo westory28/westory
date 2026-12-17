@@ -373,19 +373,23 @@ const TeacherNoticeBoard: React.FC<TeacherNoticeBoardProps> = ({
           onClick={() => activeNotice && handleEdit(activeNotice)}
           className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-extrabold text-gray-600 transition hover:bg-gray-50 hover:text-blue-700"
         >
-          <i className="fas fa-hand-pointer text-gray-400"></i>
+          <span className="hidden md:inline" aria-hidden="true">
+            <i className="fas fa-hand-pointer text-gray-400"></i>
+          </span>
           이미지 수정
         </button>
-        <span
-          className="inline-flex items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-extrabold text-blue-700"
-          style={{
-            visibility: activeNotice?.developerLogPostId ? undefined : "hidden",
-          }}
-          aria-hidden={!activeNotice?.developerLogPostId || undefined}
+        <button
+          type="button"
+          onClick={() => navigate(`/developer-log/${activeLinkedPostId}`)}
+          className="teacher-notice-board__link inline-flex items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-extrabold text-blue-700 transition hover:bg-blue-100"
+          style={{ visibility: activeLinkedPostId ? undefined : "hidden" }}
+          aria-hidden={!activeLinkedPostId || undefined}
+          aria-label="연동된 게시물 열기"
+          title="연동된 게시물 열기"
         >
-          <i className="fas fa-link text-[10px]"></i>
-          게시물 연동
-        </span>
+          <i className="fas fa-link text-[10px]" aria-hidden="true"></i>
+          <span className="hidden md:inline">게시물 연동</span>
+        </button>
 
         <div className="ml-auto flex items-center gap-2">
           <button
@@ -393,17 +397,26 @@ const TeacherNoticeBoard: React.FC<TeacherNoticeBoardProps> = ({
             onClick={() => setIsOrderModalOpen(true)}
             disabled={notices.length <= 1}
             className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-extrabold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-45"
+            aria-label="순서"
+            title="순서"
           >
-            <i className="fas fa-list-ol mr-1"></i>
-            순서
+            <i className="fas fa-list-ol md:mr-1" aria-hidden="true"></i>
+            <span className="hidden md:inline">순서</span>
           </button>
           <button
             type="button"
             onClick={handleCreate}
             className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-extrabold text-blue-700 transition hover:bg-blue-100"
+            aria-label="쓰기"
+            title="쓰기"
           >
-            <i className="fas fa-plus mr-1"></i>
-            쓰기
+            <span className="md:hidden" aria-hidden="true">
+              <i className="fas fa-pencil"></i>
+            </span>
+            <span className="hidden md:inline">
+              <i className="fas fa-plus mr-1" aria-hidden="true"></i>
+              쓰기
+            </span>
           </button>
         </div>
       </div>

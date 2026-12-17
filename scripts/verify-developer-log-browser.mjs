@@ -39,7 +39,7 @@ const eventPost={...post,action:'wispi',title:'아바타 콘테스트',category:
 window.developerLogQa={writes:[],reads:0,reservations:[],toasts:[],uploads:0,liked:false,likeStudentCalls:[],documents:{'fixture-post':post,'fixture-event':eventPost},switchAccount(){state.currentUser={...user,uid:'fixture-second'};state.userData={...userData,uid:'fixture-second'};auth.currentUser=state.currentUser;window.dispatchEvent(new Event('fixture-auth-change'));},switchRole(role){state.currentUser={...state.currentUser};state.userData={...state.userData,role};auth.currentUser=state.currentUser;window.dispatchEvent(new Event('fixture-auth-change'));}};
 export const callWithApplicationSession=async(name,input,caller,options={})=>{const qa=window.developerLogQa;if(name!=='getDeveloperLogLikeStudents')throw Error('Unexpected fixture callable');if(qa.holdLikeStudentsDispatch)await new Promise(resolve=>qa.releaseLikeStudentsDispatch=resolve);options.beforeDispatch?.();qa.likeStudentCalls.push({...input,uid:caller.uid});if(qa.holdLikeStudents)await new Promise(resolve=>qa.releaseLikeStudents=resolve);if(qa.failLikeStudents){qa.failLikeStudents=false;throw Object.assign(Error('synthetic-roster-failure'),{code:qa.likeStudentsErrorCode||'functions/unavailable'})}const count=qa.emptyLikeStudents?0:85;const students=Array.from({length:count},(_,i)=>({id:'fixture-student-'+String(i+1).padStart(3,'0'),name:i===0?'긴 이름도 생략하지 않는 검증 학생':'명단 학생 '+(i+1),grade:'3',class:String(Math.floor(i/30)+1),number:String(i%30+1)}));const start=input.cursor?students.findIndex(s=>s.id===input.cursor)+1:0;const page=students.slice(start,start+input.pageSize);const hasMore=start+page.length<students.length;return{data:{students:page,nextCursor:hasMore?page.at(-1).id:null,hasMore}}};
 export const onSnapshot=(ref,callback)=>{window.developerLogQa.reads++;callback({docs:[{id:'fixture-post',data:()=>post},{id:'fixture-event',data:()=>eventPost}]});return()=>{}};
-export const getDoc=async(ref)=>{const qa=window.developerLogQa;qa.reads++;if(qa.failReads)throw Error('synthetic-read-failure');const id=ref.path.split('/').at(-1);return{id,exists:()=>ref.path.includes('/likes/')?qa.liked:['fixture-post','fixture-event','fixture-created'].includes(id),data:()=>id==='fixture-event'?eventPost:id==='fixture-created'?qa.created:post}};export const getDocFromServer=getDoc;
+export const getDoc=async(ref)=>{const qa=window.developerLogQa;qa.reads++;if(qa.failReads)throw Error('synthetic-read-failure');const id=ref.path.split('/').at(-1);return{id,exists:()=>ref.path.includes('/likes/')?qa.liked:['fixture-post','fixture-event','fixture-cards','fixture-deck','fixture-created'].includes(id),data:()=>id==='fixture-event'?eventPost:id==='fixture-cards'?{...post,images:Array(2).fill(eventPost.images[0])}:id==='fixture-deck'?{...post,images:Array(4).fill(eventPost.images[0])}:id==='fixture-created'?qa.created:post}};export const getDocFromServer=getDoc;
 const forbidWrite=async()=>{window.developerLogQa.writes.push('blocked');throw Error('Fixture writes disabled')};
 export const deleteDoc=forbidWrite,addDoc=forbidWrite;
 export const setDoc=async(ref,data)=>{const qa=window.developerLogQa;if(!qa.allowWrites)return forbidWrite();qa.writes.push({op:'set',id:ref.id,data});if(qa.failPublish){qa.failPublish=false;throw Error('synthetic-publish-failure')}qa.documents[ref.id]=structuredClone(data);qa.created=data;};
@@ -588,6 +588,31 @@ try {
       await page.close();
     }
   }
+  {
+    // Two or three cards read as article images in any category; a longer deck slides.
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+    await page.route("**/*", (route) =>
+      route.request().url().startsWith(origin)
+        ? route.continue()
+        : route.abort(),
+    );
+    for (const [id, stacked, slider] of [
+      ["fixture-cards", 2, 0],
+      ["fixture-deck", 0, 1],
+    ]) {
+      await page.goto(`${origin}/?identity=student&post=${id}#/developer-log/${id}`);
+      await page.locator(".developer-log-post img").first().waitFor();
+      assert.equal(
+        await page.locator(".developer-log-event-images img").count(),
+        stacked,
+      );
+      assert.equal(
+        await page.locator('[aria-label="카드뉴스 이미지 슬라이드"]').count(),
+        slider,
+      );
+    }
+    await page.close();
+  }
   for (const identity of ["student", "teacher"]) {
     for (const width of [320, 390, 768, 1280]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -608,7 +633,7 @@ try {
           .getAttribute("href"),
         identity === "student"
           ? "#/student/wispi"
-          : "#/teacher/points?tab=stocks",
+          : "#/teacher/wispi",
       );
       await image.waitFor();
       await image.evaluate((img) => img.decode());
@@ -773,7 +798,7 @@ try {
     await writer
       .getByRole("link", { name: "위스피 하러 가기" })
       .getAttribute("href"),
-    "#/teacher/points?tab=stocks",
+    "#/teacher/wispi",
   );
   checks.push({
     eventWriting: true,

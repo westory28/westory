@@ -724,7 +724,31 @@
 
 @media (max-width: 767px) {
   .teacher-weekly-dashboard .teacher-notice-board__controls {
-    min-height: 74px;
+    min-height: 54px;
+    row-gap: 8px;
+  }
+  /* Row 1: every page dot. Row 2: playback, edit and the icon-only buttons. */
+  .teacher-weekly-dashboard .teacher-notice-board__controls > .teacher-notice-board__pagination {
+    order: -1;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-left: 0;
+    overflow: visible;
+  }
+  .teacher-weekly-dashboard .teacher-notice-board__controls > .teacher-notice-board__link,
+  .teacher-weekly-dashboard .teacher-notice-board__controls > .ml-auto button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 8px;
+    font-size: var(--ws-type-small, 0.875rem);
+  }
+  .teacher-weekly-dashboard .teacher-notice-board__link i {
+    font-size: inherit;
   }
   .teacher-week-schedule__toolbar {
     --week-action-width: clamp(32px, calc(20vw - 32px), 44px);
