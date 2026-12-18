@@ -12022,6 +12022,16 @@ const authorizeCommandGatewayActor = async ({
   if (wisCommandTypes.includes(commandType)) {
     const role = String(profile.role || "student").trim() || "student";
     if (wisEconomy.STUDENT_COMMAND_TYPES.has(commandType)) {
+      // 위스를 쓰는 학생 명령(상점 주문·취소)은 이 로그인에 묶인 위스 비밀번호
+      // 잠금 해제가 있어야 한다. 학교 태블릿에 남은 다른 학생의 로그인으로는
+      // 비밀번호 없이 그 학생의 위스를 쓰지 못한다. 학생이 아니면 바로 아래에서 거절한다.
+      if (role === "student")
+        await assertWisPinUnlocked({
+          db,
+          uid: actorUid,
+          authTime: request.auth?.token?.auth_time,
+          token: request.data?._stockPin,
+        });
       if (role !== "student") {
         throw new HttpsError(
           "permission-denied",
@@ -12031,15 +12041,6 @@ const authorizeCommandGatewayActor = async ({
           },
         );
       }
-      // 위스를 쓰는 학생 명령(상점 주문·취소)은 이 로그인에 묶인 위스 비밀번호
-      // 잠금 해제가 있어야 한다. 학교 태블릿에 남은 다른 학생의 로그인으로는
-      // 비밀번호 없이 그 학생의 위스를 쓰지 못한다.
-      await assertWisPinUnlocked({
-        db,
-        uid: actorUid,
-        authTime: request.auth?.token?.auth_time,
-        token: request.data?._stockPin,
-      });
       return {
         actorUid,
         actorEmail,
