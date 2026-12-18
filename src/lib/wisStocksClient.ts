@@ -117,6 +117,19 @@ async function service<T>(
   return result.data;
 }
 export { service as callWisStockService };
+/** 투자 현황판에서 고른 학생의 주식 계좌 비밀번호를 지운다(학생이 새로 만든다). */
+export async function resetStudentWisStockPin(
+  scope: { year: string; semester: string },
+  studentKey: string,
+) {
+  const result = await service<{ reset: boolean; resetAtMs: number }>(
+    "resetStudentWisStockPin",
+    { year: scope.year, semester: scope.semester, studentKey },
+  );
+  if (result?.reset !== true)
+    throw new Error("비밀번호를 초기화하지 못했습니다. 다시 시도해 주세요.");
+  return result;
+}
 export function getWisStockManagement(
   config: WisStockConfig,
 ): Promise<WisStockManagement>;

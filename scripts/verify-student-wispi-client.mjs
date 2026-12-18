@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { webcrypto } from 'node:crypto';
 
-const bundled = await build({ entryPoints: ['src/lib/studentWisStockClient.ts'], bundle: true, format: 'esm', write: false,
+// 주식 계좌 비밀번호 모듈도 같은 가짜 Firebase 위에서 함께 검사한다.
+const bundled = await build({ stdin: { contents: "export * from './src/lib/studentWisStockClient.ts'; export * from './src/lib/studentWisStockPin.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', write: false,
   plugins: [{ name: 'student-fixture', setup(p) {
     p.onResolve({ filter: /^(firebase\/(auth|firestore)|\.\/(firebase|historyDictionarySession|sensitiveOperation|appCheck|appEvents|studentWisStockSession))$/ }, a => ({ path: a.path, namespace: 'fixture' }));
     p.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ loader: 'js', contents: `
@@ -342,5 +343,19 @@ await check('exchange rate change clears the receipt so a new rate makes a new r
   await assert.rejects(api.exchangeStudentWisStockCurrency(scope,{direction:'WIS_TO_YUS',amount:1345,rate:1345}));assert.equal(storage.size,0);
   await api.exchangeStudentWisStockCurrency(scope,{direction:'WIS_TO_YUS',amount:1345,rate:1350});
   assert.notEqual(qa.calls[0].data.requestId,qa.calls[1].data.requestId);
+});
+await check('stock PIN unlock token rides every account call and a PIN denial clears it',async()=>{
+  const {qa,api}=await setup();const token='t'.repeat(43);
+  qa.handler=async(name,data)=>{
+    if(name==='commandStudentWisStockPin'){assert.equal(data.action,'unlock');assert.equal(data.pin,'2580');return {token,expiresAtMs:Date.now()+1800000}}
+    return {changed:true,state:state(2)};
+  };
+  await api.transferStudentWisStock(scope,'DEPOSIT',500);assert.equal(qa.calls[0].data._stockPin,undefined);
+  await api.unlockStudentWisStockPin('2580');assert.equal(api.isStudentWisStockPinUnlocked(),true);
+  await api.transferStudentWisStock(scope,'DEPOSIT',400);assert.equal(qa.calls.at(-1).data._stockPin,token);
+  qa.handler=async()=>{throw Object.assign(Error('pin'),{code:'functions/permission-denied',details:{reason:'WIS_STOCK_PIN_REQUIRED'}})};
+  await assert.rejects(api.transferStudentWisStock(scope,'DEPOSIT',300),e=>/비밀번호/.test(api.studentWisStockError(e)));assert.equal(api.isStudentWisStockPinUnlocked(),false);
+  qa.owner=owner('student-b');assert.equal(api.studentWisStockPinToken(),null);
+  assert.equal(api.studentWisStockPinTooSimple('1111'),true);assert.equal(api.studentWisStockPinTooSimple('4321'),true);assert.equal(api.studentWisStockPinTooSimple('2580'),false);
 });
 console.log(JSON.stringify({passed:true,checks,network:0,productionWrites:0},null,2));

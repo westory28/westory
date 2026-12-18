@@ -53,7 +53,7 @@ const observedDb = { doc: value => db.doc(value), collection: value => db.collec
     } catch (error) { rejected.push({ code: error.code, reason: error.details?.reason || error.reason || '', attempts: attempts.length,
       reads: attempts.reduce((n, attempt) => n + attempt.reads.length, 0) }); throw error; }
   } };
-const api = createWisStockTrading({ db: observedDb, now: () => clock, delaySeconds: () => draw,
+const api = createWisStockTrading({ db: observedDb, assertPin: async () => {}, now: () => clock, delaySeconds: () => draw,
   enqueueTask: async (data, options) => { tasks.push({ data, ...options }); } });
 const request = (uid, data = {}) => ({ auth: { uid, token: { email: `${uid}@yongshin-ms.ms.kr`, auth_time: authTime } },
   data: { year: '2026', semester: '2', _session: proof, ...data } });
@@ -141,7 +141,7 @@ const { CAMPAIGN_ID, CONFIG_PATH, receiptPath: bonusReceiptPath } = require(path
 const enable = () => db.doc(CONFIG_PATH).set({ campaignId: CAMPAIGN_ID, enabled: true });
 const bonusState = (uid, instance = api) => instance.getStudentWisStockBonus(request(uid));
 const bonus = (uid, instance = api, requestId = `claim_${uid}_00000000001`) => instance.claimStudentWisStockBonus(request(uid, { requestId }));
-const secondInstance = () => createWisStockTrading({ db: observedDb, now: () => clock, delaySeconds: () => draw,
+const secondInstance = () => createWisStockTrading({ db: observedDb, assertPin: async () => {}, now: () => clock, delaySeconds: () => draw,
   enqueueTask: async (data, options) => tasks.push({ data, ...options }) });
 const gradTask = data => api.settleWisStockOrderTask({ data: { ...scope, kind: 'GRADUATION', stockId, ...data } });
 async function graduate() {
@@ -219,7 +219,7 @@ function legacyTradingFactory() {
     assert.equal(await get(bonusReceiptPath('student0')), undefined);
     await enable();
     assert.equal((await bonusState('student0')).status, 'ELIGIBLE'); assert.equal(commits.at(-1).finalReads, 18);
-    const broken = createWisStockTrading({ db: { ...observedDb, runTransaction: (cb, options) => observedDb.runTransaction(tx => cb({ ...tx,
+    const broken = createWisStockTrading({ assertPin: async () => {}, db: { ...observedDb, runTransaction: (cb, options) => observedDb.runTransaction(tx => cb({ ...tx,
       create(ref, value) { if (ref.path === bonusReceiptPath('student0')) throw new Error('SYNTHETIC_COMMIT_FAILURE'); return tx.create(ref, value); } }), options) }, now: () => clock });
     await assert.rejects(bonus('student0', broken), /SYNTHETIC_COMMIT_FAILURE/);
     assert.equal((await get(acctPath('student0'))).stockCash, 0); assert.equal(await get(bonusReceiptPath('student0')), undefined);
@@ -476,7 +476,7 @@ function legacyTradingFactory() {
     await transfer('student0', 'DEPOSIT', 5000);
     const buy = await place('student0', 'BUY', 1); clock += 60001; await settle(buy.order.id);
     const before = await get(acctPath('student0')); await graduate();
-    const broken = createWisStockTrading({ db: { ...observedDb, runTransaction: (cb, options) => observedDb.runTransaction(tx => cb({ ...tx,
+    const broken = createWisStockTrading({ assertPin: async () => {}, db: { ...observedDb, runTransaction: (cb, options) => observedDb.runTransaction(tx => cb({ ...tx,
       create(ref, value) { if (ref.path.includes('/wis_stock_graduation_receipts/')) throw new Error('SYNTHETIC_GRADUATION_COMMIT_FAILURE'); return tx.create(ref, value); } }), options) }, now: () => clock });
     await assert.rejects(broken.settleWisStockOrderTask({ data: { ...scope, kind: 'GRADUATION', stockId } }), /Graduation retry required/);
     assert.deepEqual(await get(acctPath('student0')), before);

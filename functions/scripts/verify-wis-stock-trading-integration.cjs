@@ -49,7 +49,7 @@ const observedDb = { doc: value => db.doc(value), collection: value => db.collec
     } catch (error) { rejected.push({ code: error.code, reason: error.details?.reason || error.reason || '', attempts: attempts.length,
       reads: attempts.reduce((n, attempt) => n + attempt.reads.length, 0) }); throw error; }
   } };
-const api = createWisStockTrading({ db: observedDb, now: () => clock, delaySeconds: () => draw,
+const api = createWisStockTrading({ db: observedDb, assertPin: async () => {}, now: () => clock, delaySeconds: () => draw,
   enqueueTask: async (data, options) => { tasks.push({ data, ...options }); } });
 const request = (uid, data = {}) => ({ auth: { uid, token: { email: `${uid}@yongshin-ms.ms.kr`, auth_time: authTime } },
   data: { year: '2026', semester: '2', _session: proof, ...data } });
@@ -521,7 +521,7 @@ async function test(name, fn, count = 2, supply = 1000) {
     batch.update(ref, { activeEnrollmentId: 'enrollment-moved', revision: 2 });
     batch.update(db.doc(mainPath('student0')), { enrollmentId: 'enrollment-moved', classId: 'class-two', classNumber: '2' }); await batch.commit();
     const event = { params: { slotId }, data: { before, after: await ref.get() } };
-    const secondInstance = createWisStockTrading({ db: observedDb, now: () => clock, delaySeconds: () => draw, enqueueTask: async () => {} });
+    const secondInstance = createWisStockTrading({ db: observedDb, assertPin: async () => {}, now: () => clock, delaySeconds: () => draw, enqueueTask: async () => {} });
     await Promise.all([api.onWisStockEnrollmentSlotWritten(event), secondInstance.transferStudentWisStock(request('student0',
       { requestId: 'move_race_withdraw_01', direction: 'WITHDRAW', amount: 1 }))]);
     assert.equal((await get(`${base}/wis_stock_investment_boards/class_3_1`)).totals.studentCount, 0);
@@ -576,7 +576,7 @@ async function test(name, fn, count = 2, supply = 1000) {
     const inputs = Array.from({ length: 30 }, (_, i) => ({ uid: `student${i}`, id: `class_order_request_${String(i).padStart(2, '0')}` }));
     // Ten separate queues simulate ten cold function instances. No process-wide
     // test mutex may turn this distributed-contention check into a serial test.
-    const instances = Array.from({ length: 10 }, () => createWisStockTrading({ db: observedDb, now: () => clock, delaySeconds: () => draw,
+    const instances = Array.from({ length: 10 }, () => createWisStockTrading({ db: observedDb, assertPin: async () => {}, now: () => clock, delaySeconds: () => draw,
       enqueueTask: async () => {} }));
     const first = await Promise.allSettled(inputs.map((row, index) => instances[index % instances.length].placeStudentWisStockOrder(request(row.uid,
       { requestId: row.id, stockId, side: 'BUY', quantity: 1, quote: { price: 100, atMs: clock, marketRevision: 1 } }))));

@@ -1,0 +1,169 @@
+/* 주식 계좌 비밀번호 키패드: 토스 비밀번호 입력창처럼 큰 숫자, 테두리 없는 키, 섞인 배치. */
+.wispi-pin {
+  --wispi-pin-ink: #191f28;
+  --wispi-pin-sub: #6b7684;
+  --wispi-pin-line: #e5e8eb;
+  --wispi-pin-press: #f2f4f6;
+  --wispi-pin-error: #f04452;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  width: 100%;
+  max-width: 420px;
+  min-height: min(620px, calc(100dvh - 180px));
+  margin: 8px auto 24px;
+  padding: 36px 20px 16px;
+  border-radius: 24px;
+  background: var(--ws-surface, #fff);
+  color: var(--wispi-pin-ink);
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wispi-pin__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.wispi-pin__owner {
+  margin: 0;
+  color: var(--wispi-pin-sub);
+  font-size: 14px;
+  font-weight: 600;
+}
+.wispi-pin__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+.wispi-pin__sub {
+  margin: 0;
+  color: var(--wispi-pin-sub);
+  font-size: 15px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.wispi-pin__dots {
+  display: flex;
+  gap: 18px;
+  margin-top: 22px;
+}
+.wispi-pin__dots.is-shake {
+  animation: wispi-pin-shake 0.38s ease-in-out;
+}
+.wispi-pin__dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--wispi-pin-line);
+  transition:
+    background-color 0.12s ease,
+    transform 0.12s ease;
+}
+.wispi-pin__dot.is-filled {
+  background: var(--wispi-pin-ink);
+  transform: scale(1.06);
+}
+.wispi-pin__message {
+  min-height: 21px;
+  margin: 4px 0 0;
+  color: var(--wispi-pin-error);
+  font-size: 14px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+.wispi-pin .wispi-pin__forgot {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wispi-pin-sub);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wispi-pin__hint {
+  max-width: 320px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--wispi-pin-press);
+  color: #4e5968;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.wispi-pin__pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.wispi-pin .wispi-pin__key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--wispi-pin-ink);
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.12s ease;
+}
+.wispi-pin .wispi-pin__key:active,
+.wispi-pin .wispi-pin__key.is-lit {
+  background: var(--wispi-pin-press);
+}
+.wispi-pin .wispi-pin__key:disabled {
+  opacity: 0.35;
+}
+.wispi-pin .wispi-pin__key--text {
+  color: #4e5968;
+  font-size: 16px;
+  font-weight: 600;
+}
+.wispi-pin .wispi-pin__key--icon svg {
+  width: 28px;
+  height: 28px;
+}
+.wispi-pin[data-mode="loading"] .wispi-pin__pad,
+.wispi-pin[data-mode="locked"] .wispi-pin__pad,
+.wispi-pin[data-mode="blocked"] .wispi-pin__pad {
+  visibility: hidden;
+}
+@keyframes wispi-pin-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-10px);
+  }
+  40%,
+  80% {
+    transform: translateX(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wispi-pin__dots.is-shake {
+    animation: none;
+  }
+}
+@media (min-width: 768px) {
+  .wispi-pin {
+    min-height: 600px;
+    box-shadow: 0 0 0 1px var(--wispi-pin-line);
+  }
+}

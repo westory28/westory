@@ -25,6 +25,7 @@ import StudentWisStockAccountSwitch from "./components/wispi/StudentWisStockAcco
 import StudentWisStockOverseasAccountPanel from "./components/wispi/StudentWisStockOverseasAccountPanel";
 import StudentWisStockExchangePanel from "./components/wispi/StudentWisStockExchangePanel";
 import { WisStockVenueContext } from "./components/wispi/wisStockVenueContext";
+import StudentWisStockPinGate from "./components/wispi/StudentWisStockPinGate";
 import { WIS_STOCK_FX_DEFAULT_FEE_BPS } from "../../../functions/wisStockFx.mjs";
 import WisStockMarketSwitch, {
   type WisStockMarketVenue,
@@ -150,7 +151,7 @@ export default function StudentWisStocks() {
         <p>아직 위스피가 열리지 않았습니다.</p>
       )}
       {showStage && (
-        <>
+        <StudentWisStockPinGate>
           <nav
             className="ws-page-tabs"
             aria-label="위스피 메뉴"
@@ -299,7 +300,7 @@ export default function StudentWisStocks() {
               </div>
             )}
           </div>
-        </>
+        </StudentWisStockPinGate>
       )}
     </main>
   );

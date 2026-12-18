@@ -8372,6 +8372,14 @@ exports.manageWisStockWeeklyReport = onCall(
 );
 Object.assign(exports, require('./wisStockTradingExports').createWisStockTradingExports({ db }));
 Object.assign(exports, require('./wisStockTradingExports').createWisStockOverseasTradingExports({ db }));
+// 주식 계좌 4자리 비밀번호. scrypt가 인스턴스 메모리를 쓰므로 동시 처리 수를 낮게 둔다.
+const wisStockPin = require('./wisStockPin').createWisStockPin({ db });
+exports.commandStudentWisStockPin = onCall(
+  { region: 'us-central1', memory: '256MiB', minInstances: 0, maxInstances: 20, concurrency: 4 },
+  wisStockPin.commandStudentWisStockPin);
+exports.resetStudentWisStockPin = onCall(
+  { region: 'us-central1', memory: '256MiB', minInstances: 0, maxInstances: 2, concurrency: 4 },
+  wisStockPin.resetStudentWisStockPin);
 const stockDailyRanking = require('./wisStockDailyRanking').createWisStockDailyRanking({ db });
 exports.getStudentWisStockRanking = onCall(
   { region: 'us-central1', memory: '256MiB', minInstances: 0, maxInstances: 10 }, stockDailyRanking.getStudentWisStockRanking);

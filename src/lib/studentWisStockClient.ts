@@ -9,6 +9,11 @@ import {
   watchStudentWisStockSession,
 } from "./studentWisStockSession";
 import { withStudentWisStockReadRetry } from "./studentWisStockReadRetry";
+import {
+  clearStudentWisStockPin,
+  isStudentWisStockPinRequired,
+  studentWisStockPinToken,
+} from "./studentWisStockPin";
 import { wisStockUnitText } from "./wisStockUnit";
 import {
   DOMESTIC_STOCK_VENUE,
@@ -118,7 +123,20 @@ async function invoke<T>(
       },
     },
   );
-  const result = await call({ ...b.scope, ...fields });
+  // Every account read and command carries the PIN unlock; the server checks it
+  // against this sign-in and asks again (clearing the gate) when it is missing.
+  const pin = studentWisStockPinToken();
+  let result;
+  try {
+    result = await call({
+      ...b.scope,
+      ...fields,
+      ...(pin ? { _stockPin: pin } : {}),
+    });
+  } catch (error) {
+    if (isStudentWisStockPinRequired(error)) clearStudentWisStockPin();
+    throw error;
+  }
   await check(b);
   return result.data;
 }
@@ -172,6 +190,8 @@ export function studentWisStockError(error: unknown) {
     details?: { reason?: string };
   };
   const code = typeof e.code === "string" ? e.code : "";
+  if (e.details?.reason === "WIS_STOCK_PIN_REQUIRED")
+    return "주식 계좌 비밀번호를 다시 입력해 주세요.";
   if (e.details?.reason === "WIS_STOCK_MARKET_CLOSED")
     return "위스피의 거래가 중지되었습니다.";
   if (e.details?.reason === "WIS_STOCK_CAMPAIGN_INELIGIBLE")

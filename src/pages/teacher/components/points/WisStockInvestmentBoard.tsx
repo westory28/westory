@@ -22,6 +22,7 @@ import {
   type WisStockInvestmentBoardState,
 } from "../../../../lib/wisStockInvestmentBoardClient";
 import "./WisStockInvestmentBoard.css";
+import { resetStudentWisStockPin } from "../../../../lib/wisStocksClient";
 
 const money = (value: number | undefined) =>
   value === undefined ? "—" : value.toLocaleString("ko-KR");
@@ -918,6 +919,13 @@ export default function WisStockInvestmentBoard({
                   </table>
                 )}
               </section>
+              <WisStockPinReset
+                key={selectedStudent.studentKey}
+                year={year}
+                semester={semester}
+                studentKey={selectedStudent.studentKey}
+                name={selectedStudent.displayName}
+              />
             </>
           )}
         </section>
@@ -925,4 +933,53 @@ export default function WisStockInvestmentBoard({
     </div>
   );
   return content;
+}
+
+/** 학생이 주식 계좌 비밀번호를 잊었거나 여러 번 틀려 잠겼을 때 지운다. */
+function WisStockPinReset({
+  year,
+  semester,
+  studentKey,
+  name,
+}: {
+  year: string;
+  semester: string;
+  studentKey: string;
+  name: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const reset = async () => {
+    if (
+      !window.confirm(
+        `${name} 학생의 주식 계좌 비밀번호를 초기화할까요?\n학생은 다음에 위스피를 열 때 새 비밀번호를 만듭니다.`,
+      )
+    )
+      return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await resetStudentWisStockPin({ year, semester }, studentKey);
+      setMessage("비밀번호를 초기화했습니다.");
+    } catch (error) {
+      setMessage(
+        (error as Error)?.message?.replace(/^Firebase:\s*/, "") ||
+          "비밀번호를 초기화하지 못했습니다.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section
+      className="wis-investment-board__pin"
+      aria-label={`${name} 주식 계좌 비밀번호`}
+    >
+      <h4>주식 계좌 비밀번호</h4>
+      <button type="button" disabled={busy} onClick={() => void reset()}>
+        {busy ? "초기화 중" : "비밀번호 초기화"}
+      </button>
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
 }

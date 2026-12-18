@@ -268,7 +268,7 @@ function tradingFixture({ rate = 1345, fxDayAtMs, overseasOpen = true, balance =
       rules: { ...rules, minimumCashReserve: 0, openMinuteKst: 960, closeMinuteKst: 1380 }, stocks: [stock(overseasStock, overseasCatalog[0].name, clock)] },
     [fx.WIS_STOCK_FX_PATH]: fx.nextWisStockFxDocument(null, { krwPerUsd: rate, sourceDate: '2026-11-27', source: 'test', fetchedAtMs: fxDayAtMs ?? clock }),
   });
-  const common = { db, assertSession: async () => ({ uid: UID }), now: () => clock, delaySeconds: () => 5, enqueueTask: async () => {} };
+  const common = { db, assertSession: async () => ({ uid: UID }), assertPin: async () => {}, now: () => clock, delaySeconds: () => 5, enqueueTask: async () => {} };
   const home = createWisStockTrading({ ...common, exchangeVenue: OVERSEAS });
   const abroad = createWisStockTrading({ ...common, venue: OVERSEAS });
   let request = 0;

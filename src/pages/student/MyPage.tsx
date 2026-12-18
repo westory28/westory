@@ -76,6 +76,10 @@ const StudentAvatarStudio = lazyWithRetry(
   "student-avatar-studio",
 );
 
+const StudentWisStockPinGate = lazyWithRetry(
+  () => import("./components/wispi/StudentWisStockPinGate"),
+  "student-wis-stock-pin",
+);
 const StudentWisStockAccountPanel = lazyWithRetry(
   () => import("./components/wispi/StudentWisStockAccountPanel"),
   "student-wis-stock-account",
@@ -1158,13 +1162,15 @@ const MyPage: React.FC = () => {
           <div className="space-y-8">
             {menu === "wispi" && (
               <React.Suspense fallback={<InlineLoading />}>
-                <StudentWisStockAccountPanel
-                  tradingEpoch={stockStatus.data?.tradingEpoch}
-                  tradingEnabled={
-                    stockStatus.data?.studentOpen === true &&
-                    stockStatus.data?.halted === false
-                  }
-                />
+                <StudentWisStockPinGate>
+                  <StudentWisStockAccountPanel
+                    tradingEpoch={stockStatus.data?.tradingEpoch}
+                    tradingEnabled={
+                      stockStatus.data?.studentOpen === true &&
+                      stockStatus.data?.halted === false
+                    }
+                  />
+                </StudentWisStockPinGate>
               </React.Suspense>
             )}
             {menu === "avatar" && (

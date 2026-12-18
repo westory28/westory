@@ -283,6 +283,8 @@ const getHttpsCallable = async <RequestData = unknown, ResponseData = unknown>(
       "placeStudentWisStockOverseasOrder",
       "cancelStudentWisStockOverseasOrder",
       "exchangeStudentWisStockCurrency",
+      "commandStudentWisStockPin",
+      "resetStudentWisStockPin",
       "executeThinkCloudResponseFast",
       "getThinkCloudStateFast",
       "getStudentVisibleLessonsFast",

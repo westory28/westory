@@ -43,6 +43,9 @@
 .wis-investment-board__holdings { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--ws-border, #e5e7eb); }
 .wis-investment-board__holdings h4 { margin: 0 0 12px; font-size: 16px; }
 .wis-investment-board__holdings p { font-size: 14px; color: var(--ws-text-muted, #6b7280); }
+.wis-investment-board__pin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--ws-border, #e5e7eb); }
+.wis-investment-board__pin h4 { margin: 0; font-size: 16px; }
+.wis-investment-board__pin p { flex-basis: 100%; margin: 0; font-size: 14px; color: var(--ws-text-muted, #6b7280); }
 .wis-investment-board__holdings table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
 .wis-investment-board__holdings :is(th,td) { padding: 12px 8px; text-align: left; border-bottom: 1px solid var(--ws-border, #e5e7eb); overflow-wrap: anywhere; }
 .wis-investment-board__holdings th { color: var(--ws-text-muted, #6b7280); font-size: 12px; font-weight: 500; }
@@ -75,3 +78,6 @@
  .wis-investment-board__list-heading { gap: 8px; }
  .wis-investment-board__list-heading label { margin-left: auto; }
 }
+.wis-investment-board__pin button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--ws-border, #e5e7eb); border-radius: 8px; background: var(--ws-surface, #fff); color: var(--ws-text, #1f2937); font-size: 14px; font-weight: 600; cursor: pointer; }
+.wis-investment-board__pin button:disabled { cursor: default; opacity: 0.5; }
+.wis-investment-board__pin button:focus-visible { outline: 2px solid var(--ws-ring, #3b82f6); outline-offset: 2px; }

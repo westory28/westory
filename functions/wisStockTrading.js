@@ -17,6 +17,7 @@ const { buildWisStockInvestmentBoard, parseWisStockInvestmentBoardSnapshot, norm
 
 const { getDepositBonusStatus, createDepositBonusReceipt, receiptPath: campaignReceiptPath } = require('./wisStockDepositCampaign');
 const { createWisStockGraduation } = require('./wisStockGraduation');
+const { assertWisStockPinUnlocked } = require('./wisStockPin');
 const { buildWisStockInvestmentHistorySeries } = require('./wisStockInvestmentHistorySeries.mjs');
 const { DOMESTIC } = require('./wisStockVenues');
 const { WIS_STOCK_FX_PATH, parseWisStockFxRate, quoteWisStockExchange, WIS_STOCK_FX_DIRECTIONS, wisStockFxDayKey,
@@ -39,7 +40,7 @@ const scopeOf = input => {
   return { year: input.year, semester: input.semester, semesterId: `${input.year}-${input.semester}` };
 };
 const validateInput = (input, fields) => {
-  if (!record(input) || Object.keys(input).some(key => !['year', 'semester', '_session', ...fields].includes(key))) fail('WIS_STOCK_INPUT_INVALID', undefined, 'invalid-argument');
+  if (!record(input) || Object.keys(input).some(key => !['year', 'semester', '_session', '_stockPin', ...fields].includes(key))) fail('WIS_STOCK_INPUT_INVALID', undefined, 'invalid-argument');
 };
 const requestIdValid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{16,80}$/.test(value);
 const orderIdValid = value => typeof value === 'string' && /^stockord_[a-f0-9]{64}$/.test(value);
@@ -164,6 +165,9 @@ function safeOrder(order) { return Object.fromEntries(['id', 'stockId', 'side', 
   'acceptedAtMs', 'dueAtMs', 'status', 'revision', 'settledAtMs', 'cancellationReason'].filter(key => order[key] !== undefined).map(key => [key, order[key]])); }
 
 function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, assertSession = assertScoreWorkflowSession, now = Date.now,
+  // Every student account read/command needs the 4-digit account PIN unlock
+  // bound to this sign-in; settlement tasks never pass through actorFor.
+  assertPin = assertWisStockPinUnlocked,
   delaySeconds = createWisStockOrderDelaySeconds,
   enqueueTask = (data, options) => getFunctions().taskQueue(`locations/us-central1/functions/${venue.taskFunction}`).enqueue(data, options) }) {
   // Every canonical path below belongs to this venue. The domestic values are
@@ -204,6 +208,7 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
     const uid = request.auth?.uid, authTime = request.auth?.token?.auth_time, revision = request.data?._session?.revision;
     if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !safe(authTime, 1)
       || authority.uid !== uid || !/^[a-f0-9]{64}$/.test(revision || '')) fail('WIS_STOCK_SESSION_INVALID', undefined, 'unauthenticated');
+    await assertPin({ db, uid, authTime, token: request.data?._stockPin, nowMs: now() });
     return { uid, authTime, revision };
   };
   async function load(tx, scope, actor, atMs, { task = false } = {}) {
