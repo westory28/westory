@@ -132,6 +132,7 @@ export function yongmoTeam(role: YongmoRole | ''): YongmoTeam;
 export function yongmoRoleList(size: number): YongmoRole[];
 export function createYongmoGame(options: { seats: { name: string; bot?: boolean }[]; rng: YongmoRandom; roles?: YongmoRole[]; rules?: Partial<YongmoTableRules> }): YongmoGame;
 export function pickYongmoCard(game: YongmoGame, seat: number, slot: number): YongmoGame;
+export function yongmoDealAnother(game: YongmoGame, slot: number, role: string | null | undefined, rng: () => number): boolean;
 export function yongmoBotDraw(game: YongmoGame, rng: YongmoRandom): number;
 export function yongmoDrawReady(game: YongmoGame): boolean;
 export function finishYongmoDraw(game: YongmoGame, rng: YongmoRandom): YongmoGame;

@@ -158,8 +158,10 @@ const owes = (G, state, seat) => {
     default: return false;
   }
 };
-// Phases a room may cut short together. The night always runs its full time.
-const DAY_PHASES = ['talk', 'vote', 'plea', 'judge'];
+// Phases a room may cut short together. The night always runs its full time,
+// and the accused's last word is theirs to end (user's instruction, 2026-12-18:
+// the others could skip the plea).
+const DAY_PHASES = ['talk', 'vote', 'judge'];
 const stageOf = (G) => `${G.phase}/${G.day}`;
 // Who has a say in cutting this stage short: the living people, but not the
 // accused at their own judgment.
@@ -214,6 +216,17 @@ const hurryCount = (G, state) => {
   const count = state.hurry.seats.filter((seat) => people.includes(seat)).length;
   return { stage: stageOf(G), count, of: people.length };
 };
+// How many of the living people are done with the night, chosen or resting,
+// for every screen (user's instruction, 2026-12-18: the night's count shown like
+// the day's asks). Everyone owes the night something, so the count tells nothing
+// of anyone's card; the night still runs its full time.
+const nightCount = (G, state) => {
+  if (G.phase !== 'night') return null;
+  const people = range(G.size).filter((seat) => G.alive[seat] && !G.seats[seat].bot);
+  return { day: G.day, count: people.filter((seat) => !owes(G, state, seat)).length, of: people.length };
+};
+// The role a person had in their last game, or '' (see `roleRef`).
+const lastRoleOf = (data) => (typeof data?.role === 'string' && /^[a-z]{1,20}$/.test(data.role) ? data.role : '');
 // One line of plain text: no line breaks, invisible, format or direction
 // marks, no blank Hangul fillers, at most two marks stacked on a letter, cut
 // by characters so a pair of halves is never split.
@@ -283,6 +296,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const payoutRef = (scope, id) => collection(scope, 'yongmo_payouts').doc(id);
   // Server-only: how many wins each student has been paid for today ({ day, count }).
   const prizeRef = (scope, uid) => collection(scope, 'yongmo_prizes').doc(uid);
+  // Server-only: the role each person was dealt in their last room game ({ role, atMs }),
+  // so the next deal can give them another where a strip allows (`last` in the vault).
+  const roleRef = (scope, uid) => collection(scope, 'yongmo_roles').doc(uid);
   // The last read of each week's ranking, kept on this server for a minute.
   const boards = new Map();
   const wallet = createStudentWisWallet({ db, actorUid: 'system:yongmo' });
@@ -439,6 +455,12 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       update.expiresAtMs = atMs + (G.phase === 'end' ? FINISHED_MS : PLAYING_MS);
       if (state.watch) update.awayChecks = opened(core, G, state, atMs, deadlineMs);
     }
+    // Once the strips are turned, each person's role is kept for their next deal.
+    if (before.stage.startsWith('draw/') && G.phase !== 'draw') {
+      for (const [uid, seat] of Object.entries(room.seatOf || {})) {
+        if (G.roles[seat]) transaction.set(roleRef(scope, uid), { role: G.roles[seat], atMs });
+      }
+    }
     if (G.phase === 'end' && !before.stage.startsWith('end/')) {
       const won = record(transaction, scope, core, room, state, atMs);
       keepTalk(transaction, scope, room, state, atMs);
@@ -463,6 +485,8 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     // stage gone by is left as it is: the screens show only the current one's.
     const counted = hurryCount(G, state), asked = counted && { round: room.round, ...counted };
     if (asked && !['round', 'stage', 'count', 'of'].every((key) => room.hurry?.[key] === asked[key])) update.hurry = asked;
+    const done = nightCount(G, state), slept = done && { round: room.round, ...done };
+    if (slept && !['round', 'day', 'count', 'of'].every((key) => room.slept?.[key] === slept[key])) update.slept = slept;
     for (const uid of seatsOf(room)) {
       if (after.seats[uid] !== before.seats[uid]) transaction.set(seatRef(scope, room.id, uid), JSON.parse(after.seats[uid]));
     }
@@ -470,7 +494,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}),
       ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}), ...(state.den?.length ? { den: state.den } : {}),
       ...(state.ghosts?.length ? { ghosts: state.ghosts } : {}), ...(state.ghostSaid ? { ghostSaid: state.ghostSaid } : {}),
-      ...(state.sent ? { sent: state.sent } : {}),
+      ...(state.sent ? { sent: state.sent } : {}), ...(state.last ? { last: state.last } : {}),
       ...(state.roster ? { roster: state.roster } : {}), ...(state.prize ? { prize: state.prize } : {}),
       ...(state.capped ? { capped: state.capped } : {}), ...(state.prized ? { prized: state.prized } : {}),
       ...(state.maxed ? { maxed: state.maxed } : {}) });
@@ -715,10 +739,13 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       if (!core.YONGMO_SIZES.includes(room.size)) fail('failed-precondition', SIZE_ASK);
       // The semester's pace and rules, and how the ranking names each student
       // at the table (teachers and staff are not ranked): all read once, here.
-      // Also how many wins each student has been paid for today, in the same read.
+      // Also how many wins each student has been paid for today, and the role
+      // each person had last time, in the same read.
       const students = room.members.filter((member) => !member.staff);
       const [settingsSnap, ...snaps] = await transaction.getAll(settingsRef(scope),
-        ...students.map((member) => playerRef(scope, member.uid)), ...students.map((member) => prizeRef(scope, member.uid)));
+        ...students.map((member) => playerRef(scope, member.uid)), ...students.map((member) => prizeRef(scope, member.uid)),
+        ...room.members.map((member) => roleRef(scope, member.uid)));
+      const lastRoles = new Map(room.members.map((member, index) => [member.uid, lastRoleOf(snaps[students.length * 2 + index].data())]));
       const settings = settingsSnap.data(), pace = paceOf(core, settings), prize = rewardsOf(settings).win;
       const ranks = new Map(students.map((member, index) => [member.uid, rankOf(snaps[index].data(), room.id)]));
       const today = dayOf(now());
@@ -732,10 +759,11 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const atMs = now();
       const roster = Object.fromEntries(seats.flatMap((seat, index) => (seat.uid && ranks.get(seat.uid) ? [[index, { uid: seat.uid, ...ranks.get(seat.uid) }]] : [])));
       const capped = Object.keys(roster).map(Number).filter((seat) => spent.has(roster[seat].uid));
+      const last = Object.fromEntries(seats.flatMap((seat, index) => (seat.uid && lastRoles.get(seat.uid) ? [[index, lastRoles.get(seat.uid)]] : [])));
       const state = { game: core.createYongmoGame({ seats, rng: random, rules: core.yongmoTableRules(settings) }), rested: {}, pace,
         watch: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[index, { idle: 0, since: atMs, base: 0 }]] : []))),
         ...(Object.keys(roster).length ? { roster } : {}), ...(Object.keys(roster).length && prize ? { prize } : {}),
-        ...(prize && capped.length ? { capped } : {}) };
+        ...(prize && capped.length ? { capped } : {}), ...(Object.keys(last).length ? { last } : {}) };
       const started = { ...room, status: 'playing', round: room.round + 1,
         seatOf: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[seat.uid, index]] : []))) };
       const deadlineMs = atMs + phaseMs(core, state.game, state);
@@ -746,7 +774,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       for (const uid of seatsOf(started)) transaction.set(seatRef(scope, room.id, uid), seatView(core, started, state, uid));
       transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), rested: {}, pace, watch: state.watch,
         ...(state.roster ? { roster: state.roster } : {}), ...(state.prize ? { prize: state.prize } : {}),
-        ...(state.capped ? { capped: state.capped } : {}) });
+        ...(state.capped ? { capped: state.capped } : {}), ...(state.last ? { last: state.last } : {}) });
       return result({ ...started, ...update });
     },
 
@@ -907,7 +935,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
 
   // The moves of a game in progress share one shape: load, apply, move on, commit.
   const moves = {
-    pick(core, G, seat, data) {
+    pick(core, G, seat, data, state) {
       if (!Number.isInteger(data.slot) || data.slot < 0 || data.slot >= G.size) fail('invalid-argument', '투전을 다시 골라 주세요.');
       // The screen shows the tapped strip as drawn at once (user's instruction,
       // 2026-12-18: the draw lagged), so a strip someone drew a moment before
@@ -916,6 +944,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const free = range(G.size).filter((slot) => G.slots[slot] === -1);
       const slot = G.phase === 'draw' && G.picks[seat] === -1 && G.slots[data.slot] !== -1 && free.length
         ? free[Math.floor(random() * free.length)] : data.slot;
+      // Where a strip still face down allows, another role than last game's
+      // (user's instruction, 2026-12-18).
+      core.yongmoDealAnother(G, slot, state.last?.[seat], random);
       core.pickYongmoCard(G, seat, slot);
     },
     act(core, G, seat, data, state) {

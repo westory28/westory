@@ -80,8 +80,9 @@ const HERE_LEAD_MS = 12000,
   // A refused "here" is tried again on movement, but not sooner than this.
   HERE_RETRY_MS = 5000;
 const DISMISSED = "자리를 세 번 비워 이번 판에서 빠졌습니다.";
-// Steps the people of a room may cut short together. Never the night.
-const DAY_PHASES: readonly YongmoPhase[] = ["talk", "vote", "plea", "judge"];
+// Steps the people of a room may cut short together. Never the night, nor the
+// accused's last word (user's instruction, 2026-12-18).
+const DAY_PHASES: readonly YongmoPhase[] = ["talk", "vote", "judge"];
 // Night guesses kept on this screen for the game: as many as the server keeps
 // of the bandits' whispers.
 const NOTES_KEEP = 40;
@@ -615,6 +616,13 @@ export default function useYongmoRoom(
         view.room.hurry.stage === `${game.phase}/${game.day}` &&
         view.room.hurry.count > 0
           ? { count: view.room.hurry.count, of: view.room.hurry.of }
+          : null,
+      slept:
+        status === "playing" &&
+        game.phase === "night" &&
+        view.room.slept?.round === round &&
+        view.room.slept.day === game.day
+          ? { count: view.room.slept.count, of: view.room.slept.of }
           : null,
       night,
       // The fallen talk among themselves while the game goes on.

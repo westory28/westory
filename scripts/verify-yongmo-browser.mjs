@@ -134,11 +134,16 @@ function Stub(){
     ...(end?{capped:5}:{}),
     // recorded: a room's talk is kept, so the first line written waits for the notice to be agreed to.
     ...(query.has('recorded')?{recorded:true}:{}),
-    ...(chat?{recorded:true,chat:{left:15-chatted.filter((line)=>line.seat===0).length,send(text){qa.calls.push('chat:'+text);setChatted((value)=>[...value,{day:1,seat:0,phase:'talk',at:1,text}]);return Promise.resolve(true)}}}:{}),
+    // A line with 막힌 in it is refused after a moment, as a room may answer.
+    ...(chat?{recorded:true,chat:{left:15-chatted.filter((line)=>line.seat===0).length,send(text){qa.calls.push('chat:'+text);
+      if(text.includes('막힌'))return new Promise((done)=>setTimeout(()=>done(false),500));
+      setChatted((value)=>[...value,{day:1,seat:0,phase:'talk',at:1,text}]);return Promise.resolve(true)}}}:{}),
     away:away?{strikes:away,back(){qa.calls.push('back');setAway(0)}}:null,nudge:query.has('nudge'),busy:false,error:'',seed:7,
     hurry:day&&query.has('hurry')?{sent:hurried,send(){qa.calls.push('hurry');setHurried(true)}}:null,
     // Two of six had asked before this seat; its own ask makes three.
     asked:day&&query.has('hurry')?{count:hurried?3:2,of:6}:null,
+    // By night three of nine living people are done with it.
+    slept:talk?{count:3,of:9}:null,
     ghost:ghost?{lines:mourned,send(text){qa.calls.push('ghost:'+text);setMourned((value)=>[...value,{seat:0,day:1,text}]);return Promise.resolve(true)}}:null,
     pick(slot){qa.calls.push('pick:'+slot);return query.has('refuse')?new Promise((done)=>setTimeout(()=>done(false),600)):new Promise(()=>{})},
     act(target){qa.calls.push('act:'+target)},speak(speech){qa.calls.push('speak:'+speech.kind+':'+(speech.target??''))},
@@ -1127,7 +1132,7 @@ const roomTable = async () => {
       assert.equal(await open_(), 0, `${label}: nothing is chosen before writing`);
       assert.equal(await targets(page).count(), 0, `${label}: no seat can be picked before writing`);
       if (mode === "den")
-        assert.deepEqual(await panel.locator("ol p").allTextContents(), [RECORD_NOTICE, "삼월포졸부터 치세"], `${label}: the notice of the record comes first, then the mate's whisper under its name`);
+        assert.deepEqual(await panel.locator("ol p").allTextContents(), [RECORD_NOTICE, "삼월포졸부터 치세", "밤을 보내기 (3/9)"], `${label}: the notice of the record comes first, then the mate's whisper under its name, the night's count last`);
       await fits(page, `room ${label} before writing`);
       const field = panel.getByRole("textbox");
       assert.equal(await field.getAttribute("maxlength"), "40");
@@ -1145,6 +1150,8 @@ const roomTable = async () => {
         return { width, room: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
       });
       assert.ok(prompt.width <= prompt.room, `${label}: the field's prompt is not cut (${Math.round(prompt.width)} > ${Math.round(prompt.room)})`);
+      // How many are done with the night stands at the panel's foot (2026-12-18).
+      assert.equal(await panel.locator(".yongmo-asked").textContent(), "밤을 보내기 (3/9)", `${label}: the night's count`);
       await field.fill("  돌쇠가   수상하오 ");
       await field.press("Enter");
       await panel.locator("p.is-mine").waitFor();
@@ -1311,6 +1318,24 @@ const roomTable = async () => {
       await record.locator("p.is-chat.is-mine", { hasText: "두 번 눌렀소" }).waitFor();
       await page.waitForTimeout(300);
       assert.deepEqual((await calls(page)).filter((call) => call.startsWith("chat:")), ["chat:나는 집에 있었소", "chat:두 번 눌렀소"], `${label}: a double press sends the line once`);
+      // The field empties as the line goes out, not at the answer; a refused
+      // line comes back (user's report, 2026-12-18: a sent line stayed and went twice).
+      await field.fill("막힌 말");
+      await field.press("Enter");
+      assert.equal(await field.inputValue(), "", `${label}: emptied as it goes`);
+      await page.waitForFunction(() => document.querySelector(".yongmo-talk.is-chat textarea")?.value === "막힌 말", null, { timeout: 3000 });
+      await field.fill("");
+      // A syllable still being put together goes out with the line, and none of it comes back.
+      await field.fill("안녕하세");
+      const ime = await page.context().newCDPSession(page);
+      await ime.send("Input.imeSetComposition", { text: "요", selectionStart: 1, selectionEnd: 1 });
+      await record.locator(".yongmo-talk.is-chat").evaluate((form) => form.requestSubmit());
+      await record.locator("p.is-chat.is-mine", { hasText: "안녕하세요" }).waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(await field.inputValue(), "", `${label}: nothing of the line is left in the field`);
+      assert.deepEqual((await calls(page)).filter((call) => call.startsWith("chat:")).slice(2), ["chat:막힌 말", "chat:안녕하세요"], `${label}: the whole line went once`);
+      assert.ok(await field.evaluate((node) => node === document.activeElement), `${label}: the field keeps the focus`);
+      await ime.detach();
       // The statements of the day are still chosen in the dock.
       assert.ok((await dock(page).locator("button:not(:disabled)").count()) > 0, `${label}: the day's statements stay open`);
       await fits(page, `room ${label} written`);

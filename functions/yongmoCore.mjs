@@ -219,6 +219,22 @@ export function pickYongmoCard(G, seat, slot) {
   return G;
 }
 
+/**
+ * Before `slot` is drawn: should its strip hold `role`, it changes places
+ * with a free strip of another role, where one is left. The strips are face
+ * down, so nobody can tell. A person is so dealt, where the strips allow,
+ * another role than in their last game (user's instruction, 2026-12-18).
+ * Returns whether the strips moved.
+ */
+export function yongmoDealAnother(G, slot, role, rng) {
+  if (G.phase !== 'draw' || !role || G.slots[slot] !== -1 || G.deck[slot] !== role) return false;
+  const other = range(G.size).filter((index) => index !== slot && G.slots[index] === -1 && G.deck[index] !== role);
+  if (!other.length) return false;
+  const swap = other[Math.floor(rng() * other.length)];
+  [G.deck[slot], G.deck[swap]] = [G.deck[swap], G.deck[slot]];
+  return true;
+}
+
 /** One bot draws a free strip. Returns the seat, or -1 when no bot is left. */
 export function yongmoBotDraw(G, rng) {
   if (G.phase !== 'draw') fail('phase');

@@ -516,10 +516,19 @@ async function main() {
   const hurry = (label, phase, day) => command(label, 'hurry', { roomId: rushId, phase, day });
   assert.equal((await hurry('a', 'draw', 0)).room.revision, rushStarted.revision, 'the draw is not cut short');
   // a draws the bandit and rests, so the first night takes nobody and four people count by day.
-  await db.doc(`${roomPath(rushId)}/vault/game`).update({ 'game.deck': ['bandit', 'constable', 'physician', 'commoner', 'commoner'] });
+  // Laid strips stay where they are: nobody's last role moves them here.
+  await db.doc(`${roomPath(rushId)}/vault/game`).update({ 'game.deck': ['bandit', 'constable', 'physician', 'commoner', 'commoner'], last: FieldValue.delete() });
   for (const [index, label] of hurryPeople.entries()) await command(label, 'pick', { roomId: rushId, slot: index });
   assert.equal((await vault(rushId)).game.phase, 'night');
-  for (const label of hurryPeople) await command(label, 'act', { roomId: rushId, target: -1 });
+  // Every screen is shown how many of the living are done with the night.
+  const slept = async () => (await db.doc(roomPath(rushId)).get()).data().slept;
+  assert.deepEqual(await slept(), { round: rushStarted.round, day: 1, count: 0, of: 4 }, 'the night opens with nobody done');
+  await command('a', 'act', { roomId: rushId, target: -1 });
+  assert.deepEqual(await slept(), { round: rushStarted.round, day: 1, count: 1, of: 4 }, 'a seat done with the night is counted');
+  for (const label of hurryPeople.slice(1)) await command(label, 'act', { roomId: rushId, target: -1 });
+  assert.equal((await slept()).count, 4);
+  // Once the strips are turned, each person's role is kept for their next deal.
+  assert.equal((await db.doc(`${base}/yongmo_roles/${uid('a')}`).get()).data().role, 'bandit');
   for (const label of hurryPeople) await hurry(label, 'night', 1);
   assert.deepEqual([(await vault(rushId)).game.phase, (await vault(rushId)).hurry], ['night', undefined], 'the night is never cut short, whoever asks');
   await db.doc(roomPath(rushId)).update({ deadlineMs: Date.now() - 1 });
@@ -564,13 +573,13 @@ async function main() {
   await nightClock();
   if (afterVote.phase === 'plea') {
     const stayers = ['a', 'b', 'c'], accused = stayers.find((label) => rushSeat(label) === afterVote.accused);
-    if (accused) {
-      await hurry(accused, 'plea', 1);
-      assert.equal((await vault(rushId)).hurry, undefined, 'the accused cannot cut their own plea short');
-    }
+    // The accused's last word is never cut short (user's instruction, 2026-12-18).
+    for (const label of stayers) assert.equal((await hurry(label, 'plea', 1)).hurried, undefined, 'nobody asks to skip a plea');
+    assert.deepEqual([(await vault(rushId)).game.phase, (await vault(rushId)).hurry], ['plea', undefined], 'the plea runs on');
+    await db.doc(roomPath(rushId)).update({ deadlineMs: Date.now() - 1 });
+    await command(stayers[0], 'advance', { roomId: rushId, phase: 'plea', day: 1 });
+    assert.equal((await vault(rushId)).game.phase, 'judge', 'the plea ends at its clock');
     const others = stayers.filter((label) => label !== accused);
-    for (const label of others.slice(0, 2)) await hurry(label, 'plea', 1);
-    assert.equal((await vault(rushId)).game.phase, 'judge', 'the others may cut a plea short');
     if (accused) {
       // The accused has no say in their judgment, nor in cutting it short:
       // of the two others, one judging and asking is not enough.
@@ -585,6 +594,24 @@ async function main() {
   }
   for (const label of ['a', 'b', 'c']) await command(label, 'leave', { roomId: rushId });
 
+  // --- a person is dealt, where a strip allows, another role than last time (user's instruction, 2026-12-18)
+  const againId = (await command('a', 'create', { size: 5 })).room.id;
+  await command('b', 'join', { roomId: againId });
+  const againStarted = (await command('a', 'start', { roomId: againId })).room;
+  const againSeat = againStarted.seatOf[uid('a')];
+  assert.equal((await vault(againId)).last[againSeat], 'bandit', 'the deal knows the role a had last');
+  await db.doc(`${roomPath(againId)}/vault/game`).update({ 'game.deck': ['bandit', 'commoner', 'commoner', 'constable', 'physician'] });
+  await command('a', 'pick', { roomId: againId, slot: 0 });
+  const redealt = (await vault(againId)).game;
+  assert.equal(redealt.slots[0], againSeat, 'a has the strip tapped');
+  assert.notEqual(redealt.deck[0], 'bandit', 'whose role is not the one of last time');
+  assert.equal(redealt.deck.filter((role) => role === 'bandit').length, 1, 'the bandit went to a strip still face down');
+  await command('b', 'pick', { roomId: againId, slot: redealt.slots.indexOf(-1) });
+  const turned = (await vault(againId)).game;
+  assert.notEqual(turned.phase, 'draw');
+  assert.equal((await db.doc(`${base}/yongmo_roles/${uid('a')}`).get()).data().role, turned.roles[againSeat], 'the new role is kept for next time');
+  for (const label of ['a', 'b']) await command(label, 'leave', { roomId: againId });
+
   // --- by night the bandits' side whispers among itself; nobody else's screen changes
   const denPeople = ['a', 'b', 'c', 'e'];
   // Nine seats, so the side of two (the bandit and a mole that finds it) is still
@@ -594,11 +621,12 @@ async function main() {
   const denStarted = (await command('a', 'start', { roomId: denId })).room;
   const denSeat = (label) => denStarted.seatOf[uid(label)];
   // The strips are laid so that a draws the bandit, b the mole, c the constable and e the physician.
-  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'constable', 'physician', ...Array(5).fill('commoner')] });
+  await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'constable', 'physician', ...Array(5).fill('commoner')], last: FieldValue.delete() });
   for (const [index, label] of denPeople.entries()) await command(label, 'pick', { roomId: denId, slot: index });
   // Only the bandit acts on the first night: the scene is set on the second, as if the first day had passed quietly.
   await db.doc(`${roomPath(denId)}/vault/game`).update({ 'game.day': 2 });
-  await db.doc(roomPath(denId)).update({ 'game.day': 2 });
+  // The night's count moves on with it, as a real dawn and dusk would carry it.
+  await db.doc(roomPath(denId)).update({ 'game.day': 2, 'slept.day': 2 });
   const denNight = (await db.doc(roomPath(denId)).get()).data();
   assert.equal(denNight.game.phase, 'night');
   const whisper = (label, text) => command(label, 'whisper', { roomId: denId, text });
@@ -625,10 +653,12 @@ async function main() {
   // The bandit means to raid b, and long ago, by its clock; then b, the mole,
   // looks at the bandit: the look is answered at once, b is of the side that
   // very night, and the raid on it is taken back, owed again from now.
-  await command('a', 'act', { roomId: denId, target: denSeat('b') });
+  const raided = (await command('a', 'act', { roomId: denId, target: denSeat('b') })).room;
+  assert.equal(raided.slept.count, 1, 'the raid chosen counts the bandit done with the night');
   await db.doc(`${roomPath(denId)}/vault/game`).update(new FieldPath('watch', String(denSeat('a')), 'since'), 1);
   const looked = await command('b', 'act', { roomId: denId, target: denSeat('a') });
-  assert.equal(looked.room.revision, denNight.revision, 'a look writes nothing the whole room listens to');
+  // The mole is done as the bandit owes again: the count stands still.
+  assert.equal(looked.room.revision, raided.revision, 'a look writes nothing the whole room listens to');
   const found = await vault(denId);
   assert.deepEqual([found.game.contact, found.game.acts[denSeat('a')], found.game.dropped], [2, undefined, [denSeat('a')]],
     'choosing nothing again, the bandit would be chosen for at dawn');
@@ -718,7 +748,7 @@ async function main() {
   const rankStarted = (await command('a', 'start', { roomId: rankId })).room;
   assert.deepEqual(Object.values((await vault(rankId)).roster).map((entry) => entry.uid).sort(), ['a', 'b', 'c'].map(uid).sort());
   // a and b draw the two bandits, c a commoner; the bots have already fallen.
-  await db.doc(`${roomPath(rankId)}/vault/game`).update({ 'game.deck': ['bandit', 'bandit', 'commoner', 'constable', 'physician'] });
+  await db.doc(`${roomPath(rankId)}/vault/game`).update({ 'game.deck': ['bandit', 'bandit', 'commoner', 'constable', 'physician'], last: FieldValue.delete() });
   for (const [index, label] of ['a', 'b', 'c'].entries()) await command(label, 'pick', { roomId: rankId, slot: index });
   const people = ['a', 'b', 'c'].map((label) => rankStarted.seatOf[uid(label)]);
   await db.doc(`${roomPath(rankId)}/vault/game`).update({ 'game.alive': rankStarted.game.seats.map((_, seat) => people.includes(seat)) });
@@ -783,7 +813,7 @@ async function main() {
   const capSeat = (label) => capStarted.seatOf[uid(label)];
   assert.deepEqual((await vault(capId)).capped, [capSeat('a')], 'a student already paid five times today is noted when the game begins');
   // a draws a bandit, b the mole, c the other bandit; the bots have already fallen, so the bandits' side wins.
-  await db.doc(`${roomPath(capId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'bandit', 'constable', 'physician'] });
+  await db.doc(`${roomPath(capId)}/vault/game`).update({ 'game.deck': ['bandit', 'mole', 'bandit', 'constable', 'physician'], last: FieldValue.delete() });
   for (const [index, label] of ['a', 'b', 'c'].entries()) await command(label, 'pick', { roomId: capId, slot: index });
   await db.doc(`${roomPath(capId)}/vault/game`).update({ 'game.alive': capStarted.game.seats.map((_, seat) => ['a', 'b', 'c'].map(capSeat).includes(seat)) });
   const capBefore = await balances(['a', 'b', 'c']), capRanked = await ranked();

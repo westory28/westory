@@ -510,7 +510,16 @@ function YongmoLine({
       if (!event.isComposing) submitLine(node.form);
     };
     node.addEventListener("beforeinput", send);
-    return () => node.removeEventListener("beforeinput", send);
+    // Whether a syllable is still being put together, for `takeLine`.
+    const start = () => (node.dataset.composing = "1");
+    const end = () => delete node.dataset.composing;
+    node.addEventListener("compositionstart", start);
+    node.addEventListener("compositionend", end);
+    return () => {
+      node.removeEventListener("beforeinput", send);
+      node.removeEventListener("compositionstart", start);
+      node.removeEventListener("compositionend", end);
+    };
   }, []);
   return (
     <textarea
@@ -523,9 +532,12 @@ function YongmoLine({
       aria-label={label}
       placeholder={placeholder}
       disabled={disabled}
-      onChange={(event) =>
-        onChange(event.target.value.replace(/[\r\n]+/g, " "))
-      }
+      onChange={(event) => {
+        // A line break a keyboard puts in after the line went out leaves
+        // nothing behind.
+        const typed = event.target.value;
+        onChange(typed.trim() ? typed.replace(/[\r\n]+/g, " ") : "");
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Enter") return;
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -534,6 +546,22 @@ function YongmoLine({
       }}
     />
   );
+}
+
+/**
+ * The line in a form's field as it goes out, read from the field itself. A
+ * syllable still being put together is finished first, so that none of it
+ * comes back into the field once it is emptied, and the field keeps the focus
+ * (user's report, 2026-12-18: a line sent stayed in the field and went twice).
+ */
+function takeLine(form: HTMLFormElement) {
+  const field = form.querySelector("textarea");
+  if (!field) return "";
+  if (field.dataset.composing) {
+    field.blur();
+    field.focus();
+  }
+  return field.value.replace(/\s+/g, " ").trim();
 }
 
 // Safari before 16 has no requestSubmit: a submit event of its own reaches the
@@ -742,16 +770,30 @@ export default function YongmoTable({
   // Locked the moment a line goes out, before the button can grey: a second
   // press that comes first sends nothing (user's report, 2026-12-18).
   const sendingNow = useRef(false);
-  const deliver = (go: () => Promise<boolean>, kept: () => void) => {
+  /**
+   * Sends the line in the submitted form's field. The field is emptied at
+   * once; a line that did not go out comes back, unless something new has
+   * been typed meanwhile (user's report, 2026-12-18: a sent line was left in
+   * the field until the answer, and went out again).
+   */
+  const deliver = (
+    event: FormEvent<HTMLFormElement>,
+    go: (text: string) => Promise<boolean>,
+    set: (update: (current: string) => string) => void,
+  ) => {
+    event.preventDefault();
     if (sendingNow.current) return;
+    const text = takeLine(event.currentTarget);
+    if (!text) return;
     sendingNow.current = true;
     setSending(true);
-    void go()
+    set(() => "");
+    void go(text)
       .catch(() => false)
       .then((done) => {
         sendingNow.current = false;
         setSending(false);
-        if (done) kept();
+        if (!done) set((current) => (current.trim() ? current : text));
       });
   };
   // Once tonight's line is written, the day's record may be read again.
@@ -1045,50 +1087,36 @@ export default function YongmoTable({
   useKeepAtEnd(log, board && !(talk && writing));
   useKeepAtEnd(talkLog, board && !!talk && writing);
   // The field keeps the focus (and a phone its keyboard) while a line goes out.
-  const sendLine = (event: FormEvent) => {
-    event.preventDefault();
-    const text = draft.replace(/\s+/g, " ").trim();
-    if (!talk || !text || (talk.den && agreeing)) return;
-    deliver(
-      () => talk.send(text),
-      () => setDraft((current) => (current === draft ? "" : current)),
-    );
+  const sendLine = (event: FormEvent<HTMLFormElement>) => {
+    if (!talk || (talk.den && agreeing)) return event.preventDefault();
+    deliver(event, (text) => talk.send(text), setDraft);
   };
   // A line among the fallen; its field keeps what was typed across the steps.
-  const sendGhost = (event: FormEvent) => {
-    event.preventDefault();
-    const text = ghostDraft.replace(/\s+/g, " ").trim();
-    if (!ghost || !text || agreeing) return;
-    deliver(
-      () => ghost.send(text),
-      () =>
-        setGhostDraft((current) => (current === ghostDraft ? "" : current)),
-    );
+  const sendGhost = (event: FormEvent<HTMLFormElement>) => {
+    if (!ghost || agreeing) return event.preventDefault();
+    deliver(event, (text) => ghost.send(text), setGhostDraft);
   };
   // A day's line to the whole table (rooms of nine and twelve); its field keeps
   // what was typed across the day's steps.
   const chat = session.chat ?? null;
   const [chatDraft, setChatDraft] = useState("");
-  const sendChat = (event: FormEvent) => {
-    event.preventDefault();
-    const text = chatDraft.replace(/\s+/g, " ").trim();
-    if (!chat || !chat.left || !text || agreeing) return;
-    deliver(
-      () => chat.send(text),
-      () => setChatDraft((current) => (current === chatDraft ? "" : current)),
-    );
+  const sendChat = (event: FormEvent<HTMLFormElement>) => {
+    if (!chat || !chat.left || agreeing) return event.preventDefault();
+    deliver(event, (text) => chat.send(text), setChatDraft);
   };
   // The accused's own words go out the same way, to the whole table.
-  const sendPlea = (event: FormEvent) => {
-    event.preventDefault();
-    const text = draft.replace(/\s+/g, " ").trim();
+  const sendPlea = (event: FormEvent<HTMLFormElement>) => {
     const own = session.plea;
-    if (!own || !own.left || !text) return;
-    deliver(
-      () => own.send(text),
-      () => setDraft((current) => (current === draft ? "" : current)),
-    );
+    if (!own || !own.left) return event.preventDefault();
+    deliver(event, (text) => own.send(text), setDraft);
   };
+  // How many of the living are done with the night, like the day's asks
+  // (user's instruction, 2026-12-18).
+  const sleptLine = session.slept && (
+    <p className="yongmo-event yongmo-asked">
+      {`밤을 보내기 (${session.slept.count}/${session.slept.of})`}
+    </p>
+  );
   const yard = useRef<HTMLDivElement>(null);
   const seatList = useRef<HTMLUListElement>(null);
   useSeatFit(yard, seatList, pub.phase !== "draw");
@@ -2142,6 +2170,7 @@ export default function YongmoTable({
                       ))}
                   </li>
                 ))}
+                {sleptLine && <li key="tonight">{sleptLine}</li>}
               </ol>
               {talk.den && agreeing ? (
                 <YongmoAgree onAgree={() => setAgreed(true)} />
@@ -2357,6 +2386,12 @@ export default function YongmoTable({
                         </li>
                       );
                     })}
+                {!amongGhosts && sleptLine && (
+                  <li key="tonight">
+                    <h3>{yongmoDayName(pub.day)} 밤</h3>
+                    {sleptLine}
+                  </li>
+                )}
               </ol>
               {coverRecord && (
                 <YongmoAgree onAgree={() => setAgreed(true)} />

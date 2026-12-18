@@ -14,6 +14,7 @@ import {
   yongmoBotDraw,
   yongmoBotPlea,
   yongmoBotSpeak,
+  yongmoDealAnother,
   yongmoJudge,
   yongmoPlead,
   yongmoPrivateView,
@@ -31,6 +32,23 @@ const SEAT = 0;
 // is made: it stands this long first, its seal on the chosen portrait.
 const SEAL_MS = 1200;
 const random = Math.random;
+// The role this browser's player was last dealt here, so the next game can
+// deal another where a strip allows (user's instruction, 2026-12-18).
+const LAST_ROLE = "westory:yongmo:solo-last-role";
+const lastRole = () => {
+  try {
+    return localStorage.getItem(LAST_ROLE) ?? "";
+  } catch {
+    return "";
+  }
+};
+const keepRole = (role: string) => {
+  try {
+    localStorage.setItem(LAST_ROLE, role);
+  } catch {
+    // Private windows may refuse; the next deal is then simply random.
+  }
+};
 const newGame = (size: number, name: string) => {
   const names = [...YONGMO_BOT_NAMES]
     .filter((bot) => bot !== name)
@@ -46,7 +64,7 @@ const newGame = (size: number, name: string) => {
 
 /**
  * One player and rule-based bots, entirely in this browser: no request is
- * made and nothing is stored. Leaving the page ends the game.
+ * made, and only the role last dealt is kept here. Leaving the page ends the game.
  */
 export default function useYongmoSolo({
   size,
@@ -123,6 +141,11 @@ export default function useYongmoSolo({
     return () => clearTimeout(timer);
   }, [pub.phase, botsToDraw, me.pick, version, run]);
 
+  // The role is kept once dealt, whether or not the game is played out.
+  useEffect(() => {
+    if (me.role) keepRole(me.role);
+  }, [me.role, seed]);
+
   // Bots speak in turn, a breath apart, once the table is in view.
   useEffect(() => {
     if (pub.phase !== "talk" || covered || !botsToSpeak) return;
@@ -188,7 +211,11 @@ export default function useYongmoSolo({
     busy: sealed,
     error,
     seed,
-    pick: (slot) => run((current) => pickYongmoCard(current, SEAT, slot)),
+    pick: (slot) =>
+      run((current) => {
+        yongmoDealAnother(current, slot, lastRole(), random);
+        pickYongmoCard(current, SEAT, slot);
+      }),
     act: (target) =>
       run((current) => {
         if (target >= 0) yongmoAct(current, SEAT, target);

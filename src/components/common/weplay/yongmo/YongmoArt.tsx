@@ -34,6 +34,24 @@ const BOT_FACE: Record<string, number> = {
   간난: 22,
 };
 
+/**
+ * Portraits close enough to pass for one person (the same hair and build):
+ * never two of a set at one table (user's report, 2026-12-18: the same
+ * character twice in a game). A bot whose face is taken so gets another.
+ */
+const LOOK_ALIKE: readonly (readonly number[])[] = [
+  [0, 7],
+  [1, 8],
+  [2, 11],
+  [3, 10],
+  [12, 17],
+  [13, 19],
+  [18, 21],
+  [20, 22],
+];
+const lookOf = (face: number) =>
+  LOOK_ALIKE.find((set) => set.includes(face)) ?? [face];
+
 const seeded = (seed: number) => () => {
   seed |= 0;
   seed = (seed + 0x6d2b79f5) | 0;
@@ -43,26 +61,32 @@ const seeded = (seed: number) => () => {
 };
 
 /**
- * One distinct portrait per seat. It depends only on the seed and the names,
- * so everyone at the same table sees the same faces.
+ * One portrait per seat, no two alike (`LOOK_ALIKE`). It depends only on the
+ * seed and the names, so everyone at the same table sees the same faces.
  */
 export function yongmoFaces(seed: number, names: string[]): number[] {
   const random = seeded(seed);
+  // A face and its look-alikes leave the pool together.
   const taken = new Set<number>();
+  const take = (face: number) => {
+    for (const alike of lookOf(face)) taken.add(alike);
+    return face;
+  };
   const faces = names.map((name) => {
     const face = BOT_FACE[name];
-    if (face === undefined || taken.has(face)) return -1;
-    taken.add(face);
-    return face;
+    return face === undefined || taken.has(face) ? -1 : take(face);
   });
-  const free = Array.from({ length: FACES }, (_, face) => face).filter(
-    (face) => !taken.has(face),
-  );
-  for (let index = free.length - 1; index > 0; index -= 1) {
+  const pool = Array.from({ length: FACES }, (_, face) => face);
+  for (let index = pool.length - 1; index > 0; index -= 1) {
     const other = Math.floor(random() * (index + 1));
-    [free[index], free[other]] = [free[other], free[index]];
+    [pool[index], pool[other]] = [pool[other], pool[index]];
   }
-  return faces.map((face) => (face >= 0 ? face : (free.pop() ?? 0)));
+  // Fifteen faces unlike each other are more than a table of twelve needs.
+  return faces.map((face) => {
+    if (face >= 0) return face;
+    const free = pool.find((other) => !taken.has(other));
+    return free === undefined ? 0 : take(free);
+  });
 }
 
 /** A portrait's file: 224px for the seats, 768px (`hd`) for the end's tall strips. */
