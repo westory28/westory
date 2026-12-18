@@ -10,9 +10,17 @@ import { auth, db } from "./firebase";
 import {
   getPointPolicy,
   getPointRankManualAdjustEarnedPointsByUid,
+  getPointWalletByUid as getTeacherPointWalletByUid,
   POINT_POLICY_FALLBACK,
 } from "./points";
-import { getStudentPointWallet as getPointWalletByUid } from "./studentWis";
+import { getStudentPointWallet } from "./studentWis";
+
+// 학생 본인은 자기 지갑 조회로, 교사(학생 명단의 학생 상세)는 교사용 조회로 읽는다.
+// 학생용 조회는 로그인한 본인 계정만 허용해 교사가 쓰면 항상 실패한다.
+const getPointWalletByUid = (config: ConfigLike, uid: string) =>
+  auth.currentUser?.uid === uid
+    ? getStudentPointWallet(config, uid)
+    : getTeacherPointWalletByUid(config, uid);
 import {
   getPointRankDisplay,
   needsPointRankLegacyFallback,
