@@ -24,7 +24,8 @@ const session = { status: 'active', authTime, schemaVersion: 2, authorityGenerat
   generalExpiresAt: Timestamp.fromMillis(Date.now() + 600000), highRiskExpiresAt: Timestamp.fromMillis(Date.now() + 600000) };
 const authenticated = request => ({ ...request, auth: { uid: fixture.uid, token: { email: 'avatar@yongshin-ms.ms.kr', auth_time: authTime } },
   data: { ...request.data, _session: { authorityGeneration: session.authorityGeneration, protocolVersion: 2, revision } } });
-const bucket = fixture.memoryBucket(), api = createStudentAvatarHandlers({ db, bucket });
+// 위스 비밀번호 검사는 verify-wis-stock-pin.cjs가 맡는다.
+const bucket = fixture.memoryBucket(), api = createStudentAvatarHandlers({ db, bucket, assertPin: async () => {} });
 const teacherUid = 'avatar-teacher';
 const teacherApi = createStudentAvatarHandlers({ db, bucket, audience: 'teacher',
   loadPolicy: async tx => (await tx.get(db.doc('years/2026/semesters/2/point_policies/current'))).data() || {} });

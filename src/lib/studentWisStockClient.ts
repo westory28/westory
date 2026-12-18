@@ -191,7 +191,7 @@ export function studentWisStockError(error: unknown) {
   };
   const code = typeof e.code === "string" ? e.code : "";
   if (e.details?.reason === "WIS_STOCK_PIN_REQUIRED")
-    return "주식 계좌 비밀번호를 다시 입력해 주세요.";
+    return "위스 비밀번호를 다시 입력해 주세요.";
   if (e.details?.reason === "WIS_STOCK_MARKET_CLOSED")
     return "위스피의 거래가 중지되었습니다.";
   if (e.details?.reason === "WIS_STOCK_CAMPAIGN_INELIGIBLE")

@@ -12,6 +12,7 @@ import {
 import { db } from "./firebase";
 import { getHistoryDictionaryCallable } from "./historyDictionarySession";
 import { getYearSemester } from "./semesterScope";
+import { withStudentWisPin } from "./studentWisStockPin";
 import type { SystemConfig } from "../types";
 
 type ScopeConfig = Pick<SystemConfig, "year" | "semester"> | null | undefined;
@@ -426,10 +427,20 @@ export interface WisBidResult {
   duplicate?: boolean;
 }
 
+// 학생이 위스를 묶거나 돌려받는 동작(입찰·예약·예약 취소·경매 참여)은
+// 위스 비밀번호 잠금 해제 토큰을 함께 보낸다.
+const studentPinCall = <Result>(
+  config: ScopeConfig,
+  data: Record<string, unknown>,
+) =>
+  withStudentWisPin((pin) =>
+    call<Result>("bidWisAuction", config, { ...data, _stockPin: pin }),
+  );
+
 export const placeWisAuctionBid = (
   config: ScopeConfig,
   data: { auctionId: string; amount: number; requestId: string },
-) => call<WisBidResult>("bidWisAuction", config, { action: "bid", ...data });
+) => studentPinCall<WisBidResult>(config, { action: "bid", ...data });
 
 /** 마감 시각이 지난 경매를 앞당겨 정산한다(서버가 시각을 다시 확인한다). */
 export const settleDueWisAuction = (config: ScopeConfig, auctionId: string) =>
@@ -450,26 +461,20 @@ export interface WisReserveResult {
 export const reserveWisProduct = (
   config: ScopeConfig,
   data: { inventoryId: string; requestId: string },
-) =>
-  call<WisReserveResult>("bidWisAuction", config, {
-    action: "reserve",
-    ...data,
-  });
+) => studentPinCall<WisReserveResult>(config, { action: "reserve", ...data });
 
 export const cancelWisReservation = (
   config: ScopeConfig,
   inventoryId: string,
 ) =>
-  call<{ status: string; changed: boolean; balance: number }>(
-    "bidWisAuction",
+  studentPinCall<{ status: string; changed: boolean; balance: number }>(
     config,
     { action: "cancelReservation", inventoryId },
   );
 
 /** 경매 참여 신청(모집 중이거나 진행 중일 때). 이미 참여했으면 그대로 성공한다. */
 export const joinWisAuction = (config: ScopeConfig, auctionId: string) =>
-  call<{ joined: boolean; paddle: number; duplicate: boolean }>(
-    "bidWisAuction",
+  studentPinCall<{ joined: boolean; paddle: number; duplicate: boolean }>(
     config,
     { action: "joinAuction", auctionId },
   );
@@ -617,6 +622,10 @@ export const wisAuctionErrorMessage = (error: unknown, fallback: string) => {
     details?: { reason?: string };
   };
   const reason = failure?.details?.reason || "";
+  if (reason === "WIS_STOCK_PIN_REQUIRED")
+    return "위스 비밀번호를 다시 입력해 주세요.";
+  if (failure?.code === "wis-pin/cancelled")
+    return "위스 비밀번호를 입력해야 진행할 수 있어요.";
   if (reason.startsWith("SESSION_"))
     return "로그인 세션을 확인하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.";
   // 서버가 돌려준 한국어 안내는 그대로 보여 준다(최소 입찰가·잔액 부족 등).

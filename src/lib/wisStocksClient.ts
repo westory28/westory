@@ -117,7 +117,7 @@ async function service<T>(
   return result.data;
 }
 export { service as callWisStockService };
-/** 투자 현황판에서 고른 학생의 주식 계좌 비밀번호를 지운다(학생이 새로 만든다). */
+/** 투자 현황판에서 고른 학생의 위스 비밀번호를 지운다(학생이 새로 만든다). */
 export async function resetStudentWisStockPin(
   scope: { year: string; semester: string },
   studentKey: string,

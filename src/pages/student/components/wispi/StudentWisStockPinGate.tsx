@@ -62,7 +62,7 @@ function useUnlocked() {
   return unlocked;
 }
 
-/** 주식 계좌(시장·계좌·환전·순위)를 열기 전에 4자리 비밀번호를 받는다. */
+/** 주식 계좌(시장·계좌·환전·순위)를 열기 전에 4자리 위스 비밀번호를 받는다. */
 export default function StudentWisStockPinGate({
   children,
 }: {
@@ -73,7 +73,17 @@ export default function StudentWisStockPinGate({
   return <StudentWisStockPinPad />;
 }
 
-function StudentWisStockPinPad() {
+/**
+ * 토스식 4자리 키패드. purpose가 "wis"이면 상점·아바타·경매에서 띄우는 창 안에
+ * 들어가고, onClose가 있으면 닫기 버튼을 보인다. 주식 계좌와 같은 비밀번호다.
+ */
+export function StudentWisStockPinPad({
+  purpose = "stock",
+  onClose,
+}: {
+  purpose?: "stock" | "wis";
+  onClose?: () => void;
+}) {
   const { userData } = useAuth();
   const [mode, setMode] = useState<Mode>("loading");
   const [entry, setEntry] = useState("");
@@ -184,7 +194,7 @@ function StudentWisStockPinPad() {
         setMode("relogin");
       } else if (reason === "WIS_STOCK_PIN_NOT_SET") {
         setMode("create");
-        fail("먼저 주식 계좌 비밀번호를 만들어 주세요.");
+        fail("먼저 위스 비밀번호를 만들어 주세요.");
       } else if (reason === "WIS_STOCK_PIN_TOO_SIMPLE") {
         setFirstPin("");
         setMode("create");
@@ -242,7 +252,7 @@ function StudentWisStockPinPad() {
 
   const title =
     mode === "create"
-      ? "주식 계좌 비밀번호를 만들어 주세요"
+      ? "위스 비밀번호를 만들어 주세요"
       : mode === "confirm"
         ? "한 번 더 입력해 주세요"
         : mode === "locked"
@@ -251,10 +261,10 @@ function StudentWisStockPinPad() {
             ? "비밀번호 입력이 잠겼어요"
             : mode === "relogin"
               ? "다시 로그인해 주세요"
-              : "주식 계좌 비밀번호를 입력해 주세요";
+              : "위스 비밀번호를 입력해 주세요";
   const sub =
     mode === "create"
-      ? "계좌를 확인하거나 주식을 사고팔 때 쓰는 숫자 4자리예요."
+      ? "위스를 쓰거나 주식 계좌를 열 때 쓰는 숫자 4자리예요."
       : mode === "confirm"
         ? "방금 누른 4자리를 다시 눌러 주세요."
         : mode === "locked"
@@ -271,12 +281,36 @@ function StudentWisStockPinPad() {
       aria-labelledby="wispi-pin-title"
       data-mode={mode}
     >
+      {onClose && (
+        <button
+          type="button"
+          className="wispi-pin__close"
+          aria-label="비밀번호 창 닫기"
+          onClick={onClose}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M6 6l12 12M18 6 6 18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+      )}
       <div className="wispi-pin__head">
         {userData?.name && (
-          <p className="wispi-pin__owner">{userData.name} 학생의 주식 계좌</p>
+          <p className="wispi-pin__owner">
+            {userData.name} 학생의 {purpose === "wis" ? "위스" : "주식 계좌"}
+          </p>
         )}
         <h2 id="wispi-pin-title" className="wispi-pin__title">
-          {mode === "loading" ? "주식 계좌를 여는 중" : title}
+          {mode === "loading"
+            ? purpose === "wis"
+              ? "확인하는 중"
+              : "주식 계좌를 여는 중"
+            : title}
         </h2>
         {sub && <p className="wispi-pin__sub">{sub}</p>}
         <div
@@ -311,8 +345,8 @@ function StudentWisStockPinPad() {
         )}
         {mode === "enter" && forgot && (
           <p className="wispi-pin__hint">
-            선생님께 주식 계좌 비밀번호 초기화를 요청해 주세요. 내 계정이
-            아니라면 로그아웃한 뒤 내 계정으로 다시 로그인해 주세요.
+            선생님께 위스 비밀번호 초기화를 요청해 주세요. 내 계정이 아니라면
+            로그아웃한 뒤 내 계정으로 다시 로그인해 주세요.
           </p>
         )}
       </div>

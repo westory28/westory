@@ -5,6 +5,7 @@ import { getYearSemester } from "./semesterScope";
 import { isSemesterArchive } from "./semesterArchive";
 import { ensureSensitiveOperation } from "./sensitiveOperation";
 import { readStorage, writeStorage, removeStorage } from "./safeStorage";
+import { withStudentWisPin } from "./studentWisStockPin";
 import type {
   PointWallet,
   PointTransaction,
@@ -50,6 +51,8 @@ const serviceError = (error: any) => {
     "위스 자료를 처리하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.";
   if (reason === "WIS_INSUFFICIENT_BALANCE")
     message = "보유 위스가 부족합니다.";
+  else if (reason === "WIS_STOCK_PIN_REQUIRED")
+    message = "위스 비밀번호를 다시 입력해 주세요.";
   else if (reason === "WIS_RESERVATION_REQUIRED")
     message = "예약 상품은 예약으로 신청해 주세요.";
   else if (reason === "WIS_ITEM_LIMIT_REACHED")
@@ -86,10 +89,24 @@ const fastWisCommands = new Set([
   "cancelWisOrder",
   "reviewWisOrder",
 ]);
-export const callWisService = async <T>(
+// 학생이 위스를 쓰는 상점 주문·취소는 위스 비밀번호 잠금 해제 토큰을 함께 보낸다.
+// 서버는 명령과 결과 확인(상태 조회) 모두 이 토큰을 다시 확인한다.
+const pinWisCommands = new Set(["placeWisOrder", "cancelWisOrder"]);
+export const callWisService = <T>(
   name: string,
   payload: WisRow,
   uid = auth.currentUser?.uid || "",
+): Promise<T> =>
+  pinWisCommands.has(String(payload.commandType || "")) &&
+  (name === "executeCommand" || name === "getCommandStatus")
+    ? withStudentWisPin((pin) =>
+        callWisServiceOnce<T>(name, { ...payload, _stockPin: pin }, uid),
+      )
+    : callWisServiceOnce<T>(name, payload, uid);
+const callWisServiceOnce = async <T>(
+  name: string,
+  payload: WisRow,
+  uid: string,
 ): Promise<T> => {
   assertWisOwner(uid);
   const user = auth.currentUser!;

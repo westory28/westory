@@ -106,7 +106,8 @@ function fixture(balance = 1000) {
     },
   };
   const bucket = memoryBucket();
-  const api = createStudentAvatarHandlers({ db, bucket, now: () => clock, assertSession: async request => {
+  // 위스 비밀번호 검사는 verify-wis-stock-pin.cjs가 맡는다.
+  const api = createStudentAvatarHandlers({ db, bucket, now: () => clock, assertPin: async () => {}, assertSession: async request => {
     if (rejectSession || !request.auth?.uid) throw new HttpsError('unauthenticated', 'Fixture expired session');
     return { uid: sessionUid || request.auth.uid };
   } });

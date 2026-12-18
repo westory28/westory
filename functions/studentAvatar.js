@@ -4,6 +4,7 @@ const { HttpsError } = require('firebase-functions/v2/https');
 const sharp = require('sharp');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
 const { readStudentMenuAccess, assertStudentMenuVisible } = require('./studentMenuVisibility');
+const { assertWisStockPinUnlocked } = require('./wisStockPin');
 const { createStudentWisWallet } = require('./studentWisWallet');
 const { catalog, items, PURCHASE_TIER_CODES, defaultLook, validateLook, validateWearableLook, restoreStoredLook, lookHash, avatarEffectsRecord } = require('./studentAvatarCatalog');
 const { readAvatarPricing, assertAvatarIdentity, readAvatarTeacher, ownedLookIds, canUsePricedLook } = require('./avatarCatalogPricing');
@@ -98,7 +99,8 @@ async function encodeThumbnail(input) {
   invalid();
 }
 
-const createStudentAvatarHandlers = ({ db, bucket, assertSession = assertScoreWorkflowSession, now = () => Date.now(), audience = 'student', loadPolicy }) => {
+const createStudentAvatarHandlers = ({ db, bucket, assertSession = assertScoreWorkflowSession, now = () => Date.now(), audience = 'student', loadPolicy,
+  assertPin = assertWisStockPinUnlocked }) => {
   if (!['student', 'teacher'].includes(audience)) throw new Error('Invalid avatar audience');
   const teacher = audience === 'teacher';
   const collection = teacher ? 'teacher_avatars' : 'student_avatars';
@@ -248,13 +250,15 @@ const createStudentAvatarHandlers = ({ db, bucket, assertSession = assertScoreWo
 
   const purchaseStudentAvatarItem = async request => {
     const identity = await authenticate(request), uid = identity.uid, data = request.data || {};
-    if (teacher || !keysOnly(data, ['_session', 'year', 'semester', 'itemId', 'requestId', 'expectedPrice', 'expectedPricingRevision', 'expectedPricingPolicyVersion'])) invalid();
+    if (teacher || !keysOnly(data, ['_session', '_stockPin', 'year', 'semester', 'itemId', 'requestId', 'expectedPrice', 'expectedPricingRevision', 'expectedPricingPolicyVersion'])) invalid();
     const hasQuote = data.expectedPrice !== undefined || data.expectedPricingRevision !== undefined;
     if (hasQuote && (!safe(data.expectedPrice) || !safe(data.expectedPricingRevision))) invalid();
     const scope = scopeOf(data), key = requestKey(data.requestId), item = items.get(data.itemId);
     if (!item) invalid();
     const digest = hash(JSON.stringify(['purchase', uid, scope, item.id]));
     const receiptRef = db.doc(`${collection}/${uid}/requests/${key}`);
+    // 위스를 쓰는 구매라 이 로그인에 묶인 위스 비밀번호 잠금 해제가 있어야 한다.
+    await assertPin({ db, uid, authTime: request.auth?.token?.auth_time, token: data._stockPin, nowMs: now() });
     return db.runTransaction(async tx => {
       await readStudent(tx, uid, identity);
       await readAvatarShopAccess(tx, db);

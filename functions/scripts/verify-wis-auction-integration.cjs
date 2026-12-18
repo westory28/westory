@@ -35,7 +35,7 @@ const authTime = Math.floor(Date.now() / 1000);
 const START = Date.UTC(2026, 11, 10, 0, 0, 0);
 let clock = START;
 const notified = [];
-const api = createWisAuctionHandlers({ db, now: () => clock, assertSession: async () => ({}),
+const api = createWisAuctionHandlers({ db, now: () => clock, assertSession: async () => ({}), assertPin: async () => {},
   notifyWinners: async (year, semester, uid, payload) => { notified.push({ year, semester, uid, ...payload }); } });
 const base = { year: '2026', semester: '2' };
 const asStudent = (uid, data) => ({ auth: { uid, token: { email: `${uid}@yongshin-ms.ms.kr`, auth_time: authTime } }, data: { ...base, ...data } });
@@ -449,7 +449,7 @@ const check = async (name, action) => { await action(); cases.push(name); consol
     assert.equal(await balanceOf('stu-a'), 10000);
     await db.doc(`semester_wis_accounts/${accountIdFor('stu-g')}`).set({ readOnly: true }, { merge: true });
     const delivered = [];
-    const notifier = createWisAuctionHandlers({ db, now: () => clock, assertSession: async () => ({}),
+    const notifier = createWisAuctionHandlers({ db, now: () => clock, assertSession: async () => ({}), assertPin: async () => {},
       prepareNotification: async (year, semester, input) => ({ ...input, skipped: false }),
       deliverNotification: async (year, semester, uid, prepared) => { delivered.push({ year, semester, uid, ...prepared }); } });
     const inviteId = `${opened.auctionId}_invite`;
@@ -474,7 +474,7 @@ const check = async (name, action) => { await action(); cases.push(name); consol
     assert.deepEqual(delivered.map((row) => row.uid).sort(), ['stu-a', 'stu-d']);
     assert.ok(delivered.every((row) => row.type === 'wis_auction_started' && row.body.endsWith('까지 입찰할 수 있어요.')));
     // 보내기 실패는 재시도하되, 작업이 생긴 지 1시간이 지나면 실패 수만 남기고 끝낸다.
-    const failing = (at) => createWisAuctionHandlers({ db, now: () => at, assertSession: async () => ({}),
+    const failing = (at) => createWisAuctionHandlers({ db, now: () => at, assertSession: async () => ({}), assertPin: async () => {},
       prepareNotification: async (year, semester, input) => ({ ...input, skipped: false }),
       deliverNotification: async () => { throw new Error('delivery down'); } });
     const startNotice = { ...(await get(`semester_wis_auction_notices/${startId}`)), status: 'PENDING' };

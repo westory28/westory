@@ -935,7 +935,7 @@ export default function WisStockInvestmentBoard({
   return content;
 }
 
-/** 학생이 주식 계좌 비밀번호를 잊었거나 여러 번 틀려 잠겼을 때 지운다. */
+/** 학생이 위스 비밀번호(주식 계좌·상점·아바타·경매 공용)를 잊었거나 여러 번 틀려 잠겼을 때 지운다. */
 function WisStockPinReset({
   year,
   semester,
@@ -952,7 +952,7 @@ function WisStockPinReset({
   const reset = async () => {
     if (
       !window.confirm(
-        `${name} 학생의 주식 계좌 비밀번호를 초기화할까요?\n학생은 다음에 위스피를 열 때 새 비밀번호를 만듭니다.`,
+        `${name} 학생의 위스 비밀번호를 초기화할까요?\n학생은 다시 로그인한 뒤 위스를 쓰거나 위스피를 열 때 새 비밀번호를 만듭니다.`,
       )
     )
       return;
@@ -973,9 +973,9 @@ function WisStockPinReset({
   return (
     <section
       className="wis-investment-board__pin"
-      aria-label={`${name} 주식 계좌 비밀번호`}
+      aria-label={`${name} 위스 비밀번호`}
     >
-      <h4>주식 계좌 비밀번호</h4>
+      <h4>위스 비밀번호</h4>
       <button type="button" disabled={busy} onClick={() => void reset()}>
         {busy ? "초기화 중" : "비밀번호 초기화"}
       </button>

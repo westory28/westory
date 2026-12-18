@@ -57,6 +57,8 @@ const storage = {
 };
 const makeClient = (archive) =>
   load("src/lib/wisEconomyClient.ts", {
+    // 위스 비밀번호 창은 검사에서 띄우지 않고 잠금이 풀린 것으로 본다.
+    "./studentWisStockPin": { withStudentWisPin: (run) => run("p".repeat(43)) },
     "firebase/firestore": { Timestamp: FakeTimestamp },
     "./firebase": { auth },
     "./historyDictionarySession": {

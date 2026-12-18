@@ -138,6 +138,7 @@ function harness() {
     throw new Error(name);
   };
   const deps = {
+    "./studentWisStockPin": { withStudentWisPin: (run) => run("p".repeat(43)) },
     "./semesterArchive": { isSemesterArchive: false },
     "./firebase": { auth, db: {} }, "./semesterScope": { getYearSemester: (value) => value || config, getSemesterDocPath: (value, collection, id) => `years/${value.year}/semesters/${value.semester}/${collection}/${id}` },
     "./historyDictionarySession": { getHistoryDictionaryCallable: async (name) => async (payload) => ({ data: await service(name, payload) }) },

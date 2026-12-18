@@ -1,4 +1,4 @@
-// 위스피 주식 계좌 비밀번호: 설정·잠금 해제·잠금·교사 초기화와 거래 함수의 서버 검사.
+// 위스 비밀번호(주식 계좌·상점·아바타·경매 공용): 설정·잠금 해제·잠금·교사 초기화와 서버 검사.
 // 메모리 안의 가짜 DB만 쓴다(에뮬레이터·운영 접근 없음).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -139,4 +139,57 @@ test('주식 계좌 함수는 비밀번호 잠금 해제 없이 거부', async (
   // 잠금 해제 뒤에는 비밀번호 검사를 지나 다음 단계(가짜 DB의 학기 정보)에서 멈춘다.
   await assert.rejects(trading.getStudentWisStockState(request({ _stockPin: token })),
     error => error?.details?.reason !== 'WIS_STOCK_PIN_REQUIRED');
+});
+
+test('위스 상점·아바타·경매도 비밀번호 잠금 해제 없이 거부(경매 정산은 그대로)', async () => {
+  const f = setup();
+  const { createStudentAvatarHandlers } = require('../studentAvatar');
+  const { catalog } = require('../studentAvatarCatalog');
+  const { createWisAuctionHandlers } = require('../wisAuction');
+  const auth = { uid: UID, token: { auth_time: AUTH, email: 'student@yongshin-ms.ms.kr' } };
+  const avatar = createStudentAvatarHandlers({ db: f.db, bucket: {}, assertSession: async request => ({ uid: request.auth.uid }), now: f.now });
+  const purchase = extra => avatar.purchaseStudentAvatarItem({ auth, data: { _session: {}, year: '2026', semester: '2',
+    itemId: catalog.items.find(item => item.price > 0)?.id || catalog.items[0].id, requestId: 'avatar-request-01', ...extra } });
+  const auction = createWisAuctionHandlers({ db: f.db, assertSession: async () => ({}), now: f.now });
+  const auctionCall = data => auction.bidWisAuction({ auth, data: { _session: {}, year: '2026', semester: '2', ...data } });
+  const actions = [
+    { action: 'bid', auctionId: 'auction_1', amount: 10, requestId: 'bid-request-01' },
+    { action: 'reserve', inventoryId: 'inventory_1', requestId: 'reserve-request-01' },
+    { action: 'cancelReservation', inventoryId: 'inventory_1' },
+    { action: 'joinAuction', auctionId: 'auction_1' },
+  ];
+  const before = f.db.docs.size;
+  await assert.rejects(purchase({}), reason('WIS_STOCK_PIN_REQUIRED'));
+  await assert.rejects(purchase({ _stockPin: 'x'.repeat(43) }), reason('WIS_STOCK_PIN_REQUIRED'));
+  for (const data of actions) await assert.rejects(auctionCall(data), reason('WIS_STOCK_PIN_REQUIRED'));
+  assert.equal(f.db.docs.size, before);
+  // 정산은 학생 위스를 새로 쓰지 않으므로 비밀번호 없이 그대로 지나간다.
+  await auctionCall({ action: 'settleDue', auctionId: 'auction_1' }).catch(error =>
+    assert.notEqual(error?.details?.reason, 'WIS_STOCK_PIN_REQUIRED'));
+  const { token } = await f.call('set', { pin: '2580' });
+  const passed = error => error?.details?.reason !== 'WIS_STOCK_PIN_REQUIRED';
+  await assert.rejects(purchase({ _stockPin: token }), passed);
+  for (const data of actions) await auctionCall({ ...data, _stockPin: token }).catch(error => assert.ok(passed(error), error?.message));
+});
+
+test('명령 통로(상점 주문·취소)의 비밀번호 확인은 주식 계좌 확인과 같은 결과', async () => {
+  const { assertWisPinUnlocked } = require('../productionGateway/wisPinCheck');
+  const f = setup();
+  const outcome = async check => check().then(() => 'ok', error => error?.details?.reason || error?.message);
+  const both = async (args, label) => {
+    const input = { db: f.db, uid: UID, authTime: AUTH, nowMs: f.now(), ...args };
+    const stock = await outcome(() => assertWisStockPinUnlocked(input));
+    assert.equal(await outcome(() => assertWisPinUnlocked(input)), stock, label);
+    return stock;
+  };
+  assert.equal(await both({ token: 'x'.repeat(43) }, '비밀번호 없음'), 'WIS_STOCK_PIN_REQUIRED');
+  const { token } = await f.call('set', { pin: '2580' });
+  assert.equal(await both({ token }, '맞는 토큰'), 'ok');
+  assert.equal(await both({ token: undefined }, '토큰 없음'), 'WIS_STOCK_PIN_REQUIRED');
+  assert.equal(await both({ token: token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A') }, '다른 토큰'), 'WIS_STOCK_PIN_REQUIRED');
+  assert.equal(await both({ token, authTime: AUTH + 1 }, '다른 로그인'), 'WIS_STOCK_PIN_REQUIRED');
+  assert.equal(await both({ token, uid: 'studentB' }, '다른 학생'), 'WIS_STOCK_PIN_REQUIRED');
+  assert.equal(await both({ token, nowMs: f.now() + UNLOCK_TTL_MS }, '만료'), 'WIS_STOCK_PIN_REQUIRED');
+  f.db.docs.set(`wis_stock_pins/${UID}`, { ...f.db.docs.get(`wis_stock_pins/${UID}`), hardLocked: true });
+  assert.equal(await both({ token }, '교사 초기화 전 잠금'), 'WIS_STOCK_PIN_REQUIRED');
 });

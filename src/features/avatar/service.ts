@@ -1,6 +1,7 @@
 import { auth } from "../../lib/firebase";
 import { getHistoryDictionaryCallable } from "../../lib/historyDictionarySession";
 import { notifyPointsUpdated } from "../../lib/appEvents";
+import { withStudentWisPin } from "../../lib/studentWisStockPin";
 import { getYearSemester } from "../../lib/semesterScope";
 import type { SystemConfig } from "../../types";
 import {
@@ -138,6 +139,10 @@ export const avatarErrorMessage = (error: unknown) => {
     details?: { reason?: string; minPurchaseTier?: AvatarPurchaseTier };
   };
   const reason = `${e.details?.reason || ""} ${e.code || ""}`;
+  if (/WIS_STOCK_PIN_REQUIRED/.test(reason))
+    return "위스 비밀번호를 다시 입력해 주세요.";
+  if (/wis-pin\/cancelled/.test(reason))
+    return "위스 비밀번호를 입력해야 구매할 수 있어요.";
   if (/AVATAR_THUMBNAIL_FAILED/.test(reason))
     return "아바타 이미지를 만들지 못했습니다. 현재 선택을 유지한 채 다시 저장해 주세요.";
   if (/AVATAR_PRICE_CHANGED/.test(reason))
@@ -270,9 +275,9 @@ export const purchaseAvatarItem = async (
   const { year, semester } = getYearSemester(config);
   const key = `${auth.currentUser?.uid}:${year}:${semester}:${itemId}`;
   try {
-    const result = await service<AvatarPurchaseResult>(
-      "purchaseStudentAvatarItem",
-      {
+    // 위스를 쓰는 구매라 위스 비밀번호를 먼저 확인한다.
+    const result = await withStudentWisPin((pin) =>
+      service<AvatarPurchaseResult>("purchaseStudentAvatarItem", {
         year,
         semester,
         itemId,
@@ -280,7 +285,8 @@ export const purchaseAvatarItem = async (
         expectedPricingRevision,
         expectedPricingPolicyVersion: AVATAR_PRICING_POLICY_VERSION,
         requestId: requestIdFor(key),
-      },
+        _stockPin: pin,
+      }),
     );
     clearRequest(key);
     notifyPointsUpdated();

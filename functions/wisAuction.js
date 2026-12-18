@@ -20,6 +20,7 @@ const { createHash, randomInt } = require('node:crypto');
 const { Timestamp, FieldValue } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { assertScoreWorkflowSession } = require('./scoreWorkflowGuard');
+const { assertWisStockPinUnlocked } = require('./wisStockPin');
 const { createStudentWisWallet } = require('./studentWisWallet');
 const { ITEM_LIMIT_REASON, ITEM_LIMIT_MESSAGES, findHeldItem } = require('./wisItemLimit');
 
@@ -135,7 +136,7 @@ const assertAuctionShape = (auction) => {
 };
 
 function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertScoreWorkflowSession, notifyWinners = null,
-  prepareNotification = null, deliverNotification = null }) {
+  prepareNotification = null, deliverNotification = null, assertPin = assertWisStockPinUnlocked }) {
   const wallet = createStudentWisWallet({ db, actorUid: SYSTEM_ACTOR });
   const ref = (path) => db.doc(path);
 
@@ -860,7 +861,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
   const placeBid = async (request, scope) => {
     const data = request.data;
     const uid = request.auth.uid;
-    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'auctionId', 'amount', 'requestId'])
+    if (!keysOnly(data, ['_session', '_stockPin', 'year', 'semester', 'action', 'auctionId', 'amount', 'requestId'])
       || !identifier(data.auctionId) || !safe(data.amount, MIN_PRICE) || data.amount > MAX_PRICE) invalid();
     const key = requestKey(data.requestId);
     return db.runTransaction(async (tx) => {
@@ -964,7 +965,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
   const reserveProduct = async (request, scope) => {
     const data = request.data;
     const uid = request.auth.uid;
-    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'inventoryId', 'requestId']) || !identifier(data.inventoryId)) invalid();
+    if (!keysOnly(data, ['_session', '_stockPin', 'year', 'semester', 'action', 'inventoryId', 'requestId']) || !identifier(data.inventoryId)) invalid();
     const key = requestKey(data.requestId);
     return db.runTransaction(async (tx) => {
       const nowMs = now();
@@ -1026,7 +1027,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
   const cancelReservation = async (request, scope) => {
     const data = request.data;
     const uid = request.auth.uid;
-    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'inventoryId']) || !identifier(data.inventoryId)) invalid();
+    if (!keysOnly(data, ['_session', '_stockPin', 'year', 'semester', 'action', 'inventoryId']) || !identifier(data.inventoryId)) invalid();
     return db.runTransaction(async (tx) => {
       const nowMs = now();
       const { wallet: account, economy } = await wallet.read(tx, scope, uid);
@@ -1056,7 +1057,7 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
   const joinAuction = async (request, scope) => {
     const data = request.data;
     const uid = request.auth.uid;
-    if (!keysOnly(data, ['_session', 'year', 'semester', 'action', 'auctionId']) || !identifier(data.auctionId)) invalid();
+    if (!keysOnly(data, ['_session', '_stockPin', 'year', 'semester', 'action', 'auctionId']) || !identifier(data.auctionId)) invalid();
     return db.runTransaction(async (tx) => {
       const nowMs = now();
       const { wallet: account } = await wallet.read(tx, scope, uid);
@@ -1171,8 +1172,11 @@ function createWisAuctionHandlers({ db, now = Date.now, assertSession = assertSc
     const data = request.data || {};
     const scope = scopeOf(data);
     const actor = await westoryUserOf(db, request);
-    if (['bid', 'reserve', 'cancelReservation', 'joinAuction'].includes(data.action) && actor.role !== 'student')
-      fail('permission-denied', '학생만 이용할 수 있습니다.', 'WIS_STUDENT_REQUIRED');
+    if (['bid', 'reserve', 'cancelReservation', 'joinAuction'].includes(data.action)) {
+      if (actor.role !== 'student') fail('permission-denied', '학생만 이용할 수 있습니다.', 'WIS_STUDENT_REQUIRED');
+      // 위스를 맡기거나 돌려받는 학생 동작은 이 로그인에 묶인 위스 비밀번호 잠금 해제가 있어야 한다.
+      await assertPin({ db, uid: request.auth.uid, authTime: request.auth?.token?.auth_time, token: data._stockPin, nowMs: now() });
+    }
     if (data.action === 'bid') return placeBid(request, scope);
     if (data.action === 'reserve') return reserveProduct(request, scope);
     if (data.action === 'cancelReservation') return cancelReservation(request, scope);

@@ -37,6 +37,7 @@ const session = load(await compile('src/lib/historyDictionarySession.ts'), {
 });
 const client = load(await compile('src/lib/wisEconomyClient.ts'), {
   './firebase': sdk, './historyDictionarySession': session, './semesterArchive': { isSemesterArchive: false },
+  './studentWisStockPin': { withStudentWisPin: run => run('p'.repeat(43)) },
   'firebase/firestore': { Timestamp: class {} },
   './semesterScope': { getYearSemester: value => value },
   './sensitiveOperation': { ensureSensitiveOperation: async () => {} },

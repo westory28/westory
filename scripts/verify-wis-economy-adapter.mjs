@@ -118,6 +118,8 @@ function harness(service = async () => state(), sharedStorage = new Map()) {
     modules = {},
     sensitive = [];
   const deps = {
+    // 위스 비밀번호 창은 검사에서 띄우지 않고 잠금이 풀린 것으로 본다.
+    "./studentWisStockPin": { withStudentWisPin: (run) => run("p".repeat(43)) },
     "./firebase": { auth },
     "../features/avatar/events": { getAvatarRevision: () => 0 },
     "./historyDictionarySession": {

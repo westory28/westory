@@ -358,4 +358,24 @@ await check('stock PIN unlock token rides every account call and a PIN denial cl
   qa.owner=owner('student-b');assert.equal(api.studentWisStockPinToken(),null);
   assert.equal(api.studentWisStockPinTooSimple('1111'),true);assert.equal(api.studentWisStockPinTooSimple('4321'),true);assert.equal(api.studentWisStockPinTooSimple('2580'),false);
 });
+await check('wis spending asks for the PIN once, cancel rejects, and a server re-ask retries once',async()=>{
+  const {qa,api}=await setup();const token='w'.repeat(43);
+  qa.handler=async(name,data)=>{assert.equal(name,'commandStudentWisStockPin');assert.equal(data.pin,'2580');return {token,expiresAtMs:Date.now()+1800000}};
+  // 잠겨 있으면 창을 띄우고, 취소하면 요청은 보내지 않는다.
+  const sent=[];const spend=pin=>{sent.push(pin);return Promise.resolve('done')};
+  const cancelled=api.withStudentWisPin(spend);assert.equal(api.isStudentWisPinPromptOpen(),true);
+  api.cancelStudentWisPinPrompt();
+  await assert.rejects(cancelled,e=>api.isStudentWisPinCancelled(e));assert.equal(sent.length,0);assert.equal(api.isStudentWisPinPromptOpen(),false);
+  // 창에서 비밀번호를 맞히면 기다리던 요청이 토큰과 함께 나간다.
+  const waiting=api.withStudentWisPin(spend);await api.unlockStudentWisStockPin('2580');
+  assert.equal(await waiting,'done');assert.deepEqual(sent,[token]);assert.equal(api.isStudentWisPinPromptOpen(),false);
+  // 풀린 동안에는 창 없이 바로 보낸다.
+  assert.equal(await api.withStudentWisPin(spend),'done');assert.equal(api.isStudentWisPinPromptOpen(),false);
+  // 서버가 다시 비밀번호를 요구하면 잠그고 한 번만 다시 묻는다.
+  let attempts=0;const denied=Object.assign(Error('pin'),{details:{reason:'WIS_STOCK_PIN_REQUIRED'}});
+  const retried=api.withStudentWisPin(async pin=>{attempts++;if(attempts===1)throw denied;return pin});
+  await new Promise(r=>setTimeout(r,0));assert.equal(api.isStudentWisPinPromptOpen(),true);assert.equal(api.isStudentWisStockPinUnlocked(),false);
+  await api.unlockStudentWisStockPin('2580');assert.equal(await retried,token);assert.equal(attempts,2);
+  api.clearStudentWisStockPin();
+});
 console.log(JSON.stringify({passed:true,checks,network:0,productionWrites:0},null,2));

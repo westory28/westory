@@ -15,6 +15,7 @@ import "./teacherLayout.css";
 import "./studentLayout.css";
 import { PageLoading } from "../common/LoadingState";
 import AuthRecoveryState from "../common/AuthRecoveryState";
+import StudentWisPinPromptHost from "../common/StudentWisPinPromptHost";
 import { useAuth } from "../../contexts/AuthContext";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { markLoginPerf, measureLoginPerf } from "../../lib/loginPerf";
@@ -546,6 +547,7 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           onToggleSidebar={toggleSidebar}
         />
         <SemesterArchiveBanner />
+        {userData?.role === "student" && <StudentWisPinPromptHost />}
         {studentEnhancementsReady && (
           <React.Suspense fallback={null}>
             <StudentRankPromotionController key={studentVisitKey} />

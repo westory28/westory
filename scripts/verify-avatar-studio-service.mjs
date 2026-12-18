@@ -38,7 +38,7 @@ const { outputFiles } = await build({
         builder.onResolve(
           {
             filter:
-              /\/(firebase|historyDictionarySession|appEvents)$|^\.\/events$/,
+              /\/(firebase|historyDictionarySession|appEvents|studentWisStockPin)$|^\.\/events$/,
           },
           ({ path }) => ({ path, namespace: "avatar-test" }),
         );
@@ -49,6 +49,9 @@ const { outputFiles } = await build({
               ? "export const auth = globalThis.__runtime.auth;"
               : path.endsWith("historyDictionarySession")
                 ? "export const getHistoryDictionaryCallable = globalThis.__runtime.getCallable;"
+                : path.endsWith("studentWisStockPin")
+                  ? // 위스 비밀번호 창은 띄우지 않고 잠금이 풀린 것으로 본다.
+                    'export const withStudentWisPin = (run) => run("p".repeat(43));'
                 : path.endsWith("appEvents")
                   ? "export const notifyPointsUpdated = () => { globalThis.__runtime.pointsUpdated++; };"
                   : "export const notifyAvatarUpdated = () => { globalThis.__runtime.avatarUpdated++; };",
