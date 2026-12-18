@@ -62,6 +62,9 @@ test('설정 → 잠금 해제 토큰은 같은 로그인 세션에서만, 만�
   await assertWisStockPinUnlocked({ db: f.db, uid: UID, authTime: AUTH, token, nowMs: f.now() });
   await assert.rejects(assertWisStockPinUnlocked({ db: f.db, uid: UID, authTime: AUTH + 1, token, nowMs: f.now() }), reason('WIS_STOCK_PIN_REQUIRED'));
   await assert.rejects(assertWisStockPinUnlocked({ db: f.db, uid: UID, authTime: AUTH, token: undefined, nowMs: f.now() }), reason('WIS_STOCK_PIN_REQUIRED'));
+  // 비밀번호 기능 전에 열어 둔 옛 화면은 permission-denied면 일반 오류만 보이므로, 서버 문구가 보이는 코드로 새로고침을 안내한다.
+  await assert.rejects(assertWisStockPinUnlocked({ db: f.db, uid: UID, authTime: AUTH, token: undefined, nowMs: f.now() }),
+    error => error?.code === 'failed-precondition' && /새로고침/.test(error?.message || ''));
   await assert.rejects(assertWisStockPinUnlocked({ db: f.db, uid: 'studentB', authTime: AUTH, token, nowMs: f.now() }), reason('WIS_STOCK_PIN_REQUIRED'));
   await assert.rejects(assertWisStockPinUnlocked({ db: f.db, uid: UID, authTime: AUTH, token, nowMs: expiresAtMs }), reason('WIS_STOCK_PIN_REQUIRED'));
   await assert.rejects(f.call('set', { pin: '1357' }), reason('WIS_STOCK_PIN_ALREADY_SET'));

@@ -52,9 +52,13 @@ function issueUnlock(authTime, nowMs) {
   return { token, unlock: { tokenHash: sha256(token), authTime, issuedAtMs: nowMs, expiresAtMs: nowMs + UNLOCK_TTL_MS } };
 }
 
-/** 주식 계좌 함수가 처리 전에 부른다. 토큰·로그인 세션·만료를 모두 서버 기록과 대조한다. */
+/** 위스를 쓰는 함수가 처리 전에 부른다. 토큰·로그인 세션·만료를 모두 서버 기록과 대조한다. */
 async function assertWisStockPinUnlocked({ db, uid, authTime, token, nowMs = Date.now() }) {
-  const required = () => fail('WIS_STOCK_PIN_REQUIRED', '주식 계좌 비밀번호를 입력해 주세요.', 'permission-denied');
+  // 새 화면은 사유(reason)를 보고 비밀번호 창을 띄운다. 비밀번호 기능 전에 열어 둔 옛 화면은
+  // 이 사유를 몰라 permission-denied면 "지금은 이 작업을 할 수 없습니다"만 보이므로,
+  // 서버 문구를 그대로 보이는 failed-precondition으로 새로고침을 안내한다.
+  const required = () => fail('WIS_STOCK_PIN_REQUIRED',
+    '위스 비밀번호가 필요해요. 화면을 새로고침한 뒤 비밀번호를 입력해 주세요.', 'failed-precondition');
   if (!tokenValid(token)) required();
   const snapshot = await pinRef(db, uid).get();
   const data = snapshot.exists ? snapshot.data() : null;

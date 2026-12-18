@@ -353,7 +353,7 @@ await check('stock PIN unlock token rides every account call and a PIN denial cl
   await api.transferStudentWisStock(scope,'DEPOSIT',500);assert.equal(qa.calls[0].data._stockPin,undefined);
   await api.unlockStudentWisStockPin('2580');assert.equal(api.isStudentWisStockPinUnlocked(),true);
   await api.transferStudentWisStock(scope,'DEPOSIT',400);assert.equal(qa.calls.at(-1).data._stockPin,token);
-  qa.handler=async()=>{throw Object.assign(Error('pin'),{code:'functions/permission-denied',details:{reason:'WIS_STOCK_PIN_REQUIRED'}})};
+  qa.handler=async()=>{throw Object.assign(Error('pin'),{code:'functions/failed-precondition',details:{reason:'WIS_STOCK_PIN_REQUIRED'}})};
   await assert.rejects(api.transferStudentWisStock(scope,'DEPOSIT',300),e=>/비밀번호/.test(api.studentWisStockError(e)));assert.equal(api.isStudentWisStockPinUnlocked(),false);
   qa.owner=owner('student-b');assert.equal(api.studentWisStockPinToken(),null);
   assert.equal(api.studentWisStockPinTooSimple('1111'),true);assert.equal(api.studentWisStockPinTooSimple('4321'),true);assert.equal(api.studentWisStockPinTooSimple('2580'),false);
