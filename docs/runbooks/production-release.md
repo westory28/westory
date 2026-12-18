@@ -1,5 +1,15 @@
 # 운영 배포 절차
 
+## 위스 비밀번호: 옛 화면에도 새로고침 안내 (2026-12-18, 둘째)
+
+- 사용자 지시: 학생 화면 사진(위스피 주식 계좌에 `지금은 이 작업을 할 수 없습니다. 화면을 다시 열어 주세요.`와 `다시 연결`)과 함께 비밀번호 패치를 잘 마무리한다.
+- 원인: 비밀번호 기능(11:45 배포) 전에 열어 둔 탭의 옛 화면이다. 옛 주식 화면은 `WIS_STOCK_PIN_REQUIRED`를 몰라 `permission-denied`를 위 일반 문구로만 보이고, `다시 연결`은 같은 요청을 되풀이한다. 새 화면은 같은 응답에 비밀번호 숫자판을 띄운다. 서버 함수는 모두 호출 가능(비로그인 요청에 400·401)했다.
+- 커밋 `f5a905f9`: 비밀번호 요구 응답을 `failed-precondition` + `위스 비밀번호가 필요해요. 화면을 새로고침한 뒤 비밀번호를 입력해 주세요.`로 바꿨다(사유 `WIS_STOCK_PIN_REQUIRED`는 그대로). 옛 주식·경매 화면은 이 코드면 서버 문구를 그대로 보인다. 새 화면은 사유로 처리해 동작이 같다. 옛 상점·아바타 화면은 서버 문구를 보이지 않아 여전히 권한 문구가 뜨므로 새로고침해야 한다. 명령 통로(`wisPinCheck.js`, 상점)는 바꾸지 않았다.
+- 서버: `prepare-function-release.mjs`(기준 `fa09752a`, `--file wisStockPin.js`, 폴더 `output/wis-pin-message-20261218`, 준비본 `wisStockPin.js`가 커밋과 같음, preflight 모두 일치, 배포 뒤 `verify` 모두 0)로 14개를 배포했다. 이전 리비전: `getstudentwisstockstate-00007-qor`, `getstudentwisstockoverseasstate-00003-nan`, `transferstudentwisstock-00010-tiy`, `claimstudentwisstockbonus-00003-wus`, `placestudentwisstockorder-00009-waz`, `cancelstudentwisstockorder-00009-xig`, `getstudentwisstockhistory-00007-jad`, `getstudentwisstockbonus-00002-tep`, `placestudentwisstockoverseasorder-00003-peg`, `exchangestudentwisstockcurrency-00005-mox`, `cancelstudentwisstockoverseasorder-00003-cuv`, `getstudentwisstockoverseashistory-00002-les`, `purchasestudentavataritem-00020-zot`, `bidwisauction-00005-zey`. 화면 상태를 읽는 두 함수를 먼저 배포했다(12:44).
+- 화면: 바뀐 화면 코드 없음(검사 스크립트의 가짜 응답만 새 코드로 맞춤).
+- 검사: `functions/scripts/verify-wis-stock-pin.cjs` 8개(옛 화면용 코드·문구 검사 추가), `npm run verify:wispi-client`. 학생 계정이 없어 운영에서 옛 화면·새 화면의 실제 응답은 보지 못했다.
+- 되돌리기: 함수 14개를 위 폴더의 `release/original.zip`으로 다시 배포하거나 `git revert f5a905f9` 후 같은 방식으로 배포한다. 화면과 짝을 맞출 필요는 없다.
+
 ## 용모파기: 변론 넘기기 막기·밤 n/N·닮은 초상 한 판에 하나·입력창 남음·지난 판과 다른 역할 (2026-12-18, 셋째)
 
 - 사용자 지시: (1) 최후의 변론은 넘기지 못하게, (2) 일러스트 캐릭터가 한 판 안에서 겹치지 않게, (3) 밤에도 `밤을 보내기 (n/12)` 알림, (4) 보낸 채팅이 입력창에 남아 두 번 보내지는 문제 확인 후 수정, (5) 될 수 있으면 지난 판과 다른 역할.
