@@ -80,6 +80,7 @@ import "./yut-back-font.css";
 import "./yut-feedback.css";
 import "./yut-menu-controls.css";
 import "./yut-throw-button.css";
+import "./yut-player-hud.css";
 
 async function withYutTimeout<T>(request: Promise<T>): Promise<T> {
   let timer: number | undefined;
@@ -278,24 +279,6 @@ export function YutPowerThrow({
           role="group"
           aria-label="확률 올리기"
         >
-          {([4, 5] as const).map((target) => {
-            const name = target === 4 ? "윷" : "모";
-            return (
-              <button
-                key={target}
-                type="button"
-                className={`yut-button ${boost === target ? "yut-button--primary" : ""}`}
-                aria-label={`${name} 확률 1.5배`}
-                aria-pressed={boost === target}
-                disabled={disabled || charging || remaining === 0}
-                onClick={() => setBoost(boost === target ? undefined : target)}
-              >
-                {boost === target && <span aria-hidden="true">✓</span>}
-                {name}
-              </button>
-            );
-          })}
-          <span className="yut-power-help">남은 {remaining}회</span>
           {effectText && (
             <span
               className="yut-power-help yut-avatar-effects"
@@ -304,6 +287,33 @@ export function YutPowerThrow({
               아바타 {effectText}
             </span>
           )}
+          <div className="yut-boost-row">
+            {([4, 5] as const).map((target) => {
+              const name = target === 4 ? "윷" : "모";
+              return (
+                <button
+                  key={target}
+                  type="button"
+                  className={`yut-button yut-boost-chip ${boost === target ? "yut-button--primary is-on" : ""}`}
+                  aria-label={`${name} 확률 1.5배`}
+                  aria-pressed={boost === target}
+                  disabled={disabled || charging || remaining === 0}
+                  onClick={() =>
+                    setBoost(boost === target ? undefined : target)
+                  }
+                >
+                  <b>{name}</b>
+                  <small aria-hidden="true">×1.5</small>
+                </button>
+              );
+            })}
+            <span
+              className="yut-power-help yut-boost-left"
+              data-empty={remaining === 0 || undefined}
+            >
+              남은 {remaining}회
+            </span>
+          </div>
         </div>
       )}
       <div
@@ -612,16 +622,37 @@ function CreateRoomDialog({
 }
 
 const requestKey = () => crypto.randomUUID();
+// Menu order: greetings, good moments, calls at the board, rough moments.
 const EMOTES: Record<YutEmoteKind, { symbol: string; label: string }> = {
   hello: { symbol: "👋", label: "안녕!" },
-  nice: { symbol: "👏", label: "좋아요!" },
-  oops: { symbol: "😅", label: "아차!" },
-  wow: { symbol: "😮", label: "우와!" },
+  ready: { symbol: "🙌", label: "준비!" },
   thanks: { symbol: "🙏", label: "고마워요!" },
   gg: { symbol: "🤝", label: "즐거웠어요!" },
+  nice: { symbol: "👏", label: "좋아요!" },
+  laugh: { symbol: "😂", label: "ㅋㅋㅋ" },
+  cool: { symbol: "😎", label: "문제없지!" },
+  cheer: { symbol: "🔥", label: "가 보자!" },
+  yutcall: { symbol: "🎯", label: "윷 나와라!" },
+  mocall: { symbol: "🌟", label: "모 나와라!" },
+  caught: { symbol: "😏", label: "잡았다!" },
+  run: { symbol: "🏃", label: "도망가자!" },
+  oops: { symbol: "😅", label: "아차!" },
+  wow: { symbol: "😮", label: "우와!" },
+  shock: { symbol: "😱", label: "안 돼!" },
+  cry: { symbol: "😭", label: "엉엉…" },
   angry: { symbol: "😠", label: "으으!" },
-  ready: { symbol: "🙌", label: "준비!" },
+  think: { symbol: "🤔", label: "흠…" },
+  pray: { symbol: "🤞", label: "제발!" },
+  sorry: { symbol: "🙇", label: "미안해요!" },
 };
+const PLAYER_STATE_TEXT = {
+  left: "퇴장",
+  win: "승리",
+  done: "판 종료",
+  mine: "내 차례",
+  turn: "차례",
+  wait: "기다리는 중",
+} as const;
 const portraitViewport = () =>
   typeof window !== "undefined" &&
   window.innerWidth <= 1023 &&
@@ -732,6 +763,14 @@ export default function YutGame({
   const emotePanel = useRef<HTMLDivElement>(null);
   const emoteButton = useRef<HTMLButtonElement>(null);
   const emoteFlight = useRef(false);
+  // The sender's own bubble shows at once; the server's copy of the same
+  // request (same id) takes over without restarting it.
+  const [sentEmote, setSentEmote] = useState<{
+    id: string;
+    roomId: string;
+    kind: YutEmoteKind;
+    atMs: number;
+  } | null>(null);
   const pauseStart = useRef<number | null>(null);
   const [room, setRoom] = useState<YutRoom | null>(null);
   const [lobby, setLobby] = useState<YutLobby | null>(null);
@@ -2003,10 +2042,20 @@ export default function YutGame({
     hidden,
     portrait,
   ]);
+  // The sender's bubble, if the server has not yet sent back that request.
+  const ownSent =
+    sentEmote &&
+    sentEmote.roomId === room?.id &&
+    room?.emotes?.[uid]?.id !== sentEmote.id &&
+    sentEmote.atMs > (room?.emotes?.[uid]?.atMs || 0)
+      ? sentEmote
+      : null;
   const emoteCooldown = Math.max(
     0,
     Math.ceil(
-      ((room?.emotes?.[uid]?.atMs || 0) + YUT_EMOTE_COOLDOWN_MS - serverClock) /
+      ((ownSent?.atMs || room?.emotes?.[uid]?.atMs || 0) +
+        YUT_EMOTE_COOLDOWN_MS -
+        serverClock) /
         1000,
     ),
   );
@@ -2023,20 +2072,24 @@ export default function YutGame({
     const scope = identityRef.current,
       id = room.id;
     const run = generation.current;
+    const key = requestKey();
     emoteFlight.current = true;
     setEmotePending(true);
     setEmoteError("");
+    // Close the menu and show the bubble right away; the server confirms it.
+    setEmoteOpen(false);
+    if (!local)
+      setSentEmote({
+        id: key,
+        roomId: id,
+        kind,
+        atMs: Date.now() + serverOffset,
+      });
     try {
       if (local) {
         const current = roomRef.current;
         if (current) {
-          const next = addYutEmote(
-            current,
-            uid,
-            kind,
-            requestKey(),
-            Date.now(),
-          );
+          const next = addYutEmote(current, uid, kind, key, Date.now());
           roomRef.current = next;
           setRoom(next);
           setClock(Date.now());
@@ -2048,7 +2101,7 @@ export default function YutGame({
             action: "emote",
             kind,
             roomId: id,
-            requestKey: requestKey(),
+            requestKey: key,
           }),
         );
         if (
@@ -2061,15 +2114,18 @@ export default function YutGame({
         recordServerTime(result.serverNowMs, sentAtMs);
         acceptRoom(result.room);
       }
-      setEmoteOpen(false);
     } catch (failure) {
       if (
         mounted.current &&
         identityRef.current === scope &&
         generation.current === run &&
         roomRef.current?.id === id
-      )
+      ) {
+        // The bubble was never delivered: take it back and say why.
+        setSentEmote((value) => (value?.id === key ? null : value));
         setEmoteError(yutErrorMessage(failure));
+        setEmoteOpen(true);
+      }
     } finally {
       if (
         mounted.current &&
@@ -2082,7 +2138,7 @@ export default function YutGame({
     }
   };
   const emoteBubble = (playerUid: string) => {
-    const emote = room?.emotes?.[playerUid];
+    const emote = (playerUid === uid && ownSent) || room?.emotes?.[playerUid];
     if (
       !emote ||
       serverClock >= emote.atMs + YUT_EMOTE_VISIBLE_MS ||
@@ -2091,6 +2147,7 @@ export default function YutGame({
       return null;
     return (
       <span
+        key={emote.id}
         className="yut-emote-bubble"
         role="status"
         data-emote-kind={emote.kind}
@@ -2843,10 +2900,26 @@ export default function YutGame({
                     room.status !== "finished";
                   const last = revealedThrows[person.uid];
                   const nameParts = person.name.match(/^(.*?)\s*\(([^()]+)\)$/);
+                  const finished = person.pieces.filter(
+                    (piece) => piece.node === "finish",
+                  ).length;
+                  const state = !person.active
+                    ? "left"
+                    : room.status === "finished"
+                      ? person.uid === room.winnerUid
+                        ? "win"
+                        : "done"
+                      : activeTurn
+                        ? person.uid === uid
+                          ? "mine"
+                          : "turn"
+                        : "wait";
                   return (
                     <div
                       className={`yut-player yut-player--seat-${seat} ${activeTurn ? "is-turn" : ""} ${!person.active ? "is-left" : ""}`}
                       key={person.uid}
+                      data-role={person.role}
+                      data-state={state}
                     >
                       <div className="yut-avatar">
                         {emoteBubble(person.uid)}
@@ -2882,27 +2955,28 @@ export default function YutGame({
                             </span>
                           )}
                         </strong>
-                        <span>
-                          {PROFESSIONS[person.role].clan} · 완주{" "}
-                          {
-                            person.pieces.filter(
-                              (piece) => piece.node === "finish",
-                            ).length
-                          }
-                          /{person.pieces.length}
+                        <span className="yut-player-meta">
+                          <span className="yut-player-clan">
+                            {PROFESSIONS[person.role].clan}
+                          </span>
+                          <span
+                            className="yut-player-pieces"
+                            role="img"
+                            aria-label={`완주 ${finished}/${person.pieces.length}`}
+                          >
+                            {person.pieces.map((piece) => (
+                              <i
+                                key={piece.id}
+                                data-done={piece.node === "finish" || undefined}
+                              />
+                            ))}
+                          </span>
+                          <span className="yut-player-done" aria-hidden="true">
+                            {finished}/{person.pieces.length}
+                          </span>
                         </span>
-                        <span className="yut-player-status">
-                          {!person.active
-                            ? "퇴장"
-                            : room.status === "finished"
-                              ? person.uid === room.winnerUid
-                                ? "승리"
-                                : "판 종료"
-                              : activeTurn
-                                ? person.uid === uid
-                                  ? "내 차례"
-                                  : "진행 중"
-                                : "기다리는 중"}
+                        <span className="yut-player-status" data-state={state}>
+                          {PLAYER_STATE_TEXT[state]}
                         </span>
                       </div>
                       {last && (

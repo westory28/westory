@@ -11,7 +11,8 @@ export function yutBoostLimit(effects: unknown): number;
 /** The saved yut set when it has a known form, otherwise undefined. */
 export function readYutStick(value: unknown): string | undefined;
 export type YutRoute = 'outer' | 'a' | 'b';
-export type YutEmoteKind = 'hello' | 'nice' | 'oops' | 'wow' | 'thanks' | 'gg' | 'angry' | 'ready';
+export type YutEmoteKind = 'hello' | 'nice' | 'oops' | 'wow' | 'thanks' | 'gg' | 'angry' | 'ready'
+  | 'laugh' | 'cool' | 'cheer' | 'yutcall' | 'mocall' | 'caught' | 'run' | 'shock' | 'cry' | 'think' | 'pray' | 'sorry';
 export interface YutEmote { id: string; uid: string; kind: YutEmoteKind; atMs: number }
 export type YutNode = 'home' | 'finish' | `o${number}` | 'a1' | 'a2' | 'center' | 'a4' | 'a5' | 'b1' | 'b2' | 'b4' | 'b5';
 export interface YutPiece { id: string; node: YutNode; lane: YutRoute; stackId?: string }

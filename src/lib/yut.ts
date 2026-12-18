@@ -4,7 +4,12 @@ import { getHistoryDictionaryCallable } from "./historyDictionarySession";
 import { getSemesterDocPath, getYearSemester } from "./semesterScope";
 import type { WeplayConfig } from "./weplay";
 import type { AvatarLook } from "../features/avatar/catalog";
-import type { YutBoost, YutRoom, YutRoute } from "../../functions/yutCore.mjs";
+import type {
+  YutBoost,
+  YutEmoteKind,
+  YutRoom,
+  YutRoute,
+} from "../../functions/yutCore.mjs";
 export { getYutThrowProbabilities } from "../../functions/yutCore.mjs";
 
 export type {
@@ -174,15 +179,7 @@ export interface YutCommand {
   targetUid?: string;
   power?: number;
   boost?: YutBoost;
-  kind?:
-    | "hello"
-    | "nice"
-    | "oops"
-    | "wow"
-    | "thanks"
-    | "gg"
-    | "angry"
-    | "ready";
+  kind?: YutEmoteKind;
 }
 async function call<T>(
   name: string,

@@ -2816,7 +2816,7 @@ async function verifyMobileReadability() {
       range.selectNodeContents(node);
       return {text:node.textContent, fontSize:style.fontSize, lines:range.getClientRects().length, fits:node.scrollWidth<=node.parentElement.clientWidth-10};
     }));
-    assert.equal(emoteLabels.length,8);
+    assert.equal(emoteLabels.length,20);
     for (const label of emoteLabels) {
       assert.equal(label.lines,1,`${width}: ${label.text} stays on one line`);
       assert.ok(label.fits,`${width}: ${label.text} fits its emote button`);
@@ -3226,8 +3226,8 @@ async function verifyBoardMenu(page, label, stress = false) {
   await page.screenshot({ path: path.join(evidence, label + "-menu.png") });
   assert.ok(geometry.profileOverlaps.every(area => area <= .5), label + ": opened emote menu does not obscure any player profile: " + JSON.stringify(geometry.profileOverlaps));
   assert.ok(geometry.controlOverlaps.every(area => area <= .5), label + ": opened emote menu does not obscure toolbar/fullscreen controls");
-  assert.equal(geometry.targets.length, 8);
-  assert.ok(geometry.targets.every(target => target.width >= 43.5 && target.height >= 43.5), label + ": all eight emote choices keep 44px targets");
+  assert.equal(geometry.targets.length, 20);
+  assert.ok(geometry.targets.every(target => target.width >= 43.5 && target.height >= 43.5), label + ": all twenty emote choices keep 44px targets");
   assert.ok(geometry.box.left >= geometry.canvas.left - .5 && geometry.box.right <= geometry.canvas.right + .5 && geometry.box.top >= geometry.canvas.top - .5 && geometry.box.bottom <= geometry.canvas.bottom + .5, label + ": emote menu stays inside the game canvas");
   const ensureChoicesReachable = async () => {
     for (const choice of await menu.getByRole("button").all()) {

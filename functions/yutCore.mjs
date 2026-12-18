@@ -28,7 +28,10 @@ export function readYutEffects(effects) {
 // a look: clients that do not know the value draw the plain wooden set.
 export const readYutStick = (value) => (typeof value === 'string' && value.length <= 40 && /^mm-yut-[a-z]+(?:-[a-z]+)*$/.test(value) ? value : undefined);
 export const YUT_ROLES = ['sa', 'nong', 'gong', 'sang'];
-export const YUT_EMOTE_KINDS = ['hello', 'nice', 'oops', 'wow', 'thanks', 'gg', 'angry', 'ready'];
+// Fixed picks only, never free text. Clients that do not know a newer kind
+// simply show no bubble for it.
+export const YUT_EMOTE_KINDS = ['hello', 'nice', 'oops', 'wow', 'thanks', 'gg', 'angry', 'ready',
+  'laugh', 'cool', 'cheer', 'yutcall', 'mocall', 'caught', 'run', 'shock', 'cry', 'think', 'pray', 'sorry'];
 export const YUT_EMOTE_COOLDOWN_MS = 5_000;
 export const YUT_EMOTE_VISIBLE_MS = 4_000;
 const labels = ['', '도', '개', '걸', '윷', '모'];

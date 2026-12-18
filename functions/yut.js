@@ -370,7 +370,12 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
     if (request.data?.action === 'cast') return readCast(request);
     if (request.data?.action === 'piece') return savePiece(request);
     const arrivedAt = now();
-    await assertSession(request);
+    // An emote changes no game state, so its session check runs beside the
+    // room transaction's reads. The transaction still waits for it before it
+    // decides anything or writes; every other command checks it first.
+    const sessionCheck = Promise.resolve().then(() => assertSession(request));
+    if (request.data?.action === 'emote') sessionCheck.catch(() => {});
+    else await sessionCheck;
     if (!request.auth?.uid) fail('unauthenticated', '로그인 후 이용해 주세요.');
     const scope = scopeFrom(request.data), data = request.data, action = data.action;
     if (!['create', 'join', 'match', 'ready', 'start', 'throw', 'move', 'skip', 'leave', 'close', 'emote', 'seat', 'kick', 'claimReward'].includes(action)
@@ -418,10 +423,15 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
       // Resolve independent reads together. Every authorization read remains in
       // this transaction; no cached permission can outlive an account/policy change.
       const playerRef = ref(scope, 'yut_players', request.auth.uid);
-      const [actor, playerSnapshot, roomSnapshot] = await Promise.all([
-        authority(reader, request, scope), reader.get(playerRef),
+      // Every read settles before a failure leaves the transaction, so none is
+      // still in flight while it rolls back; a session failure is reported first.
+      const settled = await Promise.allSettled([
+        sessionCheck, authority(reader, request, scope), reader.get(playerRef),
         identifier(data.roomId) ? transaction.get(ref(scope, 'yut_rooms', data.roomId)) : Promise.resolve(null),
       ]);
+      const refused = settled.find((result) => result.status === 'rejected');
+      if (refused) throw refused.reason;
+      const [, actor, playerSnapshot, roomSnapshot] = settled.map((result) => result.value);
       const receivedAt = now(), player = playerSnapshot.data() || {};
       if (!actor.manager && !actor.settings.allowMultiplayer && !['leave', 'close'].includes(action)) fail('permission-denied', '지금은 함께하기가 열려 있지 않습니다.');
       const quotaUpdates = new Map();
@@ -440,7 +450,7 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
         return room;
       }
       if (action !== 'emote' && Number(player.lastCommandAtMs || 0) + 250 > receivedAt) fail('resource-exhausted', '잠시 후 다시 눌러 주세요.');
-      let room, roomId, codeRef = null, transferredRoom = null, transferredCodeRef = null, matchQueue = null, removedPlayer = null;
+      let room, roomId, codeRef = null, transferredRoom = null, transferredCodeRef = null, matchQueue = null, removedPlayer = null, quietEmote = false;
       if (['create', 'join', 'match'].includes(action)) {
         if (identifier(player.roomId)) {
           const current = (await transaction.get(ref(scope, 'yut_rooms', player.roomId))).data();
@@ -529,6 +539,7 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
         if (action === 'claimReward' && (actor.manager || room.status !== 'finished' || room.finishReason !== 'completion'
           || room.winnerUid !== actor.uid || room.reward?.status !== 'pending')) fail('failed-precondition', '완주한 우승자의 미지급 보상만 다시 받을 수 있습니다.');
         room = await refreshRoomNames(reader, scope, room, actor);
+        const labelsUnchanged = room === previousRoom;
         if (action === 'kick') {
           // Read the pointer before any writes; a later room pointer is never cleared.
           removedPlayer = await transaction.get(ref(scope, 'yut_players', data.targetUid));
@@ -601,6 +612,9 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
           if (action === 'emote') room = core.addYutEmote(room, actor.uid, data.kind, data.requestKey, receivedAt);
         } catch (error) { fail('failed-precondition', error.message); }
         updateTurnDeadlines(previousRoom, room);
+        // Teacher monitors show no emotes. One that refreshes no label and
+        // moves no waiting deadline leaves their shared live signal alone.
+        quietEmote = action === 'emote' && labelsUnchanged && room.hostActivityAtMs === previousRoom.hostActivityAtMs;
       }
       room = core.touchYutHostActivity(room, actor.uid, receivedAt);
       // Keep a live waiting room's invite code on the same inactivity deadline.
@@ -647,7 +661,7 @@ function createYutHandlers({ db, assertSession = assertScoreWorkflowSession, now
       }
       transaction.set(ref(scope, 'yut_rooms', roomId), room);
       if (removedPlayer?.data()?.roomId === roomId) transaction.update(removedPlayer.ref, { roomId: null });
-      notifyManagement(transaction, scope);
+      if (!quietEmote) notifyManagement(transaction, scope);
       // Starting never rewrites an invite code; only waiting-room activity does.
       if (codeRef) transaction.set(codeRef, { roomId, expiresAtMs: room.expiresAtMs });
       if (matchQueue) transaction.set(matchQueue.ref, { revision: matchQueue.revision, updatedAtMs: receivedAt });
