@@ -32,6 +32,10 @@ const stubs = {
   "safeStorage": { readLocalOnly: () => null, removeStorage() {}, writeLocalOnly() {} },
   "browserTasks": {},
   "sessionActivity": {},
+  // 위스 비밀번호(잠금 해제 토큰·창)는 Firebase 인증을 쓰므로 배치 검사에서는 비운다.
+  "studentWisStockPin": { withStudentWisPin: (run) => run(""), clearStudentWisStockPin() {}, isStudentWisStockPinRequired: () => false,
+    studentWisStockPinToken: () => null, isStudentWisPinPromptOpen: () => false, subscribeStudentWisPinPrompt: () => () => {}, cancelStudentWisPinPrompt() {} },
+  "StudentWisPinPromptHost": { default: () => null },
 };
 const load = (filename) => {
   const file = path.resolve(filename);
