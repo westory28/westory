@@ -675,7 +675,8 @@ export default function useYongmoRoom(
       busy,
       error: state.error,
       seed: yongmoSeed(`${id}/${round}`),
-      pick: (slot) => move({ action: "pick", roomId: id, slot }),
+      pick: (slot) =>
+        send({ action: "pick", roomId: id, slot }).then((answer) => !!answer),
       act: (target) => move({ action: "act", roomId: id, target }),
       speak: (speech) => move({ action: "speak", roomId: id, speech }),
       vote: (target) => move({ action: "vote", roomId: id, target }),

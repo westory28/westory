@@ -89,7 +89,11 @@ export interface YongmoSession {
   error: string;
   /** The seed every player of this game draws the same faces from. */
   seed: number;
-  pick(slot: number): void;
+  /**
+   * The screen shows the strip as drawn at once. A room resolves false when the
+   * server refused or never answered, so the screen can put the strip back.
+   */
+  pick(slot: number): void | Promise<boolean>;
   /** -1 lets the night pass without acting. */
   act(target: number): void;
   speak(speech: YongmoSpeechInput): void;

@@ -1499,6 +1499,55 @@
 .yongmo-log p.is-chat {
   font-weight: 400;
 }
+/* The fallen's own talk is set on black in light letters, never to be taken
+   for the day's talk on the paper (user's instruction, 2026-12-18). Only the
+   저승 tab: the record's tab beside it keeps the paper. */
+.yongmo-log.is-ghosts {
+  --ym-ghost-ink: #f1e8d4;
+  --ym-ghost-dim: #b4a78c;
+  --ym-ghost-rule: #6d6250;
+  border-color: #000;
+  background: #0f0f11;
+  color: var(--ym-ghost-ink);
+}
+.yongmo-log.is-ghosts h2 {
+  border-bottom-color: var(--ym-ghost-rule);
+}
+.yongmo-log.is-ghosts ol {
+  scrollbar-color: var(--ym-ghost-rule) transparent;
+}
+.yongmo-log.is-ghosts h3 {
+  color: var(--ym-ghost-dim);
+}
+.yongmo-log.is-ghosts p b {
+  color: var(--ym-gold);
+}
+.yongmo-log.is-ghosts p.is-mine b {
+  color: #9fd3b4;
+}
+.yongmo-log.is-ghosts .yongmo-log-tabs button {
+  color: var(--ym-ghost-dim);
+}
+.yongmo-log.is-ghosts .yongmo-log-tabs button[aria-selected="true"] {
+  border-color: var(--ym-ghost-rule);
+  background: #0f0f11;
+  color: var(--ym-ghost-ink);
+}
+.yongmo-log.is-ghosts .yongmo-log-tabs button:focus-visible {
+  outline-color: var(--ym-gold);
+}
+.yongmo-log.is-ghosts .yongmo-talk textarea {
+  border-color: var(--ym-ghost-rule);
+  background: #1c1b1f;
+  color: var(--ym-ghost-ink);
+}
+.yongmo-log.is-ghosts .yongmo-talk textarea::placeholder {
+  color: var(--ym-ghost-dim);
+}
+.yongmo-log.is-ghosts .yongmo-talk button {
+  border-color: #000;
+  box-shadow: 0 3px 0 #000;
+}
 /* The first time this seat may write in a game, the notice that the talk is
    kept covers the box, and the field opens once it is agreed to. */
 .yongmo-agree {

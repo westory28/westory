@@ -257,10 +257,16 @@ async function main() {
   assert.equal(await rest('a', `${base}/yongmo_players/${uid('a')}`), 403);
   assert.equal((await seatDoc(created.id, 'a')).me.role, '', 'no role before the draw ends');
   await command('a', 'pick', { roomId: created.id, slot: 0 });
-  await denied(command('b', 'pick', { roomId: created.id, slot: 0 }), ['aborted']);
   await denied(command('b', 'pick', { roomId: created.id, slot: 9 }), ['invalid-argument']);
-  const repeated = (await command('a', 'pick', { roomId: created.id, slot: 1 })).room;
-  assert.equal(repeated.game.slots[1], -1, 'a second pick by the same seat is ignored');
+  // The screen shows a tapped strip as drawn at once, so one drawn a moment
+  // before is swapped for a free strip rather than refused.
+  const swapped = (await command('b', 'pick', { roomId: created.id, slot: 0 })).room;
+  const seatA = swapped.seatOf[uid('a')], seatB = swapped.seatOf[uid('b')];
+  assert.equal(swapped.game.slots[0], seatA, 'a strip stays with whoever drew it first');
+  assert.equal(swapped.game.slots.filter((owner) => owner === seatB).length, 1, 'the later tap is dealt one free strip');
+  const repeated = (await command('a', 'pick', { roomId: created.id, slot: swapped.game.slots.indexOf(-1) })).room;
+  assert.deepEqual([repeated.game.slots[0], repeated.game.slots.filter((owner) => owner === seatA).length], [seatA, 1],
+    'a second pick by the same seat is ignored');
   // The clock: nothing moves before the deadline, and one call moves it after.
   const beforeDeadline = (await command('c', 'advance', { roomId: created.id, phase: 'draw', day: 0 })).room;
   assert.equal(beforeDeadline.game.phase, 'draw');

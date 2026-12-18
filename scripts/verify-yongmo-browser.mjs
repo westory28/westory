@@ -61,6 +61,9 @@ function Stub(){
   // end: the game is over and this seat won after today's five paid wins.
   const plea=query.get('table')==='plea',end=query.get('table')==='end';
   const day=crowd||plea||end||query.get('table')==='day';
+  // draw: this seat has yet to draw. Its pick stays unanswered, as on a slow
+  // connection, or with refuse is refused after a moment.
+  const drawing=query.get('table')==='draw';
   // talk=notes|den: a room's night, where every living seat writes before
   // choosing. notes: this seat (a constable, with a night choice) notes a
   // guess for itself; den: this seat is a bandit whispering with its mate.
@@ -87,6 +90,8 @@ function Stub(){
     // The stub keeps the rules of games begun before 2026-12-15 (every role acts
     // from the first night), so its screens stay as they were drawn.
     if(!chat){G.v=1;delete G.chat;}
+    // draw: the draw is on and two bots have drawn; this seat has not.
+    if(drawing){pickYongmoCard(G,1,1);pickYongmoCard(G,2,2);return JSON.parse(JSON.stringify({pub:yongmoPublicView(G),me:yongmoPrivateView(G,0)}));}
     names.forEach((_,index)=>pickYongmoCard(G,index,index));
     finishYongmoDraw(G,rng);
     if(look)yongmoAct(G,0,G.roles.indexOf('bandit'));
@@ -135,7 +140,8 @@ function Stub(){
     // Two of six had asked before this seat; its own ask makes three.
     asked:day&&query.has('hurry')?{count:hurried?3:2,of:6}:null,
     ghost:ghost?{lines:mourned,send(text){qa.calls.push('ghost:'+text);setMourned((value)=>[...value,{seat:0,day:1,text}]);return Promise.resolve(true)}}:null,
-    pick(){},act(target){qa.calls.push('act:'+target)},speak(speech){qa.calls.push('speak:'+speech.kind+':'+(speech.target??''))},
+    pick(slot){qa.calls.push('pick:'+slot);return query.has('refuse')?new Promise((done)=>setTimeout(()=>done(false),600)):new Promise(()=>{})},
+    act(target){qa.calls.push('act:'+target)},speak(speech){qa.calls.push('speak:'+speech.kind+':'+(speech.target??''))},
     vote(target){qa.calls.push('vote:'+target)},plead(){},judge(jail){qa.calls.push('judge:'+jail)},nextLabel:'',next(){},hold(){},leave(){qa.calls.push('leave')}};
   return <Table session={session} solo={false}/>;
 }
@@ -539,8 +545,13 @@ async function playSolo(page, size, label, capture) {
     await shot(page, `${label}-2-draw`);
     await fits(page, `${label} draw`);
   }
+  const drawnAt = Date.now();
   await page.locator(".yongmo-strips button:not(:disabled)").last().click();
   await page.locator(".yongmo-reveal").waitFor();
+  // The bots left draw together once the player has: a table of twelve waited
+  // five seconds when they drew one by one (2026-12-18).
+  const waited = Date.now() - drawnAt;
+  assert.ok(waited < 2500, `${label}: the role follows the draw at once (${waited}ms)`);
   const role = await page.locator(".yongmo-role-card strong").textContent();
   if (capture) {
     await page.waitForTimeout(600);
@@ -1322,6 +1333,27 @@ const roomTable = async () => {
         tabs: Array.from(node.querySelectorAll("[role=tab]"), (tab) => Math.round(tab.getBoundingClientRect().height)),
       }));
       assert.ok(heading.need <= heading.room + 1 && heading.tabs.every((height) => height >= 44), `${screen}: the tabs stay on one line, each easy to tap ${JSON.stringify(heading)}`);
+      // The fallen's talk is on black in light letters, apart from the day's
+      // talk on the paper (2026-12-18); the words, the names and the tabs all read clearly.
+      const ghostInk = await record.evaluate((node) => {
+        const luminance = (color) => {
+          const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map((value) => {
+            const channel = Number(value) / 255;
+            return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ground = luminance(getComputedStyle(node).backgroundColor);
+        const contrast = (element) => {
+          const ink = luminance(getComputedStyle(element).color);
+          return Math.round(((Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)) * 10) / 10;
+        };
+        const line = node.querySelector("ol > li:not(.yongmo-record-notice) p");
+        return { ground: Math.round(ground * 1000) / 1000, image: getComputedStyle(node).backgroundImage, text: contrast(line), name: contrast(line.querySelector("b")),
+          tabs: Array.from(node.querySelectorAll("[role=tab]"), contrast) };
+      });
+      assert.ok(ghostInk.ground < 0.02 && ghostInk.image === "none" && ghostInk.text >= 7 && ghostInk.name >= 4.5 && ghostInk.tabs.every((ratio) => ratio >= 4.5),
+        `${screen}: the fallen's talk is light on black ${JSON.stringify(ghostInk)}`);
       const lastSaid = () => record.locator("li").last().locator("p").last();
       assert.deepEqual(await record.locator("ol > li:not(.yongmo-record-notice) p").allTextContents(), ["끝순억울하오"], `${screen}: the word of the fallen, plain, under its name`);
       const field = record.getByRole("textbox", { name: "죽은 이에게 할 말" });
@@ -1366,6 +1398,7 @@ const roomTable = async () => {
       await tabs.first().click();
       const day = page.locator('.yongmo-log[aria-label="공론 기록"]');
       await day.waitFor();
+      assert.notEqual(await day.evaluate((node) => getComputedStyle(node).backgroundImage), "none", `${screen}: the record's tab keeps the paper`);
       assert.equal((await day.locator("ol").textContent()).includes("억울하오"), false, `${screen}: the record holds no word of the fallen`);
       assert.ok((await day.locator("ol").textContent()).includes("수상하오"), `${screen}: the record holds the day`);
       assert.equal(await day.getByRole("textbox").count(), 0, `${screen}: nothing to write on the record's tab`);
@@ -1375,6 +1408,27 @@ const roomTable = async () => {
       await record.waitFor();
       assert.equal(await lastSaid().textContent(), `나${long}`, `${screen}: the talk is as it was`);
       await page.close();
+    }
+    // A tapped strip shows as drawn at once, before the server answers, and
+    // goes back only if it is refused (2026-12-18: the draw lagged).
+    if (width === 390) {
+      const page = await open(width, height, `?table=draw&${clock}`);
+      const strip = page.getByRole("button", { name: "4번 투전 뽑기" });
+      await strip.click();
+      const mine = page.locator(".yongmo-strips li.is-mine");
+      await mine.waitFor({ timeout: 500 });
+      assert.deepEqual([await mine.count(), await mine.evaluate((node) => [...node.parentNode.children].indexOf(node))], [1, 3], `${screen}: the tapped strip is drawn at once`);
+      assert.equal(await page.locator(".yongmo-draw h2").textContent(), "패가 정해지고 있소", `${screen}: the draw waits on the others`);
+      assert.equal(await page.locator(".yongmo-strips button:not(:disabled)").count(), 0, `${screen}: no second strip while the server answers`);
+      assert.deepEqual(await calls(page), ["pick:3"], `${screen}: one pick goes to the server`);
+      await page.close();
+      const refused = await open(width, height, `?table=draw&refuse&${clock}`);
+      await refused.getByRole("button", { name: "4번 투전 뽑기" }).click();
+      await refused.locator(".yongmo-strips li.is-mine").waitFor({ timeout: 500 });
+      await refused.locator(".yongmo-strips li.is-mine").waitFor({ state: "detached", timeout: 3000 });
+      assert.equal(await refused.locator(".yongmo-draw h2").textContent(), "투전 한 장을 뽑으시오", `${screen}: a refused strip goes back`);
+      assert.ok((await refused.locator(".yongmo-strips button:not(:disabled)").count()) > 0, `${screen}: another strip may be drawn`);
+      await refused.close();
     }
     // Day: ochre on hanji, and a question answered goes to the room.
     {

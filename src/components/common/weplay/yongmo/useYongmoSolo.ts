@@ -96,22 +96,29 @@ export default function useYongmoSolo({
     (seat, index) => seat.bot && pub.alive[index] && !pub.spoke.includes(index),
   ).length;
 
-  // Bots draw one strip at a time and leave the player a real choice.
+  // Bots draw one strip at a time and leave the player a real choice. Once the
+  // player has drawn, the bots left draw together and the night follows a
+  // moment later: one by one they kept a table of twelve waiting five seconds
+  // (user's report, 2026-12-18: the draw dragged).
   useEffect(() => {
     if (pub.phase !== "draw") return;
     const free = pub.slots.filter((seat) => seat === -1).length;
-    if (!botsToDraw) {
-      if (me.pick === -1) return;
+    if (me.pick !== -1) {
       const timer = setTimeout(
-        () => run((current) => finishYongmoDraw(current, random)),
-        900,
+        () =>
+          run((current) => {
+            if (botsToDraw)
+              while (yongmoBotDraw(current, random) !== -1);
+            else finishYongmoDraw(current, random);
+          }),
+        botsToDraw ? 250 : 650,
       );
       return () => clearTimeout(timer);
     }
-    if (me.pick === -1 && free <= 2) return;
+    if (!botsToDraw || free <= 2) return;
     const timer = setTimeout(
       () => run((current) => yongmoBotDraw(current, random)),
-      me.pick === -1 ? 1300 : 380,
+      1300,
     );
     return () => clearTimeout(timer);
   }, [pub.phase, botsToDraw, me.pick, version, run]);

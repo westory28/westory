@@ -987,6 +987,32 @@ export default function YongmoTable({
   useEffect(() => {
     if (pub.phase === "draw") setAgreed(false);
   }, [pub.phase]);
+
+  // A strip is shown as drawn the moment it is tapped; the server's word
+  // follows (user's instruction, 2026-12-18: the draw lagged). It is put back
+  // only if the server refused or never answered. A strip someone else drew
+  // first is the server's to replace with a free one.
+  // The ref holds a second tap before the screen redraws.
+  const [drawing, setDrawing] = useState(-1);
+  const drawnNow = useRef(-1);
+  const drew = me.pick !== -1 || pub.slots.includes(me.seat);
+  useEffect(() => {
+    if (pub.phase === "draw" && !drew) return;
+    drawnNow.current = -1;
+    setDrawing(-1);
+  }, [pub.phase, drew]);
+  const draw = (slot: number) => {
+    if (drawnNow.current !== -1 || drew) return;
+    drawnNow.current = slot;
+    setDrawing(slot);
+    const asked = session.pick(slot);
+    if (asked)
+      void asked.then((ok) => {
+        if (ok || drawnNow.current !== slot) return;
+        drawnNow.current = -1;
+        setDrawing(-1);
+      });
+  };
   const mayWrite =
     !!session.recorded && (!!session.chat || !!ghost || !!talk?.den);
   const agreeing = mayWrite && !agreed;
@@ -1830,36 +1856,46 @@ export default function YongmoTable({
       {pub.phase === "draw" ? (
         <div className="yongmo-draw">
           <h2>
-            {me.pick === -1 ? "투전 한 장을 뽑으시오" : "패가 정해지고 있소"}
+            {drew || drawing !== -1
+              ? "패가 정해지고 있소"
+              : "투전 한 장을 뽑으시오"}
           </h2>
           <ol className="yongmo-strips">
-            {pub.slots.map((owner, slot) => (
-              <li
-                key={slot}
-                className={
-                  owner < 0
-                    ? ""
-                    : owner === me.seat
-                      ? "is-taken is-mine"
-                      : "is-taken"
-                }
-                style={{ "--lean": slot - (pub.size - 1) / 2 } as CSSProperties}
-              >
-                <button
-                  type="button"
-                  data-back={slot % 3}
-                  disabled={owner >= 0 || me.pick !== -1 || session.busy}
-                  aria-label={
-                    owner >= 0
-                      ? `${slot + 1}번 투전, ${name(owner)} 뽑음`
-                      : `${slot + 1}번 투전 뽑기`
+            {pub.slots.map((held, slot) => {
+              // The strip tapped here, until the server's record has this seat.
+              const owner =
+                held < 0 && !drew && slot === drawing ? me.seat : held;
+              return (
+                <li
+                  key={slot}
+                  className={
+                    owner < 0
+                      ? ""
+                      : owner === me.seat
+                        ? "is-taken is-mine"
+                        : "is-taken"
                   }
-                  onClick={() => session.pick(slot)}
+                  style={
+                    { "--lean": slot - (pub.size - 1) / 2 } as CSSProperties
+                  }
                 >
-                  {owner >= 0 && <span>{name(owner)}</span>}
-                </button>
-              </li>
-            ))}
+                  {/* A pick waits on no other command: it is checked again on the server. */}
+                  <button
+                    type="button"
+                    data-back={slot % 3}
+                    disabled={owner >= 0 || drew || drawing !== -1}
+                    aria-label={
+                      owner >= 0
+                        ? `${slot + 1}번 투전, ${name(owner)} 뽑음`
+                        : `${slot + 1}번 투전 뽑기`
+                    }
+                    onClick={() => draw(slot)}
+                  >
+                    {owner >= 0 && <span>{name(owner)}</span>}
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         </div>
       ) : (

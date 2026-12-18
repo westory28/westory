@@ -909,7 +909,14 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
   const moves = {
     pick(core, G, seat, data) {
       if (!Number.isInteger(data.slot) || data.slot < 0 || data.slot >= G.size) fail('invalid-argument', '투전을 다시 골라 주세요.');
-      core.pickYongmoCard(G, seat, data.slot);
+      // The screen shows the tapped strip as drawn at once (user's instruction,
+      // 2026-12-18: the draw lagged), so a strip someone drew a moment before
+      // is not refused: this seat gets a free one at random instead. Every
+      // strip is face down, so which free one makes no difference to the deal.
+      const free = range(G.size).filter((slot) => G.slots[slot] === -1);
+      const slot = G.phase === 'draw' && G.picks[seat] === -1 && G.slots[data.slot] !== -1 && free.length
+        ? free[Math.floor(random() * free.length)] : data.slot;
+      core.pickYongmoCard(G, seat, slot);
     },
     act(core, G, seat, data, state) {
       if (G.phase !== 'night' || !G.alive[seat]) return;
