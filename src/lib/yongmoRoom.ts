@@ -115,7 +115,13 @@ export type YongmoCommand =
   | { action: "act" | "vote"; roomId: string; target: number }
   | { action: "speak" | "plead"; roomId: string; speech: YongmoSpeechInput }
   | { action: "judge"; roomId: string; jail: boolean }
-  | { action: "whisper" | "line" | "ghost" | "chat"; roomId: string; text: string }
+  | {
+      action: "whisper" | "line" | "ghost" | "chat";
+      roomId: string;
+      text: string;
+      /** The same for every send of one line, so the room keeps it once. */
+      key: string;
+    }
   | {
       action: "advance" | "hurry";
       roomId: string;

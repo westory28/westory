@@ -29,6 +29,15 @@ import {
   type YongmoSession,
 } from "./yongmoSession";
 
+/** A fresh key for one written line (letters and digits, as the room expects). */
+function lineKey() {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(36).padStart(2, "0")).join(
+    "",
+  );
+}
+
 interface State {
   scope: string;
   status: YongmoRoomApi["status"];
@@ -466,6 +475,32 @@ export default function useYongmoRoom(
     return () => window.clearTimeout(timer);
   }, [keptOutUntilMs, update]);
 
+  // A written line keeps one key until the room has kept it: pressed again, or
+  // sent again after an answer that never came, it is the same line to the
+  // room, which writes it only once (user's report, 2026-12-18).
+  const unsent = useRef({ line: "", key: "" });
+  const writeLine = useCallback(
+    async (
+      action: "whisper" | "line" | "ghost" | "chat",
+      roomId: string,
+      text: string,
+    ) => {
+      const line = `${roomId}\u0001${action}\u0001${text}`;
+      if (unsent.current.line !== line)
+        unsent.current = { line, key: lineKey() };
+      const answer = await send({
+        action,
+        roomId,
+        text,
+        key: unsent.current.key,
+      });
+      if (answer && unsent.current.line === line)
+        unsent.current = { line: "", key: "" };
+      return answer;
+    },
+    [send],
+  );
+
   // The day step this seat has asked to move on from, until the room moves.
   const [hurried, setHurried] = useState("");
   // Guesses written at night never leave this screen: no request, no record.
@@ -533,11 +568,7 @@ export default function useYongmoRoom(
                 }));
                 return true;
               }
-              const answer = await send({
-                action: "whisper",
-                roomId: id,
-                text,
-              });
+              const answer = await writeLine("whisper", id, text);
               // Written is written: a refused or lost whisper never keeps the
               // side from its night's choice. Only a kept line clears the box.
               setWhispered(step);
@@ -592,11 +623,7 @@ export default function useYongmoRoom(
           ? {
               lines: view.seat.ghosts ?? [],
               async send(text: string) {
-                const answer = await send({
-                  action: "ghost",
-                  roomId: id,
-                  text,
-                });
+                const answer = await writeLine("ghost", id, text);
                 return !!answer && !!answer.ghosted;
               },
             }
@@ -616,7 +643,7 @@ export default function useYongmoRoom(
                   ).length,
               ),
               async send(text: string) {
-                const answer = await send({ action: "chat", roomId: id, text });
+                const answer = await writeLine("chat", id, text);
                 return !!answer && !!answer.chatted;
               },
             }
@@ -638,7 +665,7 @@ export default function useYongmoRoom(
                   ).length,
               ),
               async send(text: string) {
-                const answer = await send({ action: "line", roomId: id, text });
+                const answer = await writeLine("line", id, text);
                 return !!answer && !!answer.lined;
               },
             }
@@ -671,6 +698,7 @@ export default function useYongmoRoom(
     state.error,
     uid,
     send,
+    writeLine,
     nudge,
     owes,
     hurried,

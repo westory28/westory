@@ -77,8 +77,6 @@ type Compose = "" | "claim";
 type Kind = "suspect" | "trust" | "vote" | "act" | "jail" | "free" | "report";
 /** An action chosen in the dock that waits for a seat. */
 type Armed = "" | "suspect" | "trust" | "vote" | "act";
-/** How long the record stays at its notice when this seat may first write. */
-const RECORD_NOTICE_MS = 8000;
 // How long a notice stays up in a timed room before the table shows again.
 const NOTICE_MS = { role: 9000, dawn: 7000, tally: 4500, verdict: 6500 };
 /**
@@ -223,12 +221,33 @@ function YongmoRecordNotice() {
   return (
     <li className="yongmo-record-notice" role="note">
       <strong>알림</strong>
-      <p>
-        이 방에서 쓰는 글은 모두 서버에 기록되며, 선생님이 확인할 수 있습니다.
-        친구에게 욕설이나 폭언을 하면 생활지도 대상이 됩니다. 서로 존중하며
-        대화해 주세요.
-      </p>
+      <p>{YONGMO_TALK_NOTICE}</p>
     </li>
+  );
+}
+const YONGMO_TALK_NOTICE =
+  "이 방에서 쓰는 글은 모두 서버에 기록되며, 선생님이 확인할 수 있습니다. 친구에게 욕설이나 폭언을 하면 생활지도 대상이 됩니다. 서로 존중하며 대화해 주세요.";
+
+/**
+ * The same notice over the whole box the first time this seat may write in a
+ * game: the field opens only once it is agreed to (user's instruction,
+ * 2026-12-18). It covers the box alone; the seats and the dock stay usable.
+ */
+function YongmoAgree({ onAgree }: { onAgree: () => void }) {
+  return (
+    <div
+      className="yongmo-agree"
+      role="group"
+      aria-labelledby="yongmo-agree-title"
+    >
+      <div className="yongmo-agree-body">
+        <strong id="yongmo-agree-title">채팅 전에 꼭 읽어 주세요</strong>
+        <p>{YONGMO_TALK_NOTICE}</p>
+      </div>
+      <button type="button" onClick={onAgree}>
+        동의합니다
+      </button>
+    </div>
   );
 }
 
@@ -720,6 +739,21 @@ export default function YongmoTable({
   // The line being written at night (rooms only).
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  // Locked the moment a line goes out, before the button can grey: a second
+  // press that comes first sends nothing (user's report, 2026-12-18).
+  const sendingNow = useRef(false);
+  const deliver = (go: () => Promise<boolean>, kept: () => void) => {
+    if (sendingNow.current) return;
+    sendingNow.current = true;
+    setSending(true);
+    void go()
+      .catch(() => false)
+      .then((done) => {
+        sendingNow.current = false;
+        setSending(false);
+        if (done) kept();
+      });
+  };
   // Once tonight's line is written, the day's record may be read again.
   const [reading, setReading] = useState(false);
   useEffect(() => {
@@ -905,21 +939,19 @@ export default function YongmoTable({
     return result;
   }, [pub.speeches, pub.day, lastLine, plea, pub.accused]);
 
-  // The fallen talk among themselves (rooms only), in the record itself, with
-  // the field to write in under it: nothing to open first.
+  // The fallen talk among themselves (rooms only) on a tab of their own beside
+  // the record, opened the moment they fall (user's instruction, 2026-12-18:
+  // the record and the fallen's talk on separate tabs).
   const ghost = session.ghost ?? null;
   const [ghostDraft, setGhostDraft] = useState("");
-  // A line of theirs carries only its day, so it sits where the day's record
-  // stood when the line came in: after what had been said, before what came
-  // next. Counted once per line (by its words and how many times they were
-  // said before), so it keeps its place as the record grows.
-  const ghostAt = useRef(new Map<string, number>());
-  // Out of the game's play (its end, the next draw) the talk starts afresh.
+  const [ghostView, setGhostView] = useState(true);
+  const fell = !!ghost;
   useEffect(() => {
-    if (ghost) return;
-    setGhostDraft("");
-    ghostAt.current.clear();
-  }, [ghost]);
+    if (fell) setGhostView(true);
+    // Out of the game's play (its end, the next draw) the talk starts afresh.
+    else setGhostDraft("");
+  }, [fell]);
+  const amongGhosts = fell && ghostView;
   const ghostLines = useMemo(() => {
     const said = new Map<string, number>();
     return (ghost?.lines ?? []).map((line) => {
@@ -935,13 +967,34 @@ export default function YongmoTable({
     () => ghostLines.map((line) => line.key).join("\u0002"),
     [ghostLines],
   );
+  // Another's new word among the fallen, while the record is open, marks the tab.
+  const lastGhost = ghostLines[ghostLines.length - 1];
+  const [ghostSeen, setGhostSeen] = useState("");
+  useEffect(() => {
+    if (amongGhosts) setGhostSeen(lastGhost?.key ?? "");
+  }, [amongGhosts, lastGhost?.key]);
+  const ghostNew =
+    fell &&
+    !ghostView &&
+    !!lastGhost &&
+    lastGhost.key !== ghostSeen &&
+    lastGhost.seat !== me.seat;
+
+  // Before this seat first writes in a game, the notice that the talk is kept
+  // covers the whole box, and the field opens only once it is agreed to
+  // (user's instruction, 2026-12-18). Agreed once, it holds to the game's end.
+  const [agreed, setAgreed] = useState(false);
+  useEffect(() => {
+    if (pub.phase === "draw") setAgreed(false);
+  }, [pub.phase]);
+  const mayWrite =
+    !!session.recorded && (!!session.chat || !!ghost || !!talk?.den);
+  const agreeing = mayWrite && !agreed;
+  // It covers a box with a field to write in: not the record's tab of the fallen.
+  const coverRecord = agreeing && (amongGhosts || (!!session.chat && !fell));
 
   const log = useRef<HTMLOListElement>(null);
-  // Whether the notice at the record's head has had its turn this game.
-  const noticeTurn = useRef<"next" | "now" | "past">("next");
-  const [noticing, setNoticing] = useState(false);
   useEffect(() => {
-    if (noticeTurn.current === "now") return;
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [
     pub.speeches.length,
@@ -953,35 +1006,9 @@ export default function YongmoTable({
     !!session.asked,
     ghostSaid,
     pub.chat?.length,
+    amongGhosts,
+    agreeing,
   ]);
-  // A phone's record holds a few lines, so its head would be out of sight from
-  // the start: the first time this seat may write, the notice is shown first
-  // (on a phone in the field's place too, with a button to go on). The record
-  // moves on to its latest line on that button, after a while, or once
-  // something is written. Cut short by the next step, it is shown again.
-  const noticeDue =
-    !!session.recorded && (!!session.chat || !!ghost) && !notice;
-  const endNotice = useCallback(() => {
-    noticeTurn.current = "past";
-    setNoticing(false);
-  }, []);
-  useEffect(() => {
-    if (pub.phase === "draw") noticeTurn.current = "next";
-  }, [pub.phase]);
-  useEffect(() => {
-    if (!noticeDue || !log.current || noticeTurn.current !== "next") return;
-    noticeTurn.current = "now";
-    setNoticing(true);
-    const timer = window.setTimeout(endNotice, RECORD_NOTICE_MS);
-    return () => {
-      window.clearTimeout(timer);
-      if (noticeTurn.current === "now") noticeTurn.current = "next";
-      setNoticing(false);
-    };
-  }, [noticeDue, endNotice]);
-  useEffect(() => {
-    log.current?.scrollTo({ top: noticing ? 0 : log.current.scrollHeight });
-  }, [noticing]);
   const talkLog = useRef<HTMLOListElement>(null);
   const talkLines = talk?.lines.length ?? -1;
   useEffect(() => {
@@ -995,25 +1022,22 @@ export default function YongmoTable({
   const sendLine = (event: FormEvent) => {
     event.preventDefault();
     const text = draft.replace(/\s+/g, " ").trim();
-    if (!talk || !text || sending) return;
-    setSending(true);
-    void talk.send(text).then((kept) => {
-      setSending(false);
-      if (kept) setDraft((current) => (current === draft ? "" : current));
-    });
+    if (!talk || !text || (talk.den && agreeing)) return;
+    deliver(
+      () => talk.send(text),
+      () => setDraft((current) => (current === draft ? "" : current)),
+    );
   };
   // A line among the fallen; its field keeps what was typed across the steps.
   const sendGhost = (event: FormEvent) => {
     event.preventDefault();
     const text = ghostDraft.replace(/\s+/g, " ").trim();
-    if (!ghost || !text || sending) return;
-    endNotice();
-    setSending(true);
-    void ghost.send(text).then((kept) => {
-      setSending(false);
-      if (kept)
-        setGhostDraft((current) => (current === ghostDraft ? "" : current));
-    });
+    if (!ghost || !text || agreeing) return;
+    deliver(
+      () => ghost.send(text),
+      () =>
+        setGhostDraft((current) => (current === ghostDraft ? "" : current)),
+    );
   };
   // A day's line to the whole table (rooms of nine and twelve); its field keeps
   // what was typed across the day's steps.
@@ -1022,25 +1046,22 @@ export default function YongmoTable({
   const sendChat = (event: FormEvent) => {
     event.preventDefault();
     const text = chatDraft.replace(/\s+/g, " ").trim();
-    if (!chat || !chat.left || !text || sending) return;
-    endNotice();
-    setSending(true);
-    void chat.send(text).then((kept) => {
-      setSending(false);
-      if (kept)
-        setChatDraft((current) => (current === chatDraft ? "" : current));
-    });
+    if (!chat || !chat.left || !text || agreeing) return;
+    deliver(
+      () => chat.send(text),
+      () => setChatDraft((current) => (current === chatDraft ? "" : current)),
+    );
   };
   // The accused's own words go out the same way, to the whole table.
   const sendPlea = (event: FormEvent) => {
     event.preventDefault();
     const text = draft.replace(/\s+/g, " ").trim();
-    if (!session.plea || !session.plea.left || !text || sending) return;
-    setSending(true);
-    void session.plea.send(text).then((kept) => {
-      setSending(false);
-      if (kept) setDraft((current) => (current === draft ? "" : current));
-    });
+    const own = session.plea;
+    if (!own || !own.left || !text) return;
+    deliver(
+      () => own.send(text),
+      () => setDraft((current) => (current === draft ? "" : current)),
+    );
   };
   const yard = useRef<HTMLDivElement>(null);
   const seatList = useRef<HTMLUListElement>(null);
@@ -2046,7 +2067,7 @@ export default function YongmoTable({
 
           {talk && writing ? (
             <aside
-              className="yongmo-log is-talk"
+              className={`yongmo-log is-talk${talk.den && agreeing ? " is-agreeing" : ""}`}
               aria-label={talk.den ? "한패 귓속말" : "오늘 밤 짐작"}
             >
               <h2>
@@ -2086,36 +2107,63 @@ export default function YongmoTable({
                   </li>
                 ))}
               </ol>
-              <form className="yongmo-talk" onSubmit={sendLine}>
-                <YongmoLine
-                  value={draft}
-                  onChange={setDraft}
-                  label={talk.den ? "한패에게 할 말" : "오늘 밤 짐작"}
-                  placeholder={
-                    talk.den ? "한패에게 귓속말" : "당할 사람? 도적?"
-                  }
-                />
-                <button type="submit" disabled={!draft.trim() || sending}>
-                  보내기
-                </button>
-              </form>
+              {talk.den && agreeing ? (
+                <YongmoAgree onAgree={() => setAgreed(true)} />
+              ) : (
+                <form className="yongmo-talk" onSubmit={sendLine}>
+                  <YongmoLine
+                    value={draft}
+                    onChange={setDraft}
+                    label={talk.den ? "한패에게 할 말" : "오늘 밤 짐작"}
+                    placeholder={
+                      talk.den ? "한패에게 귓속말" : "당할 사람? 도적?"
+                    }
+                  />
+                  <button type="submit" disabled={!draft.trim() || sending}>
+                    보내기
+                  </button>
+                </form>
+              )}
             </aside>
           ) : (
             <aside
-              className={`yongmo-log${noticing ? " is-noticing" : ""}`}
-              aria-label="공론 기록"
+              className={`yongmo-log${amongGhosts ? " is-ghosts" : ""}${coverRecord ? " is-agreeing" : ""}`}
+              aria-label={amongGhosts ? "저승 이야기" : "공론 기록"}
             >
               <h2>
-                공론 기록
-                {ghost && <small>저승은 죽은 이만 보오</small>}
-                {noticing && (
-                  <button
-                    type="button"
-                    className="yongmo-notice-ok"
-                    onClick={endNotice}
+                {fell ? (
+                  // The fallen read the record or talk among themselves, a tab each.
+                  <span
+                    className="yongmo-log-tabs"
+                    role="tablist"
+                    aria-label="공론 기록과 저승 이야기"
                   >
-                    확인
-                  </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={!ghostView}
+                      onClick={() => setGhostView(false)}
+                    >
+                      공론 기록
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={ghostView}
+                      onClick={() => setGhostView(true)}
+                    >
+                      저승
+                      {ghostNew && (
+                        <span
+                          className="yongmo-log-dot"
+                          role="img"
+                          aria-label="새 말 있음"
+                        />
+                      )}
+                    </button>
+                  </span>
+                ) : (
+                  "공론 기록"
                 )}
                 {talk && (
                   <button
@@ -2129,45 +2177,73 @@ export default function YongmoTable({
               </h2>
               <ol ref={log}>
                 {session.recorded && <YongmoRecordNotice />}
-                {[
-                  ...new Set([
-                    ...pub.history.map((day) => day.day),
-                    ...ghostLines.map((line) => line.day),
-                  ]),
-                ]
-                  .sort((a, b) => a - b)
-                  .map((dayNo) => {
-                    const day = pub.history.find(
-                      (entry) => entry.day === dayNo,
-                    );
-                    // The day's free talk, each line where it was said: among
-                    // the statements, during the vote, or before the verdict.
-                    const talked = (pub.chat ?? [])
-                      .map((line, order) => ({ ...line, order }))
-                      .filter((line) => line.day === dayNo);
-                    const chatLine = (line: (typeof talked)[number]) => (
-                      <p
-                        key={`chat-${line.order}`}
-                        className={
-                          line.seat === me.seat ? "is-chat is-mine" : "is-chat"
-                        }
-                      >
-                        <b>{line.seat === me.seat ? "나" : name(line.seat)}</b>
-                        {line.text}
-                      </p>
-                    );
-                    const statements = pub.speeches.filter(
-                      (speech) => speech.day === dayNo && !speech.plea,
-                    );
-                    const record: ReactNode[] = day
-                      ? [
+                {amongGhosts
+                  ? // What the fallen have said, by day, as plain lines.
+                    [...new Set(ghostLines.map((line) => line.day))].map(
+                      (dayNo) => (
+                        <li key={dayNo}>
+                          <h3>
+                            {yongmoDayName(dayNo)}{" "}
+                            {pub.history.some((entry) => entry.day === dayNo)
+                              ? "날"
+                              : "밤"}
+                          </h3>
+                          {ghostLines
+                            .filter((line) => line.day === dayNo)
+                            .map((line) => (
+                              <p
+                                key={`ghost-${line.key}`}
+                                className={
+                                  line.seat === me.seat ? "is-mine" : undefined
+                                }
+                              >
+                                <b>
+                                  {line.seat === me.seat
+                                    ? "나"
+                                    : name(line.seat)}
+                                </b>
+                                {line.text}
+                              </p>
+                            ))}
+                        </li>
+                      ),
+                    )
+                  : pub.history.map((day) => {
+                      const dayNo = day.day;
+                      // The day's free talk, each line where it was said: among
+                      // the statements, during the vote, or before the verdict.
+                      // A line people wrote reads like what they said, never
+                      // like the game's notices (user's instruction, 2026-12-18).
+                      const talked = (pub.chat ?? [])
+                        .map((line, order) => ({ ...line, order }))
+                        .filter((line) => line.day === dayNo);
+                      const chatLine = (line: (typeof talked)[number]) => (
+                        <p
+                          key={`chat-${line.order}`}
+                          className={
+                            line.seat === me.seat
+                              ? "is-chat is-mine"
+                              : "is-chat"
+                          }
+                        >
+                          <b>
+                            {line.seat === me.seat ? "나" : name(line.seat)}
+                          </b>
+                          {line.text}
+                        </p>
+                      );
+                      const statements = pub.speeches.filter(
+                        (speech) => speech.day === dayNo && !speech.plea,
+                      );
+                      return (
+                        <li key={dayNo}>
+                          <h3>{yongmoDayName(dayNo)} 날</h3>
                           <p
-                            key="dawn"
                             className={`yongmo-event${victimsOf(day).length ? " is-bad" : ""}`}
                           >
                             {dawnText(day, name)}
-                          </p>,
-                          ...statements.flatMap((speech, index) => [
+                          </p>
+                          {statements.flatMap((speech, index) => [
                             ...talked
                               .filter(
                                 (line) =>
@@ -2178,17 +2254,17 @@ export default function YongmoTable({
                               <b>{name(speech.seat)}</b>
                               {yongmoSpeechText(speech, name)}
                             </p>,
-                          ]),
-                          ...talked
+                          ])}
+                          {talked
                             .filter(
                               (line) =>
                                 (line.phase === "talk" &&
                                   line.at >= statements.length) ||
                                 line.phase === "vote",
                             )
-                            .map(chatLine),
-                          day.tally && (
-                            <p key="tally" className="yongmo-event">
+                            .map(chatLine)}
+                          {day.tally && (
+                            <p className="yongmo-event">
                               {`지목 ${[
                                 ...tallyRows(day).map(
                                   (row) => `${name(row.seat)} ${row.count}표`,
@@ -2201,8 +2277,8 @@ export default function YongmoTable({
                                 ? `${josa(name(day.accused), "이", "가")} 변론에 섰소.`
                                 : noAccused(day, current)}
                             </p>
-                          ),
-                          ...(pub.lines ?? [])
+                          )}
+                          {(pub.lines ?? [])
                             .filter((line) => line.day === dayNo)
                             .map((line, index) => (
                               <p
@@ -2215,8 +2291,8 @@ export default function YongmoTable({
                                 <i>변론</i>
                                 {line.text}
                               </p>
-                            )),
-                          ...pub.speeches
+                            ))}
+                          {pub.speeches
                             .filter(
                               (speech) => speech.day === dayNo && speech.plea,
                             )
@@ -2226,73 +2302,29 @@ export default function YongmoTable({
                                 <i>변론</i>
                                 {yongmoSpeechText(speech, name)}
                               </p>
-                            )),
-                          ...talked
+                            ))}
+                          {talked
                             .filter((line) => line.phase === "judge")
-                            .map(chatLine),
-                          day.verdict && (
+                            .map(chatLine)}
+                          {day.verdict && (
                             <p
-                              key="verdict"
                               className={`yongmo-event${day.voted >= 0 ? " is-bad" : ""}`}
                             >
                               {`처형 ${day.verdict.jail}표, 석방 ${day.verdict.free}표. ${josa(name(day.accused), "을", "를")} ${day.voted >= 0 ? "처형했소." : "풀어 주었소."}`}
                             </p>
-                          ),
-                        ].filter(Boolean)
-                      : [];
-                    // Each line of the fallen goes in after as much of the
-                    // record as stood when it was first shown (kept per line).
-                    const heard = ghostLines
-                      .filter((line) => line.day === dayNo)
-                      .map((line) => {
-                        if (!ghostAt.current.has(line.key))
-                          ghostAt.current.set(line.key, record.length);
-                        return {
-                          line,
-                          at: Math.min(
-                            ghostAt.current.get(line.key)!,
-                            record.length,
-                          ),
-                        };
-                      });
-                    const items: ReactNode[] = [];
-                    for (let at = 0; at <= record.length; at++) {
-                      for (const { line } of heard.filter(
-                        (entry) => entry.at === at,
-                      ))
-                        items.push(
-                          <p
-                            key={`ghost-${line.key}`}
-                            className={
-                              line.seat === me.seat
-                                ? "is-ghost is-mine"
-                                : "is-ghost"
-                            }
-                          >
-                            <b>
-                              {line.seat === me.seat ? "나" : name(line.seat)}
-                            </b>
-                            <i>저승</i>
-                            {line.text}
-                          </p>,
-                        );
-                      if (at < record.length) items.push(record[at]);
-                    }
-                    return (
-                      <li key={dayNo}>
-                        <h3>
-                          {yongmoDayName(dayNo)} {day ? "날" : "밤"}
-                        </h3>
-                        {items}
-                        {session.asked && day && dayNo === pub.day && (
-                          <p className="yongmo-event yongmo-asked">
-                            {`넘어가기 (${session.asked.count}/${session.asked.of})`}
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
+                          )}
+                          {session.asked && dayNo === pub.day && (
+                            <p className="yongmo-event yongmo-asked">
+                              {`넘어가기 (${session.asked.count}/${session.asked.of})`}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
               </ol>
+              {coverRecord && (
+                <YongmoAgree onAgree={() => setAgreed(true)} />
+              )}
               {pleaWriting && (
                 <form className="yongmo-talk" onSubmit={sendPlea}>
                   <YongmoLine
@@ -2314,7 +2346,7 @@ export default function YongmoTable({
                   </button>
                 </form>
               )}
-              {chat && !pleaWriting && !ghost && (
+              {chat && !pleaWriting && !ghost && !agreeing && (
                 <form className="yongmo-talk is-chat" onSubmit={sendChat}>
                   <YongmoLine
                     value={chatDraft}
@@ -2335,7 +2367,7 @@ export default function YongmoTable({
                   </button>
                 </form>
               )}
-              {ghost && !pleaWriting && (
+              {amongGhosts && !pleaWriting && !agreeing && (
                 <form className="yongmo-talk" onSubmit={sendGhost}>
                   <YongmoLine
                     value={ghostDraft}

@@ -179,6 +179,14 @@ const inDen = (G, seat) => !!G.alive[seat] && (G.roles[seat] === 'bandit' || (G.
 // they can no longer act, and nothing they say reaches the living. Each says at
 // most GHOST_DAY lines a day; the game keeps the last GHOST_KEEP for them.
 const GHOST_DAY = 8, GHOST_KEEP = 40;
+// A line written by hand comes with a key its screen chose for it, the same
+// each time that line is sent again: a second press of 보내기, or a try after
+// an answer that never came. The vault keeps each seat's last kept key, and a
+// line bearing it is answered as kept and written no second time (user's
+// report, 2026-12-18: lines went out twice). The answer each kind gives when kept:
+const LINE_KEPT = { whisper: 'whispered', line: 'lined', ghost: 'ghosted', chat: 'chatted' };
+const lineKey = (data) => (Object.hasOwn(LINE_KEPT, data.action) && typeof data.key === 'string'
+  && /^[A-Za-z0-9_-]{8,40}$/.test(data.key) ? data.key : '');
 // What players wrote themselves in a game, in the order of its days: the
 // bandits' whispers by night, then the day's talk and the accused's lines, and
 // the fallen's talk. Kept for the teachers once the game is over (user's
@@ -462,6 +470,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}),
       ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}), ...(state.den?.length ? { den: state.den } : {}),
       ...(state.ghosts?.length ? { ghosts: state.ghosts } : {}), ...(state.ghostSaid ? { ghostSaid: state.ghostSaid } : {}),
+      ...(state.sent ? { sent: state.sent } : {}),
       ...(state.roster ? { roster: state.roster } : {}), ...(state.prize ? { prize: state.prize } : {}),
       ...(state.capped ? { capped: state.capped } : {}), ...(state.prized ? { prized: state.prized } : {}),
       ...(state.maxed ? { maxed: state.maxed } : {}) });
@@ -1011,6 +1020,9 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     const state = (await transaction.get(vaultRef(scope, room.id))).data();
     if (!state?.game || state.round !== room.round) fail('failed-precondition', '판을 다시 확인해 주세요.');
     const seat = room.seatOf[actor.uid], G = state.game, before = snapshot(core, room, state), atMs = now();
+    // The same line again: kept the first time, so nothing is written now.
+    const key = lineKey(data);
+    if (key && state.sent?.[seat] === key) return result(room, { [LINE_KEPT[data.action]]: true });
     // Before the deadline, `advance` only hands seats whose minute is up to bots.
     const force = data.action === 'advance' && data.phase === G.phase && data.day === G.day && atMs >= room.deadlineMs;
     // A late call adds no time of its own: the phase was over at its deadline.
@@ -1028,6 +1040,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       }
       const entry = watching(state, seat);
       if (entry) Object.assign(entry, { idle: 0, since: atMs });
+      if (key) state.sent = { ...(state.sent || {}), [seat]: key };
     }
     const taken = takeOver(core, G, state);
     // An early `advance` that found everyone present changes nothing.
@@ -1051,8 +1064,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     // `ghosted`: the line among the fallen was kept. One refused (alive, game over) answers without it.
     // `chatted`: the day's line was kept. One refused (night, fallen) answers without it.
     return result(left.dismissed ? null : next, { ...left, ...(data.action === 'hurry' ? { hurried: true } : {}),
-      ...(data.action === 'whisper' ? { whispered: true } : {}), ...(data.action === 'line' ? { lined: true } : {}),
-      ...(data.action === 'ghost' ? { ghosted: true } : {}), ...(data.action === 'chat' ? { chatted: true } : {}) });
+      ...(Object.hasOwn(LINE_KEPT, data.action) ? { [LINE_KEPT[data.action]]: true } : {}) });
   };
 
   const commandYongmoRoom = async (request) => {

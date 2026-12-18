@@ -660,13 +660,24 @@ async function main() {
   // `at`: the line falls after the day's statements made so far (the bots speak at dawn).
   const spokenBefore = said.room.game.speeches.filter((speech) => speech.day === 2 && !speech.plea).length;
   assert.deepEqual(said.room.game.chat, [{ day: 2, seat: denSeat('e'), phase: 'talk', at: spokenBefore, text: '어젯밤 포졸이 당했소' }], 'one plain line for the whole table');
+  // One line sent twice with its key (a double press, or a try after a lost
+  // answer), even at the same moment, is answered as kept both times and written once.
+  const twice = () => command('e', 'chat', { roomId: denId, text: '두 번 눌렀소', key: 'press-twice-0001' });
+  const pressed = await Promise.all([twice(), twice()]);
+  assert.deepEqual(pressed.map((answer) => answer.chatted), [true, true], 'both presses are answered as kept');
+  assert.equal((await twice()).chatted, true, 'and so is a third, later');
+  assert.equal((await db.doc(roomPath(denId)).get()).data().game.chat.filter((line) => line.text === '두 번 눌렀소').length, 1, 'the line is written once');
+  assert.equal((await vault(denId)).sent[denSeat('e')], 'press-twice-0001', 'the vault keeps the seat\'s last key');
+  // The same words under a new key are a new line.
+  assert.equal((await command('e', 'chat', { roomId: denId, text: '두 번 눌렀소', key: 'press-again-0002' })).chatted, true);
+  assert.equal((await db.doc(roomPath(denId)).get()).data().game.chat.filter((line) => line.text === '두 번 눌렀소').length, 2, 'a new key writes again');
   assert.equal((await chat('c', '나는 죽었소')).chatted, undefined, 'the fallen do not talk with the living');
   await denied(chat('e', ' \u200b '), ['invalid-argument']);
   // Fifteen lines a day each.
   for (let count = 1; count <= 15; count += 1) await chat('a', `${count}`);
   await denied(chat('a', '한 줄 더'), ['resource-exhausted']);
   const chatted = (await db.doc(roomPath(denId)).get()).data();
-  assert.equal(chatted.game.chat.length, 16);
+  assert.equal(chatted.game.chat.length, 18);
 
   // --- the fallen talk among themselves, and none of the living reads it
   const ghost = (label, text) => command(label, 'ghost', { roomId: denId, text });
@@ -687,7 +698,7 @@ async function main() {
   const talkKept = (await db.collection(`${base}/yongmo_talk`).where('roomId', '==', denId).get()).docs.map((entry) => entry.data());
   assert.equal(talkKept.length, 1);
   assert.deepEqual(talkKept[0].lines.slice(0, 2).map((line) => [line.kind, line.day, line.text]), [['den', 2, '포졸부터 치세'], ['den', 2, '가'.repeat(40)]]);
-  assert.deepEqual(['den', 'day', 'ghost'].map((kind) => talkKept[0].lines.filter((line) => line.kind === kind).length), [7, 16, 8]);
+  assert.deepEqual(['den', 'day', 'ghost'].map((kind) => talkKept[0].lines.filter((line) => line.kind === kind).length), [7, 18, 8]);
   assert.deepEqual([talkKept[0].seats[denSeat('a')].uid, talkKept[0].seats[denSeat('a')].name, talkKept[0].size], [uid('a'), '학생a', 9]);
   assert.equal(talkKept[0].seats.filter((seat) => seat.bot).length, 5);
   assert.equal(await rest('a', `${base}/yongmo_talk/${denId}_1`), 403, 'a student cannot read the kept talk');

@@ -1337,6 +1337,8 @@
 }
 
 .yongmo-log {
+  /* The notice to agree to before writing covers the whole box. */
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1434,38 +1436,119 @@
   font: 700 14px/1 "Noto Serif KR", serif;
   white-space: nowrap;
 }
-/* Goes on from the notice to the record and its field; only where the notice
-   takes the field's place (phones, below). */
-.yongmo-notice-ok {
-  display: none;
+/* The fallen read the record or talk among themselves: two tabs standing on
+   the heading's rule, the open one joined to the box below it. */
+.yongmo-log h2:has(.yongmo-log-tabs) {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  /* The 44px tabs rise into the box's top padding, so the record below keeps
+     the room it had under a one-line heading. */
+  margin-top: -8px;
+  margin-bottom: 4px;
+  padding-bottom: 0;
+  white-space: nowrap;
+}
+.yongmo-log-tabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  margin-bottom: -2px;
+}
+.yongmo-log-tabs button {
+  position: relative;
   flex: none;
   min-height: 44px;
-  margin: -6px 0 -6px auto;
+  padding: 0 12px;
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: #7a6a52;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+.yongmo-log-tabs button[aria-selected="true"] {
+  border-color: var(--ym-ink);
+  background: var(--ym-sheet);
+  color: var(--ym-ink);
+  /* Covers the rule under it, so the open tab runs into the box. */
+  padding-bottom: 2px;
+}
+.yongmo-log-tabs button:focus-visible {
+  outline: 3px solid var(--ym-red);
+  outline-offset: -3px;
+}
+/* Another's new word among the fallen, while the record is open. */
+.yongmo-log-dot {
+  position: absolute;
+  top: 6px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ym-red);
+}
+.yongmo-log p.is-mine b {
+  color: var(--ym-green);
+}
+/* What people wrote reads like what they said, a plain line under the
+   speaker's name: only the game's notices wear a band (user's instruction,
+   2026-12-18: the talk was taken for notices). */
+.yongmo-log p.is-chat {
+  font-weight: 400;
+}
+/* The first time this seat may write in a game, the notice that the talk is
+   kept covers the box, and the field opens once it is agreed to. */
+.yongmo-agree {
+  position: absolute;
+  /* Over the box's own rule too: the whole box is the notice. */
+  inset: -2px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow-y: auto;
+  border: 2px solid #8a5a12;
+  border-radius: 2px;
+  background: #fdf1cf;
+  color: #5b3a08;
+}
+.yongmo-agree-body {
+  flex: 1 0 auto;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+}
+.yongmo-agree strong {
+  font: 400 22px/1.25 "Yongmo Brush", "Noto Serif KR", serif;
+  color: #8a5a12;
+}
+.yongmo-agree p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.yongmo-agree button {
+  flex: none;
+  align-self: stretch;
+  min-height: 44px;
   padding: 0 14px;
   border: 2px solid var(--ym-ink);
   border-radius: 4px;
   background: var(--ym-red);
   color: #fff;
-  font: 700 14px/1 "Noto Serif KR", serif;
-  white-space: nowrap;
+  font: 700 16px/1 "Noto Serif KR", serif;
+  cursor: pointer;
 }
-.yongmo-log p.is-mine b {
-  color: var(--ym-green);
-}
-/* The day's free talk (rooms of nine and twelve): plain lines with a soft
-   band, apart from the set statements and the game's notices. */
-.yongmo-log p.is-chat {
-  padding: 1px 6px;
-  border-left: 3px solid #b9a77f;
-  border-radius: 2px;
-  background: #fffaf0b3;
-  font-weight: 400;
-}
-.yongmo-log p.is-chat b {
-  color: #5a4a2a;
-}
-.yongmo-log p.is-chat.is-mine b {
-  color: var(--ym-green);
+.yongmo-agree button:focus-visible {
+  outline: 3px solid var(--ym-ink);
+  outline-offset: 2px;
 }
 /* The first line of every room's talk: what is written is kept, and abuse is
    a matter for the school (user's instruction, 2026-12-15). */
@@ -1495,11 +1578,6 @@
   font-size: 13px;
   line-height: 1.5;
   font-weight: 700;
-}
-/* The fallen's talk runs in the record among the day's events, marked 저승. */
-.yongmo-log p.is-ghost i {
-  border-color: #3f6563;
-  color: #3f6563;
 }
 /* How many have asked to move on from this step, kept current at the record's foot. */
 .yongmo-log .yongmo-asked {
@@ -2738,22 +2816,20 @@ ul.yongmo-rules {
     margin-bottom: 4px;
     font-size: 22px;
   }
-  /* The first time this seat may write, the notice stands in the field's
-     place as well: the record alone is too low for it here. */
-  .yongmo-log h2:has(.yongmo-notice-ok) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
+  .yongmo-log h2:has(.yongmo-log-tabs) {
+    margin-bottom: 2px;
   }
-  .yongmo-log h2:has(.yongmo-notice-ok) small {
-    display: none;
+  /* The notice to agree to fills a low box: smaller words, the button kept. */
+  .yongmo-agree {
+    gap: 6px;
+    padding: 8px 10px;
   }
-  .yongmo-notice-ok {
-    display: block;
+  .yongmo-agree strong {
+    font-size: 18px;
   }
-  .yongmo-log.is-noticing .yongmo-talk {
-    display: none;
+  .yongmo-agree p {
+    font-size: 13px;
+    line-height: 1.45;
   }
   .yongmo-record-notice {
     display: block;
@@ -3085,22 +3161,22 @@ ul.yongmo-rules {
     margin-bottom: 4px;
     font-size: 20px;
   }
-  /* The first time this seat may write, the notice stands in the field's
-     place as well: the record alone is too low for it here. */
-  .yongmo-log h2:has(.yongmo-notice-ok) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
+  /* The box's top padding is 6px here. */
+  .yongmo-log h2:has(.yongmo-log-tabs) {
+    margin-top: -6px;
+    margin-bottom: 2px;
   }
-  .yongmo-log h2:has(.yongmo-notice-ok) small {
-    display: none;
+  /* The notice to agree to fills a low box: smaller words, the button kept. */
+  .yongmo-agree {
+    gap: 6px;
+    padding: 8px 10px;
   }
-  .yongmo-notice-ok {
-    display: block;
+  .yongmo-agree strong {
+    font-size: 18px;
   }
-  .yongmo-log.is-noticing .yongmo-talk {
-    display: none;
+  .yongmo-agree p {
+    font-size: 13px;
+    line-height: 1.45;
   }
   .yongmo-record-notice {
     display: block;
