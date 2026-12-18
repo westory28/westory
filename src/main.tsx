@@ -9,6 +9,7 @@ import ErrorBoundary from "./components/common/ErrorBoundary";
 import { LoadingProvider } from "./components/common/LoadingState";
 import { markLoginPerf } from "./lib/loginPerf";
 import { installAssetRecovery } from "./lib/assetRecovery";
+import { installBuildVersionGuard } from "./lib/buildVersionGuard";
 // Last on purpose: Tailwind must follow every other entry stylesheet.
 import "./assets/tailwind.css";
 
@@ -25,6 +26,7 @@ if (
 
 markLoginPerf("westory-app-load-start");
 installAssetRecovery();
+installBuildVersionGuard();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

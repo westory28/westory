@@ -235,13 +235,14 @@ const refreshFailedAssets = async (): Promise<boolean> => {
   }
 };
 
-const latestEntry = async (): Promise<string | null> => {
+/** Reads the build named by a page's HTML, past every cache. */
+export const fetchAssetVersion = async (
+  href: string,
+): Promise<string | null> => {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 5000);
   try {
-    const url = new URL(window.location.href);
-    url.hash = "";
-    const response = await fetch(url.href, {
+    const response = await fetch(href, {
       cache: "no-store",
       credentials: "same-origin",
       redirect: "error",
@@ -261,9 +262,25 @@ const latestEntry = async (): Promise<string | null> => {
   }
 };
 
+const latestEntry = () => {
+  const url = new URL(window.location.href);
+  url.hash = "";
+  return fetchAssetVersion(url.href);
+};
+
+/** The build this document started with (route-added styles excluded). */
+export const getBootAssetVersion = () =>
+  (bootAssetVersion ??= documentAssetVersion(document));
+
+/** Lets owning features save their checkpoint before a deliberate reload. */
+export const prepareForReload = async () => {
+  capturedPreparations ||= [...preparations];
+  await prepareRecovery();
+};
+
 const recover = createAssetRecoveryController({
   online: () => navigator.onLine !== false,
-  currentEntry: () => (bootAssetVersion ??= documentAssetVersion(document)),
+  currentEntry: getBootAssetVersion,
   latestEntry,
   prepare: prepareRecovery,
   refreshFailedAssets,
