@@ -165,9 +165,6 @@ function safeOrder(order) { return Object.fromEntries(['id', 'stockId', 'side', 
   'acceptedAtMs', 'dueAtMs', 'status', 'revision', 'settledAtMs', 'cancellationReason'].filter(key => order[key] !== undefined).map(key => [key, order[key]])); }
 
 function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, assertSession = assertScoreWorkflowSession, now = Date.now,
-  // Every student account read/command needs the 4-digit account PIN unlock
-  // bound to this sign-in; settlement tasks never pass through actorFor.
-  assertPin = assertWisStockPinUnlocked,
   delaySeconds = createWisStockOrderDelaySeconds,
   enqueueTask = (data, options) => getFunctions().taskQueue(`locations/us-central1/functions/${venue.taskFunction}`).enqueue(data, options) }) {
   // Every canonical path below belongs to this venue. The domestic values are
@@ -203,6 +200,10 @@ function createWisStockTrading({ db, venue = DOMESTIC, exchangeVenue = null, ass
     }
     finally { release(); entry.pending--; if (!entry.pending) queues.delete(key); }
   }
+  // Every student account read/command needs the 4-digit account PIN unlock
+  // bound to this sign-in; settlement tasks never pass through actorFor.
+  // Tests may replace the check with options.assertPin.
+  const assertPin = arguments[0]?.assertPin || assertWisStockPinUnlocked;
   const actorFor = async request => {
     const authority = await assertSession(request);
     const uid = request.auth?.uid, authTime = request.auth?.token?.auth_time, revision = request.data?._session?.revision;
