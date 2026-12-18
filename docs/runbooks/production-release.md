@@ -1,5 +1,16 @@
 # 운영 배포 절차
 
+## 용모파기: 두 번 전송 막기·채팅 글 모양·저승 탭·채팅 동의 창 (2026-12-18)
+
+- 사용자 지시: (1) 13명 판(도적2·찾는 끄나풀) 균형 질문, (2) 전송을 빨리 두 번 누르면 두 번 가는 문제 수정, (3) 학생 채팅은 띠 없이 평범한 글, (4) 죽은 사람의 저승 탭(습격·처형 즉시 전환), (5) 첫 채팅 경고는 채팅 칸 전체를 덮고 `동의합니다`를 눌러야 입력창이 뜬다.
+- 커밋 `f27ef0b7`. 13명 판은 봇 3,000판에서 마을 29.4%로 기준 밖이라 역할 구성은 바꾸지 않았다(검토 문서 `docs/reviews/yongmo-pagi-20261206.md` 같은 날짜 절).
+- 서버: `commandYongmoRoom`이 줄마다 붙은 키(`key`)를 자리별로 금고(`vault.sent`)에 두고 같은 키의 줄은 쓰지 않고 받은 것으로 답한다. 키 없는 옛 화면도 그대로 받는다. `scripts/prepare-function-release.mjs`(기준 `cbcd963a`, `--file yongmo.js`, 폴더 `output/yongmo-dedupe-20261218`, 운영 파일과 기준 차이 0줄)로 준비해 배포했다. `commandyongmoroom-00010-cib` → `commandyongmoroom-00011-kas`, 배포 뒤 `verify` 일치. `adminSdkConfig` 요청 실패, eventarc 서비스 신원 오류로 두 번 실패하고 세 번째(`firebase-release-tls-retry.cjs` 추가)에 성공했다.
+  처음에는 작업 폴더에서 바로 배포를 시작했으나, 그사이 다른 세션의 커밋 전 `functions/` 변경(위스피 계좌 비밀번호)이 생겨 업로드 전에 멈추고 위 준비본으로 다시 배포했다.
+- 화면: Vercel `dpl_5mVRq5JDYU7KMtWmojJRhb74ZWvX`(f27ef0b7)를 운영으로 승격했다. 승격 전 운영은 `dpl_AFf5455ZoehdreU9d2xF6HKqdfyE`(991b034c)였다.
+- 검사: `npx tsc --noEmit`, `npm run build`, `npm run test:yongmo-integration`(Firestore 에뮬레이터, 같은 키 동시 2번·나중 1번 → 한 번만 기록 검사 추가). 방 화면 검사(`YONGMO_ONLY=table`, 390·844·1280·320px)는 이 컴퓨터에서 시간 판정이 흔들리는 밤 원판 검사 두 곳을 끈 사본으로 통과했다. 700×900 화면과 원본 스크립트 전체 실행은 하지 않았다.
+- 운영 확인(Chrome 방재석 교사): 교사 체험 혼자 하기 9명 판 첫날 공론까지 진행, 콘솔 오류 없음. 운영 파일에 동의 창(`채팅 전에 꼭 읽어 주세요`)·저승 탭·새 말 점이 있고 채팅 줄 스타일은 띠 없이 `font-weight:400`뿐이다. 방 대전은 두 사람 이상이어야 시작되어 동의 창·두 번 전송·저승 탭을 운영에서 직접 띄우지는 못했다.
+- 되돌리기: 화면은 위 이전 배포를 다시 승격한다(옛 화면은 키를 보내지 않아 새 서버와 함께 써도 된다). 서버는 `output/yongmo-dedupe-20261218/commandYongmoRoom-us-central1/release/original.zip` 원본으로 다시 배포하거나 `git revert f27ef0b7` 후 함수와 화면을 함께 배포한다.
+
 ## 윷놀이 교사 체험하기: 메인 화면부터 싱글·멀티 (2026-12-17)
 
 - 사용자 지시: 마우저구 윷놀이 `체험하기`도 다른 게임처럼 메인 화면으로 가서 싱글 게임과 멀티 게임을 모두 할 수 있게 똑같이 한다.
