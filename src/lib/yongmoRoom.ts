@@ -37,11 +37,6 @@ export interface YongmoRoom {
    * was last counted. Only a count for the current round and step stands.
    */
   hurry?: { round: number; stage: string; count: number; of: number };
-  /**
-   * How many of the living people are done with the night (chosen or
-   * resting), as it was last counted. Only a count for the current night stands.
-   */
-  slept?: { round: number; day: number; count: number; of: number };
   revision: number;
   updatedAtMs?: number;
 }
@@ -55,7 +50,6 @@ export interface YongmoWhisper {
 export interface YongmoSeat {
   seat: number;
   round: number;
-  rested: boolean;
   me: YongmoPrivate;
   /** Milliseconds this seat had already gone without movement when the phase opened. */
   idle?: number;

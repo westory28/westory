@@ -89,14 +89,16 @@ const NOTES_KEEP = 40;
 const nothing = () => {};
 
 /** Whether this seat still owes the table a choice in the current phase. */
-function owing(pub: YongmoPublic, me: YongmoPrivate, rested: boolean) {
+function owing(pub: YongmoPublic, me: YongmoPrivate) {
   if (pub.seats[me.seat]?.bot) return false;
   const alive = pub.alive[me.seat];
   switch (pub.phase) {
     case "draw":
       return me.pick === -1;
+    // The night asks nothing of anyone, as on the server: only some cards
+    // have work by night, and waiting on them would point them out.
     case "night":
-      return alive && me.act === -1 && !rested;
+      return false;
     case "talk":
       return alive && !me.spoke;
     case "vote":
@@ -394,7 +396,7 @@ export default function useYongmoRoom(
   const nudged = useRef(false);
   nudged.current = nudge;
   const [proof, setProof] = useState({ stage: "", atMs: 0 });
-  const owes = !!view && owing(view.room.game!, view.seat.me, view.seat.rested);
+  const owes = !!view && owing(view.room.game!, view.seat.me);
   const phaseAtMs = view?.room.phaseAtMs || 0;
   const idleMs = view?.seat.idle || 0;
   const hereRetryAtMs = useRef(0);
@@ -580,7 +582,6 @@ export default function useYongmoRoom(
     return {
       pub: view.room.game!,
       me: view.seat.me,
-      rested: view.seat.rested,
       deadlineMs: deadlineMs ? deadlineMs - offset.current : 0,
       phaseAtMs: phaseAtMs && deadlineMs ? phaseAtMs - offset.current : 0,
       away:
@@ -616,13 +617,6 @@ export default function useYongmoRoom(
         view.room.hurry.stage === `${game.phase}/${game.day}` &&
         view.room.hurry.count > 0
           ? { count: view.room.hurry.count, of: view.room.hurry.of }
-          : null,
-      slept:
-        status === "playing" &&
-        game.phase === "night" &&
-        view.room.slept?.round === round &&
-        view.room.slept.day === game.day
-          ? { count: view.room.slept.count, of: view.room.slept.of }
           : null,
       night,
       // The fallen talk among themselves while the game goes on.

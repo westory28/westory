@@ -150,7 +150,10 @@ const owes = (G, state, seat) => {
   if (G.seats[seat].bot) return false;
   switch (G.phase) {
     case 'draw': return G.picks[seat] === -1;
-    case 'night': return G.alive[seat] && G.acts[seat] === undefined && !state.rested[seat];
+    // The night asks nothing of anyone (user's instruction, 2026-12-18: no
+    // 밤을 보낸다): only some cards have work by night, so waiting on those
+    // would point them out. Whoever has work does it within the night's time.
+    case 'night': return false;
     case 'talk': return G.alive[seat] && !G.spoke[seat];
     case 'vote': return G.alive[seat] && G.votes[seat] === undefined;
     case 'plea': return seat === G.accused && !G.pleaded;
@@ -215,15 +218,6 @@ const hurryCount = (G, state) => {
   const people = range(G.size).filter((seat) => hurries(G, seat));
   const count = state.hurry.seats.filter((seat) => people.includes(seat)).length;
   return { stage: stageOf(G), count, of: people.length };
-};
-// How many of the living people are done with the night, chosen or resting,
-// for every screen (user's instruction, 2026-12-18: the night's count shown like
-// the day's asks). Everyone owes the night something, so the count tells nothing
-// of anyone's card; the night still runs its full time.
-const nightCount = (G, state) => {
-  if (G.phase !== 'night') return null;
-  const people = range(G.size).filter((seat) => G.alive[seat] && !G.seats[seat].bot);
-  return { day: G.day, count: people.filter((seat) => !owes(G, state, seat)).length, of: people.length };
 };
 // The role a person had in their last game, or '' (see `roleRef`).
 const lastRoleOf = (data) => (typeof data?.role === 'string' && /^[a-z]{1,20}$/.test(data.role) ? data.role : '');
@@ -358,7 +352,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     // `idle`: how long this seat had already gone without movement when the phase opened.
     // `prize`: at the end, the WIS this seat is paid for the win.
     // `capped`: at the end, a winner left unpaid because today's wins were all paid for.
-    return { seat, round: room.round, rested: !!state.rested[seat], me: plain(core.yongmoPrivateView(state.game, seat)),
+    return { seat, round: room.round, me: plain(core.yongmoPrivateView(state.game, seat)),
       ...(idle ? { idle } : {}), ...(den ? { den } : {}), ...(ghosts ? { ghosts } : {}), ...(state.prized?.includes(seat) ? { prize: state.prize } : {}),
       ...(state.maxed?.includes(seat) ? { capped: WIN_DAILY } : {}) };
   };
@@ -379,7 +373,6 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         // table that whoever had something to do has done it.
         if (!force) break;
         core.resolveYongmoNight(G, random);
-        state.rested = {};
         // Bots have their say as the day opens, so people can answer them.
         if (G.phase === 'talk') while (core.yongmoBotSpeak(G, random) !== -1);
       } else if (G.phase === 'talk') {
@@ -388,7 +381,6 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       } else if (G.phase === 'vote') {
         if (!force && !core.yongmoVoteReady(G)) break;
         core.resolveYongmoVote(G, random);
-        state.rested = {};
         // An accused bot answers at once and is left on show until the clock runs out.
         if (G.phase === 'plea') core.yongmoBotPlea(G, random);
       } else if (G.phase === 'plea') {
@@ -485,12 +477,10 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
     // stage gone by is left as it is: the screens show only the current one's.
     const counted = hurryCount(G, state), asked = counted && { round: room.round, ...counted };
     if (asked && !['round', 'stage', 'count', 'of'].every((key) => room.hurry?.[key] === asked[key])) update.hurry = asked;
-    const done = nightCount(G, state), slept = done && { round: room.round, ...done };
-    if (slept && !['round', 'day', 'count', 'of'].every((key) => room.slept?.[key] === slept[key])) update.slept = slept;
     for (const uid of seatsOf(room)) {
       if (after.seats[uid] !== before.seats[uid]) transaction.set(seatRef(scope, room.id, uid), JSON.parse(after.seats[uid]));
     }
-    transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G), rested: state.rested,
+    transaction.set(vaultRef(scope, room.id), { round: room.round, game: plain(G),
       ...(state.pace ? { pace: state.pace } : {}), ...(state.watch ? { watch: state.watch } : {}),
       ...(state.hurry?.stage === stageOf(G) ? { hurry: state.hurry } : {}), ...(state.den?.length ? { den: state.den } : {}),
       ...(state.ghosts?.length ? { ghosts: state.ghosts } : {}), ...(state.ghostSaid ? { ghostSaid: state.ghostSaid } : {}),
@@ -760,7 +750,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       const roster = Object.fromEntries(seats.flatMap((seat, index) => (seat.uid && ranks.get(seat.uid) ? [[index, { uid: seat.uid, ...ranks.get(seat.uid) }]] : [])));
       const capped = Object.keys(roster).map(Number).filter((seat) => spent.has(roster[seat].uid));
       const last = Object.fromEntries(seats.flatMap((seat, index) => (seat.uid && lastRoles.get(seat.uid) ? [[index, lastRoles.get(seat.uid)]] : [])));
-      const state = { game: core.createYongmoGame({ seats, rng: random, rules: core.yongmoTableRules(settings) }), rested: {}, pace,
+      const state = { game: core.createYongmoGame({ seats, rng: random, rules: core.yongmoTableRules(settings) }), pace,
         watch: Object.fromEntries(seats.flatMap((seat, index) => (seat.uid ? [[index, { idle: 0, since: atMs, base: 0 }]] : []))),
         ...(Object.keys(roster).length ? { roster } : {}), ...(Object.keys(roster).length && prize ? { prize } : {}),
         ...(prize && capped.length ? { capped } : {}), ...(Object.keys(last).length ? { last } : {}) };
@@ -772,7 +762,7 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
         revision: room.revision + 1, updatedAtMs: atMs, expiresAtMs: atMs + PLAYING_MS };
       transaction.update(roomRef(scope, room.id), update);
       for (const uid of seatsOf(started)) transaction.set(seatRef(scope, room.id, uid), seatView(core, started, state, uid));
-      transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), rested: {}, pace, watch: state.watch,
+      transaction.set(vaultRef(scope, room.id), { round: started.round, game: plain(state.game), pace, watch: state.watch,
         ...(state.roster ? { roster: state.roster } : {}), ...(state.prize ? { prize: state.prize } : {}),
         ...(state.capped ? { capped: state.capped } : {}), ...(state.last ? { last: state.last } : {}) });
       return result({ ...started, ...update });
@@ -949,23 +939,14 @@ function createYongmoHandlers({ db, assertSession = assertScoreWorkflowSession, 
       core.yongmoDealAnother(G, slot, state.last?.[seat], random);
       core.pickYongmoCard(G, seat, slot);
     },
-    act(core, G, seat, data, state) {
+    act(core, G, seat, data) {
       if (G.phase !== 'night' || !G.alive[seat]) return;
-      if (data.target === -1) {
-        state.rested[seat] = true;
-        // A bandit whose raid a mole took back and who then passes the night
-        // means it: dawn does not choose for them.
-        if ((G.dropped || []).includes(seat)) G.dropped = G.dropped.filter((other) => other !== seat);
-        return;
-      }
-      const chose = Object.keys(G.acts);
+      // 밤을 보낸다 is gone (user's instruction, 2026-12-18). A screen opened
+      // before then may still send it: nothing happens.
+      if (data.target === -1) settled('phase');
+      // A mole that finds the side takes back the raids chosen on it: those
+      // bandits choose again, or dawn chooses for them.
       core.yongmoAct(G, seat, data.target);
-      // A mole that found the side takes back the raids chosen on it: those
-      // bandits owe a choice again, counted from now.
-      for (const other of chose) {
-        const entry = G.acts[other] === undefined ? watching(state, other) : null;
-        if (entry) entry.since = now();
-      }
     },
     speak: (core, G, seat, data) => core.yongmoSpeak(G, seat, data.speech),
     vote: (core, G, seat, data) => core.yongmoVote(G, seat, data.target),

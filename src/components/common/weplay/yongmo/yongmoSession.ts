@@ -36,8 +36,6 @@ export interface YongmoNightTalk {
 export interface YongmoSession {
   pub: YongmoPublic;
   me: YongmoPrivate;
-  /** This seat has finished tonight (acted, or chose to sleep). */
-  rested: boolean;
   /** 0 when the phase has no time limit. */
   deadlineMs: number;
   /** When the timed phase began, on this device's clock; 0 when untimed. */
@@ -59,11 +57,6 @@ export interface YongmoSession {
    * from this step, out of how many. Absent until someone asks.
    */
   asked?: { count: number; of: number } | null;
-  /**
-   * Rooms only, at night: how many of the living people are done with it
-   * (chosen or resting), out of how many.
-   */
-  slept?: { count: number; of: number } | null;
   /** Rooms only, at night for the living: write first, then choose. */
   night?: YongmoNightTalk | null;
   /**

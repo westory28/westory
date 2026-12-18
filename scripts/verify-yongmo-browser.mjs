@@ -129,7 +129,7 @@ function Stub(){
   // 돌쇠 writes before the day's one statement; this seat's lines follow it.
   const [chatted,setChatted]=useState(()=>chat?[{day:1,seat:1,phase:'talk',at:0,text:'다들 간밤에 무엇을 하셨소?'}]:[]);
   const pub={...view.pub,lines:[...(view.pub.lines||[]),...pleaded],...(chat?{chat:chatted}:{})};
-  const session={...view,pub,rested:false,phaseAtMs:now-elapsed,deadlineMs:now-elapsed+total,night,
+  const session={...view,pub,phaseAtMs:now-elapsed,deadlineMs:now-elapsed+total,night,
     plea:plea?{left:4-pleaded.length,send(text){qa.calls.push('line:'+text);setPleaded((value)=>[...value,{day:view.pub.day,seat:0,text}]);return Promise.resolve(true)}}:null,
     ...(end?{capped:5}:{}),
     // recorded: a room's talk is kept, so the first line written waits for the notice to be agreed to.
@@ -142,8 +142,6 @@ function Stub(){
     hurry:day&&query.has('hurry')?{sent:hurried,send(){qa.calls.push('hurry');setHurried(true)}}:null,
     // Two of six had asked before this seat; its own ask makes three.
     asked:day&&query.has('hurry')?{count:hurried?3:2,of:6}:null,
-    // By night three of nine living people are done with it.
-    slept:talk?{count:3,of:9}:null,
     ghost:ghost?{lines:mourned,send(text){qa.calls.push('ghost:'+text);setMourned((value)=>[...value,{seat:0,day:1,text}]);return Promise.resolve(true)}}:null,
     pick(slot){qa.calls.push('pick:'+slot);return query.has('refuse')?new Promise((done)=>setTimeout(()=>done(false),600)):new Promise(()=>{})},
     act(target){qa.calls.push('act:'+target)},speak(speech){qa.calls.push('speak:'+speech.kind+':'+(speech.target??''))},
@@ -630,7 +628,11 @@ async function playSolo(page, size, label, capture) {
           await shot(page, `${label}-4-night`);
           await fits(page, `${label} night`);
         }
-        await dockButton(page, "밤을 보낸다").click();
+        // Nothing to do tonight: nothing to press, and a game alone dawns by
+        // itself a moment later (2026-12-18: no 밤을 보낸다).
+        assert.equal(await dockButton(page, "밤을 보낸다").count(), 0, `${label}: no 밤을 보낸다`);
+        await dock(page).getByText("날이 밝기를 기다리오").waitFor();
+        await page.waitForFunction(() => document.querySelector(".yongmo-table")?.getAttribute("data-phase") !== "night", null, { timeout: 8000 });
       }
       if (first && capture) {
         await page.locator(".yongmo-news").waitFor();
@@ -1132,7 +1134,7 @@ const roomTable = async () => {
       assert.equal(await open_(), 0, `${label}: nothing is chosen before writing`);
       assert.equal(await targets(page).count(), 0, `${label}: no seat can be picked before writing`);
       if (mode === "den")
-        assert.deepEqual(await panel.locator("ol p").allTextContents(), [RECORD_NOTICE, "삼월포졸부터 치세", "밤을 보내기 (3/9)"], `${label}: the notice of the record comes first, then the mate's whisper under its name, the night's count last`);
+        assert.deepEqual(await panel.locator("ol p").allTextContents(), [RECORD_NOTICE, "삼월포졸부터 치세"], `${label}: the notice of the record comes first, then the mate's whisper under its name`);
       await fits(page, `room ${label} before writing`);
       const field = panel.getByRole("textbox");
       assert.equal(await field.getAttribute("maxlength"), "40");
@@ -1150,8 +1152,8 @@ const roomTable = async () => {
         return { width, room: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
       });
       assert.ok(prompt.width <= prompt.room, `${label}: the field's prompt is not cut (${Math.round(prompt.width)} > ${Math.round(prompt.room)})`);
-      // How many are done with the night stands at the panel's foot (2026-12-18).
-      assert.equal(await panel.locator(".yongmo-asked").textContent(), "밤을 보내기 (3/9)", `${label}: the night's count`);
+      // No count of the night (2026-12-18: 밤을 보낸다 is gone).
+      assert.equal(await panel.locator(".yongmo-asked").count(), 0, `${label}: no count of the night`);
       await field.fill("  돌쇠가   수상하오 ");
       await field.press("Enter");
       await panel.locator("p.is-mine").waitFor();
@@ -1698,8 +1700,11 @@ const sceneMusic = async () => {
     const now = await phase(page);
     const playing = await sounding(page);
     assert.equal(playing.length <= 1, true, `one recording at a time: ${playing}`);
+    // A night with nothing to do dawns by itself (2026-12-18), maybe between
+    // these reads: then the sound belongs to the next scene, so look again.
+    if ((await phase(page)) !== now) continue;
     const stamp = (await page.locator(".yongmo-news .yongmo-stamp").count())
-      ? await page.locator(".yongmo-news .yongmo-stamp").textContent()
+      ? await page.locator(".yongmo-news .yongmo-stamp").first().textContent()
       : "";
     const expected =
       notice === "판결" ? (stamp === "처형" ? "jail" : "free")
@@ -1722,14 +1727,22 @@ const sceneMusic = async () => {
     }
     const main = dock(page).locator("button.is-main");
     const pass = dockButton(page, "넘긴다");
-    const rest = dockButton(page, "밤을 보낸다");
+    const verb = dock(page).locator(".yongmo-acts button.is-main");
     // This seat's own plea.
     const done = dockButton(page, "마친다");
     if (now === "talk") {
       if (await pass.count()) await pass.click();
       await dockButton(page, "지목으로").click();
     } else if (now === "plea" && (await done.count())) await done.click();
-    else if (now === "night" && (await rest.count())) await rest.click();
+    else if (now === "night") {
+      // Work is chosen; a night without it passes by itself (2026-12-18).
+      if (await verb.count()) {
+        await verb.click();
+        await targets(page).first().click();
+        await asked(page).locator("button.is-main").click();
+        await sealed(page, /^(습격|암살|기찰|지킴|점괘|염탐)$/, "music game");
+      } else await page.waitForTimeout(400);
+    }
     else if (now === "vote" && (await targets(page).count())) {
       await targets(page).first().click();
       await asked(page).getByRole("button", { name: "지목한다" }).click();

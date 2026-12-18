@@ -817,8 +817,7 @@ export default function YongmoTable({
     pub.phase === "night" &&
     alive &&
     !!me.action &&
-    me.act === -1 &&
-    !session.rested;
+    me.act === -1;
   // A bandit may change tonight's choice a few times, to settle on one person
   // with the side (rooms only: a game alone dawns at the choice).
   const rechoosing =
@@ -826,8 +825,7 @@ export default function YongmoTable({
     alive &&
     me.action?.kind === "raid" &&
     me.act >= 0 &&
-    (me.changes ?? 0) > 0 &&
-    !session.rested;
+    (me.changes ?? 0) > 0;
   const voting = pub.phase === "vote" && alive && me.vote === -2;
   const answering = pub.phase === "plea" || pub.phase === "judge";
   // The accused's last word is put together the same way as a day's statement.
@@ -1110,13 +1108,6 @@ export default function YongmoTable({
     if (!own || !own.left) return event.preventDefault();
     deliver(event, (text) => own.send(text), setDraft);
   };
-  // How many of the living are done with the night, like the day's asks
-  // (user's instruction, 2026-12-18).
-  const sleptLine = session.slept && (
-    <p className="yongmo-event yongmo-asked">
-      {`밤을 보내기 (${session.slept.count}/${session.slept.of})`}
-    </p>
-  );
   const yard = useRef<HTMLDivElement>(null);
   const seatList = useRef<HTMLUListElement>(null);
   useSeatFit(yard, seatList, pub.phase !== "draw");
@@ -1591,16 +1582,9 @@ export default function YongmoTable({
           >
             {YONGMO_ACTION_TEXT[kind].verb}
           </button>
-          <button
-            type="button"
-            disabled={session.busy || !!first}
-            onClick={() => session.act(-1)}
-          >
-            밤을 보낸다
-          </button>
         </div>
       );
-    } else if (me.act >= 0 || session.rested) {
+    } else if (me.act >= 0) {
       // In a room the night runs its whole clock, whoever has chosen: the
       // seat waits for the dawn, shown by the disc beside the day's name.
       const chose = me.act >= 0 && me.action;
@@ -1652,18 +1636,14 @@ export default function YongmoTable({
             : me.role === "traitor"
               ? "배신자는 짝수 밤에만 암살하오"
               : "오늘 밤은 할 일이 없소");
-      rows = (
-        <div className="yongmo-buttons">
-          <button
-            type="button"
-            className="is-main"
-            disabled={session.busy || !!first}
-            onClick={() => session.act(-1)}
-          >
-            밤을 보낸다
-          </button>
-        </div>
-      );
+      // Nothing to press (user's instruction, 2026-12-18: no 밤을 보낸다): the
+      // night passes at its time, or at once in a game alone.
+      if (!first)
+        lines = [
+          <p key="wait" className="yongmo-dock-quiet">
+            날이 밝기를 기다리오
+          </p>,
+        ];
     }
   } else if (pub.phase === "talk") {
     heading = "공론이 이어지고 있소";
@@ -2170,7 +2150,6 @@ export default function YongmoTable({
                       ))}
                   </li>
                 ))}
-                {sleptLine && <li key="tonight">{sleptLine}</li>}
               </ol>
               {talk.den && agreeing ? (
                 <YongmoAgree onAgree={() => setAgreed(true)} />
@@ -2386,12 +2365,6 @@ export default function YongmoTable({
                         </li>
                       );
                     })}
-                {!amongGhosts && sleptLine && (
-                  <li key="tonight">
-                    <h3>{yongmoDayName(pub.day)} 밤</h3>
-                    {sleptLine}
-                  </li>
-                )}
               </ol>
               {coverRecord && (
                 <YongmoAgree onAgree={() => setAgreed(true)} />

@@ -31,6 +31,8 @@ const SEAT = 0;
 // Nobody else is waited for here, so a choice would be answered the moment it
 // is made: it stands this long first, its seal on the chosen portrait.
 const SEAL_MS = 1200;
+// A night with nothing for the player to do passes by itself after this long.
+const IDLE_NIGHT_MS = 2500;
 const random = Math.random;
 // The role this browser's player was last dealt here, so the next game can
 // deal another where a strip allows (user's instruction, 2026-12-18).
@@ -186,24 +188,37 @@ export default function useYongmoSolo({
     return () => clearTimeout(timer);
   }, [sealed, run]);
 
+  // There is no 밤을 보낸다 (user's instruction, 2026-12-18): with no work
+  // tonight, or watching as one of the fallen, the night passes by itself after
+  // a breath, and waits while a notice covers the table.
+  const idleNight = pub.phase === "night" && !sealed && !(alive && me.action);
+  useEffect(() => {
+    if (!idleNight || covered) return;
+    const timer = setTimeout(
+      () =>
+        run((current) => {
+          if (current.phase === "night") resolveYongmoNight(current, random);
+        }),
+      IDLE_NIGHT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [idleNight, covered, pub.day, run]);
+
   const nextLabel =
     pub.phase === "talk" && (!alive || me.spoke)
       ? "지목으로"
-      : pub.phase === "night" && !alive
-        ? "밤을 넘긴다"
-        : pub.phase === "vote" && !alive
-          ? "지목 결과 보기"
-          : pub.phase === "plea" && pub.pleaded
-            ? alive
-              ? "판결로"
-              : "판결 보기"
-            : pub.phase === "judge" && !alive
-              ? "판결 보기"
-              : "";
+      : pub.phase === "vote" && !alive
+        ? "지목 결과 보기"
+        : pub.phase === "plea" && pub.pleaded
+          ? alive
+            ? "판결로"
+            : "판결 보기"
+          : pub.phase === "judge" && !alive
+            ? "판결 보기"
+            : "";
   return {
     pub,
     me,
-    rested: false,
     deadlineMs: 0,
     phaseAtMs: 0,
     away: null,
@@ -216,11 +231,7 @@ export default function useYongmoSolo({
         yongmoDealAnother(current, slot, lastRole(), random);
         pickYongmoCard(current, SEAT, slot);
       }),
-    act: (target) =>
-      run((current) => {
-        if (target >= 0) yongmoAct(current, SEAT, target);
-        else resolveYongmoNight(current, random);
-      }),
+    act: (target) => run((current) => yongmoAct(current, SEAT, target)),
     speak: (speech) => run((current) => yongmoSpeak(current, SEAT, speech)),
     vote: (target) =>
       run((current) => {
@@ -244,7 +255,6 @@ export default function useYongmoSolo({
       run((current) => {
         if (!nextLabel) return;
         if (current.phase === "talk") endYongmoTalk(current, random);
-        else if (current.phase === "night") resolveYongmoNight(current, random);
         else if (current.phase === "vote") resolveYongmoVote(current, random);
         else if (current.phase === "plea") {
           endYongmoPlea(current, random);
